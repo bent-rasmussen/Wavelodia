@@ -1,0 +1,593 @@
+//! Keeps `Original` true to the Amiga. Everything here has been compared with the original players running on
+//! an emulated Amiga (see tools/compare/ and docs/techniques.md), and each test but the last is about something that once was wrong.
+use super::front::Front as _;
+use super::front::{Action, Regs, Stretch};
+use super::paula::Paula;
+use super::{Mode, Options, front, PAULA_HZ, Player, Quality};
+use crate::Song;
+use std::f64::consts::PI;
+
+fn song(name: &str) -> Song {
+    let path = format!("{}/testdata/{name}", env!("CARGO_MANIFEST_DIR"));
+    Song::open(path.as_ref()).map_err(|e| e.to_string()).unwrap()
+}
+
+fn stretch(data: &[f32]) -> Stretch {
+    Stretch { data: data.into(), start: 0, len: data.len() }
+}
+
+/// A voice with one output sample per clock, so that what comes out can be read off directly.
+/// The steps are smooth, but settled well before a sample of 200 clocks is half over.
+struct Bench(Paula);
+
+const HALF: usize = 32;
+
+impl Bench {
+    fn new() -> Self {
+        let grade = super::Grade { step_taps: 2 * HALF, top_hz: 0.4 * PAULA_HZ, ..Quality::Live.grade(48_000) };
+        Self(Paula::new(PAULA_HZ, &grade))
+    }
+
+    fn tick(&mut self, period: u16, volume: f32, action: Action, late: [f64; 2], n: usize) -> Vec<f32> {
+        let mut out = vec![0.0; n];
+        self.0.tick(&Regs { period, volume, action, late: [late[0], late[1], 0.0] }, n, |i, v| out[i] = v);
+        out
+    }
+}
+
+/// The value in the middle of each sample.
+fn samples(x: &[f32], period: usize) -> Vec<f32> {
+    x[HALF..].chunks(period).filter(|c| c.len() > period / 2).map(|c| (c[period / 2] * 128.0).round()).collect()
+}
+
+fn ramp(n: usize, from: i32) -> Vec<f32> {
+    (0..n as i32).map(|i| (from + i) as f32 / 128.0).collect()
+}
+
+/// Steps were once added up instead of integrated, which made the treble up to 2.7 dB too strong.
+#[test]
+fn treble_is_as_strong_as_on_the_amiga() {
+    for (rate, quality) in [(44_100.0, Quality::Live), (48_000.0, Quality::Live), (48_000.0, Quality::Best), (96_000.0, Quality::Best)] {
+        let mut p = Paula::new(rate, &quality.grade(rate as u32));
+        // One sample in 32 is up: all overtones start equal, and holding each sample takes a known part of them.
+        let mut data = [0.0; 32];
+        data[5] = 0.5;
+        let (period, n) = (200.0, rate as usize);
+        let hz = PAULA_HZ / period / 32.0;
+        let mut x = vec![0.0; 2 * n];
+        p.tick(&Regs { period: 200, volume: 1.0, action: Action::Swap(stretch(&data)), late: [0.0; 3] }, 2 * n, |i, v| x[i] = v);
+        for k in [1.0, 4.0, 9.0, 18.0, 27.0, 30.0] {
+            let (mut re, mut im, mut all) = (0.0, 0.0, 0.0);
+            for (i, v) in x[n..].iter().enumerate() {
+                let window = 1.0 - (2.0 * PI * i as f64 / n as f64).cos();
+                let (sin, cos) = (2.0 * PI * k * hz * i as f64 / rate).sin_cos();
+                (re, im, all) = (re + f64::from(*v) * window * cos, im + f64::from(*v) * window * sin, all + window);
+            }
+            let heard = (re * re + im * im).sqrt() / all;
+            let held = PI * k / 32.0;
+            let right = 0.5 / 32.0 * held.sin() / held;
+            let off = 20.0 * (heard / right).log10();
+            assert!(off.abs() < 0.05, "{quality:?} at {rate}: {:.0} Hz is {off:+.2} dB off", k * hz);
+        }
+    }
+}
+
+/// The chip gets one word per line of the picture. Below period 114 that is too few, and it repeats some.
+#[test]
+fn high_notes_repeat_words() {
+    let words = |period: u16| {
+        let mut b = Bench::new();
+        let x = b.tick(period, 1.0, Action::Swap(stretch(&ramp(128, 0))), [0.0; 2], 400_000);
+        let s = samples(&x, period.into());
+        let again = s.chunks_exact(2).zip(s.chunks_exact(2).skip(1)).filter(|(a, b)| a == b).count();
+        (again as f64, s.len() as f64 / 2.0)
+    };
+    for period in [114, 124, 200] {
+        assert_eq!(words(period).0, 0.0, "period {period}");
+    }
+    for period in [103, 107, 113] {
+        let (again, all) = words(period);
+        // As many new words as there are lines, and the rest repeats.
+        let right = all * (1.0 - 2.0 * f64::from(period) / 227.0);
+        assert!((again - right).abs() < 2.0, "period {period}: {again} words again and not {right:.1}");
+    }
+}
+
+/// What follows a loop is settled when its last word begins, not when it ends.
+#[test]
+fn the_next_loop_is_chosen_one_word_ahead() {
+    let turn = 8 * 200;
+    // The new loop is set just before, or just after, the last two samples begin.
+    for (at, right) in [(6 * 200 - 20, 50.0), (6 * 200 + 20, 0.0)] {
+        let mut b = Bench::new();
+        let mut x = b.tick(200, 1.0, Action::Swap(stretch(&ramp(8, 0))), [0.0; 2], turn);
+        let set = at as f64 / turn as f64;
+        x.extend(b.tick(200, 1.0, Action::Play { now: None, queued: None, then: Some(stretch(&ramp(8, 50))) }, [0.0, set], turn));
+        x.extend(b.tick(200, 1.0, Action::Keep, [0.0; 2], 2 * turn));
+        let s = samples(&x, 200);
+        assert_eq!(s[8..16], [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]);
+        assert_eq!(s[16], right, "set at clock {at}");
+        assert_eq!(s[24], 50.0);
+    }
+}
+
+/// Until its loop is set, a short note repeats itself and not what was looped before it.
+#[test]
+fn a_new_note_forgets_the_old_loop() {
+    let mut b = Bench::new();
+    let n = 24 * 200;
+    let mut x = b.tick(200, 1.0, Action::Swap(stretch(&ramp(8, 0))), [0.0; 2], n);
+    x.extend(b.tick(200, 1.0, Action::Play { now: Some(stretch(&ramp(4, 60))), queued: None, then: Some(stretch(&ramp(4, 90))) }, [8.0 / 24.0, 16.0 / 24.0], n));
+    let s = samples(&x, 200);
+    // The last sample of the old note is held; then come two turns of the new one, one more since its last word had begun, and the loop.
+    assert_eq!(s[24..32], [7.0; 8]);
+    assert_eq!(s[32..40], [60.0, 61.0, 62.0, 63.0, 60.0, 61.0, 62.0, 63.0]);
+    assert_eq!(s[44..48], [90.0, 91.0, 92.0, 93.0]);
+}
+
+/// The chip looks only between two samples whether a voice is on. A low note takes longer over those than
+/// Future Composer switches it off for, so nothing starts over: the new sound follows when the old one ends.
+#[test]
+fn a_break_too_short_goes_unseen() {
+    for (period, seen) in [(200, true), (1500, false)] {
+        let mut b = Bench::new();
+        let mut x = b.tick(period, 1.0, Action::Swap(stretch(&ramp(8, 0))), [0.0; 2], 21_400);
+        // On again after 2400 clocks. The low note has begun two samples at 21,000.
+        let note = stretch(&ramp(8, 60));
+        x.extend(b.tick(period, 1.0, Action::Play { now: Some(note.clone()), queued: None, then: Some(note) }, [0.1, 0.2], 24_000));
+        let s = samples(&x, period.into());
+        if seen {
+            assert_eq!(s[119..127], [60.0, 61.0, 62.0, 63.0, 64.0, 65.0, 66.0, 67.0]);
+        } else {
+            // Those were the last of a turn, and with them the next turn had been decided on.
+            assert_eq!(s[14..26], [6.0, 7.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 60.0, 61.0]);
+        }
+    }
+}
+
+/// A voice that is switched off stays where it was, and is still turned up and down.
+#[test]
+fn a_voice_that_is_switched_off_holds_its_last_sample() {
+    let mut b = Bench::new();
+    let mut x = b.tick(200, 1.0, Action::Swap(stretch(&ramp(8, 8))), [0.0; 2], 24 * 200);
+    x.extend(b.tick(200, 1.0, Action::Stop, [0.0; 2], 24 * 200));
+    x.extend(b.tick(200, 0.5, Action::Keep, [0.0; 2], 24 * 200));
+    let s = samples(&x, 200);
+    assert_eq!(s[16..24], [8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0]);
+    assert!(s[24..26].iter().chain(&s[27..48]).all(|&v| v == s[30]), "{:?}", &s[24..48]);
+    assert_eq!(s[50..70], [(s[30] / 2.0).round(); 20]);
+}
+
+/// The tempo command sets a timer that MusicLine does not use when it mixes eight voices.
+#[test]
+fn eight_voices_of_musicline_keep_their_tempo() {
+    let Song::Ml(s) = song("torture8.ml") else { panic!() };
+    let mut p = crate::formats::ml::Replayer::new(&s, 0);
+    for t in 0..600 {
+        p.tick();
+        assert_eq!(p.tick_clocks(), 562 * 126, "tick {t}");
+    }
+}
+
+#[test]
+fn ticks_are_as_long_as_the_timers_make_them() {
+    for (name, clocks) in [("demo4.aon", (591_149 / 125 + 1) * 15), ("demo8.aon", (1_773_447 / 125 + 1) * 5), ("demo8.ml", 562 * 126)] {
+        let song = song(name);
+        let mut f = front(&song, Mode::Original, &Quality::Live.grade(48_000), 0, 0);
+        assert_eq!(f.advance(), Some(clocks), "{name}");
+    }
+}
+
+/// A sound without a loop ends in one silent word, but the waves of the synth sound before it go on moving that loop.
+#[test]
+fn single_words_are_looped_too() {
+    let Song::Aon(s) = song("torture3.aon") else { panic!() };
+    let mut p = crate::formats::aon::Replayer::new(&s);
+    let loops: Vec<_> = (0..134).map(|_| p.tick()[0].repeat).collect();
+    let word = |wave, start| crate::formats::aon::Loop::To(crate::formats::aon::Segment { wave, start, len: 2 });
+    assert_eq!(loops[131], word(s.waves.len() - 1, 0));
+    assert_eq!(loops[132], word(0, 448));
+}
+
+/// Seconds at which the filter goes on or off, against what each original player did.
+#[test]
+fn songs_switch_the_filter() {
+    for (name, first) in [("filter4.aon", false), ("filter8.aon", true), ("filter4.ml", false), ("filter8.ml", false), ("filter.mod", false)] {
+        let song = song(name);
+        let aon = name.ends_with("aon");
+        let mut f = front(&song, Mode::Original, &Quality::Live.grade(48_000), 0, 0);
+        let resting = super::Original::new(&song, &Quality::Live.grade(48_000), &Options::default(), &*f).filter;
+        assert_eq!(resting, first, "{name} at the start");
+        let mut changes = Vec::new();
+        let (mut clocks, mut was) = (0, None);
+        while (clocks as f64) < 3.8 * PAULA_HZ {
+            let length = f.advance().unwrap();
+            if f.filter() != was {
+                was = f.filter();
+                changes.push(((clocks as f64 / PAULA_HZ * 10.0).round() / 10.0, was.unwrap()));
+            }
+            clocks += length;
+        }
+        // Art of Noise counts the other way: E00 is on. It starts at 0.1 s.
+        let right: Vec<_> = if aon { vec![(0.6, false), (1.1, true), (1.5, false), (2.5, true), (3.5, false)] } else { vec![(0.5, true), (1.0, false), (1.4, true), (2.4, false), (3.4, true)] };
+        assert_eq!(changes, right, "{name}");
+    }
+}
+
+/// A sound that runs past the end of its wave goes on into the next one, as they lie in the Amiga's memory.
+#[test]
+fn sounds_run_on_into_the_next_wave() {
+    let Song::Aon(s) = song("torture8.aon") else { panic!() };
+    let mut p = crate::formats::aon::Replayer::new(&s);
+    let found = (0..90).flat_map(|_| p.tick()).any(|v| matches!(v.repeat, crate::formats::aon::Loop::To(l) if l.start < s.waves[l.wave].len() && l.start + l.len > s.waves[l.wave].len()));
+    assert!(found);
+    let memory = s.waves.concat();
+    for (i, w) in s.waves.iter().enumerate() {
+        assert_eq!(memory[memory.len() - s.room[i]..][..w.len()], w[..]);
+    }
+}
+
+/// Waves are packed without gaps, so many lie at odd addresses. The sound chip drops the lowest bit and
+/// starts a byte early; found with a song from Modland where every second voice was shifted.
+#[test]
+fn sounds_at_odd_addresses_start_a_byte_early() {
+    let song = song("odd.aon");
+    let grade = Quality::Live.grade(48_000);
+    let mut starts = [Mode::Original, Mode::Clean].map(|mode| {
+        let mut f = super::aon_front::AonFront::new(match &song { Song::Aon(s) => s, _ => panic!() }, mode, &grade);
+        let mut starts = Vec::new();
+        for _ in 0..600 {
+            f.advance();
+            starts.extend(f.regs().into_iter().filter_map(|r| if let super::front::Action::Play { now: Some(s), .. } = r.action { Some(s).filter(|s| s.start + s.len < s.data.len()).map(|s| s.start) } else { None }));
+        }
+        starts
+    });
+    let clean = starts[1].split_off(0);
+    assert!(clean.iter().filter(|&s| s % 2 == 1).count() > 10);
+    assert_eq!(starts[0], clean.iter().map(|s| s & !1).collect::<Vec<_>>());
+}
+
+/// A sample offset past the end of the sound starts silence. It once let the old note go on instead.
+#[test]
+fn starting_past_the_end_cuts_the_old_note_off() {
+    let Song::Aon(s) = song("torture8.aon") else { panic!() };
+    let mut p = crate::formats::aon::Replayer::new(&s);
+    let ticks: Vec<_> = (0..312).map(|_| p.tick()[4]).collect();
+    let word = crate::formats::aon::Segment { wave: s.waves.len() - 1, start: 0, len: 2 };
+    assert_eq!(ticks[311].trigger, Some(word));
+    assert_eq!(s.waves[word.wave], [0, 0]);
+}
+
+/// Songs that jump back into themselves start over there. They once played for ever.
+#[test]
+fn songs_that_jump_back_come_to_an_end() {
+    let data = std::fs::read(format!("{}/testdata/jumps.aon", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let song = Song::load(&data).unwrap();
+    // Three patterns, and the last one goes back to the second.
+    let seconds = super::length(&song, 0, 600.0);
+    assert!((seconds - 3.0 * 64.0 * 0.12).abs() < 0.2, "{seconds}");
+    let (mut p, mut block) = (Player::new(&song, Mode::Original, &Options::default()), super::Block::default());
+    while p.next_block(&mut block) {}
+    assert!((p.time() - seconds - super::FADE).abs() < 0.2, "{}", p.time());
+}
+
+/// Some songs have tunes for four voices and tunes for eight. Each is played its own way.
+#[test]
+fn each_tune_has_its_own_number_of_voices() {
+    let song = song("mixed.ml");
+    assert_eq!([0, 1].map(|t| (song.channels(t), front(&song, Mode::Original, &Quality::Live.grade(48_000), t, 0).mixer().is_some())), [(4, false), (8, true)]);
+}
+
+/// Movement is for Enhanced alone, and only once a note has stood still for a while.
+#[test]
+fn only_long_notes_in_enhanced_move() {
+    let play = |mode, movement| {
+        let song = song("demo4.ml");
+        super::render(&song, mode, &Options { movement, max_seconds: 3.0, ..Options::default() })
+    };
+    for mode in [Mode::Original, Mode::Clean] {
+        assert!(play(mode, true) == play(mode, false), "{mode:?}");
+    }
+    use crate::formats::ahx;
+    let wave = ahx::WaveSel { shape: ahx::Shape::Sawtooth, wavelength: 5, filter: 32, duty: 0, noise_at: 0 };
+    let held = |movement| super::steady_tone(wave, 428, Mode::Enhanced, &Options { movement, stage: super::Stage::Off, ..Options::default() }, 48_000);
+    let (with, without) = (held(true), held(false));
+    let power = |x: &[f32]| x.iter().map(|v| f64::from(v * v)).sum::<f64>();
+    let moved = with.iter().zip(&without).map(|(a, b)| a - b).collect::<Vec<_>>();
+    let far = 10.0 * (power(&moved) / power(&without)).log10();
+    let louder = 10.0 * (power(&with) / power(&without)).log10();
+    assert!((-30.0..-6.0).contains(&far) && louder.abs() < 0.3, "{far} {louder}");
+}
+
+/// A module of one sample that clicks once each time it goes round.
+fn clicking() -> Song {
+    let mut b = vec![0u8; 20 + 31 * 30];
+    let words = |b: &mut Vec<u8>, at: usize, v: [u16; 4]| for (i, w) in v.into_iter().enumerate() {
+        b[at + 2 * i..][..2].copy_from_slice(&w.to_be_bytes());
+    };
+    // Length, volume, where the loop begins and how long it is, all but the volume in words.
+    words(&mut b, 20 + 22, [3000, 64, 1000, 2000]);
+    b.extend([1, 127]);
+    b.extend([0; 128]);
+    b.extend(b"M.K.");
+    let mut notes = [0u8; 1024];
+    // Sample 1 at period 428, once.
+    notes[..4].copy_from_slice(&[0x01, 0xac, 0x10, 0]);
+    b.extend(notes);
+    b.extend((0..6000).map(|i| ((f64::from(i) * std::f64::consts::TAU * 80.4 / 4000.0).sin() * 100.0).round() as i8 as u8));
+    Song::load(&b).unwrap()
+}
+
+/// The parts of Enhanced that can be chosen one by one do what they say, and nothing at all to the other modes.
+#[test]
+fn what_can_be_turned_off_is_for_enhanced_alone() {
+    let none = Options { movement: false, variation: false, placed: false, clean_loops: false, max_seconds: 3.0, ..Options::default() };
+    let songs = [song("demo.s3m"), clicking(), song("demo.mod")];
+    let chairs = super::analyse(&songs[2], 0).chairs;
+    for (s, choices) in [(0, [Options { variation: true, ..none }, Options { placed: true, ..none }]), (1, [Options { clean_loops: true, ..none }, none]), (2, [Options { chairs, ..none }, none])] {
+        for mode in Mode::ALL {
+            let plain = super::render(&songs[s], mode, &none);
+            for (i, o) in choices.iter().enumerate() {
+                let new = super::render(&songs[s], mode, o);
+                assert!(new.len() == plain.len() && (new == plain) == (mode != Mode::Enhanced || s > 0 && i == 1), "{mode:?} {s} {i}");
+                let power = |x: &[[f32; 2]]| x.iter().flatten().map(|v| f64::from(v * v)).sum::<f64>();
+                let louder = 10.0 * (power(&new) / power(&plain)).log10();
+                assert!(louder.abs() < 0.3, "{louder} dB louder {s} {i}");
+            }
+        }
+    }
+    // The clicks are gone. Neither room nor stage, so that they stand alone.
+    let bend = |clean_loops| {
+        let x = super::render(&songs[1], Mode::Enhanced, &Options { clean_loops, room: 0.0, stage: super::Stage::Off, ..none });
+        x[24_000..].windows(3).map(|w| (w[0][0] - 2.0 * w[1][0] + w[2][0]).abs()).fold(0.0, f32::max)
+    };
+    let (before, after) = (bend(false), bend(true));
+    assert!(after < before * 0.4, "{before} {after}");
+}
+
+/// Jumping into a song sounds the same as having listened that far.
+#[test]
+fn seeking_changes_nothing() {
+    for name in ["demo4.aon", "demo8.aon", "demo4.ml", "demo8.ml", "demo.fc", "demo.tfx", "seven.tfx", "atari.tfx", "demo.mod", "demo.ahx", "demo.it", "demo.xm", "demo.s3m", "fm.s3m"] {
+        let song = song(name);
+        let o = Options::default();
+        let play = |to: f64, from: f64| {
+            let (mut p, mut block, mut out) = (Player::new(&song, Mode::Original, &o), super::Block::default(), Vec::new());
+            if from > 0.0 {
+                p.seek(from);
+            }
+            let start = (p.time() * 48_000.0).round() as usize;
+            while p.time() < to && p.next_block(&mut block) {
+                out.extend_from_slice(&block.frames);
+            }
+            (start, out)
+        };
+        let (_, whole) = play(6.0, 0.0);
+        let (start, part) = play(6.0, 4.0);
+        // The capacitors at the sockets take a while to settle.
+        let skip = 36_000;
+        let (mut wrong, mut all) = (0.0, 0.0);
+        for (a, b) in whole[start + skip..].iter().zip(&part[skip..]) {
+            wrong += (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2);
+            all += a[0].powi(2) + a[1].powi(2);
+        }
+        let db = 10.0 * (wrong / all).log10();
+        assert!(db < -50.0, "{name}: {db:.1} dB apart");
+    }
+}
+
+/// Nor does it move anybody from the place that the song gave them.
+#[test]
+fn seeking_finds_everybody_in_their_places() {
+    // Without what goes on for long after a note.
+    let dry = Options { room: 0.0, movement: false, variation: false, strings: 0.0, body: 0.0, stage: super::Stage::Off, ..Options::default() };
+    for name in ["demo8.aon", "demo8.ml", "demo.fc", "demo.tfx", "demo.mod", "demo.ahx", "demo.it", "demo.xm", "demo.s3m"] {
+        let song = song(name);
+        let play = |from: f64, o: &Options| {
+            let (mut p, mut block, mut out) = (Player::new(&song, Mode::Enhanced, o), super::Block::default(), Vec::new());
+            p.seek(from);
+            let start = (p.time() * 48_000.0).round() as usize;
+            while p.time() < 6.0 && p.next_block(&mut block) {
+                out.extend_from_slice(&block.frames);
+            }
+            (start, out)
+        };
+        // How much stronger the right side is, a tenth of a second at a time, in dB.
+        let lean = |x: &[[f32; 2]]| {
+            let side = |s: usize| x.iter().map(|x| x[s] * x[s]).sum::<f32>() + 1e-6;
+            10.0 * (side(1) / side(0)).log10()
+        };
+        let off = |o: &Options| {
+            let ((_, whole), (start, part)) = (play(0.0, o), play(4.0, o));
+            whole[start + 24_000..].chunks_exact(4800).zip(part[24_000..].chunks_exact(4800)).map(|(a, b)| (lean(a) - lean(b)).abs()).fold(0.0, f32::max)
+        };
+        let o = Options { chairs: super::analyse(&song, 0).chairs, ..dry };
+        assert!(!o.chairs.none(), "{name}");
+        // The first notes after a jump are not quite the same without places either.
+        let (with, without) = (off(&o), off(&dry));
+        assert!(with < without + 0.2, "{name}: {with} dB, and {without} dB without places");
+    }
+}
+
+/// Nor does it in the seconds when a song that goes round is being faded out.
+#[test]
+fn jumping_into_the_fade_goes_on_fading() {
+    let song = song("demo.mod");
+    let o = Options { max_seconds: 6.0, ..Options::default() };
+    let play = |from: f64| {
+        let (mut p, mut block, mut out) = (Player::new(&song, Mode::Original, &o), super::Block::default(), Vec::new());
+        p.seek(from);
+        let start = p.frame();
+        while p.next_block(&mut block) {
+            out.extend_from_slice(&block.frames);
+        }
+        (start, out)
+    };
+    let (_, whole) = play(0.0);
+    let (start, part) = play(8.0);
+    assert!(whole.len() - start - part.len() < 2, "{} and {} from {start}", whole.len(), part.len());
+    let skip = 36_000;
+    let off = whole[start + skip..].iter().zip(&part[skip..]).map(|(a, b)| (a[0] - b[0]).abs()).fold(0.0, f32::max);
+    assert!(off < 0.003, "{off}");
+}
+
+struct Digest(u64);
+
+impl Digest {
+    fn add(&mut self, v: u64) {
+        self.0 = (self.0 ^ v).wrapping_mul(0x0100_0000_01b3).rotate_left(23);
+    }
+
+    fn stretch(&mut self, s: &Option<Stretch>) {
+        let Some(s) = s else { return self.add(1) };
+        self.add(s.len as u64);
+        s.data[s.start..s.start + s.len].iter().for_each(|v| self.add((v * 128.0) as i64 as u64));
+    }
+}
+
+/// Every period, volume, wave and mixed sample of these songs has been compared with the original players.
+/// If a change here is meant, compare again with the scripts before writing down the new numbers.
+#[test]
+fn the_chip_gets_the_same_numbers() {
+    let right: [(&str, u64); 63] = [
+        ("demo.ahx", 0xae73b9abbfe00eb5),
+        ("jumps.ahx", 0x8381fefc3c622497),
+        ("waves.ahx", 0x2ece4d4c10ec2d2a),
+        ("torture1.ahx", 0x001559ce93f5ec12),
+        ("torture2.ahx", 0xbde87503b1f42da7),
+        ("torture3.ahx", 0x321be8bb0fad0b90),
+        ("demo4.aon", 0x673d479ef39e73c6),
+        ("demo8.aon", 0xdff4baa2f5f8d684),
+        ("torture1.aon", 0xa5ae985ec0a590a0),
+        ("torture2.aon", 0xfc3da8720fb44139),
+        ("torture3.aon", 0xf70df1f4372953c3),
+        ("torture8.aon", 0x97a308829750a4ef),
+        ("odd.aon", 0x6c774f56007ab60e),
+        ("demo4.ml", 0xe9b94f7078718c9b),
+        ("demo8.ml", 0x0ab4a7d6761908a7),
+        ("torture1.ml", 0xe46aeebac82b4653),
+        ("torture2.ml", 0xa3c857171f65fb51),
+        ("torture3.ml", 0x7905dfd42e2069ed),
+        ("torture8.ml", 0xf9880c42f341bb22),
+        ("filter8.ml", 0x470a54ee569845ad),
+        ("demo.fc", 0x8ecd51f244ab67b6),
+        ("torture1.fc", 0xea32dd4300024eac),
+        ("torture2.fc", 0x65b79b639635e084),
+        ("torture3.fc", 0x0566819c31bfb948),
+        ("torture1.smod", 0x8bd2728b80de95c6),
+        ("torture2.smod", 0x1e7b1ad828cb8c4c),
+        ("torture3.smod", 0xd4877aa607d11a65),
+        ("demo.tfx", 0xbb1e77f302a3c532),
+        ("seven.tfx", 0x44d4a46a9882bdbc),
+        ("torture1.tfx", 0xc32dcdc4b6162997),
+        ("torture2.tfx", 0xf963d5d83be78e27),
+        ("torture3.tfx", 0x2bad709a0faee83e),
+        ("torture4.tfx", 0x20108b4c86d2e45e),
+        ("torture5.tfx", 0x9ce15da8450fa308),
+        ("torture7.tfx", 0x282a98e5569fe231),
+        ("torture8.tfx", 0x21ac4ab830d7e1e8),
+        ("demo.mod", 0x20f0caff41a81a1e),
+        ("torture1.mod", 0x1ac88d70d3d8b1e1),
+        ("torture2.mod", 0xd953907d50991482),
+        ("torture3.mod", 0x8d1e093ca6932839),
+        ("torture4.mod", 0xdcd22d4dbde7ba97),
+        ("star.mod", 0x88b47fa71be54e0e),
+        ("atari.tfx", 0x1da64ac8dc0d9d94),
+        ("torture9.tfx", 0x0242d7b15d646b60),
+        ("demo.it", 0xb0787eed94369172),
+        ("torture1.it", 0x8319a0ca9d5cfd1d),
+        ("torture2.it", 0x777be71ec43926e7),
+        ("torture3.it", 0xdae7ca1fdf479b53),
+        ("torture4.it", 0x7ee44a0d2ad0d1b0),
+        ("torture5.it", 0x1c9bfb7d3f0e55ae),
+        ("outside.it", 0xd9a532d1449c5eab),
+        ("demo.xm", 0x091cf08241d7b50c),
+        ("torture1.xm", 0x7aee89c038451c7a),
+        ("torture2.xm", 0xac854af3ed4f43ed),
+        ("torture3.xm", 0xe12643aa5a5082f1),
+        ("torture4.xm", 0x11c619f149457432),
+        ("eight.mod", 0xfa8a5526333f0e46),
+        ("demo.s3m", 0xf20fd0a613d846f4),
+        ("fm.s3m", 0x265c8281768bb8ec),
+        ("torture1.s3m", 0x997c43d8e9529fbd),
+        ("torture2.s3m", 0xf1cdf6942d49f207),
+        ("torture3.s3m", 0x47d8aabfe0677dc0),
+        ("torture4.s3m", 0x3190cc621a58d510),
+    ];
+    let found = right.map(|(name, _)| {
+        let song = song(name);
+        let mut f = front(&song, Mode::Original, &Quality::Live.grade(48_000), 0, 0);
+        let mut d = Digest(0xcbf2_9ce4_8422_2325);
+        for _ in 0..1150 {
+            let Some(clocks) = f.advance() else { break };
+            d.add(clocks);
+            if let Some((frames, _)) = f.finished() {
+                frames.iter().for_each(|f| d.add(u64::from(f[0] as u16) << 16 | u64::from(f[1] as u16)));
+                f.synth().into_iter().flatten().for_each(|v| d.add(*v as u64));
+                continue;
+            }
+            if f.exact() {
+                for (at, level) in f.levels().iter().flatten() {
+                    d.add(*at);
+                    // The volumes of the Atari's chip are powers, whose last digits are up to the computer.
+                    d.add(if song.atari() { (level * 4096.0).round() as u64 } else { level.to_bits().into() });
+                }
+                continue;
+            }
+            if f.mixer().is_some() {
+                f.mixed().iter().flatten().for_each(|v| d.add(v.to_bits().into()));
+                continue;
+            }
+            for r in f.regs() {
+                d.add(r.period.into());
+                d.add((r.volume * 64.0) as u64);
+                match &r.action {
+                    Action::Keep => d.add(2),
+                    Action::Stop => d.add(4),
+                    Action::Swap(s) => d.stretch(&Some(s.clone())),
+                    Action::Play { now, queued, then } => [now, queued, then].iter().for_each(|s| d.stretch(s)),
+                }
+            }
+        }
+        (name, d.0)
+    });
+    assert_eq!(found, right);
+}
+
+/// Songs with random damage, all the way to sound. The players have tests of their own that go through many
+/// more, but a real song once got past those and stopped the program where its waves were looked up.
+#[test]
+fn damaged_songs_never_stop_the_program() {
+    std::thread::scope(|t| for name in ["torture2.ahx", "torture1.aon", "torture8.aon", "torture1.ml", "torture8.ml", "torture1.fc", "torture1.smod", "torture1.tfx", "torture4.tfx", "torture7.tfx", "torture9.tfx", "torture1.mod", "torture4.mod", "torture1.it", "torture3.it", "torture4.it", "torture1.xm", "torture3.xm", "eight.mod", "torture1.s3m", "torture3.s3m", "torture4.s3m"] {
+        t.spawn(move || {
+            let mut seed = 7u32;
+            let mut random = move |below: usize| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 8) as usize % below
+            };
+            let good = std::fs::read(format!("{}/testdata/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            let mut played = 0;
+            for round in 0..100 {
+                let mut b = good.clone();
+                for _ in 0..1 + random(30) {
+                    let at = 4 + random(b.len() - 4);
+                    b[at] = random(256) as u8;
+                }
+                if round % 6 == 0 {
+                    b.truncate(random(good.len()));
+                }
+                let Ok(song) = Song::load(&b) else { continue };
+                played += 1;
+                let (mode, seconds) = [(Mode::Original, 8.0), (Mode::Original, 8.0), (Mode::Clean, 2.0), (Mode::Enhanced, 1.0)][round % 4];
+                let (mut p, mut block) = (Player::new(&song, mode, &Options { subsong: random(3), ..Options::default() }), super::Block::default());
+                let mut ticks = 0;
+                while p.time() < seconds && p.next_block(&mut block) {
+                    ticks += 1;
+                    assert!(ticks < 40_000, "{name} round {round} stands still");
+                    assert!(block.frames.iter().flatten().all(|v| v.is_finite()), "{name} round {round} {mode:?}");
+                }
+            }
+            assert!(played > 25, "only {played} of {name} still loaded");
+        });
+    });
+}

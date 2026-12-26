@@ -1,0 +1,508 @@
+//! Better sound out of 8-bit data.
+//!
+//! * `redraw` draws a plain curve through a short looped waveform. `curve::redraw` does
+//!   it better; this one remains to compare with.
+//! * `Sample` cleans a recorded sample and gives it back a treble. Rounding to
+//!   8 bits adds noise of known strength, which a Wiener filter can remove; the
+//!   missing top is grown from the octave below it. Its tones and its hiss fall
+//!   off as steeply as each of them does in the sample itself, so that breath and
+//!   bows stay breath and bows. Everything the sample held is kept as it was.
+use super::cycle::FINE;
+use super::dsp::{fft, windowed_sinc};
+use super::front::Stretch;
+use std::collections::HashMap;
+use std::f64::consts::{PI, TAU};
+use std::hash::Hash;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// One cycle, drawn with `FINE` points.
+pub fn redraw(x: &[f32]) -> Vec<f64> {
+    let n = x.len();
+    let at = |i: isize| f64::from(x[i.rem_euclid(n as isize) as usize]);
+    let slope = |i: isize| at(i + 1) - at(i);
+    // A jump stands out from the slopes on both sides of it.
+    let edge = |i: isize| {
+        let around = slope(i - 1).abs().max(slope(i + 1).abs()).max(slope(i - 2).abs().min(slope(i + 2).abs()));
+        slope(i).abs() > 0.12 && slope(i).abs() > 3.0 * around
+    };
+    let edges: Vec<bool> = (0..n as isize).map(edge).collect();
+    let is_edge = |i: isize| edges[i.rem_euclid(n as isize) as usize];
+    // The slope of the curve at a point, never taken across an edge.
+    let tangent = |i: isize| match (is_edge(i - 1), is_edge(i)) {
+        (false, false) => (at(i + 1) - at(i - 1)) / 2.0,
+        (true, false) => slope(i),
+        (false, true) => slope(i - 1),
+        (true, true) => 0.0,
+    };
+    (0..FINE)
+        .map(|k| {
+            // Each byte stands for the middle of its slot.
+            let t = (k as f64 + 0.5) / FINE as f64 * n as f64 - 0.5;
+            let i = t.floor() as isize;
+            let f = t - i as f64;
+            if is_edge(i) {
+                return if f < 0.5 { at(i) + tangent(i) * f } else { at(i + 1) - tangent(i + 1) * (1.0 - f) };
+            }
+            let (a, b, ta, tb) = (at(i), at(i + 1), tangent(i), tangent(i + 1));
+            let (f2, f3) = (f * f, f * f * f);
+            a * (2.0 * f3 - 3.0 * f2 + 1.0) + ta * (f3 - 2.0 * f2 + f) + b * (3.0 * f2 - 2.0 * f3) + tb * (f3 - f2)
+        })
+        .collect()
+}
+
+/// How much finer the restored sample is than the original.
+pub const UP: usize = 4;
+const N: usize = 512;
+const HOP: usize = N / 4;
+const HALF: usize = N / 2;
+/// Neighbours on each side that are judged together.
+const REGION: usize = 14;
+/// Neighbours on each side among which hiss is looked for, enough to reach the valley beside any tone but the lowest.
+const VALLEY: usize = 10;
+/// How much faster tones and hiss fall in the new treble than in the sample, and a little for what lies between.
+/// Tuned on recordings whose real top is known; see tools/src/bin/restoring.rs. Tones do not reach as high as hiss.
+const FALLS: [[f64; 2]; 2] = [[1.5, 0.1], [1.2, -0.2]];
+
+/// A restored sample. Its first part maps straight onto the original.
+pub struct Sample {
+    pub data: Arc<[f32]>,
+    /// How much of `data` is that first part.
+    pub first: usize,
+    pub looped: Option<Stretch>,
+    /// The same without the click where its loop is joined, if there is one.
+    pub mended: Option<Arc<Sample>>,
+}
+
+impl Sample {
+    /// With clean loops or without.
+    pub fn choose(self: &Arc<Self>, clean: bool) -> Arc<Self> {
+        self.mended.as_ref().filter(|_| clean).unwrap_or(self).clone()
+    }
+}
+
+/// A shorter loop is a tone, and whatever is sharp in it belongs to its colour.
+const LONG: usize = 1000;
+/// Points over which the end of a loop turns into what comes before its beginning, at most.
+const JOIN: usize = 64;
+/// How many times more sudden than usual a click is.
+const CLICK: f32 = 4.0;
+
+/// How sudden the step from the end of one stretch to the beginning of the next is, against what is usual in the loop.
+fn step(end: &[f32], start: &[f32], usual: f32) -> f32 {
+    let around: Vec<f32> = end[end.len() - 3..].iter().chain(&start[..3]).copied().collect();
+    around.windows(3).map(|w| (w[0] - 2.0 * w[1] + w[2]).abs()).fold(0.0, f32::max) / usual
+}
+
+/// The sample and its loop without the clicks, if it has any. Both stay as long as they were.
+fn mend(x: &[f32], l: &[f32], bits: u32) -> Option<(Vec<f32>, Vec<f32>)> {
+    if l.len() < LONG || x.len() < l.len() {
+        return None;
+    }
+    // Where in the sample the loop lies, for what comes before it is what its end has to turn into.
+    let begin = x.windows(l.len()).position(|w| w[..8] == l[..8] && w == l)?;
+    let join = JOIN.min(begin);
+    if join < 8 {
+        return None;
+    }
+    let usual = (l.windows(3).map(|w| (w[0] - 2.0 * w[1] + w[2]).powi(2)).sum::<f32>() / l.len() as f32).sqrt() + 1.6 / (1u32 << bits) as f32;
+    let before = &x[begin - join..begin];
+    let joined = |all: &[f32]| {
+        let clicks = step(all, l, usual);
+        let mut out = all.to_vec();
+        if clicks < CLICK {
+            return (out, false);
+        }
+        let end = &mut out[all.len() - join..];
+        let sum = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f32>();
+        // As loud on the way as at both ends, however much they have in common.
+        let common = (sum(end, before) / (sum(end, end) * sum(before, before) + 1e-9).sqrt()).clamp(0.0, 1.0);
+        for (i, (e, b)) in end.iter_mut().zip(before).enumerate() {
+            let t = (i as f32 + 1.0) / join as f32;
+            *e = (*e * (1.0 - t) + b * t) / (1.0 - 2.0 * t * (1.0 - t) * (1.0 - common)).sqrt();
+        }
+        let better = step(&out, l, usual) < clicks * 0.7;
+        (if better { out } else { all.to_vec() }, better)
+    };
+    let ((x, one), (l, other)) = (joined(x), joined(l));
+    (one || other).then_some((x, l))
+}
+
+/// What is known about a sample beforehand.
+#[derive(Debug, Clone, Copy)]
+pub struct Care {
+    pub bits: u32,
+    /// How much finer it becomes.
+    pub up: usize,
+}
+
+/// Restores 8-bit data, which goes on into `looped` for ever if there is one.
+pub fn restore(x: &[f32], looped: Option<&[f32]>) -> Sample {
+    restore_with(x, looped, Care { bits: 8, up: UP })
+}
+
+pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
+    let mended = looped.and_then(|l| mend(x, l, care.bits)).map(|(x, l)| Arc::new(as_it_is(&x, Some(&l), care)));
+    Sample { mended, ..as_it_is(x, looped, care) }
+}
+
+fn as_it_is(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
+    let up = care.up;
+    let Some(l) = looped.filter(|l| !l.is_empty()) else { return Sample { data: enhance(x, care).into(), first: x.len() * up, looped: None, mended: None } };
+    // Room before the loop for the filters to settle, and after it for the seam.
+    let turns = |len: usize| len.div_ceil(l.len());
+    let (lead, body) = (turns(N), turns(N));
+    let mut long = x.to_vec();
+    for _ in 0..lead + body + lead {
+        long.extend_from_slice(l);
+    }
+    let mut y = enhance(&long, care);
+    let start = (x.len() + lead * l.len()) * up;
+    let len = body * l.len() * up;
+    // The end of the loop runs into what came before its start.
+    let seam = (HOP * up).min(len / 2);
+    for i in 0..seam {
+        let t = (i as f32 + 0.5) / seam as f32;
+        let (at, before) = (start + len - seam + i, start - seam + i);
+        y[at] += (y[before] - y[at]) * t;
+    }
+    y.truncate(start + len);
+    let data: Arc<[f32]> = y.into();
+    Sample { looped: Some(Stretch { data: data.clone(), start, len }), first: x.len() * up, data, mended: None }
+}
+
+/// Restored samples of a song. It takes a while to make them, so they stay with the song and not with
+/// whoever plays it: a turn of a knob begins a new player.
+pub struct Kept<K>(Mutex<HashMap<K, Arc<OnceLock<Arc<Sample>>>>>);
+
+impl<K> Default for Kept<K> {
+    fn default() -> Self {
+        Self(Mutex::default())
+    }
+}
+
+impl<K: Eq + Hash> Kept<K> {
+    /// If somebody else is making it right now, this waits for it.
+    pub fn get(&self, key: K, make: impl FnOnce() -> Sample) -> Arc<Sample> {
+        let place = self.0.lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_default().clone();
+        place.get_or_init(|| Arc::new(make())).clone()
+    }
+}
+
+impl<K: Copy + Eq + Hash + Send + Sync + 'static> Kept<K> {
+    /// Makes all of these in the background, so that no sound has to wait for it when its time comes. It goes on
+    /// for as long as somebody keeps what this returns.
+    #[must_use]
+    pub fn prepare(self: &Arc<Self>, all: Vec<K>, make: impl Fn(K) -> Sample + Send + Sync + 'static) -> Arc<()> {
+        let wanted = Arc::new(());
+        const HANDS: usize = 4;
+        let next = Arc::new(AtomicUsize::new(0));
+        let (all, make) = (Arc::new(all), Arc::new(make));
+        for _ in 0..HANDS.min(all.len()) {
+            let (kept, next, all, make, wanted) = (self.clone(), next.clone(), all.clone(), make.clone(), Arc::downgrade(&wanted));
+            std::thread::spawn(move || {
+                while let Some(&key) = all.get(next.fetch_add(1, Ordering::Relaxed)).filter(|_| wanted.strong_count() > 0) {
+                    // If this fails, it fails again where the song is played, and is dealt with there.
+                    crate::guarded(|| kept.get(key, || make(key))).ok();
+                }
+            });
+        }
+        wanted
+    }
+}
+
+/// A loop on `UP` times as many points and otherwise as it was.
+pub fn smooth(x: &[f32]) -> Vec<f32> {
+    const TAPS: usize = 32;
+    let kernels: Vec<Vec<f64>> = (0..UP).map(|p| {
+        let k: Vec<f64> = (0..TAPS).map(|i| windowed_sinc(i as f64 - (TAPS / 2 - 1) as f64 - p as f64 / UP as f64, (TAPS / 2) as f64, 0.47)).collect();
+        let sum: f64 = k.iter().sum();
+        k.into_iter().map(|v| v / sum).collect()
+    }).collect();
+    // Enough of it on both sides, however short it is.
+    let around: Vec<f64> = (0..x.len() + TAPS).map(|i| f64::from(x[(i + x.len() * TAPS - (TAPS / 2 - 1)) % x.len()])).collect();
+    (0..x.len() * UP).map(|k| kernels[k % UP].iter().zip(&around[k / UP..]).map(|(a, b)| a * b).sum::<f64>() as f32).collect()
+}
+
+/// How often the sample repeats itself, in cycles per point; `None` for noise.
+pub fn pitch(x: &[f32]) -> Option<f64> {
+    const M: usize = 4096;
+    // A little way in, past the attack.
+    let x = &x[(x.len() / 8).min(1000)..];
+    let x = &x[..x.len().min(M / 2)];
+    // Noise repeats itself by chance if there is little of it.
+    if x.len() < 200 {
+        return None;
+    }
+    let repeats = |x: &mut dyn Iterator<Item = f64>| {
+        let mut a: Vec<(f64, f64)> = x.map(|v| (v, 0.0)).collect();
+        a.resize(M, (0.0, 0.0));
+        fft(&mut a, false);
+        a.iter_mut().for_each(|v| *v = (v.0 * v.0 + v.1 * v.1, 0.0));
+        fft(&mut a, true);
+        a
+    };
+    let window = |i: usize| (PI * (i as f64 + 0.5) / x.len() as f64).sin().powi(2);
+    let mut both = [repeats(&mut x.iter().enumerate().map(|(i, &v)| f64::from(v) * window(i))), repeats(&mut (0..x.len()).map(window))];
+    // The window makes later repeats look worse than they are (Boersma).
+    let [sound, own] = &mut both;
+    let r: Vec<f64> = sound.iter().zip(own).take(x.len() / 2).map(|(r, w)| r.0 / w.0).collect();
+    let start = r.iter().position(|&v| v < 0.0)?;
+    // Where a repeat really lies, for that is between two points, and how good it is.
+    let summit = |at: usize| {
+        let (before, after) = (r[at - 1], r[at + 1]);
+        let bend = before - 2.0 * r[at] + after;
+        let aside = if bend < 0.0 { 0.5 * (before - after) / bend } else { 0.0 };
+        (at as f64 + aside, r[at] - 0.25 * (before - after) * aside)
+    };
+    let tops: Vec<(f64, f64)> = (start.max(2)..r.len() - 1).filter(|&i| r[i] >= r[i - 1] && r[i] >= r[i + 1]).map(summit).collect();
+    let best = tops.iter().map(|t| t.1).fold(0.6 * r[0], f64::max);
+    // What repeats itself does so after two and three rounds as well, so the first good one counts.
+    let mut period = tops.iter().find(|t| t.1 > 0.9 * best && t.1 > 0.6 * r[0])?.0;
+    // The later ones tell it more exactly.
+    for turns in [2.0, 4.0, 8.0, 16.0, 32.0] {
+        let reach = (period / 4.0).min(2.0);
+        let Some(t) = tops.iter().find(|t| (t.0 - period * turns).abs() < reach && t.1 > 0.3 * r[0]) else { break };
+        period = t.0 / turns;
+    }
+    Some(1.0 / period)
+}
+
+fn enhance(x: &[f32], Care { bits, up }: Care) -> Vec<f32> {
+    let window: Vec<f64> = (0..N).map(|i| (PI * (i as f64 + 0.5) / N as f64).sin().powi(2)).collect();
+    // Rounding noise: a twelfth of a step squared, over the window.
+    let noise = (2.0 / f64::from(bits).exp2()).powi(2) / 12.0 * window.iter().map(|w| w * w).sum::<f64>();
+    // Grow the top in whole harmonics, or it would clash with the note.
+    let quarter = (HALF / 2) as f64;
+    let shift = pitch(x).map(|p| p * N as f64).map_or(quarter, |f0| if f0 < quarter { (quarter / f0).round() * f0 } else { quarter });
+    let whole = shift.round() as usize;
+    let mut out = vec![0.0f64; (x.len() + 2 * N) * up];
+    // What was left of each frequency a moment ago, in units of the noise.
+    let mut before = vec![0.0f64; HALF + 1];
+    let mut region = vec![0.0f64; HALF + 1];
+    // Of the tones and of the hiss.
+    let mut tilts = [0.0f64; 2];
+    for (frame, at) in (0..x.len() + N).step_by(HOP).enumerate() {
+        let mut a: Vec<(f64, f64)> = (0..N).map(|i| {
+            let v = (at + i).checked_sub(N).and_then(|k| x.get(k)).copied().unwrap_or(0.0);
+            (f64::from(v) * window[i], 0.0)
+        }).collect();
+        fft(&mut a, false);
+        let mut s = vec![(0.0, 0.0); N * up];
+        let power: Vec<f64> = a[..=HALF].iter().map(|v| (v.0 * v.0 + v.1 * v.1) / noise).collect();
+        // Rounding a pure tone gives false overtones rather than hiss. They stand out one by one,
+        // but a whole region together is no louder than the noise would be.
+        let mut sums = vec![0.0; HALF + 2];
+        for k in 0..=HALF {
+            sums[k + 1] = sums[k] + power[k];
+        }
+        for k in 0..=HALF {
+            let (lo, hi) = (k.saturating_sub(REGION), (k + REGION + 1).min(HALF + 1));
+            let now = (sums[hi] - sums[lo]) / (hi - lo) as f64;
+            region[k] = now.max(region[k] * 0.6 + now * 0.4);
+        }
+        for k in 0..=HALF {
+            // Noise jumps about; music goes on from one moment to the next (Ephraim and Malah),
+            // or lifts a whole neighbourhood at once.
+            let near = &power[k.saturating_sub(2)..(k + 3).min(HALF + 1)];
+            let burst = near.iter().sum::<f64>() / near.len() as f64 - 2.5;
+            let music = (0.94 * before[k] + 0.06 * (power[k] - 1.0)).max(burst).max(0.0);
+            let gain = (music / (1.0 + music) * ((region[k] - 1.3) / 1.7).clamp(0.0, 1.0)).max(0.02);
+            before[k] = gain * gain * power[k];
+            s[k] = (a[k].0 * gain, a[k].1 * gain);
+        }
+        let level: Vec<f64> = s[..=HALF].iter().map(|v| v.0 * v.0 + v.1 * v.1).collect();
+        // Hiss fills the valleys between the tones, and what stands above it is tone. The average of hiss is 1.44
+        // times what lies in the middle.
+        let hiss: Vec<f64> = (0..=HALF).map(|k| {
+            let mut near = level[k.saturating_sub(VALLEY).min(HALF - 3)..(k + VALLEY + 1).min(HALF - 2)].to_vec();
+            let middle = near.len() / 2;
+            (*near.select_nth_unstable_by(middle, f64::total_cmp).1 * 1.44).min(level[k])
+        }).collect();
+        // How fast each kind falls towards the top of the sample, per octave.
+        let tones: Vec<f64> = level.iter().zip(&hiss).map(|(all, hiss)| all - hiss).collect();
+        let band = |x: &[f64], from: usize, to: usize| x[from..to].iter().sum::<f64>() / (to - from) as f64 + 1e-12;
+        for (tilt, kind) in tilts.iter_mut().zip([&tones, &hiss]) {
+            let falling = (band(kind, HALF * 3 / 4, HALF - 4) / band(kind, HALF * 3 / 8, HALF / 2)).sqrt().clamp(0.01, 0.6);
+            *tilt += (falling - *tilt) * if frame == 0 { 1.0 } else { 0.4 };
+        }
+        let source: Vec<(f64, f64)> = s[..HALF - 2].to_vec();
+        let mut top = HALF - 2;
+        let mut round = 1;
+        while top < HALF * up - 2 && whole > 0 {
+            // The upper half of the band, moved up by whole harmonics once more.
+            let turn = TAU * (shift * (round * HOP * frame) as f64 / N as f64).fract();
+            let (sin, cos) = turn.sin_cos();
+            let from = top;
+            while top < HALF * up - 2 {
+                let Some(from) = top.checked_sub(whole * round).filter(|k| *k < source.len()) else { break };
+                let v = source[from];
+                let octaves = (top as f64 / (HALF as f64 * 0.75)).log2();
+                let hissing = (hiss[from] / (level[from] + 1e-12)).sqrt();
+                let [tone, hiss] = [0, 1].map(|i| tilts[i].powf(octaves * FALLS[i][0] + FALLS[i][1]));
+                let gain = tone * (1.0 - hissing) + hiss * hissing;
+                s[top] = ((v.0 * cos - v.1 * sin) * gain, (v.0 * sin + v.1 * cos) * gain);
+                top += 1;
+            }
+            if top == from {
+                break;
+            }
+            round += 1;
+        }
+        s[0].1 = 0.0;
+        for k in 1..HALF * up {
+            s[N * up - k] = (s[k].0, -s[k].1);
+        }
+        fft(&mut s, true);
+        for (i, v) in s.iter().enumerate() {
+            // Two such windows on top of each other add up to 1.5.
+            let w = (PI * (i as f64 + 0.5 * up as f64) / (N * up) as f64).sin().powi(2);
+            out[at * up + i] += v.0 / N as f64 * w / 1.5;
+        }
+    }
+    out[N * up..(N + x.len()) * up].iter().map(|&v| v as f32).collect()
+}
+
+/// What a sample is like, in cycles per point.
+#[derive(Debug, Clone, Copy)]
+pub struct Heard {
+    /// Average pitch of all that is heard in it.
+    pub bright: f64,
+    /// The note it holds; 0 for noise.
+    pub tone: f64,
+}
+
+pub fn listen(x: &[f32]) -> Heard {
+    // The balance point of a spectrum follows from how fast the wave moves.
+    let power: f64 = x.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>() + 1e-9;
+    let moved: f64 = x.windows(2).map(|w| f64::from(w[1] - w[0]).powi(2)).sum();
+    Heard { bright: (moved / power).sqrt() / TAU, tone: pitch(x).unwrap_or(0.0) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn redrawing_keeps_edges_and_smooths_slopes() {
+        let square: Vec<f32> = (0..32).map(|i| if i < 16 { 0.5 } else { -0.5 }).collect();
+        assert!(redraw(&square).iter().all(|v| (v.abs() - 0.5).abs() < 1e-9));
+        let sine: Vec<f32> = (0..32).map(|i| ((i as f64 + 0.5) / 32.0 * TAU).sin() as f32).collect();
+        for (k, v) in redraw(&sine).iter().enumerate() {
+            assert!((v - ((k as f64 + 0.5) / FINE as f64 * TAU).sin()).abs() < 0.002);
+        }
+        let saw: Vec<f32> = (0..32).map(|i| (i as f32 + 0.5) / 16.0 - 1.0).collect();
+        for (k, v) in redraw(&saw).iter().enumerate() {
+            assert!((v - ((k as f64 + 0.5) / FINE as f64 * 2.0 - 1.0)).abs() < 1e-6, "{k} {v}");
+        }
+    }
+
+    #[test]
+    fn a_loop_that_clicks_is_mended_and_others_are_left_alone() {
+        let tone = |turns: f64| (0..6000).map(|i| ((i as f64 * TAU * turns / 4000.0).sin() * 90.0 + (i as f64 * TAU * 3.0 * turns / 4000.0).cos() * 20.0).round() as f32 / 128.0).collect::<Vec<f32>>();
+        // One goes round a whole number of times in 4000 points, and one does not.
+        for (turns, clicks) in [(80.0, false), (80.4, true)] {
+            let x = tone(turns);
+            let l = &x[2000..];
+            let made = mend(&x, l, 8);
+            assert_eq!(made.is_some(), clicks, "{turns}");
+            let s = Arc::new(restore(&x, Some(l)));
+            assert_eq!(s.mended.is_some(), clicks);
+            assert!(Arc::ptr_eq(&s.choose(false), &s));
+            let Some((y, m)) = made else { continue };
+            assert!(y.len() == x.len() && m.len() == l.len() && y[..x.len() - JOIN] == x[..x.len() - JOIN] && m[..l.len() - JOIN] == l[..l.len() - JOIN]);
+            // What is above the tone, for as long as it takes to go round twice.
+            let hiss = |s: &Sample| {
+                let l = s.looped.as_ref().unwrap();
+                let at = |i: usize| l.data[l.start + i % l.len];
+                (0..l.len).map(|i| (at(i + 2 * UP) - 2.0 * at(i + UP) + at(i)).abs()).fold(0.0, f32::max)
+            };
+            let (before, after) = (hiss(&s), hiss(&s.choose(true)));
+            println!("the sharpest bend was {before:.4}, and is {after:.4}");
+            assert!(after < before * 0.6);
+        }
+        // A short one is a tone.
+        let x = tone(80.4);
+        assert!(mend(&x, &x[5500..], 8).is_none());
+    }
+
+    #[test]
+    fn restoring_keeps_the_sample_and_lowers_the_noise() {
+        // A decaying tone, once clean and once rounded to 8 bits.
+        let clean: Vec<f32> = (0..8000).map(|i| (0.6 * (-(i as f64) / 1500.0).exp() * (i as f64 * 0.21).sin()) as f32).collect();
+        let rough: Vec<f32> = clean.iter().map(|v| (v * 128.0).round() / 128.0).collect();
+        let y = restore(&rough, None);
+        let error = |f: &dyn Fn(usize) -> f32| (600..7400).map(|i| f64::from(f(i) - clean[i]).powi(2)).sum::<f64>().sqrt();
+        let (was, is) = (error(&|i| rough[i]), error(&|i| y.data[i * UP]));
+        assert!(is < was * 0.75, "{was} {is}");
+    }
+
+    #[test]
+    fn the_pitch_is_told_exactly() {
+        for period in [9.37, 23.61, 50.2, 101.7, 203.4] {
+            let x: Vec<f32> = (0..6000).map(|i| (1..5).map(|h| (0.2 / h as f64 * (i as f64 * TAU * h as f64 / period).sin()) as f32).sum()).collect();
+            let cents = 1200.0 * (pitch(&x).unwrap() * period).log2();
+            assert!(cents.abs() < 3.0, "{period}: {cents} cents");
+        }
+        assert!(pitch(&hiss(6000, 1.0)).is_none() && pitch(&[]).is_none() && pitch(&[0.0; 5000]).is_none());
+    }
+
+    /// The same every time.
+    fn hiss(n: usize, loud: f32) -> Vec<f32> {
+        let mut seed = 1u32;
+        (0..n).map(|_| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed as i32 as f32) / i32::MAX as f32 * loud
+        }).collect()
+    }
+
+    #[test]
+    fn breath_stays_breath_in_the_new_treble() {
+        const LONG: usize = 4096;
+        // How far tones stand above what is between them, in dB, in the octave above the old top.
+        let stand = |breath: f32| {
+            let noise = hiss(8000, breath);
+            let x: Vec<f32> = (0..8000).map(|i| {
+                let tone: f64 = (1..=20).map(|h| (i as f64 * TAU * h as f64 / 40.0 + (h * h) as f64).sin() / h as f64).sum();
+                (((tone * 0.25) as f32 + noise[i]) * 127.0).round() / 128.0
+            }).collect();
+            let y = restore(&x, None).data;
+            let mut a: Vec<(f64, f64)> = (0..LONG).map(|i| (f64::from(y[12_000 + i]) * (PI * i as f64 / LONG as f64).sin().powi(2), 0.0)).collect();
+            fft(&mut a, false);
+            let mut top: Vec<f64> = a[LONG / 8 + LONG / 64..LONG / 4].iter().map(|v| v.0 * v.0 + v.1 * v.1).collect();
+            top.sort_by(f64::total_cmp);
+            (10.0 * (top[top.len() - 1] / top[top.len() / 2]).log10(), top.iter().sum::<f64>())
+        };
+        let ((clean, _), (breathy, loud)) = (stand(0.0), stand(0.15));
+        assert!(clean > 30.0 && breathy < 20.0 && loud > 1.0, "{clean} {breathy} {loud}");
+    }
+
+    #[test]
+    fn a_sine_grows_no_treble_and_odd_samples_do_no_harm() {
+        let x: Vec<f32> = (0..8000).map(|i| ((0.8 * (i as f64 * TAU / 50.0).sin() * 128.0).round() / 128.0) as f32).collect();
+        let y = restore(&x, None).data;
+        let mut a: Vec<(f64, f64)> = (0..4096).map(|i| (f64::from(y[12_000 + i]) * (PI * i as f64 / 4096.0).sin().powi(2), 0.0)).collect();
+        fft(&mut a, false);
+        let power = |from: usize, to: usize| a[from..to].iter().map(|v| v.0 * v.0 + v.1 * v.1).sum::<f64>();
+        let top = 10.0 * (power(540, 2048) / power(0, 512)).log10();
+        assert!(top < -50.0, "{top}");
+        for x in [vec![], vec![0.5], vec![1.0, -1.0], vec![1.0; 5], vec![-1.0; 3000], (0..3000).map(|i| if i % 2 == 0 { 1.0 } else { -1.0 }).collect()] {
+            for (bits, up) in [(8, 4), (16, 2)] {
+                for l in [None, Some(&x[..])] {
+                    let y = restore_with(&x, l, Care { bits, up });
+                    let most = y.data.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+                    assert!(y.first == x.len() * up && most < 4.0, "{} points, loop {}, {bits} bits: {most}", x.len(), l.is_some());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn loops_meet_without_a_click() {
+        let x: Vec<f32> = (0..2000).map(|i| (0.7 * (i as f64 * TAU / 50.0).sin()) as f32).collect();
+        let y = restore(&x, Some(&x[..100]));
+        let l = y.looped.unwrap();
+        let (last, first) = (l.data[l.start + l.len - 1], l.data[l.start]);
+        assert!((last - first).abs() < 0.05, "{last} {first}");
+    }
+}

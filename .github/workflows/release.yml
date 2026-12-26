@@ -1,0 +1,61 @@
+# Push a tag such as v0.1.0, and both systems are tested and packed into a draft release.
+# Nobody sees a draft before someone presses Publish on GitHub.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    # A program needs the C library it was built with, or a newer one. This has 2.34, from 2021, so the program
+    # runs on Debian 12, Ubuntu 22.04, Fedora 35 and later.
+    container: almalinux:9
+    timeout-minutes: 90
+    steps:
+      - run: dnf install -y gcc pkgconf-pkg-config alsa-lib-devel tar gzip findutils diffutils binutils git
+      - uses: actions/checkout@v7
+      - name: The tag and Cargo.toml must agree
+        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+      - name: Install Rust
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: sh scripts/build.sh --test
+      - run: sh scripts/package.sh
+      - name: It must not need a newer C library
+        run: |
+          newest=$(objdump -T target/release/wavelodia-gui target/release/wavelodia | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+          echo "$newest"
+          test "$(printf '%s\nGLIBC_2.34\n' "$newest" | sort -V | tail -1)" = GLIBC_2.34
+      - uses: actions/upload-artifact@v7
+        with: { name: linux, path: dist/, if-no-files-found: error }
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+      - run: scripts\build.ps1 -Test
+      - run: scripts\package.ps1
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: dist/, if-no-files-found: error }
+
+  draft:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: dist, merge-multiple: true }
+      - name: Make a draft with what CHANGELOG.md says about this version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '/^## /{on=($2==v)} on&&!/^## /' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Wavelodia ${GITHUB_REF_NAME#v}" --notes-file notes.md dist/*

@@ -1,0 +1,1470 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! The window.
+mod better;
+mod colour;
+mod keeper;
+mod last;
+mod loading;
+mod logo;
+mod oklch;
+mod scope;
+mod songs;
+#[cfg(windows)]
+mod taskbar;
+mod text;
+mod widgets;
+
+use eframe::egui::{self, Align, Align2, Color32, FontFamily, FontId, Key, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
+use wavelodia::preset::{self, Preset, Sound};
+use wavelodia::engine::{Amiga, Mode, Stage, Options, Player, Block, Quality, file_gain};
+use wavelodia::live::{FULL_RATE, Live, Order};
+use wavelodia::{file, guarded};
+use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use better::{Better, PARTS};
+use keeper::Keeper;
+use loading::{Loaded, Loading, Outcome};
+use logo::Picture;
+use songs::{Reading, Row, Songs};
+use widgets::Sign;
+
+/// Where it is written down what played last, and which enhancements are on.
+const KEPT: [&str; 2] = ["last", "enhancements"];
+
+/// What to do with a chosen file.
+enum Wish {
+    Song,
+    Folder,
+    Save(Box<Render>),
+}
+
+/// Dialogs run beside the window. On some desktops it is taken for dead if it stops for one.
+struct Asked {
+    /// Nothing if there could be no dialog.
+    answer: std::sync::mpsc::Receiver<Option<Option<PathBuf>>>,
+    wish: Wish,
+}
+
+/// What an export will be of, whatever has begun to play since.
+struct Render {
+    /// The type of file that was asked for.
+    kind: &'static str,
+    song: Arc<wavelodia::Song>,
+    from: PathBuf,
+    mode: Mode,
+    seconds: f64,
+    options: Options,
+}
+
+#[derive(Default)]
+struct Export {
+    /// Thousandths done.
+    done: AtomicU32,
+    stop: AtomicBool,
+    result: Mutex<Option<Result<PathBuf, String>>>,
+}
+
+struct App {
+    live: Result<Live, String>,
+    loaded: Option<Loaded>,
+    /// The one that comes when it is ready, and the one after this, made ready in good time.
+    loading: Option<Loading>,
+    next: Option<Loading>,
+    songs: Songs,
+    /// A folder that is being looked through.
+    reading: Option<Reading>,
+    /// Whether to play what is found there.
+    then_play: bool,
+    /// How far down the list is, and whether to go to the song that plays.
+    list: f32,
+    reveal: bool,
+    mode: Mode,
+    options: Options,
+    /// Those that came with the program, then the user's own.
+    presets: Vec<Preset>,
+    preset: usize,
+    /// What is typed as the name of a new one.
+    name: String,
+    /// The logo in the header, and in larger size where there is room.
+    icon: Picture,
+    title: Picture,
+    mark: Picture,
+    large_title: Picture,
+    /// Whether the dialog about the program is open.
+    about: bool,
+    /// What will be opened next time, unless this window is only here for a picture.
+    /// Write down what plays, and which enhancements are chosen, unless this is only a trial.
+    keepers: Option<[Keeper; 2]>,
+    /// The song that is on its way is not to play before someone asks for it.
+    quiet: bool,
+    /// The scale of the screen that the window's icons were made for.
+    #[cfg(windows)]
+    scale: f32,
+    better: Better,
+    repeat: bool,
+    /// How many times a recording had been all through when Repeat was turned off. The time it is on is its last.
+    passes: u32,
+    volume: f32,
+    playing: bool,
+    held: Option<f32>,
+    scopes: scope::Scopes,
+    export: Option<Arc<Export>>,
+    /// The quality of files.
+    finish: Quality,
+    message: Option<(String, f64)>,
+    /// A file dialog to be opened when the window is at hand, and the one that is open.
+    wish: Option<(rfd::FileDialog, Wish)>,
+    asked: Option<Asked>,
+    /// When to look for a sound card again, and where in the song it went away.
+    again: f64,
+    left_at: f64,
+    /// Writes a picture of itself here and closes; for testing.
+    shot: Option<(PathBuf, f64)>,
+    /// Clicks to make by itself, one a second; for testing.
+    clicks: Vec<egui::Pos2>,
+    beat: u32,
+    /// Typed just before the last click; for testing.
+    typed: Option<String>,
+    /// Seconds from the last click to the picture; for testing.
+    wait: f64,
+    /// The longest the window stood still, in seconds; for testing.
+    still: f32,
+    /// Where the pictures begin, right of the song list.
+    left: f32,
+    /// How wide the song list is to be, if the window has room for it.
+    side: f32,
+}
+
+/// Lines that everything in the window keeps to: text on the left, the outer edge,
+/// and the width of the song list, which the name above it shares.
+const TEXT: f32 = 20.0;
+const EDGE: f32 = 14.0;
+const SIDE: f32 = 260.0;
+/// How wide the mark is where there is room for it.
+const MARK: f32 = 290.0;
+/// What the knobs and switches need beside the list.
+const CONTROLS: f32 = 811.0;
+
+/// The library for dialogs tells nobody but the log when there can be none.
+#[cfg(target_os = "linux")]
+mod failures {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static FAILED: AtomicBool = AtomicBool::new(false);
+    struct Log;
+    impl log::Log for Log {
+        fn enabled(&self, m: &log::Metadata) -> bool {
+            m.level() == log::Level::Error && m.target().starts_with("rfd")
+        }
+        fn log(&self, r: &log::Record) {
+            if self.enabled(r.metadata()) {
+                FAILED.store(true, Ordering::Relaxed);
+            }
+        }
+        fn flush(&self) {}
+    }
+    /// Since the last time this was asked.
+    pub fn any() -> bool {
+        // It is only refused if it is already there.
+        log::set_logger(&Log).map(|()| log::set_max_level(log::LevelFilter::Error)).ok();
+        FAILED.swap(false, Ordering::Relaxed)
+    }
+}
+#[cfg(not(target_os = "linux"))]
+mod failures {
+    pub fn any() -> bool {
+        false
+    }
+}
+
+fn clock(seconds: f64) -> String {
+    let s = seconds.max(0.0) as u64;
+    format!("{}:{:02}", s / 60, s % 60)
+}
+
+impl App {
+    fn new(cc: &eframe::CreationContext) -> Self {
+        style(&cc.egui_ctx);
+        let live = Live::new().map_err(|e| e.to_string());
+        let rate = live.as_ref().map_or(48_000, |l| l.rate);
+        let mut app = Self {
+            live,
+            loaded: None,
+            loading: None,
+            next: None,
+            songs: Songs::default(),
+            reading: None,
+            then_play: false,
+            list: 0.0,
+            reveal: false,
+            mode: Mode::Enhanced,
+            options: Options { rate, ..Options::default() },
+            presets: preset::built_in().into_iter().chain(preset::load()).collect(),
+            preset: 0,
+            name: String::new(),
+            icon: Picture::icon(),
+            title: Picture::name(),
+            mark: Picture::mark(),
+            large_title: Picture::name(),
+            about: false,
+            keepers: Some(KEPT.map(Keeper::new)),
+            quiet: false,
+            #[cfg(windows)]
+            scale: 0.0,
+            better: Better::default(),
+            repeat: false,
+            passes: 0,
+            volume: 0.8,
+            playing: false,
+            held: None,
+            scopes: scope::Scopes::new(4, rate, false),
+            export: None,
+            finish: Quality::Best,
+            message: None,
+            wish: None,
+            asked: None,
+            again: 3.0,
+            left_at: 0.0,
+            shot: None,
+            clicks: Vec::new(),
+            beat: 0,
+            typed: None,
+            wait: 1.0,
+            still: 0.0,
+            left: SIDE + EDGE,
+            side: SIDE,
+        };
+        // To try the window without hands: --shot FILE saves a picture of it (PPM) and tells how long it stood still,
+        // --click X,Y and --type TEXT do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
+        // --wait SECONDS, after --shot and --click, is how long to wait before the picture. --last, after --shot, opens
+        // what was played last and remembers what is played now, as without all these.
+        let mut args = std::env::args_os().skip(1);
+        while let Some(a) = args.next() {
+            if a == "--shot" {
+                app.shot = args.next().map(|p| (p.into(), 9.0));
+                app.keepers = None;
+            } else if a == "--last" {
+                app.keepers = Some(KEPT.map(Keeper::new));
+                app.recall(&cc.egui_ctx);
+            } else if a == "--click" {
+                let at: Vec<f32> = args.next().and_then(|s| s.into_string().ok()).unwrap_or_default().split(',').filter_map(|v| v.parse().ok()).collect();
+                if let [x, y] = at[..] {
+                    app.clicks.push(pos2(x, y));
+                }
+            } else if a == "--export" {
+                if let Some(l) = app.loading.take() {
+                    app.arrive(l.wait(), &cc.egui_ctx);
+                }
+                if let (Some(p), Some(r)) = (args.next(), app.render("flac", 96_000, true)) {
+                    app.export_to(p.into(), r, &cc.egui_ctx);
+                }
+            } else if a == "--wait" {
+                app.wait = args.next().and_then(|s| s.to_str()?.parse().ok()).unwrap_or(1.0);
+                app.shot = app.shot.take().map(|(p, _)| (p, 0.0));
+            } else if a == "--type" {
+                app.typed = args.next().and_then(|s| s.into_string().ok());
+            } else if a == "--size" {
+                let size: Vec<f32> = args.next().and_then(|s| s.into_string().ok()).unwrap_or_default().split('x').filter_map(|v| v.parse().ok()).collect();
+                if let [w, h] = size[..] {
+                    cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(w, h)));
+                }
+            } else {
+                app.take(Path::new(&a), &cc.egui_ctx);
+            }
+        }
+        if std::env::args_os().len() < 2 {
+            app.recall(&cc.egui_ctx);
+        }
+        if app.keepers.is_some() {
+            app.better = preset::kept(KEPT[1]).map(|t| Better::read(&t)).unwrap_or_default();
+        }
+        if let Ok(l) = &app.live {
+            l.volume(app.loudness());
+            if l.rate < FULL_RATE {
+                app.message = Some((text::LOW_RATE.into(), 30.0));
+            }
+        }
+        app
+    }
+
+    fn say(&mut self, ctx: &egui::Context, text: impl Into<String>) {
+        self.message = Some((text.into(), ctx.input(|i| i.time) + 6.0));
+    }
+
+    /// Opens what was played last, and waits.
+    fn recall(&mut self, ctx: &egui::Context) {
+        let Some(last) = last::Last::load() else { return };
+        self.look(&last.folder, last.deep, ctx);
+        self.then_play = false;
+        self.open(vec![last.song], ctx);
+        self.quiet = true;
+    }
+
+    /// Writes down what plays, for the next time.
+    fn remember(&mut self) {
+        if let (Some([k, _]), Some(l), Some(_)) = (&mut self.keepers, &self.loaded, self.songs.now) {
+            if let Some(last) = last::Last::new(&self.songs.root, self.songs.deep, &l.path).and_then(|l| l.write()) {
+                k.keep(last);
+            }
+        }
+    }
+
+    fn order(&self) -> Option<Order> {
+        let l = self.loaded.as_ref()?;
+        let options = Options { loops: if self.repeat { u32::MAX } else { self.passes }, max_seconds: if self.repeat || l.song.recorded() { f64::MAX } else { 3600.0 }, ..self.sound(l) };
+        Some(Order { song: l.song.clone(), mode: self.mode, options, gain: l.analysis.gain })
+    }
+
+    fn sound(&self, l: &Loaded) -> Options {
+        let o = Options { level: l.analysis.level, tuned: l.analysis.tuned, max_seconds: if l.song.recorded() { f64::MAX } else { self.options.max_seconds }, ..self.options };
+        self.better.on(o, &l.analysis)
+    }
+
+    /// Plays the first of these files that is a song, as soon as it is ready. What plays now goes on until then.
+    fn open(&mut self, paths: Vec<PathBuf>, ctx: &egui::Context) {
+        let Some(first) = paths.first() else { return };
+        // Shown at once.
+        self.songs.play(first);
+        (self.reveal, self.quiet) = (true, false);
+        let next = self.next.take().filter(|n| n.first == *first);
+        let ctx = ctx.clone();
+        self.loading = Some(next.unwrap_or_else(|| Loading::files(paths, move || ctx.request_repaint())));
+    }
+
+    /// Another tune of the same song.
+    fn choose(&mut self, tune: usize, ctx: &egui::Context) {
+        self.quiet = false;
+        let ctx = ctx.clone();
+        self.loading = self.loaded.as_ref().map(|l| Loading::tune(l, tune, move || ctx.request_repaint()));
+    }
+
+    /// A song is ready, or it turned out not to be one.
+    fn arrive(&mut self, o: Outcome, ctx: &egui::Context) {
+        self.loading = None;
+        let quiet = std::mem::take(&mut self.quiet);
+        // That the last song is gone is nothing to begin with.
+        if let Some(t) = o.trouble.filter(|_| !quiet) {
+            self.say(ctx, t);
+        }
+        if let Some(l) = o.loaded {
+            self.scopes = scope::Scopes::new(l.song.channels(l.tune), self.options.rate, l.song.recorded());
+            self.options.subsong = l.tune;
+            if !self.songs.play(&l.path) && !quiet {
+                // Those beside it.
+                self.look(l.path.parent().unwrap_or(Path::new("")), false, ctx);
+            }
+            self.reveal = true;
+            self.loaded = Some(l);
+            self.play(0.0);
+            if quiet {
+                self.toggle();
+            }
+            self.remember();
+        } else if let Some(l) = &self.loaded {
+            self.songs.play(&l.path);
+        }
+    }
+
+    /// Those from here on in the list, in case the first is no song after all.
+    fn from(&self, i: usize, by: isize) -> Vec<PathBuf> {
+        std::iter::successors(Some(i), |i| i.checked_add_signed(by)).map_while(|i| self.songs.files.get(i)).take(100).map(|f| f.path.clone()).collect()
+    }
+
+    /// How far into the song we are.
+    fn place(&self) -> f64 {
+        let Ok(live) = &self.live else { return self.left_at };
+        let time = live.state().time;
+        let seconds = self.loaded.as_ref().map_or(0.0, |l| l.seconds).max(0.1);
+        // Past the end it is fading out, or on its next time round.
+        if self.repeat { time % seconds } else { (time - f64::from(self.passes) * seconds).clamp(0.0, seconds) }
+    }
+
+    /// Opens the sound output again if it went away, if there was none, or if the system has another by now.
+    fn mend(&mut self, ctx: &egui::Context) {
+        if let Ok(l) = &self.live {
+            // The old one still plays, so there is no hurry if we have only just moved.
+            if !l.lost() && !(l.moved() && ctx.input(|i| i.time) >= self.again) {
+                return;
+            }
+        }
+        if let Ok(l) = &self.live {
+            // One that is over begins again.
+            self.left_at = if l.state().finished { 0.0 } else { self.place() };
+            // Closed before the next one is opened, for some cards have room for one only.
+            self.live = Err(text::GONE.into());
+        }
+        let now = ctx.input(|i| i.time);
+        ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        if now < self.again {
+            return;
+        }
+        self.again = now + 3.0;
+        let playing = self.playing;
+        self.live = Live::new().map_err(|e| e.to_string());
+        if let Ok(l) = &self.live {
+            l.volume(self.loudness());
+            self.options.rate = l.rate;
+            if l.rate < FULL_RATE {
+                self.message = Some((text::LOW_RATE.into(), now + 30.0));
+            }
+            if let Some(l) = &self.loaded {
+                self.scopes = scope::Scopes::new(l.song.channels(l.tune), self.options.rate, l.song.recorded());
+                let at = std::mem::take(&mut self.left_at);
+                self.play(at);
+                if !playing {
+                    self.toggle();
+                }
+            }
+        }
+    }
+
+    fn play(&mut self, from: f64) {
+        self.passes = 0;
+        if let (Ok(l), Some(order)) = (&self.live, self.order()) {
+            l.play(order, from);
+            self.playing = true;
+        } else if self.loaded.is_some() {
+            // As soon as there is a sound card.
+            (self.left_at, self.playing) = (from, true);
+        }
+    }
+
+    /// The sound has been changed; go on from here with it.
+    fn change(&self) {
+        if let (Ok(l), Some(order)) = (&self.live, self.order()) {
+            l.change(order);
+        }
+    }
+
+    fn toggle(&mut self) {
+        let Ok(l) = &self.live else {
+            self.playing = !self.playing && self.loaded.is_some();
+            return;
+        };
+        if l.state().finished {
+            self.play(0.0);
+        } else if self.loaded.is_some() {
+            self.playing = !self.playing;
+            l.pause(!self.playing);
+        }
+    }
+
+    fn step(&mut self, by: isize, ctx: &egui::Context) {
+        if let Some(i) = self.songs.now.and_then(|i| i.checked_add_signed(by)) {
+            self.open(self.from(i, by), ctx);
+        }
+    }
+
+    /// A song, or a folder with everything below it.
+    fn take(&mut self, path: &Path, ctx: &egui::Context) {
+        if path.is_dir() {
+            self.look(path, true, ctx);
+        } else {
+            self.open(vec![path.into()], ctx);
+        }
+    }
+
+    /// Looks for songs in a folder: with all below it to play them, or only there to list them.
+    fn look(&mut self, folder: &Path, deep: bool, ctx: &egui::Context) {
+        let ctx = ctx.clone();
+        self.then_play = deep;
+        self.reading = Some(Songs::look(folder.into(), deep, move || ctx.request_repaint()));
+    }
+
+    fn ask(&mut self, folder: bool) {
+        let dialog = rfd::FileDialog::new().set_title(if folder { text::OPEN_FOLDER_TITLE } else { text::OPEN_TITLE }).set_directory(&self.songs.root);
+        self.wish = Some(if folder {
+            (dialog, Wish::Folder)
+        } else {
+            #[cfg(windows)]
+            let dialog = dialog.add_filter(text::SONG_FILES, &songs::FORMATS).add_filter(text::ALL_FILES, &["*"]);
+            // Elsewhere SONG.MOD is no .mod. And "all files" would be those with a dot in their name, so it is better
+            // not to hide any: Amiga songs often have none.
+            (dialog, Wish::Song)
+        });
+    }
+
+    fn start_export(&mut self, kind: &'static str, rate: u32, headphones: bool) {
+        let (Some(l), Some(render)) = (&self.loaded, self.render(kind, rate, headphones)) else { return };
+        let stem = wavelodia::title(&l.path);
+        let name = format!("{stem} ({}{}).{kind}", self.mode.title(), if headphones { text::FOR_HEADPHONES } else { "" });
+        self.wish = Some((rfd::FileDialog::new().set_title(text::EXPORT_TITLE).add_filter(kind.to_uppercase(), &[kind]).set_file_name(name), Wish::Save(Box::new(render))));
+    }
+
+    /// Opens the dialog that was asked for, and does what the last one was for.
+    fn dialogs(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        if let Some((dialog, wish)) = self.wish.take().filter(|_| self.asked.is_none()) {
+            let dialog = dialog.set_parent(frame);
+            let (send, answer) = std::sync::mpsc::channel();
+            let how = match wish {
+                Wish::Song => rfd::FileDialog::pick_file,
+                Wish::Folder => rfd::FileDialog::pick_folder,
+                Wish::Save(_) => rfd::FileDialog::save_file,
+            };
+            self.asked = Some(Asked { answer, wish });
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                failures::any();
+                let chosen = how(dialog);
+                let there = chosen.is_some() || !failures::any();
+                send.send(there.then_some(chosen)).ok();
+                ctx.request_repaint();
+            });
+        }
+        let answer = match self.asked.as_ref().map(|a| a.answer.try_recv()) {
+            None | Some(Err(std::sync::mpsc::TryRecvError::Empty)) => return,
+            Some(a) => a.unwrap_or(None),
+        };
+        let Some(asked) = self.asked.take() else { return };
+        match (answer, asked.wish) {
+            (Some(Some(path)), Wish::Save(render)) => self.export_to(path, *render, ctx),
+            (Some(Some(path)), _) => self.take(&path, ctx),
+            (Some(None), _) => {}
+            (None, _) => self.say(ctx, text::NO_DIALOG),
+        }
+    }
+
+    fn render(&self, kind: &'static str, rate: u32, headphones: bool) -> Option<Render> {
+        let l = self.loaded.as_ref()?;
+        let options = Options { quality: self.finish, rate, headphones, loops: 0, ..self.sound(l) };
+        Some(Render { kind, song: l.song.clone(), from: l.path.clone(), mode: self.mode, seconds: l.seconds, options })
+    }
+
+    fn export_to(&mut self, mut path: PathBuf, r: Render, ctx: &egui::Context) {
+        // Not every desktop adds the type to a name without one. It has not asked about the longer name either.
+        if !path.extension().is_some_and(|e| ["wav", "flac"].iter().any(|k| e.eq_ignore_ascii_case(k))) {
+            path.as_mut_os_string().push(format!(".{}", r.kind));
+            if path.exists() {
+                self.say(ctx, format!("{} {}", path.file_name().unwrap_or_default().display(), text::EXISTS));
+                return;
+            }
+        }
+        // It is read as it plays, and would be gone.
+        if path.canonicalize().ok().is_some_and(|p| r.from.canonicalize().ok() == Some(p)) {
+            self.say(ctx, text::SAME_FILE);
+            return;
+        }
+        if let Some(e) = r.song.recorded().then(|| file::fits(r.seconds, r.options.rate).err()).flatten() {
+            self.say(ctx, e);
+            return;
+        }
+        let Render { song, mode, seconds, options, .. } = r;
+        let export = Arc::new(Export::default());
+        self.export = Some(export.clone());
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let made = guarded(|| {
+                let mut player = Player::new(&song, mode, &options);
+                let (mut all, mut block) = (Vec::new(), Block::default());
+                while player.next_block(&mut block) && !export.stop.load(Ordering::Relaxed) {
+                    all.extend_from_slice(&block.frames);
+                    export.done.store((player.time() / (seconds + 5.0) * 950.0) as u32, Ordering::Relaxed);
+                    ctx.request_repaint();
+                }
+                all
+            });
+            let result = made.and_then(|mut all| if export.stop.load(Ordering::Relaxed) {
+                Err(text::STOPPED.into())
+            } else {
+                let gain = file_gain(&song, mode, &all);
+                all.iter_mut().flatten().for_each(|s| *s *= gain);
+                file::write(&path, options.rate, &all).map(|()| path).map_err(|e| e.to_string())
+            });
+            *export.result.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
+            ctx.request_repaint();
+        });
+    }
+
+    fn header(&mut self, ui: &mut Ui) {
+        let r = ui.max_rect();
+        let p = ui.painter();
+        widgets::gradient(p, r.expand2(vec2(20.0, 12.0)), colour::oklch(0.29, 0.024, 275.0), colour::oklch(0.215, 0.022, 275.0));
+        // The display begins where the pictures below it do. Without a list there is still a logo to make room for, and
+        // beside a narrow list it is smaller.
+        let left = if self.left > 2.0 * EDGE { self.left } else { SIDE + EDGE };
+        let scale = ((left - EDGE) / SIDE).min(1.0);
+        let logo = Rect::from_min_max(pos2(TEXT, r.top()), pos2(TEXT + (SIDE - 2.0 * TEXT) * scale, r.bottom()));
+        let clef = 66.0 * scale;
+        self.icon.show(p, Rect::from_min_size(pos2(logo.left() - 1.0, logo.center().y - clef / 2.0), vec2(clef, clef)));
+        let tagline = scale > 0.9;
+        let middle = logo.center().y - if tagline { 9.0 } else { 0.0 };
+        self.title.show(p, Rect::from_min_max(pos2(logo.right() - 150.0 * scale, middle - 7.5 * scale), pos2(logo.right(), middle + 7.5 * scale)));
+        if tagline {
+            p.text(pos2(logo.right() - 150.0 * scale, logo.center().y + 6.0), Align2::LEFT_TOP, text::TAGLINE, FontId::proportional(13.0), colour::quiet());
+        }
+        if ui.interact(logo, ui.id().with("logo"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(text::ABOUT).clicked() {
+            self.about = true;
+        }
+
+        // The display.
+        let modes = 3.0 * 126.0 + 12.0;
+        let lcd = Rect::from_min_max(pos2(left, r.top() + 2.0), pos2(r.right() - modes - 20.0, r.bottom() - 2.0));
+        p.rect_filled(lcd, 7.0, colour::oklch(0.12, 0.03, 72.0));
+        p.rect_stroke(lcd, 7.0, Stroke::new(1.0_f32, colour::line()));
+        let glow = colour::accent();
+        let state = self.live.as_ref().map(Live::state).unwrap_or_default();
+        let clip = p.with_clip_rect(lcd.shrink(8.0));
+        if let Some(l) = &self.loaded {
+            let name = l.song.name().trim();
+            let name = if name.is_empty() { wavelodia::title(&l.path) } else { name.to_owned() };
+            clip.text(lcd.min + vec2(16.0, 11.0), Align2::LEFT_TOP, name, FontId::proportional(22.0), glow);
+            let kind = match l.song.author() {
+                "" => l.song.format(self.options.subsong).to_owned(),
+                author => format!("{}  ·  {author}", l.song.format(self.options.subsong)),
+            };
+            let kind = match &self.live {
+                Ok(live) if live.state().eased.is_some() => format!("{kind}  ·  {} kHz  ·  {}", f64::from(live.rate) / 1000.0, if self.options.quality == Quality::Best { text::EASED_SHORT } else { text::BUSY_SHORT }),
+                Ok(live) => format!("{kind}  ·  {} kHz", f64::from(live.rate) / 1000.0),
+                Err(_) => kind,
+            };
+            clip.text(lcd.left_bottom() + vec2(16.0, -11.0), Align2::LEFT_BOTTOM, kind, FontId::proportional(13.0), glow.gamma_multiply(0.65));
+            let right = lcd.right() - 16.0;
+            // Room for the numbers, so a long name does not run into them.
+            p.rect_filled(Rect::from_min_max(pos2(right - 104.0, lcd.top() + 4.0), pos2(lcd.right() - 4.0, lcd.bottom() - 4.0)), 0.0, colour::oklch(0.12, 0.03, 72.0));
+            clip.text(pos2(right, lcd.top() + 11.0), Align2::RIGHT_TOP, clock(if self.live.is_ok() { state.time } else { self.left_at }), FontId::monospace(22.0), glow);
+            // A recording has neither.
+            let place = if l.song.recorded() {
+                // Worth knowing that this is not from the recording.
+                if self.mode == Mode::Enhanced && l.analysis.edge[0] > 0.0 { format!("{} {:.0} kHz", text::NEW_TREBLE, l.analysis.edge[0] / 1000.0) } else { String::new() }
+            } else { format!("{} {:02}  {} {:02}", text::POSITION, state.place.position, text::ROW, state.place.row) };
+            let place = p.layout_no_wrap(place, FontId::monospace(12.0), glow.gamma_multiply(0.65));
+            let at = pos2(right - place.size().x, lcd.bottom() - 11.0 - place.size().y);
+            p.rect_filled(Rect::from_min_max(at - vec2(12.0, 2.0), pos2(lcd.right() - 4.0, lcd.bottom() - 4.0)), 0.0, colour::oklch(0.12, 0.03, 72.0));
+            clip.galley(at, place, glow);
+        } else {
+            clip.text(lcd.center(), Align2::CENTER_CENTER, text::EMPTY, FontId::proportional(18.0), glow.gamma_multiply(0.8));
+        }
+
+        let area = Rect::from_min_max(pos2(r.right() - modes, r.top() + 3.0), r.max);
+        let mut changed = false;
+        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(area).layout(Layout::left_to_right(Align::Min)), |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let recorded = self.loaded.as_ref().is_some_and(|l| l.song.recorded());
+            for m in Mode::ALL {
+                let hint = match m {
+                    _ if recorded => text::RECORDED[m as usize],
+                    Mode::Original => text::ORIGINAL,
+                    Mode::Clean => text::CLEAN,
+                    Mode::Enhanced => text::ENHANCED,
+                };
+                if widgets::lamp(ui, m.title(), self.mode == m, 126.0, 32.0).on_hover_text(hint).clicked() && self.mode != m {
+                    self.mode = m;
+                    changed = true;
+                }
+            }
+        });
+        let area = Rect::from_min_max(pos2(r.right() - modes, r.top() + 43.0), r.max);
+        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(area).layout(Layout::left_to_right(Align::Min)), |ui| changed |= self.preset_bar(ui));
+        if changed {
+            self.change();
+        }
+    }
+
+    /// What this program is, and whose work is in it. It lies over everything else, which goes on behind it.
+    fn about(&mut self, ctx: &egui::Context) {
+        const NAME: egui::Vec2 = vec2(260.0, 26.0);
+        const WIDTH: f32 = 440.0;
+        if !self.about {
+            return;
+        }
+        let screen = ctx.screen_rect();
+        let mark = if screen.height() < 700.0 { MARK * 0.7 } else { MARK };
+        let area = egui::Area::new("about".into()).order(egui::Order::Foreground).fixed_pos(screen.min).constrain(false);
+        let close = area.show(ctx, |ui| {
+            // Whatever is clicked outside the dialog closes it, and nothing below it is meant.
+            let outside = ui.allocate_rect(screen, Sense::click()).clicked();
+            ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha(150));
+            let height = ui.ctx().data(|d| d.get_temp(ui.id())).unwrap_or(500.0_f32);
+            let r = Rect::from_center_size(screen.center(), vec2(WIDTH, height) + vec2(60.0, 48.0)).intersect(screen.shrink(4.0));
+            // Within the dialog nothing happens.
+            ui.interact(r, ui.id().with("dialog"), Sense::click());
+            let p = ui.painter();
+            p.rect_filled(r.expand(1.0), 11.0, colour::line());
+            p.rect_filled(r, 10.0, colour::panel());
+            let mut closed = false;
+            let inside = ui.allocate_new_ui(egui::UiBuilder::new().max_rect(r.shrink2(vec2(30.0, 24.0))).layout(Layout::top_down(Align::Center)), |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let quiet = |t: &str| RichText::new(t).size(13.0).color(colour::quiet());
+                let (r, _) = ui.allocate_exact_size(vec2(mark, mark / logo::WIDE), Sense::hover());
+                self.mark.show(ui.painter(), r);
+                ui.add_space(6.0);
+                let (r, _) = ui.allocate_exact_size(NAME, Sense::hover());
+                self.large_title.show(ui.painter(), r);
+                ui.add_space(12.0);
+                ui.label(quiet(&format!("{} {}", text::VERSION, env!("CARGO_PKG_VERSION"))));
+                ui.add_space(8.0);
+                ui.label(RichText::new(text::ABOUT_WHAT).size(14.0));
+                ui.add_space(8.0);
+                ui.label(quiet(text::RIGHTS));
+                ui.add_space(18.0);
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    ui.label(RichText::new(text::THANKS).size(10.5).color(colour::quiet()));
+                    for (who, what) in text::THANKED {
+                        ui.add_space(7.0);
+                        ui.label(RichText::new(who).size(14.0));
+                        ui.label(quiet(what));
+                    }
+                    ui.add_space(12.0);
+                    ui.label(quiet(text::LICENCES));
+                });
+                ui.add_space(16.0);
+                closed = widgets::button(ui, text::CLOSE, 110.0, 30.0).clicked();
+            });
+            // As tall as it turned out, from the next picture on.
+            let needed = inside.response.rect.height();
+            if needed != height {
+                ui.ctx().data_mut(|d| d.insert_temp(ui.id(), needed));
+                ui.ctx().request_repaint();
+            }
+            outside || closed
+        });
+        if close.inner || ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.about = false;
+        }
+    }
+
+    /// The name of the preset between two arrows, a list of all behind it, and a button to keep what is set now.
+    fn preset_bar(&mut self, ui: &mut Ui) -> bool {
+        const HEIGHT: f32 = 26.0;
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let own = preset::built_in().len();
+        let edited = Sound::of(&self.options) != self.presets[self.preset].sound;
+        let count = self.presets.len();
+        let mut wanted = None;
+        if widgets::button(ui, "\u{2039}", 28.0, HEIGHT).on_hover_text(text::PRESET_BACK).clicked() {
+            wanted = Some((self.preset + count - 1) % count);
+        }
+        let name = format!("{}{}", self.presets[self.preset].name, if edited { text::EDITED } else { "" });
+        let shown = widgets::field(ui, &name, 252.0, HEIGHT, self.mode == Mode::Enhanced);
+        if widgets::button(ui, "\u{203a}", 28.0, HEIGHT).on_hover_text(text::PRESET_NEXT).clicked() {
+            wanted = Some((self.preset + 1) % count);
+        }
+        let list = ui.make_persistent_id("presets");
+        if shown.clicked() {
+            ui.memory_mut(|m| m.toggle_popup(list));
+        }
+        let mut gone = None;
+        // As wide as the whole bar.
+        let mut anchor = shown.clone();
+        (anchor.rect.min.x, anchor.rect.max.x) = (ui.min_rect().left(), ui.max_rect().right());
+        egui::popup::popup_above_or_below_widget(ui, list, &anchor, egui::AboveOrBelow::Below, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+            for (i, p) in self.presets.iter().enumerate() {
+                if i == own {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(text::OWN_PRESETS).size(11.0).color(colour::quiet()));
+                }
+                ui.horizontal(|ui| {
+                    let left = ui.cursor().left();
+                    if ui.selectable_label(i == self.preset, &p.name).clicked() {
+                        wanted = Some(i);
+                    }
+                    if !p.hint.is_empty() {
+                        ui.add_space(left + 96.0 - ui.cursor().left());
+                        ui.label(RichText::new(p.hint).size(13.0).color(colour::quiet()));
+                    }
+                    if i >= own {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if ui.small_button("\u{00d7}").on_hover_text(text::DELETE).clicked() {
+                                gone = Some(i);
+                            }
+                        });
+                    }
+                });
+            }
+        });
+        let keep = widgets::button(ui, text::SAVE, 64.0, HEIGHT);
+        let form = ui.make_persistent_id("save preset");
+        if keep.clicked() {
+            self.name = if self.preset >= own { self.presets[self.preset].name.clone() } else { String::new() };
+            ui.memory_mut(|m| m.toggle_popup(form));
+        }
+        let mut anchor = keep.clone();
+        anchor.rect.min.x = anchor.rect.right() - 250.0;
+        let mut save = false;
+        egui::popup::popup_above_or_below_widget(ui, form, &anchor, egui::AboveOrBelow::Below, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+            ui.label(RichText::new(text::PRESET_NAME).size(13.0).color(colour::quiet()));
+            ui.horizontal(|ui| {
+                let line = ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(166.0).char_limit(40));
+                save = line.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                save |= widgets::button(ui, text::SAVE, 56.0, HEIGHT).clicked();
+                if keep.clicked() {
+                    line.request_focus();
+                }
+            });
+        });
+        if !ui.memory(|m| m.is_popup_open(form)) {
+            keep.on_hover_text(text::SAVE_HINT);
+        }
+
+        let ctx = ui.ctx().clone();
+        let name = preset::tidy(&self.name);
+        if save && !name.is_empty() {
+            let new = Preset { name, hint: "", sound: Sound::of(&self.options) };
+            let same = self.presets.iter().position(|p| p.name.to_lowercase() == new.name.to_lowercase());
+            if same.is_some_and(|i| i < own) {
+                self.say(&ctx, text::NAME_TAKEN);
+            } else {
+                self.preset = same.unwrap_or(count);
+                match same {
+                    Some(i) => self.presets[i] = new,
+                    None => self.presets.push(new),
+                }
+                self.keep_presets(&ctx, own);
+                ctx.memory_mut(|m| m.close_popup());
+            }
+        }
+        if let Some(i) = gone {
+            self.presets.remove(i);
+            if self.preset == i {
+                // The sound stays as it is, now as a change of the standard one.
+                self.preset = 0;
+            } else if self.preset > i {
+                self.preset -= 1;
+            }
+            self.keep_presets(&ctx, own);
+            return false;
+        }
+        let Some(i) = wanted else { return false };
+        self.preset = i;
+        self.options = self.presets[i].sound.on(self.options);
+        // Presets are about the knobs that only this mode has.
+        self.mode = Mode::Enhanced;
+        true
+    }
+
+    fn keep_presets(&mut self, ctx: &egui::Context, own: usize) {
+        if let Err(e) = preset::save(&self.presets[own..]) {
+            self.say(ctx, format!("{}: {e}", text::NOT_SAVED));
+        }
+    }
+
+    /// The front panel: groups of knobs that spread out over the width there is.
+    fn controls(&mut self, ui: &mut Ui) {
+        let mut changed = false;
+        let percent = |v: f32| format!("{:.0} %", v * 100.0);
+        // A double click takes a knob back to where the preset has it.
+        let usual = self.presets[self.preset].sound.on(Options::default());
+        let (original, enhanced) = (self.mode == Mode::Original, self.mode == Mode::Enhanced);
+        // Its music never went through an Amiga.
+        let pc = self.loaded.as_ref().is_some_and(|l| l.song.level().is_some() || l.song.recorded());
+        let recorded = self.loaded.as_ref().is_some_and(|l| l.song.recorded());
+        let lamps = 115.0;
+        let knobs = widgets::KNOB.x * 10.0 + 18.0;
+        let gap = ((ui.available_width() - knobs - lamps) / 5.0).clamp(2.0, 60.0);
+        let title = |ui: &Ui, from: f32, name: &str| {
+            let to = ui.cursor().left();
+            let y = ui.max_rect().top() + 4.0;
+            let r = ui.painter().text(pos2((from + to) / 2.0, y), Align2::CENTER_CENTER, name, FontId::proportional(10.5), colour::quiet());
+            for side in [from + 6.0..=r.left() - 7.0, r.right() + 7.0..=to - 6.0] {
+                ui.painter().hline(side, y, Stroke::new(1.0_f32, colour::line()));
+            }
+        };
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            let row = |ui: &mut Ui, enabled: bool, add: &mut dyn FnMut(&mut Ui)| {
+                ui.add_enabled_ui(enabled, |ui| ui.vertical(|ui| {
+                    ui.add_space(14.0);
+                    ui.horizontal(|ui| add(ui));
+                }));
+            };
+            let o = &mut self.options;
+
+            let from = ui.cursor().left();
+            row(ui, true, &mut |ui| {
+                widgets::knob(ui, text::VOLUME, &mut self.volume, 0.0..=1.0, 0.8, percent);
+            });
+            title(ui, from, text::OUTPUT);
+            ui.add_space(gap);
+
+            let from = ui.cursor().left();
+            row(ui, !(original && recorded), &mut |ui| {
+                // The Amiga puts two voices hard left and two hard right.
+                let (width, usual) = if original { (&mut o.amiga_width, usual.amiga_width) } else { (&mut o.width, usual.width) };
+                changed |= widgets::knob(ui, text::WIDTH, width, 0.0..=1.0, usual, percent).1;
+            });
+            row(ui, enhanced, &mut |ui| {
+                ui.add_enabled_ui(!recorded, |ui| changed |= widgets::knob(ui, text::DEPTH, &mut o.depth, 0.0..=1.0, usual.depth, percent).1).response.on_disabled_hover_text(text::VOICES_ONLY);
+                changed |= widgets::knob(ui, text::ROOM, &mut o.room, 0.0..=2.0, usual.room, percent).1;
+            });
+            title(ui, from, text::SPACE);
+            ui.add_space(gap);
+
+            let from = ui.cursor().left();
+            row(ui, enhanced, &mut |ui| {
+                changed |= widgets::knob(ui, text::BASS, &mut o.bass, 0.0..=1.0, usual.bass, percent).1;
+                ui.add_enabled_ui(!recorded, |ui| changed |= widgets::knob(ui, text::BODY, &mut o.body, 0.0..=1.0, usual.body, percent).1).response.on_disabled_hover_text(text::VOICES_ONLY);
+                ui.add_enabled_ui(!recorded, |ui| {
+                    let (r, turned) = widgets::knob(ui, text::STRINGS, &mut o.strings, 0.0..=1.0, usual.strings, percent);
+                    r.on_hover_text(text::STRINGS_HINT);
+                    changed |= turned;
+                }).response.on_disabled_hover_text(text::VOICES_ONLY);
+                changed |= widgets::knob(ui, text::PUNCH, &mut o.punch, 0.0..=1.0, usual.punch, percent).1;
+            });
+            title(ui, from, text::TONE);
+            ui.add_space(gap);
+
+            let from = ui.cursor().left();
+            row(ui, original && !pc || enhanced, &mut |ui| {
+                if original {
+                    let mut chosen = Amiga::ALL.iter().position(|a| *a == o.amiga).unwrap_or(0);
+                    let (r, turned) = widgets::switch(ui, &Amiga::ALL.map(Amiga::name), &mut chosen);
+                    r.on_hover_text(text::AMIGA_HINTS[chosen]);
+                    o.amiga = Amiga::ALL[chosen];
+                    changed |= turned;
+                    ui.add_enabled_ui(false, |ui| widgets::knob(ui, text::WARMTH, &mut o.warmth, 0.0..=1.0, usual.warmth, percent));
+                    return;
+                }
+                let mut chosen = Stage::ALL.iter().position(|s| *s == o.stage).unwrap_or(0);
+                let (r, turned) = widgets::switch(ui, &text::STAGES, &mut chosen);
+                r.on_hover_text(text::STAGE_HINTS[chosen]);
+                o.stage = Stage::ALL[chosen];
+                changed |= turned;
+                ui.add_enabled_ui(o.stage != Stage::Off, |ui| changed |= widgets::knob(ui, text::WARMTH, &mut o.warmth, 0.0..=1.0, usual.warmth, percent).1);
+            });
+            title(ui, from, text::STAGE);
+            ui.add_space(ui.available_width() - lamps);
+
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                let mut switch = |ui: &mut Ui, enabled: bool, name: &str, hint: &str, on: &mut bool| {
+                    ui.add_enabled_ui(enabled, |ui| {
+                        let r = widgets::toggle(ui, name, *on, lamps, 19.0);
+                        if if hint.is_empty() { r } else { r.on_hover_text(hint) }.clicked() {
+                            *on ^= true;
+                            changed = true;
+                        }
+                    });
+                };
+                switch(ui, self.mode != Mode::Original, text::HEADPHONES, text::HEADPHONES_HINT, &mut o.headphones);
+                let mut best = o.quality == Quality::Best;
+                let eased = self.live.as_ref().is_ok_and(|l| l.state().eased.is_some());
+                switch(ui, true, text::BEST, if eased { text::EASED } else { text::BEST_HINT }, &mut best);
+                o.quality = if best { Quality::Best } else { Quality::Live };
+                let was = self.repeat;
+                switch(ui, true, text::REPEAT, "", &mut self.repeat);
+                if was != self.repeat {
+                    self.passes = match (&self.loaded, &self.live) {
+                        (Some(l), Ok(live)) if was && l.song.recorded() => (live.state().time / l.seconds.max(0.1)) as u32,
+                        _ => 0,
+                    };
+                }
+                let menu = ui.make_persistent_id("enhancements");
+                ui.add_enabled_ui(enhanced, |ui| {
+                    let (on, of) = self.better.count(recorded);
+                    let button = widgets::told(ui, text::ENHANCEMENTS, &text::on_of(on, of), lamps, 40.0);
+                    if button.clicked() {
+                        ui.memory_mut(|m| m.toggle_popup(menu));
+                    }
+                    if !enhanced {
+                        button.on_disabled_hover_text(text::ENHANCED_ONLY);
+                        return;
+                    }
+                    const WIDE: f32 = 390.0;
+                    let mut anchor = button.clone();
+                    anchor.rect.min.x = anchor.rect.right() - WIDE - 14.0;
+                    egui::popup::popup_above_or_below_widget(ui, menu, &anchor, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        for (i, part) in PARTS.iter().enumerate() {
+                            let idle = Better::idle(i, recorded);
+                            ui.add_enabled_ui(idle.is_none(), |ui| {
+                                let r = widgets::choice(ui, part.name, part.hint, self.better.0[i] && idle.is_none(), WIDE);
+                                if r.clicked() {
+                                    self.better.0[i] ^= true;
+                                    changed = true;
+                                    if let Some([_, k]) = &mut self.keepers {
+                                        k.keep(self.better.write());
+                                    }
+                                }
+                                r.on_disabled_hover_text(idle.unwrap_or_default());
+                            });
+                        }
+                    });
+                    if !ui.memory(|m| m.is_popup_open(menu)) {
+                        button.on_hover_text(text::ENHANCEMENTS_HINT);
+                    }
+                });
+            });
+        });
+        if let Ok(l) = &self.live {
+            l.volume(self.loudness());
+        }
+        if changed {
+            self.change();
+        }
+    }
+
+    fn transport(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            ui.add_space(TEXT - EDGE);
+            let at = self.songs.now;
+            if widgets::round(ui, Sign::Back, 36.0, at.is_some_and(|i| i > 0)).clicked() {
+                self.step(-1, &ctx);
+            }
+            let state = self.live.as_ref().map(Live::state).unwrap_or_default();
+            let sign = if self.playing && !state.finished { Sign::Pause } else { Sign::Play };
+            if widgets::round(ui, sign, 48.0, self.loaded.is_some()).clicked() {
+                self.toggle();
+            }
+            if widgets::round(ui, Sign::Forward, 36.0, at.is_some_and(|i| i + 1 < self.songs.files.len())).clicked() {
+                self.step(1, &ctx);
+            }
+            let seconds = self.loaded.as_ref().map_or(0.0, |l| l.seconds).max(0.1);
+            let time = self.place();
+            ui.label(RichText::new(clock(self.held.map_or(time, |h| f64::from(h) * seconds))).monospace().color(colour::text()));
+            // The bar begins where the pictures do and leaves just enough for what follows it.
+            ui.add_space((self.left - ui.cursor().left()).max(0.0));
+            let end = ui.painter().layout_no_wrap(clock(seconds), egui::TextStyle::Monospace.resolve(ui.style()), colour::quiet()).size().x;
+            let width = (ui.available_width() - end - 248.0).max(80.0);
+            if let Some(t) = widgets::seek(ui, width, (time / seconds) as f32, &mut self.held) {
+                self.play(f64::from(t) * seconds);
+            }
+            ui.label(RichText::new(clock(seconds)).monospace().color(colour::quiet()));
+            ui.add_space(8.0);
+            // One dialog at a time.
+            let free = self.asked.is_none();
+            let button = ui.add_enabled_ui(free, |ui| widgets::button(ui, text::OPEN, 82.0, 34.0)).inner;
+            let menu = ui.make_persistent_id("open");
+            if button.clicked() {
+                ui.memory_mut(|m| m.toggle_popup(menu));
+            }
+            let mut folder = None;
+            let mut anchor = button.clone();
+            anchor.rect.min.x = anchor.rect.right() - 230.0;
+            egui::popup::popup_above_or_below_widget(ui, menu, &anchor, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+                ui.set_min_width(216.0);
+                for (deep, name) in [(false, text::OPEN_SONG), (true, text::OPEN_FOLDER)] {
+                    if ui.selectable_label(false, name).clicked() {
+                        folder = Some(deep);
+                    }
+                }
+            });
+            if let Some(folder) = folder {
+                self.ask(folder);
+            }
+            match self.export.clone() {
+                None => {
+                    ui.add_enabled_ui(free && self.loaded.is_some(), |ui| {
+                        let button = widgets::button(ui, text::EXPORT, 128.0, 34.0);
+                        let menu = ui.make_persistent_id("export");
+                        if button.clicked() {
+                            ui.memory_mut(|m| m.toggle_popup(menu));
+                        }
+                        let mut chosen = None;
+                        // The menu ends where the button does.
+                        let mut anchor = button.clone();
+                        anchor.rect.min.x = anchor.rect.right() - 230.0;
+                        egui::popup::popup_above_or_below_widget(ui, menu, &anchor, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+                            ui.set_min_width(216.0);
+                            let heading = |ui: &mut Ui, title: &str| ui.label(RichText::new(title).size(11.0).color(colour::quiet()));
+                            // It stays open for this one, since a file is chosen next.
+                            heading(ui, text::QUALITY);
+                            for (quality, (name, hint)) in [Quality::Live, Quality::Best, Quality::Utmost].into_iter().zip(text::QUALITIES) {
+                                if ui.selectable_label(self.finish == quality, name).on_hover_text(hint).clicked() {
+                                    self.finish = quality;
+                                }
+                            }
+                            // The Amiga's own sound is not placed around the head.
+                            let ways: &[_] = if self.mode == Mode::Original { &[(false, text::FILE)] } else { &[(false, text::SPEAKERS), (true, text::HEADPHONES_ON)] };
+                            for &(headphones, title) in ways {
+                                ui.add_space(4.0);
+                                heading(ui, title);
+                                // A recording that stays as it is keeps its rate too.
+                                let own = self.loaded.as_ref().and_then(|l| if self.mode == Mode::Original { l.song.rate() } else { None });
+                                let own = own.map(|r| [("flac", r, text::AS_RECORDED[0]), ("wav", r, text::AS_RECORDED[1])]);
+                                for (kind, rate, name) in own.into_iter().flatten().chain(text::EXPORTS) {
+                                    if ui.selectable_label(false, name).clicked() {
+                                        chosen = Some((kind, rate, headphones));
+                                    }
+                                }
+                            }
+                        });
+                        if let Some((kind, rate, headphones)) = chosen {
+                            ui.memory_mut(egui::Memory::close_popup);
+                            self.start_export(kind, rate, headphones);
+                        } else if !ui.memory(|m| m.is_popup_open(menu)) {
+                            button.on_hover_text(text::EXPORT_HINT);
+                        }
+                    });
+                }
+                Some(e) => {
+                    let done = e.done.load(Ordering::Relaxed).min(1000) as f32 / 10.0;
+                    if widgets::lamp(ui, &format!("{done:.0} %  {}", text::STOP), true, 128.0, 34.0).clicked() {
+                        e.stop.store(true, Ordering::Relaxed);
+                    }
+                    let result = e.result.lock().unwrap_or_else(|e| e.into_inner()).take();
+                    if let Some(r) = result {
+                        self.export = None;
+                        self.say(&ctx, r.map_or_else(|e| e, |p| format!("{}: {}", text::SAVED, p.display())));
+                    }
+                }
+            }
+        });
+    }
+
+    fn song_list(&mut self, ui: &mut Ui) {
+        const ROW: f32 = 28.0;
+        // Which folder this is.
+        let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
+        let p = ui.painter().with_clip_rect(r);
+        let right = r.right() - 8.0;
+        let count = p.text(pos2(right, r.top() + 2.0), Align2::RIGHT_TOP, self.songs.files.len(), FontId::proportional(13.0), colour::quiet());
+        let root = &self.songs.root;
+        let name = root.file_name().unwrap_or(root.as_os_str()).to_string_lossy();
+        p.with_clip_rect(Rect::from_min_max(r.min, pos2(count.left() - 6.0, r.bottom()))).text(pos2(TEXT, r.top()), Align2::LEFT_TOP, name, FontId::proportional(15.0), colour::text());
+        // Of a long path the end says most.
+        let parts: Vec<_> = root.parent().into_iter().flat_map(Path::iter).map(|p| p.to_string_lossy()).filter(|p| !p.chars().all(|c| "\\/".contains(c))).collect();
+        let above = (0..=parts.len()).map(|from| {
+            let path = parts[from..].join(MAIN_SEPARATOR_STR);
+            let start = if from > 0 && !path.is_empty() { "…" } else { "" };
+            p.layout_no_wrap(if from > 0 && path.is_empty() || from == 0 && (cfg!(windows) || root.is_relative()) { path } else { format!("{start}{MAIN_SEPARATOR_STR}{path}") }, FontId::proportional(12.0), colour::quiet())
+        }).find(|g| g.size().x <= right - TEXT);
+        if let Some(g) = above {
+            p.galley(pos2(TEXT, r.top() + 20.0), g, colour::quiet());
+        }
+        response.on_hover_text(root.display().to_string());
+
+        let mut wanted = None;
+        if self.songs.files.len() > 20 {
+            let line = ui.add(egui::TextEdit::singleline(&mut self.songs.find).hint_text(RichText::new(text::FIND).color(colour::quiet())).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8.0, 5.0)));
+            if line.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                wanted = self.songs.rows(0).into_iter().find_map(|r| if let Row::Song(i) = r { Some(i) } else { None });
+            }
+            ui.add_space(6.0);
+        }
+
+        let tunes = self.loaded.as_ref().map_or(&[][..], |l| &l.tunes);
+        let rows = self.songs.rows(tunes.len());
+        let mut area = egui::ScrollArea::vertical().auto_shrink(false);
+        if std::mem::take(&mut self.reveal) {
+            let at = rows.iter().position(|r| matches!(r, Row::Song(i) if self.songs.now == Some(*i))).unwrap_or(0) as f32 * ROW;
+            let (top, height) = (self.list, ui.available_height());
+            if at < top || at + ROW > top + height {
+                area = area.vertical_scroll_offset((at - height * 0.4).max(0.0));
+            }
+        }
+        let (mut tune, mut folder) = (None, None);
+        ui.spacing_mut().item_spacing.y = 2.0;
+        // Only what is in sight is drawn: there can be thousands.
+        let seen = area.show_rows(ui, ROW - 2.0, rows.len(), |ui, range| {
+            for row in &rows[range] {
+                let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW - 2.0), Sense::click());
+                let inside = r.shrink2(vec2(6.0, 0.0)).intersect(ui.clip_rect());
+                let mut p = ui.painter().with_clip_rect(inside);
+                let (name, indent, size, now) = match *row {
+                    Row::Folder(n) => (self.songs.groups[n].name.clone(), 12.0, 13.0, false),
+                    Row::Song(i) => (self.songs.title(i).0, if self.songs.groups.len() > 1 { 12.0 } else { 0.0 }, 14.0, self.songs.now == Some(i)),
+                    Row::Tune(i) => {
+                        let (n, name) = &tunes[i];
+                        (if name.is_empty() { format!("{} {}", text::TUNE, i + 1) } else { name.clone() }, if self.songs.groups.len() > 1 { 26.0 } else { 14.0 }, 13.0, *n == self.options.subsong)
+                    }
+                };
+                let song = matches!(row, Row::Song(_));
+                if song && now || response.hovered() {
+                    ui.painter().rect_filled(r, 4.0, if song && now { colour::oklch(0.33, 0.035, 72.0) } else { colour::oklch(0.26, 0.022, 275.0) });
+                }
+                if let Row::Folder(n) = *row {
+                    let g = &self.songs.groups[n];
+                    let c = pos2(TEXT + 3.0, r.center().y);
+                    let arrow = if g.open || !self.songs.find.trim().is_empty() { [vec2(-4.0, -2.0), vec2(4.0, -2.0), vec2(0.0, 3.0)] } else { [vec2(-2.0, -4.0), vec2(3.0, 0.0), vec2(-2.0, 4.0)] };
+                    p.add(egui::Shape::convex_polygon(arrow.map(|a| c + a).to_vec(), colour::quiet(), Stroke::NONE));
+                }
+                let ink = if now { colour::accent() } else if song { colour::text() } else { colour::quiet() };
+                let mut end = inside.right();
+                if let Row::Song(i) = *row {
+                    let format = p.text(pos2(r.right() - 8.0, r.center().y), Align2::RIGHT_CENTER, self.songs.title(i).1, FontId::proportional(11.0), if now { ink } else { colour::quiet() });
+                    end = format.left() - 6.0;
+                    p.set_clip_rect(inside.with_max_x(end));
+                }
+                let shown = p.text(pos2(TEXT + indent, r.center().y), Align2::LEFT_CENTER, &name, FontId::proportional(size), ink);
+                let mut response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+                if shown.right() > end {
+                    response = response.on_hover_text(name);
+                }
+                if response.clicked() {
+                    match *row {
+                        Row::Folder(n) => folder = Some(n),
+                        Row::Song(i) => wanted = Some(i),
+                        Row::Tune(i) if !now => tune = Some(tunes[i].0),
+                        Row::Tune(_) => {}
+                    }
+                }
+            }
+        });
+        self.list = seen.state.offset.y;
+        if let Some(n) = folder {
+            self.songs.groups[n].open ^= true;
+        }
+        if let Some(n) = tune {
+            self.choose(n, &ui.ctx().clone());
+        }
+        if let Some(p) = wanted.and_then(|i| self.songs.files.get(i)).map(|f| f.path.clone()) {
+            self.open(vec![p], &ui.ctx().clone());
+        }
+    }
+
+    fn pictures(&mut self, ui: &mut Ui) {
+        let r = ui.max_rect();
+        let gap = 10.0;
+        let voices = self.loaded.as_ref().map_or(4, |l| l.song.channels(self.options.subsong));
+        // Trackers for the PC have up to 64 of them.
+        let across = match voices {
+            ..=3 => voices.max(1),
+            ..=8 => 4,
+            ..=24 => 8,
+            ..=40 => 10,
+            _ => 12,
+        };
+        let rows = voices.div_ceil(across);
+        let bottom = 122.0;
+        let rest = r.height() - bottom - gap * 2.0;
+        let scopes = (rest * if rows > 1 { 0.5 } else { 0.36 }).max(60.0);
+        let p = ui.painter().clone();
+        let top = Rect::from_min_size(r.min, vec2(r.width(), rest - scopes));
+        let square = top.height().min(top.width() * 0.3);
+        // The spectrogram gets what the other two leave.
+        let bars = (top.width() - square) * 0.36;
+        let edge = top.right() - square - gap;
+        let long = Rect::from_min_max(top.min, pos2(edge - bars - gap, top.bottom()));
+        self.scopes.spectrogram(&p, long);
+        if self.loaded.is_none() && self.loading.is_none() && self.reading.is_none() {
+            // There is nothing else to see yet.
+            self.mark.show(&p, Rect::from_center_size(long.center(), vec2(MARK, MARK / logo::WIDE)));
+        }
+        self.scopes.spectrum(&p, Rect::from_min_max(pos2(edge - bars, top.top()), pos2(edge, top.bottom())));
+        self.scopes.stereo(&p, Rect::from_min_max(pos2(top.right() - square, top.top()), top.max));
+        let y = top.bottom() + gap;
+        let close = if across > 4 { 5.0 } else { gap };
+        let (w, h) = ((r.width() - close * (across - 1) as f32) / across as f32, (scopes - close * (rows - 1) as f32) / rows as f32);
+        for i in 0..voices {
+            let at = pos2(r.left() + (i % across) as f32 * (w + close), y + (i / across) as f32 * (h + close));
+            self.scopes.voice(&p, Rect::from_min_size(at, vec2(w, h)), i);
+        }
+        let y = y + scopes + gap;
+        let plate = Rect::from_min_max(pos2(r.left(), y), r.max);
+        widgets::gradient(&p, plate, colour::oklch(0.265, 0.024, 275.0), colour::oklch(0.215, 0.022, 275.0));
+        p.rect_stroke(plate, 6.0, Stroke::new(1.0_f32, colour::line().gamma_multiply(0.7)));
+        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(plate.shrink2(vec2(10.0, 8.0))), |ui| self.controls(ui));
+    }
+}
+
+fn style(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    // The lettering of front panels everywhere; part of Windows.
+    if let Ok(b) = std::fs::read("C:/Windows/Fonts/bahnschrift.ttf") {
+        fonts.font_data.insert("panel".into(), egui::FontData::from_owned(b));
+        fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "panel".into());
+    }
+    ctx.set_fonts(fonts);
+    ctx.set_theme(egui::Theme::Dark);
+    ctx.style_mut(|s| {
+        s.visuals.panel_fill = colour::background();
+        s.visuals.window_fill = colour::panel();
+        s.visuals.override_text_color = Some(colour::text());
+        s.visuals.extreme_bg_color = colour::well();
+        s.visuals.selection.bg_fill = colour::oklch(0.33, 0.035, 72.0);
+        s.visuals.selection.stroke = Stroke::new(1.0_f32, colour::accent());
+        s.interaction.tooltip_delay = 0.5;
+        // Otherwise a hint that lies over a button catches its clicks.
+        s.interaction.selectable_labels = false;
+    });
+}
+
+impl eframe::App for App {
+    fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
+        let Some(at) = self.clicks.first().copied() else { return };
+        // Moves there first, presses a little later and then lets go.
+        let t = raw.time.unwrap_or_default() - 2.0;
+        let beat = self.beat;
+        let click = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        let next = match beat % 3 {
+            0 => egui::Event::PointerMoved(at),
+            1 => click(true),
+            _ => click(false),
+        };
+        if t > f64::from(beat) * 0.3 {
+            raw.events.push(next);
+            // Once the field has had time to open.
+            if beat % 3 == 0 && self.clicks.len() == 1 {
+                raw.events.extend(self.typed.take().map(egui::Event::Text));
+            }
+            self.beat += 1;
+            if beat % 3 == 2 {
+                self.clicks.remove(0);
+            }
+        }
+    }
+
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        #[cfg(windows)]
+        if let Some(scale) = ctx.native_pixels_per_point().filter(|&s| s != self.scale) {
+            self.scale = scale;
+            taskbar::icons(frame, scale);
+        }
+        let dropped = ctx.input(|i| i.raw.dropped_files.iter().find_map(|f| f.path.clone()));
+        if let Some(p) = dropped {
+            self.take(&p, ctx);
+        }
+        if let Some(mut songs) = self.reading.as_ref().and_then(|r| r.songs.try_recv().ok()) {
+            if songs.all {
+                self.reading = None;
+            }
+            if self.then_play && !songs.files.is_empty() {
+                self.then_play = false;
+                (self.songs, self.list, self.reveal) = (songs, 0.0, true);
+                self.open(self.from(0, 1), ctx);
+            } else if self.then_play && songs.all {
+                self.say(ctx, format!("{} {}", text::NO_SONGS, songs.root.display()));
+            } else if !self.then_play {
+                if songs.root == self.songs.root {
+                    songs.follow(&self.songs);
+                } else {
+                    (self.list, self.reveal) = (0.0, true);
+                }
+                self.songs = songs;
+                if let Some(l) = &self.loaded {
+                    self.songs.play(&l.path);
+                }
+                self.remember();
+            }
+        }
+        // Letters typed into a field are not commands.
+        let typing = ctx.wants_keyboard_input();
+        let key = |k| !typing && ctx.input(|i| i.key_pressed(k));
+        if key(Key::Space) {
+            self.toggle();
+        }
+        for (k, m) in [Key::Num1, Key::Num2, Key::Num3].into_iter().zip(Mode::ALL) {
+            if key(k) && self.mode != m {
+                self.mode = m;
+                self.change();
+            }
+        }
+        let jump = if key(Key::ArrowRight) { 5.0 } else if key(Key::ArrowLeft) { -5.0 } else { 0.0 };
+        if jump != 0.0 {
+            self.play((self.place() + jump).max(0.0));
+        }
+        if self.playing && self.loading.is_none() && self.live.as_ref().is_ok_and(|l| l.state().finished) {
+            if self.live.as_ref().is_ok_and(|l| l.state().failed) {
+                let name = self.loaded.as_ref().and_then(|l| l.path.file_name()).unwrap_or_default().to_string_lossy().into_owned();
+                self.say(ctx, format!("{name}: {}", text::FAILED));
+            }
+            self.step(1, ctx);
+            self.playing = self.loading.is_some();
+        }
+        if let Some(o) = self.loading.as_ref().and_then(Loading::ready) {
+            let over = self.live.as_ref().is_ok_and(|l| l.state().finished);
+            if o.loaded.is_none() && over {
+                self.playing = false;
+            }
+            self.arrive(o, ctx);
+        }
+        // Once this song is under way, so that it does not get in the way of its beginning.
+        if self.playing && self.loading.is_none() && self.next.is_none() && self.live.as_ref().is_ok_and(|l| l.state().time > 3.0) {
+            if let Some(paths) = self.songs.now.map(|i| self.from(i + 1, 1)).filter(|p| !p.is_empty()) {
+                self.next = Some(Loading::files(paths, || {}));
+            }
+        }
+
+        let plain = |fill: Color32, x: f32, y: f32| egui::Frame::none().fill(fill).inner_margin(egui::Margin::symmetric(x, y));
+        egui::TopBottomPanel::top("header").exact_height(92.0).show_separator_line(false).frame(plain(colour::panel(), EDGE, 10.0)).show(ctx, |ui| self.header(ui));
+        egui::TopBottomPanel::bottom("transport").exact_height(70.0).show_separator_line(false).frame(plain(colour::panel(), EDGE, 6.0)).show(ctx, |ui| self.transport(ui));
+        if self.songs.files.len() > 1 || self.loaded.as_ref().is_some_and(|l| l.tunes.len() > 1) {
+            // It gives way when the window gets narrow and comes back after, but how wide it is otherwise is the user's.
+            let most = (ctx.screen_rect().width() - CONTROLS).clamp(160.0, 480.0);
+            let dragged = ctx.read_response(egui::Id::new("songs").with("__resize")).is_some_and(|r| r.dragged());
+            let least = if dragged { 160.0 } else { self.side.min(most) };
+            let list = egui::SidePanel::left("songs").default_width(self.side).width_range(least..=most).show_separator_line(false).frame(plain(colour::panel(), TEXT - 8.0, 10.0)).show(ctx, |ui| self.song_list(ui));
+            if dragged {
+                self.side = list.response.rect.width();
+            }
+        }
+        egui::CentralPanel::default().frame(plain(colour::background(), EDGE, EDGE)).show(ctx, |ui| {
+            let shown = self.live.as_ref().map(Live::take_shown).unwrap_or_default();
+            self.scopes.feed(ui, shown);
+            self.left = ui.max_rect().left();
+            self.pictures(ui);
+        });
+
+        let now = ctx.input(|i| i.time);
+        let trouble = self.live.as_ref().err().map(|e| format!("{}: {e}", text::NO_SOUND));
+        let looking = self.reading.as_ref().filter(|_| self.then_play).map(|_| text::LOOKING.to_owned());
+        // What has just happened comes before what is always so.
+        let message = self.message.as_ref().filter(|m| m.1 > now).map(|m| m.0.clone()).or(looking).or(trouble);
+        if let Some(text) = message {
+            egui::Area::new("message".into()).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -84.0)).show(ctx, |ui| {
+                egui::Frame::none().fill(colour::oklch(0.3, 0.05, 72.0)).rounding(6.0).inner_margin(12.0).show(ui, |ui| ui.label(text));
+            });
+        }
+        self.about(ctx);
+        self.mend(ctx);
+        self.dialogs(ctx, frame);
+        self.screenshot(ctx);
+        if self.playing {
+            ctx.request_repaint();
+        } else {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+    }
+}
+
+impl App {
+    /// Pictures are taken in silence.
+    fn loudness(&self) -> f32 {
+        if self.shot.is_some() { 0.0 } else { self.volume }
+    }
+
+    fn screenshot(&mut self, ctx: &egui::Context) {
+        let Some((path, after)) = &mut self.shot else { return };
+        if self.export.is_some() || !self.clicks.is_empty() {
+            *after = after.max(ctx.input(|i| i.time) + self.wait);
+        }
+        // Not counting how long it takes to appear.
+        if ctx.input(|i| i.time) > 2.0 && *after != f64::MAX {
+            self.still = self.still.max(ctx.input(|i| i.unstable_dt));
+        }
+        // A window that is minimised has no size, and nothing to picture.
+        if ctx.input(|i| i.time) > *after && ctx.input(|i| i.viewport().minimized) != Some(true) {
+            eprintln!("stood still for at most {:.0} ms", self.still * 1000.0);
+            *after = f64::MAX;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
+        }
+        let image = ctx.input(|i| i.raw.events.iter().find_map(|e| if let egui::Event::Screenshot { image, .. } = e { Some(image.clone()) } else { None }));
+        if let Some(image) = image {
+            let mut b = format!("P6 {} {} 255\n", image.width(), image.height()).into_bytes();
+            b.extend(image.pixels.iter().flat_map(|c| [c.r(), c.g(), c.b()]));
+            if let Err(e) = std::fs::write(path, b) {
+                eprintln!("{e}");
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        ctx.request_repaint();
+    }
+}
+
+/// For the desktop to scale. Windows gets its own; see `taskbar`.
+fn icon() -> egui::IconData {
+    if cfg!(windows) {
+        return egui::IconData::default();
+    }
+    eframe::icon_data::from_png_bytes(include_bytes!("../../packaging/wavelodia.png")).unwrap_or_default()
+}
+
+fn main() -> eframe::Result {
+    let mut viewport = egui::ViewportBuilder::default().with_app_id("wavelodia").with_inner_size([1280.0, 800.0]).with_min_inner_size([1000.0, 640.0]).with_drag_and_drop(true).with_icon(icon());
+    if std::env::args_os().any(|a| a == "--shot") {
+        // Whoever sits at the computer is doing something else.
+        viewport = viewport.with_active(false).with_position([-20_000.0, 0.0]);
+    }
+    let options = eframe::NativeOptions { viewport, ..Default::default() };
+    let run = || eframe::run_native("Wavelodia", options, Box::new(|cc| Ok(Box::new(App::new(cc)))));
+    // A library that is missing on Linux is met with a panic below us. Say it in a way that helps.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|e| {
+        if e.downcast_ref::<String>().is_some_and(|m| m.contains("could not be loaded")) {
+            eprintln!("{}", text::NO_LIBRARY);
+            std::process::exit(1);
+        }
+        std::panic::resume_unwind(e)
+    })
+}

@@ -1,0 +1,267 @@
+use wavelodia::engine::{Amiga, Analysis, Mode, Stage, analyse, Options, Quality, dsp::loudness, file_gain, length, master::true_peak, render};
+use wavelodia::{Song, file, preset};
+use std::path::PathBuf;
+
+const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Composer, TFMX, ProTracker, Scream Tracker 3,
+            FastTracker 2 and Impulse Tracker songs as they were, or taken further,
+            and WAV, FLAC, MP3 and OGG Vorbis recordings
+
+  wavelodia info    SONG                a TFMX song is two files, mdat.NAME and smpl.NAME: give the first
+  wavelodia play    SONG [options]
+  wavelodia render  SONG [options]      one WAV or FLAC, by the name in --out
+  wavelodia compare SONG [options]      all three modes, at equal loudness
+  wavelodia stages  SONG [options]      every output stage, at equal loudness
+  wavelodia presets SONG [options]      every preset, at equal loudness
+
+  --mode original|clean|enhanced   default enhanced
+  --quality live|best|max        default best for files, live for play; max is for files: 512-point sinc and 16 times
+                                 the rate inside, in about twice the time of best
+  --out PATH                 file for render, folder for compare, stages and presets
+  --format wav|flac          for the same three, default wav
+  --rate HZ                  44100..192000, default 48000 (files)
+  --subsong N  --loops N
+  --seconds S                when a song that goes on fades out, default 3600
+  --volume 0..1              for play, default 1
+  --preset NAME              all the settings below at once: standard, neutral, warm-tape, valve,
+                             power-amp, close-up, wide-room, late-night, or one saved in the window;
+                             options after it change it further
+  --amiga a1200|a500         which Amiga original sounds like, default a1200
+  --width 0..1               0 mono, 0.6 a recording as it is, 1 hard Amiga stereo, default 1 in original and 0.6 in the
+                             others; a recording in original is always as it is
+  --room 0..2                reverb in enhanced, default 1
+  --depth 0..1               near and far voices in enhanced, default 0.7; not for recordings
+  --stage off|tape|triode|pushpull|transformer
+                             what the sound passes through in enhanced, default tape
+  --warmth 0..1              how hard the stage is driven, default 0.5
+  --bass 0..1                deeper bass in enhanced, default 0.3
+  --body 0..1                resonance of an instrument's body in enhanced, default 0.3; not for recordings
+  --strings 0..1             strings tuned to the song that ring along in enhanced, default 0; not for recordings
+  --punch 0..1               sharper beginnings of notes in enhanced, default 0.4
+  --movement on|off          long notes that stand still slowly change their colour in enhanced, never their pitch,
+                             default on; not for recordings
+  --varied-hits on|off       repeated notes and drums differ a little, as played by hand, in enhanced, default on;
+                             not for recordings
+  --placed-echoes on|off     each voice has the first echoes of its own place in the room, in enhanced, default on;
+                             not for recordings
+  --fixed-places on|off      each instrument has its own place in the room, whichever voice plays it, in enhanced,
+                             default on; not for recordings
+  --clean-loops on|off       takes out clicks where the loops of samples are joined, in enhanced, default on;
+                             not for recordings
+  --balance on|off           evens out the song's bass and treble in enhanced, default on
+  --treble on|off            grows a new top on recordings that lost theirs, as MP3 does, in enhanced, default on
+  --headphones on|off        sound around the head, clean and enhanced, default off";
+
+type Error = Box<dyn std::error::Error>;
+
+struct Args {
+    command: String,
+    song: PathBuf,
+    mode: Mode,
+    out: Option<PathBuf>,
+    format: String,
+    volume: f32,
+    balance: bool,
+    treble: bool,
+    fixed_places: bool,
+    /// Whether a length was asked for.
+    limited: bool,
+    options: Options,
+}
+
+fn parse() -> Result<Args, Error> {
+    let mut args = std::env::args().skip(1);
+    let (Some(command), Some(song)) = (args.next(), args.next()) else { return Err(HELP.into()) };
+    let quality = if command == "play" { Quality::Live } else { Quality::Best };
+    let mut a = Args { command, song: song.into(), mode: Mode::Enhanced, out: None, format: "wav".into(), volume: 1.0, balance: true, treble: true, fixed_places: true, limited: false, options: Options { quality, ..Options::default() } };
+    while let Some(flag) = args.next() {
+        let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
+        match flag.as_str() {
+            "--mode" => {
+                a.mode = Mode::ALL.into_iter().find(|m| m.name() == value).ok_or_else(|| format!("unknown mode {value}"))?;
+            }
+            "--format" if matches!(value.as_str(), "wav" | "flac") => a.format = value,
+            "--quality" => {
+                a.options.quality = match value.as_str() {
+                    "live" => Quality::Live,
+                    "best" => Quality::Best,
+                    "max" => Quality::Utmost,
+                    _ => return Err(format!("unknown quality {value}").into()),
+                }
+            }
+            "--preset" => a.options = preset::find(&value).ok_or_else(|| format!("unknown preset {value}"))?.sound.on(a.options),
+            "--depth" => a.options.depth = value.parse::<f32>()?.clamp(0.0, 1.0),
+            "--stage" => a.options.stage = Stage::ALL.into_iter().find(|s| s.name() == value).ok_or_else(|| format!("unknown stage {value}"))?,
+            "--warmth" => a.options.warmth = value.parse::<f32>()?.clamp(0.0, 1.0),
+            "--bass" => a.options.bass = value.parse::<f32>()?.clamp(0.0, 1.0),
+            "--body" => a.options.body = value.parse::<f32>()?.clamp(0.0, 1.0),
+            "--strings" => a.options.strings = value.parse::<f32>()?.clamp(0.0, 1.0),
+            "--punch" => a.options.punch = value.parse::<f32>()?.clamp(0.0, 1.0),
+            "--movement" if matches!(value.as_str(), "on" | "off") => a.options.movement = value == "on",
+            "--varied-hits" if matches!(value.as_str(), "on" | "off") => a.options.variation = value == "on",
+            "--placed-echoes" if matches!(value.as_str(), "on" | "off") => a.options.placed = value == "on",
+            "--fixed-places" if matches!(value.as_str(), "on" | "off") => a.fixed_places = value == "on",
+            "--clean-loops" if matches!(value.as_str(), "on" | "off") => a.options.clean_loops = value == "on",
+            "--balance" if matches!(value.as_str(), "on" | "off") => a.balance = value == "on",
+            "--treble" if matches!(value.as_str(), "on" | "off") => a.treble = value == "on",
+            "--headphones" if matches!(value.as_str(), "on" | "off") => a.options.headphones = value == "on",
+            "--room" => a.options.room = value.parse::<f32>()?.clamp(0.0, 2.0),
+            "--out" => a.out = Some(value.into()),
+            "--rate" => a.options.rate = value.parse()?,
+            "--subsong" => a.options.subsong = value.parse()?,
+            "--loops" => a.options.loops = value.parse()?,
+            "--seconds" => {
+                a.options.max_seconds = value.parse()?;
+                a.limited = true;
+            }
+            "--volume" => a.volume = value.parse()?,
+            "--width" => {
+                a.options.width = value.parse()?;
+                a.options.amiga_width = a.options.width;
+            }
+            "--amiga" => a.options.amiga = Amiga::ALL.into_iter().find(|m| m.name().eq_ignore_ascii_case(&value)).ok_or_else(|| format!("unknown Amiga {value}"))?,
+            _ => return Err(format!("unknown option {flag}\n\n{HELP}").into()),
+        }
+    }
+    if a.command == "play" && a.options.quality == Quality::Utmost {
+        return Err("--quality max is for files; play has live and best".into());
+    }
+    if !(44_100..=192_000).contains(&a.options.rate) || !(0.0..=1.0).contains(&a.options.width) {
+        return Err("--rate must be 44100..192000 and --width 0..1".into());
+    }
+    Ok(a)
+}
+
+fn scale(x: &mut [[f32; 2]], g: f32) {
+    x.iter_mut().flatten().for_each(|s| *s *= g);
+}
+
+/// Highest peak in written files, about -1 dBFS.
+const CEILING: f32 = 0.89;
+
+fn main() {
+    if let Err(e) = wavelodia::guarded(run).unwrap_or_else(|e| Err(e.into())) {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<(), Error> {
+    let mut a = parse()?;
+    let song = Song::open(&a.song).map_err(|e| e.to_string())?;
+    let analysis = if a.command == "info" { Analysis::default() } else { analyse(&song, a.options.subsong) };
+    if a.balance {
+        a.options.tone = analysis.tone;
+    }
+    a.options.level = analysis.level;
+    a.options.tuned = analysis.tuned;
+    if a.fixed_places {
+        a.options.chairs = analysis.chairs;
+    }
+    a.options.edge = if a.treble { analysis.edge } else { [0.0; 2] };
+    // Recordings may be longer than any song, and are played as long as they are. Several takes at once would be too much.
+    if song.recorded() && !a.limited && matches!(a.command.as_str(), "render" | "play") {
+        a.options.max_seconds = f64::MAX;
+    }
+    let stem = wavelodia::title(&a.song);
+    match a.command.as_str() {
+        "info" => {
+            println!("{}: {}, {:.0} s", if song.name().is_empty() { &stem } else { song.name() }, song.describe(), length(&song, a.options.subsong, 3600.0));
+        }
+        "render" => {
+            let out = a.out.unwrap_or_else(|| format!("{stem}_{}.wav", a.mode.name()).into());
+            if out.canonicalize().ok().is_some_and(|p| a.song.canonicalize().ok() == Some(p)) {
+                return Err("--out is the song itself".into());
+            }
+            if song.recorded() {
+                file::fits(length(&song, 0, 0.0).min(a.options.max_seconds), a.options.rate)?;
+            }
+            let mut x = render(&song, a.mode, &a.options);
+            println!("loudness {:.1} LUFS before gain", loudness(&x, f64::from(a.options.rate)));
+            let gain = file_gain(&song, a.mode, &x);
+            scale(&mut x, gain);
+            file::write(&out, a.options.rate, &x)?;
+            println!("{} ({:.1} s)", out.display(), x.len() as f64 / f64::from(a.options.rate));
+        }
+        "compare" => {
+            let takes = Mode::ALL.map(|m| (m.name(), m, a.options));
+            compare(&song, &takes, &stem, a.out, &a.format)?;
+        }
+        "stages" => {
+            let takes = Stage::ALL.map(|stage| (stage.name(), Mode::Enhanced, Options { stage, ..a.options }));
+            compare(&song, &takes, &stem, a.out, &a.format)?;
+        }
+        "presets" => {
+            let all = preset::built_in();
+            let names: Vec<String> = all.iter().map(|p| p.name.to_lowercase().replace(' ', "-")).collect();
+            let takes: Vec<_> = all.iter().zip(&names).map(|(p, name)| (name.as_str(), Mode::Enhanced, p.sound.on(a.options))).collect();
+            compare(&song, &takes, &stem, a.out, &a.format)?;
+        }
+        "play" => play(song, &a, analysis.gain)?,
+        other => return Err(format!("unknown command {other}\n\n{HELP}").into()),
+    }
+    Ok(())
+}
+
+/// Writes several takes of a song that differ in nothing but their sound.
+fn compare(song: &Song, takes: &[(&str, Mode, Options)], stem: &str, dir: Option<PathBuf>, format: &str) -> Result<(), Error> {
+    let dir = dir.unwrap_or_else(|| ".".into());
+    std::fs::create_dir_all(&dir)?;
+    // Independent jobs.
+    let mut all: Vec<_> = std::thread::scope(|t| {
+        let jobs: Vec<_> = takes.iter().map(|(_, m, o)| t.spawn(move || render(song, *m, o))).collect();
+        jobs.into_iter().map(|j| j.join().expect("rendering failed")).collect()
+    });
+    // Some ring for longer than others, and that is not to count.
+    let shared = all.iter().map(Vec::len).min().unwrap_or(0);
+    for (x, (_, _, o)) in all.iter_mut().zip(takes) {
+        let g = 10f64.powf((-20.0 - loudness(&x[..shared], f64::from(o.rate))) / 20.0);
+        scale(x, g as f32);
+    }
+    let common = (CEILING / all.iter().map(|x| true_peak(x)).fold(0.0, f32::max)).min(4.0);
+    for (x, (name, _, o)) in all.iter_mut().zip(takes) {
+        scale(x, common);
+        let out = dir.join(format!("{stem}_{name}.{format}"));
+        file::write(&out, o.rate, x)?;
+        println!("{} ({:.1} s, peak {:.2})", out.display(), x.len() as f64 / f64::from(o.rate), true_peak(x));
+    }
+    Ok(())
+}
+
+/// Plays until the song is over.
+#[cfg(feature = "play")]
+fn play(song: Song, a: &Args, gain: f32) -> Result<(), Error> {
+    use wavelodia::live::{Live, Order};
+    let mut live = Live::new()?;
+    let name = wavelodia::title(&a.song);
+    println!("{} [{}] {} Hz, Ctrl+C stops", if song.name().is_empty() { &name } else { song.name() }, a.mode.name(), live.rate);
+    if live.rate < wavelodia::live::FULL_RATE {
+        println!("The sound output runs at only {} Hz, so the treble is missing. A headset does this while its microphone is in use.", live.rate);
+    }
+    live.volume(a.volume);
+    let order = Order { song: std::sync::Arc::new(song), mode: a.mode, options: a.options, gain };
+    live.play(order.clone(), 0.0);
+    while !live.state().finished {
+        if live.lost() {
+            return Err("the sound output is gone".into());
+        }
+        if live.moved() {
+            let at = live.state().time;
+            // Closed first, for some cards have room for one only.
+            drop(live);
+            live = Live::new()?;
+            live.volume(a.volume);
+            live.play(order.clone(), at);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    println!("gaps in the sound: {}", live.state().gaps);
+    if live.state().eased.is_some() {
+        println!("That quality took longer than the song, so it was played in a simpler one.");
+    }
+    Ok(())
+}
+
+#[cfg(not(feature = "play"))]
+fn play(_: Song, _: &Args, _: f32) -> Result<(), Error> {
+    Err("built without the play feature".into())
+}

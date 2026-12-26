@@ -1,0 +1,98 @@
+# The sound, and every knob
+
+## The three modes
+
+**Original** is what the old player and its hardware did, with the machine's filters and hard stereo. Amiga songs can be heard
+as on an A1200 or an A500, which have different filters. Aliasing is left out on purpose. Songs from the PC sound as their tracker mixed them, with the aliasing they had: Scream Tracker 3 plays on the card the song
+was saved for, a Sound Blaster Pro or a Gravis Ultrasound, with the AdLib chip beside it.
+
+Songs from the Atari ST have its three voices in the middle, as there was only one side.
+
+**Clean** draws the waveforms again with all their harmonics up to 20 kHz. Those of AHX are known from their formula.
+For the others it works out the most likely curve behind the 8-bit numbers. Samples are read along their curve, and lose the
+noise of their rounding. Songs with 8 voices escape the Amiga's coarse mixer.
+
+**Enhanced** is Clean plus everything below.
+
+## The knobs
+
+| Knob | What it does |
+|---|---|
+| Width, Depth, Room | How wide, how far away each voice is, and reverb. The bass stays in the middle, and nothing disappears in mono |
+| Bass | Lifts weak bass most and strong bass hardly at all, and adds harmonics so that small speakers show it |
+| Body | 14 resonances, as in the body of a guitar. On tones only, not drums |
+| Strings | Twelve strings tuned to the notes the song uses most, which nobody plays but which ring along. Off until you turn it up. A song without clear notes gets none |
+| Punch | Brings out the beginning of each note |
+| Stage and Warmth | What the sound passes through, and how hard it is driven |
+| Headphones | Places the voices around you with a model of a round head |
+| Best live | Calculates at 8 times the rate instead of 2 while you listen. If a song is too much for the computer, it goes back to the usual quality without a gap, and tries again when there is time |
+
+The stages: *Tape* rounds the peaks, the treble first. *Triode* is one 12AX7 tube, which mostly gives the octave.
+*Push-pull* is two EL34 with feedback and a transformer, which gives odd harmonics. *Transformer* is the iron core alone, and
+colours the deepest bass.
+
+## The enhancements
+
+These need no knob, only a choice. The button **Enhancements** opens a list where each is turned on and off by itself while the
+song plays. The choice is remembered, and files are made with the same. All are on from the beginning, and none
+does anything in Original and Clean.
+
+| Enhancement | What it does | Command line |
+|---|---|---|
+| Balance | Measures the song and corrects bass and treble by 3 dB at most | `--balance` |
+| Movement | Long notes that stand still slowly change their colour a little, never their pitch. Mostly heard in songs with few and simple sounds; many composers moved their long notes themselves | `--movement` |
+| Varied hits | A sample is the same every time, and no stroke on a drum is. A note that is repeated gets a slightly different colour, with habits like those of a player. Its time, pitch and loudness stay as the composer wrote them. Turn it off if you like the machine to be a machine | `--varied-hits` |
+| Placed echoes | The first echoes from the walls are worked out for the place of each voice, and not once for all of them | `--placed-echoes` |
+| Fixed places | On the Amiga a voice has a place and an instrument has not, so a drum and a melody that take turns in a voice stand on the same spot. With this, the song is looked through first, and each instrument gets a place of its own near where the composer had it: bass nearer to the middle, drums and short notes nearer to you. Chords and echoes that the composer spread between left and right stay there. In Impulse Tracker, FastTracker 2 and Scream Tracker 3 songs only the distance changes, and in songs for the Atari ST and for the AdLib card nothing does. It changes the composer's stereo a little; turn it off if you want that as it was | `--fixed-places` |
+| Clean loops | Takes out the click where the end of a looped sample does not meet its beginning. Few samples have one | `--clean-loops` |
+| New treble | For recordings only; see below | `--treble` |
+
+## The quality of files
+
+The **Export** menu has three. They are the same sound, with less and less left of the errors:
+
+| | Samples are read with | Rate inside | False tones, in Original and Clean / Enhanced | Time |
+|---|---|---|---|---|
+| Quick | 32-point sinc | 2 times | −100 / −63 dB | Shortest |
+| Best | 128-point sinc | 8 times | −118 / −103 dB | As usual |
+| Maximum | 512-point sinc | 16 times | −146 / −115 dB | About twice that of Best |
+
+The figures are the worst of six hard test tones. An 8-bit sample hisses at about −50 dB by itself, so nobody can be expected to
+hear the difference between Best and Maximum. Maximum is for files only.
+
+## Presets
+
+| Preset | Sound |
+|---|---|
+| Standard | A little of everything |
+| Neutral | Clean and dry |
+| Warm Tape | Full bass, round peaks |
+| Valve | Soft and close, with body |
+| Power Amp | Tight and forward, for drums and leads |
+| Close Up | Dry and direct |
+| Wide Room | Large, deep and airy |
+| Late Night | Gentle, with bass that holds at low volume |
+| Open Strings | Strings ring along with the tune, in a larger room |
+
+**Save** keeps the knobs under a name of your own, as plain text in `%APPDATA%\wavelodia\presets.txt` on Windows and
+`~/.config/wavelodia/presets.txt` on Linux. Put an empty file named `wavelodia-presets.txt` beside the program, and they
+are kept there instead; good for a memory stick. Headphones, Volume, Best live and the
+enhancements are not part of a preset.
+
+## Songs that go round
+
+Such a song fades out over 5 seconds when it has come all the way round, or after an hour. With **Repeat** it goes on.
+If a file holds several tunes, they are listed below it.
+
+## Recordings
+
+A WAV, FLAC, MP3 or OGG has no separate voices, so the knobs work on all of it at once. Depth, Body, Strings, Movement,
+Varied hits, Placed echoes, Fixed places and Clean loops are off.
+
+- **Original** is the recording as it is. While you listen, all three modes are brought to the same loudness, so a loud
+  recording plays softer than elsewhere, and the sample rate follows the sound card. Exported **unchanged**, nothing is
+  touched: mono and stereo with up to 24 bits come out number for number.
+- **Clean** is the same, with width and headphones if you like.
+- **Enhanced** adds bass, attack, stage, room and balance. If the treble has been cut off, as in most MP3 files, it grows
+  a new one from what lies just below, and the display shows where that begins. It is a plausible treble, not the
+  lost one. `--treble off` on the command line leaves it out.

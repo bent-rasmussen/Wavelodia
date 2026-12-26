@@ -1,0 +1,52 @@
+# What is built
+/target/
+/dist/
+/*.exe
+/wavelodia
+/wavelodia-gui
+
+# What the programs write
+/out/
+/wavelodia-*.txt
+*.log
+
+# The music of others must not come in here. The songs in testdata/ are our own.
+*.ahx
+*.thx
+*.aon
+*.aon4
+*.aon8
+*.ml
+*.fc
+*.fc[0-9]*
+*.smod
+*.mdat
+*.smpl
+mdat.*
+smpl.*
+*.tfx
+*.tfmx
+*.sam
+*.mod
+*.mod.nt
+*.mod.as
+*.it
+*.xm
+*.s3m
+*.wav
+*.wave
+*.flac
+*.mp3
+*.ogg
+*.oga
+!/testdata/**
+
+# Python, editors, systems
+__pycache__/
+.venv/
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db
+desktop.ini

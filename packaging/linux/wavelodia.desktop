@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Wavelodia
+GenericName=Tracker music player
+Comment=Plays Amiga and PC tracker music as it was, clean, or taken further
+Exec=wavelodia-gui %f
+Icon=wavelodia
+Categories=AudioVideo;Audio;Player;
+Keywords=mod;xm;s3m;it;amiga;chiptune;
+MimeType=audio/x-mod;audio/x-xm;audio/x-s3m;audio/x-it;audio/flac;audio/mpeg;audio/x-wav;audio/ogg;
+StartupWMClass=wavelodia
+Terminal=false

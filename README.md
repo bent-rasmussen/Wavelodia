@@ -1,0 +1,181 @@
+![Wavelodia, tracker music player](docs/logo.png)
+
+# Wavelodia
+
+A player for Amiga and PC tracker music. It plays a song as the original program did, or draws its sounds again
+without the limits of the machine, or takes them further.
+
+![The window of Wavelodia](docs/window.png)
+
+- **Original:** what the old player and its hardware did, checked number for number against the original players.
+- **Clean:** the same notes, without 8-bit steps, aliasing and coarse mixing.
+- **Enhanced:** Clean, with room, depth, deeper bass, tube or tape stages, and drums that are not the same every time. All of
+  it can be adjusted or turned off while you listen.
+
+Runs on Windows and Linux. Everything is calculated on your own machine; nothing is sent anywhere.
+
+*This program was vibe-coded with [Claude](https://claude.com/claude-code): a human decides what it should be,
+and Claude writes the code.*
+
+## Get it
+
+Take the archive for your system from [Releases](../../releases) and unpack it. If that page is empty, no version is out yet,
+and you can [build it yourself](#build-it) in a few minutes.
+
+- **Windows:** start `wavelodia-gui.exe`. The programs are not signed, so Windows may ask whether you trust them.
+- **Linux:** start `./wavelodia-gui`, or run `./install.sh` to put it among your programs. It needs glibc 2.34 or newer:
+  Debian 12, Ubuntu 22.04, Fedora 35 and later.
+
+## What it plays
+
+| Format | Files |
+|---|---|
+| AHX | `.ahx` `.thx` |
+| Art of Noise, 4 and 8 voices | `.aon` |
+| MusicLine, 4 and 8 voices | `.ml` |
+| Future Composer 1.3 and 1.4 | `.fc` `.smod` |
+| TFMX, TFMX Pro and 7 voices | `mdat.*` with `smpl.*`, `.mdat` with `.smpl`, `.tfx` with `.sam` |
+| TFMX for the Atari ST | `mdat.*`, some with `smpl.*` |
+| ProTracker, 4 voices and 31 samples | `.mod` |
+| StarTrekker with synthetic sounds | `.mod` with `.mod.nt` or `.mod.as` beside it |
+| FastTracker 2, and MODs with up to 32 voices | `.xm` `.mod` |
+| Impulse Tracker | `.it` |
+| Scream Tracker 3, with samples and AdLib | `.s3m` |
+| Recordings | `.wav` `.flac` `.mp3` `.ogg` |
+
+It looks inside the files and does not rely on their names. Songs are best found at [Modland](https://ftp.modland.com) and
+[The Mod Archive](https://modarchive.org).
+
+## A short manual
+
+**Open something.** Start `wavelodia-gui` and drop a song or a whole folder on the window, or press **Open**. A folder is played
+with everything below it, and the list tells the format of each song. **Find** above a long list searches it, and its right edge
+can be dragged. Next time the program opens the same folder and song again, and waits until you press Play.
+
+**Look.** At the top is the spectrogram, with treble above and bass below, then the spectrum of this moment and the stereo image.
+The dot under that one is to the right when left and right agree, and turns red when they work against each other. Below, each
+voice has its waveform and its level.
+
+**Choose a mode**, in the middle of the song if you like. All three are equally loud, so it is easy to compare them.
+
+| | |
+|---|---|
+| Original | As it was then. Most knobs are dimmed; for Amiga songs you choose between an A1200 and an A500 |
+| Clean | The same notes in full quality, and nothing added |
+| Enhanced | All the knobs, and the enhancements below |
+
+<img src="docs/original.png" width="800" alt="Original: the hard stereo and the steps of the Amiga, and most knobs dimmed">
+
+**Pick a preset, and turn the knobs.** Drag a knob up or down, or use the wheel. **Save** keeps them as they are under a name of your own.
+
+<img src="docs/presets.png" width="400" alt="The nine presets">
+
+| Knob | |
+|---|---|
+| Width, Depth, Room | How wide, how near and far, and how much reverb |
+| Bass, Body | Deeper bass, and the resonance of an instrument's body |
+| Strings | Strings that nobody plays, tuned to the song, ring along |
+| Punch | Sharper beginnings of notes |
+| Tape and Warmth | What the sound passes through: tape, tubes, a transformer or nothing, and how hard it is driven |
+
+**Enhancements** opens a list of what Enhanced does besides the knobs. Turn off what you do not care for: *Fixed places*, for one,
+moves the instruments a little from where the composer had them.
+
+<img src="docs/enhancements.png" width="420" alt="The list of enhancements, each with a switch">
+
+**The other switches.** *Headphones* places the voices around your head. *Best live* calculates more finely while you listen, and
+asks more of the computer. *Repeat* lets a song that goes round go on for ever; otherwise it fades out.
+
+**Export** saves what you hear as FLAC or WAV with 24 bits, for speakers or for headphones. *Best* is right for nearly everything.
+*Maximum* takes about twice as long. 96 kHz sounds the same, and is meant for further work in a studio.
+
+<img src="docs/export.png" width="240" alt="The Export menu, with quality and kind of file">
+
+| Key | |
+|---|---|
+| Space | Play or pause |
+| Left, right | 5 seconds back or forward |
+| 1, 2, 3 | Original, Clean, Enhanced |
+| Double-click a knob | Back to the value of the preset |
+| Shift while turning | Finer steps |
+
+Everything in detail, and what happens to recordings, is in [docs/sound.md](docs/sound.md).
+
+### On the command line
+
+```
+wavelodia play    song.it
+wavelodia play    song.ahx --preset warm-tape
+wavelodia render  song.aon --out song.flac --rate 96000
+wavelodia render  song.ml  --mode original --amiga a500 --out song.wav
+wavelodia compare song.xm  --out folder        all three modes, equally loud
+```
+
+`wavelodia` alone lists every option.
+
+## How exact is Original?
+
+It is compared with the original Amiga players running in [UADE](https://zakalwe.fi/uade/), and with
+Olav Sørensen's ports of the PC trackers.
+
+- **AHX, MusicLine, Future Composer:** every pitch and volume is the same.
+- **TFMX for the Atari ST, StarTrekker with synthetic sounds:** every pitch and volume. The Atari's sound chip itself is not checked.
+- **TFMX and ProTracker:** at least 99.5 % in every song measured, 100 % in most.
+- **Art of Noise:** every pitch, and 98 to 100 % of the volumes.
+- **Impulse Tracker, FastTracker 2:** every sample of the sound is the same in all real songs tried.
+- **Scream Tracker 3:** the same, once the port is changed in [six places](docs/s3m-history.md) where we think the real one
+  did something else.
+
+UADE is an emulator. Nothing has been measured on a real Amiga or a real sound card. All figures, how they were taken
+and what is left are in [docs/accuracy.md](docs/accuracy.md).
+
+## What it does not do yet
+
+- MODs with 15 samples, and the many other Amiga formats ([some that might come](docs/formats.md)).
+- Samples in stereo are heard in mono: Impulse Tracker songs play their left side, as the original did, and Scream Tracker 3
+  and FastTracker 2 songs play both sides at once.
+- The settings for Clean and Enhanced are tuned by measurement; few ears have judged them so far.
+- On Linux with Wayland, files cannot be dropped on the window. macOS has not been tried.
+
+## Build it
+
+You need [Rust](https://rustup.rs) 1.95 or newer. Both ways end with `wavelodia-gui` and `wavelodia` in `target/release`.
+
+**Linux**
+
+```
+sudo apt install gcc pkg-config libasound2-dev      # Debian, Ubuntu
+sh scripts/build.sh
+```
+
+The script names the packages for Fedora and Arch if something is missing. The window works on Wayland and X11; on X11 it needs
+`libxkbcommon-x11`. Sound goes through ALSA, which PipeWire and PulseAudio take over with `pipewire-alsa` or
+`libasound2-plugins`. **Open** and **Export** use the dialogs of the desktop, by xdg-desktop-portal or zenity.
+`sh scripts/package.sh` makes the archive with an installer for your own user.
+
+**Windows**
+
+```
+rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1
+```
+
+That needs nothing but Rust. If you have Visual Studio's C++ build tools, plain `cargo build --release` should work as well.
+If you do not, run `rustup override set stable-x86_64-pc-windows-gnu` once in this folder before you use `cargo` yourself.
+
+**Without the window**, or without a sound card:
+
+```
+cargo build --release --no-default-features --features play
+cargo build --release --no-default-features
+```
+
+How the code is laid out, how to test it, and why some libraries are held back is in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licence and thanks
+
+[MIT](LICENSE). The players for AHX, ProTracker, FastTracker 2, Impulse Tracker and Scream Tracker 3 are translated from the
+work of [Olav Sørensen](https://github.com/8bitbubsy) (BSD-3-Clause), those for Art of Noise and MusicLine started from
+[NostalgicPlayer](https://github.com/neumatho/NostalgicPlayer) by Thomas Neumann and its C port by Peter Fors (MIT), and
+[UADE](https://zakalwe.fi/uade/) made it possible to check them. Recordings are read by
+[Symphonia](https://github.com/pdeljanov/Symphonia) (MPL-2.0). Everybody else is named in [licenses/](licenses/README.md).

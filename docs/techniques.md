@@ -1,0 +1,636 @@
+# Techniques we have tried
+
+Begun on 23 December 2026. This says what has been tried, what was measured, and whether it was kept.
+
+**How to read the numbers:** an error in dB is the distance from the right answer, so smaller is better. For errors below the tone (−45 dB, −79 dB), a lower number is better. Everything has been measured, but no human has listened through it yet. Where it says "needs listening", measurements cannot settle it.
+
+## In short
+
+| Technique | Result | Status |
+|---|---|---|
+| Waveforms without aliasing | −89 to −111 dB, against −11 to −27 dB in a simple player | Kept |
+| The likeliest curve behind 8-bit waveforms | 6 dB closer to the right answer, 25 dB less false treble | Kept |
+| Removing noise from samples | 1.5 dB better signal-to-noise on average | Kept |
+| New treble for samples | Error of 6-7 dB from moment to moment, against 12-28 dB without | Kept |
+| Tone and hiss apart in that treble | Pitch and noise 0.5-1.5 dB closer to real sounds, level about 1 dB closer in three of four bands | Kept, needs listening |
+| Strings tuned to the song that ring along | 1-3 % of their sound rubs against the song in most, against 2-8 % with strings for all twelve notes | Kept, off in every preset but one, needs listening |
+| Movement in long notes | Harmonics wander by 1.5 dB, loudness by 0.2 dB at most, pitch not at all | Kept as a switch, on, needs listening |
+| Repeated notes that differ a little | Exact repetitions from 41-96 % of the notes to 9-37 % in six songs, loudness within 0.1 dB | Kept as a switch, on, needs listening |
+| First echoes for the place of each voice | Two places have 12 % of their echoes in common, against all of them before | Kept as a switch, on, needs listening |
+| A fixed place for each instrument | An instrument that takes over a voice has a place of its own in 70-99 % of the cases, against none before, loudness within 0.5 dB | Kept as a switch, on, needs a blind test |
+| Clicks out of loops | The sharpest bend at a bad seam from 1.66 to 0.03 | Kept as a switch, on |
+| Notes that ring on where the Amiga had no voice left | The best rule is right in 73-81 % of the cuts it chooses, but that is 4 notes in a minute | Not built |
+| Voices that make room for each other | 0.3-0.8 % more is heard, on paper | Dropped |
+| The Atari ST's sound chip | Every pitch and volume as the original player in 13 songs | Kept |
+| AudioSR (AI) | Error of 11-13 dB, against our 6-7 dB | Dropped |
+| UniverSR (AI, 2025) | Error of 20 dB on five sounds, against our 9 dB, and 35 s for each second of sound | Tried a little, for another time |
+| Noise removal from the research (L1) | 35 dB, against our 38 dB | Dropped |
+| Wavelets, also in the same model as the FFT | Worse than the FFT with jumps and corners | Dropped |
+| Tape, valves and transformer | Overtones as expected, aliasing 18-27 dB lower | Kept, needs listening |
+| Reverb with 16 delays | Almost as even as ideal noise | Kept |
+| Denser first echoes | Density after 25 ms from 0.01 to 0.77 | Kept |
+| Width, depth and headphones | Bass in the middle, at most 2.6 dB lost in mono | Kept, needs listening |
+| Sharper drum hits in the spreader | 0.2-0.4 dB sharper, but narrower treble | Dropped |
+| The AdLib card's synthesizer without steps and aliasing | False tones at −92 dB, against −61 to 0 dB on the chip | Kept |
+| The Amiga's chip, filters and mixers imitated exactly | Typically −56 to −60 dB from the original players | Kept, in Original |
+| WAV, FLAC, MP3 and OGG unchanged in Original | The same as libsndfile, exact seeking | Kept |
+| New treble for MP3 and other recordings that are cut off | Error typically 4-14 dB, against 35-45 dB without | Kept, needs listening |
+| 96 kHz out | The same sound in the audible range | Optional |
+| Our own FLAC encoder | 71 % of the WAV in 24 files, against 96 % and at worst 152 % before | Kept |
+
+## 1. Short waveforms
+
+**Band-limited tables.** Each waveform is made into tables that hold only the overtones there is room for at the note being played. That removes the grating, false ring of high notes. *Kept.*
+
+**AHX drawn from the formula.** The sawtooth, triangle and square of AHX are known exactly, so they are drawn without 8-bit steps. *Kept.*
+
+**The curve behind the 8-bit numbers** (`src/engine/curve.rs`). Art of Noise stores only short rows of 8-bit numbers. We know how far rounding can have moved each point. The program assumes that the curve is a sum of overtones that fall off evenly, plus any jumps and corners. The points themselves decide how fast the overtones fall, and where there are jumps.
+
+Measured on 10 known shapes with 32, 64 and 128 points:
+
+| Method | Error in the overtones the points can hold | False treble above them |
+|---|---|---|
+| The old one: a smooth curve through the points | −43 dB | −54 dB |
+| New model | −49 dB | −79 dB |
+
+In another test with 9 of the shapes (without the narrow pulse):
+
+| Method | Error | False treble |
+|---|---|---|
+| The old one | −45 dB | −57 dB |
+| Smoothest curve within the rounding | −48 dB | −72 dB |
+| Wavelets, Haar | −45 dB | −57 dB |
+| Wavelets, Daubechies 8 | −48 dB | −67 dB |
+
+**A fair test of wavelets.** They were also tried as building blocks in exactly the same probability model as the FFT, both alone and on top of the FFT. 10 shapes, error and false treble:
+
+| Building blocks | 32 points | 64 points |
+|---|---|---|
+| FFT with jumps and corners (chosen) | −49 / −72 dB | −51 / −81 dB |
+| FFT alone | −41 / −56 dB | −43 / −64 dB |
+| Haar wavelets alone | −40 / −26 dB | −41 / −31 dB |
+| Daubechies 8 alone | −30 / −31 dB | −35 / −40 dB |
+| FFT with Haar | −45 / −62 dB | −46 / −68 dB |
+| FFT with Haar and Daubechies 8 | −42 / −61 dB | −44 / −68 dB |
+
+Haar is good at pure squares, but makes stairs of everything smooth. A jump or a corner is one building block in our model, while wavelets need many small ones to draw the same thing.
+
+What we learned:
+
+- The smoothest curve is excellent for a sawtooth (−79 dB), but makes rich sounds worse, because it smooths real overtones away.
+- The model had to be made sceptical of corners. Otherwise it found corners that were not there.
+- Narrow pulses do not get better. The exact place of the edge between two points is lost.
+- One shape, a sawtooth through a resonant filter with 64 points, became slightly worse: −36 against −38 dB.
+- The calculation takes about 4 ms per waveform.
+
+**Smooth changes.** When a waveform changes in the middle of a note, the old one glides into the new one. *Kept.*
+
+## 2. Samples
+
+**Sinc interpolation.** Samples are read along the smooth curve through the points. Measured as in Secret Rabbit Code (libsamplerate):
+
+| | Signal-to-noise | Bandwidth |
+|---|---|---|
+| Live | 91 dB | 91 % |
+| Best | 111 dB | 98 % |
+| Maximum, for files only | 135 dB | 99 % |
+| libsamplerate's best, according to their page | 145 dB | 96 % |
+
+An 8-bit sample itself has a signal-to-noise of about 50 dB, so the difference between these cannot be expected to be heard. *Kept.*
+
+**Maximum** (`Care` in `src/engine/dsp.rs`). A third quality for files, for those who want as little as possible left of the errors. False tones below 20 kHz, the worst of six test tones:
+
+| | Live | Best | Maximum |
+|---|---|---|---|
+| Original | −100 dB | −118 dB | −148 dB |
+| Clean | −119 dB | −118 dB | −146 dB |
+| Enhanced | −63 dB | −103 dB | −115 dB |
+
+- **What it takes.** A window that stops 140 dB instead of 90, filters kept for four times as many places, 512 points instead of 128, 16 times the rate inside instead of 8, and waveforms read through six points instead of four. The last one matters most for deep notes: a sawtooth at 41 Hz has almost 500 overtones, and the highest get only 16 points for each turn.
+- **The bass was the bottleneck in Enhanced,** not the sinc. Its measure of loudness has corners, and their overtones folded back. Now it looks 8 times per frame and gives the mean.
+- **Samples in two steps.** First four points for each one, with the long filter, once per point. Then only 16 points for each place between them. The old way weighed all 128 for every inner sample. It gives the same sound (−127 dB from before) and takes a fifth off the time for Best. Maximum takes about twice as long as Best.
+- **Longer is not better for ever.** Before a sharp beginning in a sample of 8 kHz, a filter of 512 points rings at −55 dB 10 ms ahead, and one of 256 at −77 dB. That is still below the hiss of 8 bits, but it is why there is no longer one.
+- **In real music** (`aryx`) the difference from Best is −53 dB in Clean and −58 dB in Enhanced without effects. It sits right at the top of what each sample can hold, where the longer filter is sharper.
+
+*Kept, but Best is still what the menu begins with, since the difference cannot be expected to be heard.*
+
+**Removing noise** (`src/engine/restore.rs`). The strength of the rounding noise is known in advance. The program follows each frequency over time and removes what is no stronger than the noise (Ephraim and Malah). Signal-to-noise went from 36.9 to 38.4 dB on 12 recordings. *Kept.*
+
+**New treble.** The band just below the top of the sample is copied upwards by whole overtones and turned down, so that it falls as steeply as the sample itself.
+
+**Tone and hiss apart** (`src/engine/restore.rs`). Copying treble upwards also copies its character, and real sounds become noisier towards the top. So the sample is split into what is tone and what is breath, and each grows its own treble. It was tuned on 24 real sounds and judged on 24 others, in four new bands from low to high:
+
+| | Before | After |
+|---|---|---|
+| Error in level, dB | 9.4, 10.2, 12.3, 16.9 | 8.5, 9.8, 11.1, 16.2 |
+| Error in how much is tone, dB | 5.3, 5.9, 5.0, 6.5 | 4.5, 4.5, 3.5, 5.5 |
+| Too much tone on average, dB | 4.8, 5.2, 4.1, 2.2 | 3.7, 3.8, 2.4, 0.6 |
+
+A modest gain. *Kept.*
+
+- The first version amplified rounding noise, by up to 30 dB too much. Error in the four new bands: 12.2 / 11.6 / 10.1 / 9.1 dB.
+- New noise model, which judges whole areas at a time: 6.4 / 4.8 / 4.6 / 4.5 dB. *Kept.*
+
+The real treble is not in the sample, so it is always an educated guess.
+
+**AudioSR (AI).** Tried in two rounds on sounds where the right answer is known. Error from moment to moment in the four new bands:
+
+| | Band 1 | Band 2 | Band 3 | Band 4 |
+|---|---|---|---|---|
+| Without restoring (8 sounds) | 27.7 | 23.8 | 19.0 | 12.3 |
+| Ours | 7.0 | 6.2 | 7.0 | 7.3 |
+| AudioSR | 10.7 | 11.5 | 13.4 | 12.1 |
+
+The AI was clearly best on one bright bell (`notify`), but far from the right answer on speech and `ding`, among others. It took 3-8 minutes per sound on an ordinary PC. *Dropped.*
+
+**The simplest sound within the rounding** (Záviška, Rajmic and Mokrý, 2021). Looks for the sound with the fewest frequencies that still agrees with the 8-bit numbers. 35 dB against our 38 dB, and often worse than doing nothing at all. *Dropped.* A newer version from 2025, which also uses the phase, has not been tried. The authors themselves write that it does not give better signal-to-noise, but that it does better in a calculated listening score.
+
+## 3. Output stages
+
+| Stage | Model | Measured at Warmth 0.5 |
+|---|---|---|
+| Tape | Magnetisation curve (Langevin) | 3rd harmonic −30 dB |
+| Triode | 12AX7 by Koren's formulas | 2nd harmonic −30 dB, 3rd −55 dB |
+| Push-pull | Two EL34 with negative feedback and transformer | 3rd harmonic −30 dB, 5th −37 dB |
+| Transformer | Only the iron core | Below −150 dB, colours only the bass |
+
+- **Antiderivative anti-aliasing (ADAA)** lowered the aliasing of the stages live from −44…−58 to −62…−85 dB. *Kept.*
+- Push-pull is still the weakest live, −62 dB. In Best it is −88 dB or better.
+- The first version of push-pull was too slow to calculate and too clean. It has been worked out again and is driven harder.
+- Newer research (DAFx 2025) is mostly about neural models of amplifiers. That does not suit our formulas. *Not tried.*
+
+## 4. Room and stereo
+
+**Reverb.** 16 delays that change their length a little all the time. The tail varies by 5.9 dB, and ideal noise gives 5.4 dB, so it is almost without metallic colour. *Kept.*
+
+**Denser first echoes.** The measurement revealed a hole before the tail. The echoes are now spread as from a rough wall:
+
+| Time after the hit | 25 ms | 50 ms | 75 ms | 100 ms |
+|---|---|---|---|---|
+| Before | 0.01 | 0.23 | 0.70 | 0.82 |
+| Now | 0.77 | 0.62 | 0.79 | 0.86 |
+
+1 is so dense that single echoes cannot be told apart. *Kept.*
+
+**Width and depth.** Each voice gets its own place and distance. Bass below 140 Hz is kept in the middle. The width is 0.02-0.05 in the deep bass and 0.4-0.9 above 500 Hz. *Kept.*
+
+**A fixed place for each instrument.** On the Amiga, side and depth belong to the voice. In the middle one of ten ProTracker songs a voice plays 6.5 instruments, and they all stand on the same spot. Now the notes of the whole song are looked through before it plays: who plays, in which voices, how high, how loud, how long, and with whom. Then each instrument gets a place, the loudest first, by these rules:
+
+- **Side:** near the mean of where the composer had it, and never across the middle if it was clearly to one side. Low sounds are drawn towards the middle and high ones away from it, as is usual when music is mixed.
+- **Depth:** drums and short notes near, soft and long ones further back.
+- **Apart:** those that sound together, or take turns in a voice, are pushed away from each other. A loud one does not move for a soft one.
+- **The room as before:** the mean depth is kept, and the width as far as it goes.
+
+It is arithmetic and no AI, and a song always gets the same places. In songs for the PC the composer has chosen the side, so only the depth is ours. The Atari ST and the AdLib card are left as they were, for there we cannot tell the instruments apart.
+
+| | Before | With fixed places |
+|---|---|---|
+| Another instrument takes over a voice and stands somewhere else, ten ProTracker songs | 0 % | 70-99 % |
+| Two that are heard together stand in about the same spot, the same songs | 0-19 % | 0-2 % |
+| The same in three songs for the PC | 80, 62 and 22 % | 13, 42 and 17 % |
+| Loudness, 14 songs of all kinds | | −0.2 to +0.3 dB in 13, +0.4 dB in one |
+| Width (sides against middle), 11 Amiga songs | | −0.7 to +0.6 dB in ten, −1.6 dB in one |
+
+- **Something we had wrong.** 17 % of the notes are played in another voice than their instrument mostly uses, and we took that for jumping about. Nearly all of it is meant: chords that begin in several voices at once, and echoes. A note whose instrument already sounds in another voice therefore stays where its voice is. Only 0-6 % of the notes are left, and their sides change about as often as before.
+- **AHX never says that a note begins**, for its sound goes on without a stop. A place was then chosen only when a voice changed its instrument, and one song leaned 2 dB to the right. The replayer knows when a note is struck and now tells.
+- **The first try was worse.** Bass was drawn to the middle twice, and the songs got 1-3 dB narrower. And instruments that take turns in a voice were not pushed apart, so only 25-89 % of them got a place of their own.
+- **What it costs.** Nothing that can be measured: opening three songs took 1.8, 2.0 and 1.8 s, against 1.8, 2.5 and 1.7 s before, and playing them takes the same time with and without, as far as a busy computer lets us tell.
+
+*Kept as a switch. It was off at first, since it changes the composer's stereo. Then one person listened, found it better, and it was turned on from the beginning. No blind test has been made.*
+
+**Headphones.** A model of a round head (Brown and Duda) gives a difference in time between the ears and a head shadow on the far one. Individual measurements of ears have not been tried. A study from 2024-2025 found no real gain from them when people judged rooms. *Kept, needs listening.*
+
+**Drum hits sent around the spreader** (an idea from DAFx 2024). The hits became only 0.2-0.4 dB sharper, while the width of the treble fell by about 0.05-0.1. *Dropped.*
+
+## 5. Tone
+
+- **Bass.** Lifts weak bass the most and adds overtones, so that small speakers can hint at the low notes. *Kept, needs listening.*
+- **Body.** 14 resonances as in the body of a guitar, only on tones, not on drums or speech. This is the physical modelling that is included. *Kept, needs listening.*
+- **Punch.** Finds hits and lifts them briefly. *Kept, needs listening.*
+- **Balance.** Measures each song and corrects by at most 3 dB. *Kept.*
+- **Equal loudness.** Enhanced was 3-4 dB quieter than the others and therefore sounded worse when switching. Now they are within about 1 dB. *Kept.*
+- **Presets.** The effect of each knob on the loudness has been measured and taken off, so that presets can be compared on tone alone. Without that, Close Up was 1.4 dB louder than Original. *Kept, the values need listening.*
+- **Compression in several bands.** Not tried. It risks making the music flat.
+
+**Voices that make room for each other.** In a studio, somebody turns one instrument down a little in just the band where another needs to be heard. We have every voice by itself, and in four songs with 4 to 17 voices, 32-54 % of what they play, counted by loudness in each band of the ear, lies more than 7 dB below the others there. It was worked out on paper what up to 4 dB would give: what is heard goes from 63.5 to 63.9 %, 57.7 to 58.0, 45.7 to 46.5 and 66.2 to 66.6 %. What is hidden is hidden for good, mostly by others that need the same band. *Dropped before it was built.*
+
+**Strings that ring along** (`src/engine/strings.rs`). Twelve strings that nobody plays, as on a sitar. The program looks through the song first and tunes them to the notes it uses most, and puts a finger on those that do not suit the moment. In most songs 1-3 % of what they add rubs against the song; strings for all twelve notes gave 2-8 %. One song, `candee.it`, went the wrong way: 7.7 against 5.6 %. At full they lie 4-10 dB below the song and take up to 20 % more time. A song without clear notes gets none. *Kept as a knob, and off except in the preset Open Strings.*
+
+**Movement in long notes** (`src/engine/movement.rs`). A redrawn waveform repeats itself exactly, so a long note stands still, as no instrument does. Six faint echoes, 0.7 to 10 thousandths of a second late, lift some harmonics and lower others, and the strength of each wanders in 3 to 14 seconds. The echoes themselves stay where they are, so there is no whirl as in a flanger, and pitch is left alone.
+
+- **Measured on tones of 55, 220 and 880 Hz:** each harmonic is off by 1.3-1.6 dB on average and about 6 dB at most, pitch by less than 0.01 cents, and loudness by 0.2 dB at most.
+- **Which notes.** It begins when a note has stood still for a quarter of a second, and is there in full after one. Vibrato, slides and changes of waveform or filter stop it, and so do loops that take longer than a quarter of a second, which have movement of their own. A note that only dies away counts as standing still.
+- **In real songs there is little left to do.** Of 12 songs picked because they have long notes, two of them our own, it was heard for 9-18 % of the time in four, and for less than 2 % in the other eight. The composers had put movement into their long notes themselves, or the notes are too short.
+
+*Kept as a switch, first off, because it could go against what the composer meant, and now on: it is there to make long notes live, and it does nothing where the composer did that already. It should still be judged by a blind test.*
+
+**Notes that are repeated** (`src/engine/variation.rs`). In four songs with 4 to 17 voices, 56-71 % of the beginnings of notes were an exact repetition of one of the last sixteen in that voice. No drummer can do that. Now a sound that comes back at the same pitch gets eight faint echoes within 3 thousandths of a second, which lift some bands and lower others.
+
+- **The idea** is from Fagerström, Schlecht and Välimäki, [One-to-Many Conversion for Percussive Samples](https://acris.aalto.fi/ws/portalfiles/portal/67780224/DAFx20in21_paper_22.pdf) (DAFx 2021). Their 21 listeners gave exact repetition 0 of 100 points, real strokes 100, and short random filters like ours 40-60. So this is better than a machine, and not as good as a drummer.
+- **Not by chance.** A colour is made of four parts: one that belongs to the place in the pattern, one that drifts over 6 to 96 strokes, one for the other hand in a run with less than 0.19 seconds between the strokes, and a little chance. The same place in the next pattern is 0.35 times as far away as any other stroke, and in a fast run the same hand is 0.60 and the other 1.22. Räsänen and others found such patterns and drift in the hi-hat of a song that Jeff Porcaro played, in [time and strength](https://pmc.ncbi.nlm.nih.gov/articles/PMC4454559/) (PLOS ONE 2015). That colour follows along is our guess. A later study [did not find](https://arxiv.org/pdf/1904.11752) the same drift in most drummers.
+- **Softer drums are duller,** by 0.25 dB above 3 kHz for each dB, 3 dB at most.
+- **Time is left alone.** In a study with 160 listeners, music with exact time and with the players' own had [as much groove](https://pmc.ncbi.nlm.nih.gov/articles/PMC5050221/) (Senn and others, 2016), and the time is the composer's.
+- **Measured:** bands are 2.2 dB apart from stroke to stroke in a drum and 0.9 in a tone, loudness 0.35 dB at most. The bass is off by 0.1 dB, and the first thousandth of a click loses 0.6 dB at most. Exact repetitions fell from 63 to 22 % in `stardust memories`, 41 to 19 in `cream of the earth`, 64 to 37 in `candee.it`, and in three demo songs from 59 to 9, 96 to 33 and 96 to 26. What is left is mostly bass, which stays as it is.
+- **The first of its kind is as it was,** and so is a voice that never begins a note anew, as in AHX.
+
+*Kept as a switch. Somebody who loves a chiptune for its machine will want it off.*
+
+**First echoes for each voice** (`src/engine/walls.rs`). All voices used to share the first echoes from the walls, wherever they stood. Now the 14 loudest within 56 thousandths of a second are worked out for the place of each in a room of 8.3 × 10.7 × 4.1 metres. They are as strong as the shared ones were, and songs are as loud within 0.1 dB. Two places have 12 % of their echoes in common on average and 37 % at most. A voice that moves fades from one place to the other. The tail of the reverb is still shared, as it is in a real room. *Kept as a switch. It should help most with headphones, and has to be judged by ear.*
+
+**Clicks where loops are joined** (`src/engine/restore.rs`). In 10 ProTracker songs, 6 of 48 loops of more than 1000 points had a jump of more than 4 times what is usual in that sample. The last 64 points of such a loop now turn into what comes before its beginning, as loud on the way as at both ends. Loops without a click are not touched, and neither are short ones, where what is sharp belongs to the tone. *Kept as a switch. A small gain, in few songs.*
+
+The three together take 9-21 % more time to calculate, measured in two songs.
+
+## 6. Playing and export
+
+- **At least 44.1 kHz.** The program uses the sound card's own rate and asks for a better one if it is too low. It warns if that does not work.
+- **It follows the output.** When Windows begins to send its sound somewhere else, as when a headset is connected, the song goes on there after a second or so. The program used to stay where it began. On Linux the sound server does this by itself.
+- **Enough digits.** The whole engine was built once more with 64-bit numbers everywhere, and the two were subtracted. Original was already within −149 dB of full scale in every format, which is where a 24-bit file rounds by itself. Enhanced was not: −74 dB with the room, where the place in the echoes was counted in 32 bits, and −102 dB in deep tones, from the instrument body and the filters. Those now count in 64 bits where it matters, and Enhanced is within −141 to −156 dB. Samples and echoes are still kept in 32 bits, which is enough. *Kept. None of it could be expected to be heard, since the worst of it was a room that moved a little differently.*
+- **96 kHz.** The levels below 20 kHz are practically the same at 48 and 96 kHz. Choose it only if the file is to be worked on further.
+- **Our own FLAC encoder** (`src/flac.rs`). FLAC writes how far each number lies from a prediction, and has two ways to do so: one for differences that need up to about 14 bits, and a newer one for larger ones. The library we used (flacenc 0.5) only knows the first. Loud sound in 24 bits needs the second, and without it 27 seconds took 11.5 MB as FLAC and 7.8 MB as WAV. Nothing was wrong with the sound. Now a block is written in whichever of the two is shorter, or as it is when neither helps, so that a FLAC can never be larger than the WAV by more than its headers.
+
+  | Size, against WAV | Before | Now | libFLAC 5 (its usual) | libFLAC 8 (its highest) |
+  |---|---|---|---|---|
+  | 24 files at 48 kHz, 24 bits | 96.3 % | 71.0 % | 72.1 % | 71.5 % |
+  | 4 songs at 96 kHz, 24 bits | 76.8 % | 55.8 % | 58.8 % | 56.8 % |
+  | 2 files with 16 bits of sound in 24 | 88.6 % | 38.9 % | 39.5 % | 39.1 % |
+
+  - **What it takes.** All processors work at once, so it takes a third of the time it did: 1.9 s against 5.8 for 168 s of sound at 48 kHz, and 2.9 s against 8.4 for 120 s at 96 kHz, on a computer that was busy with other things.
+  - **What helped.** How long a prediction should be is chosen by what it really leaves after its numbers have been rounded, and not by what it would leave without. At 96 kHz that saves 1.2 %, more than trying the six best guesses did. Up to 48 kHz a prediction has 12 numbers at most, which is what simple players are asked to manage. Above that it has up to 32, and they save 0.6 % against 16. Looking at each half of a block as well as the whole saves 0.2-0.6 %. More shapes than that gave 0.1 % at most.
+  - **Every number comes back.** libFLAC (through libsndfile) reads 36 files number for number. In the tests Symphonia and claxon do the same with silence, noise at full strength, tones, clicks and lengths from 1 frame up, in 16 and 24 bits.
+  - **Other libraries.** The fix is in flacenc's source, but not in a version that has been released. flac-codec (Rust) can do it and libflac-sys (C) is libFLAC itself; neither was tried, since they would be new libraries, and the second needs a C compiler and cmake. *Kept. flacenc and eight libraries that only it used are gone.*
+- **Changing song.** Loudness and tone are measured in 8 parts at once, so it takes 0.1-0.7 s instead of 0.4-2 s, and it happens outside the window's own thread. The next song is made ready while the current one plays. The longest standstill in the window was measured to be 20-60 ms.
+- **AVX2** (`src/wide.rs`). The processor can work on 8 numbers at a time if it has AVX2, otherwise 4. The program asks it and chooses by itself. Reading samples is 1.2-1.5 times faster, whole songs 8-20 %, and the sound is the same to the last bit. 16 and 32 numbers at a time were slower, and the loop for recordings gained nothing, so it does without. *Kept.*
+- **Best live.** Works internally at about 384 kHz. Under load that gave gaps live. Now 3 seconds are worked out ahead, and the test gave no gaps.
+- **A busy computer.** With other programs wanting all of the processor, the sound broke up, although a song with 12 voices takes only a quarter of one core. A test on half of the processor, with twice as many threads in the way as it has room for, played 5.7 of 20 seconds. There were two reasons, and neither was the arithmetic. Enhanced shares many voices among threads, and made new ones for every tick; each had to get in line behind everything else before it could begin, and all waited for the last. And the thread that feeds the sound card was meant to go before all others, but the library (cpal 0.15) tells Windows the wrong thread. Now six threads stay, go before ordinary work, and take from the same line as the one that waits for them, so nobody waits for a thread that is late. The same test plays 20.0 of 20 seconds without a gap, and the sound is the same to the last bit.
+- **When that is not enough.** Each time the sound comes near to running out, twice as much is worked out ahead from then on, up to 10 seconds. If the song still takes longer than it lasts, Enhanced works at the rate that comes out instead of twice that, and goes back when there is time again: after 15 seconds at the earliest, and twice as long each time that fails. A single stop does not count as being slow. Original and Clean stay as they are, and so do files: they are made in the quality asked for, however busy the computer is.
+
+## 7. Recordings
+
+A recording is a finished mix. The voices cannot be separated again without large AI models, so everything happens to the sum.
+
+**Converting the sample rate** (`src/engine/recording.rs`). An exact ratio, 512 points per number and a Kaiser window. At the recording's own rate nothing is changed, bit for bit. *Kept.*
+
+**Enhanced** (`src/engine/polish.rs`). The order is new treble, hits, output stage, bass, tonal balance and room. The output stage works at a higher rate, and only what it adds is put on top of the untouched recording. That way it costs no clarity. The effect is about half as strong as on tracker music, because a recording has already been finished by somebody. How hard the stage is driven follows the highest peak of the recording, so that quiet music with a few loud places keeps them. *Kept, needs listening.*
+
+**Headphones.** The speakers are placed 30 degrees out to each side. The difference between the ears is kept, but the colour that a model of the head gives to what is in the middle is almost removed. *Kept, needs listening.*
+
+**New treble** (`src/engine/crown.rs`). An MP3 at 64 kbit/s stops at 11 kHz, at 112 kbit/s at 15-16 kHz. The program finds the edge, moves the topmost piece up above it in time with the music, and lets it fall as steeply as the recording itself falls.
+
+| Error from moment to moment, dB | Without | With | Average strength |
+|---|---|---|---|
+| MP3 112 kbit/s, three songs | 35-42 | 5-14 | −15 to −1 |
+| OGG at the lowest quality, three songs | 35-42 | 4-13 | −11 to +2 |
+| 22 kHz recording, three songs | 38-45 | 5-12 | −9 to +1 |
+| MP3 64 kbit/s, three songs | 30-44 | 15-33 | −11 to 0 |
+
+- **The first version was too strong**, by 2 dB on average and up to 9 dB, and a dark song got a top that had never been there. Now the fall follows the steepest end and the recording as a whole, the edge must agree with where an encoder or a sample rate cuts, and the result is 2 dB weaker than the guess. Too little treble is better than too much.
+- **Single tones are not moved up.** Moved by a fixed number of Hz, they fit with nothing and sound false. So what sticks up above its neighbours is held down.
+- **Hiss in pauses** at first got a top as strong as the one the music gets. Now it follows the fall of the whole recording.
+- **A high tone is not an edge.** A whistle at 15.7 kHz, as from an old television, was taken for an area that had been cut off.
+- **MP3 at 64 kbit/s is the hardest.** The encoder already switches on and off below the edge, and those holes come along upwards.
+- **The right answer is our own songs**, played in Clean. Real records have not been measured.
+
+**Equal loudness.** The effect of each knob on the loudness has been measured on recordings of five songs and taken off (`tools/src/bin/level_recorded.rs`). After that the difference is at most about 0.3 dB. *Kept.*
+
+**Errors in files that we have found**
+
+Four independent agents reviewed the code, and four others tried to disprove what they found. All 32 findings held and have been corrected. The most important ones each have a test:
+
+- **MP3 without a length.** Without a Xing field the length is a guess, and the library cut according to the guess. Now all pieces are always counted.
+- **FLAC from ourselves.** The library we then wrote FLAC with counted the short last block as the smallest block. A player then expects blocks of varying size. Now we write it correctly, and old files are corrected when they are read.
+- **WAV with the wrong length.** A recording that was interrupted says that it is shorter than it is, or empty. It was refused; now it is played to the end of the file. The error appeared when a test of damaged files was to prove that its own file could be played.
+- **Endless seeking.** A single wrong number in a FLAC file's seek table made the library seek for ever. We hide the table; seeking is just as fast without it. The same happened in an OGG with two audio tracks.
+- **OGG made of several recordings**, as from internet radio, was only played to the end of the first one, and one picked up in the middle of a broadcast began with a silence as long as the broadcast had already lasted.
+- **MP3 made of several MP3s.** A seek landed 26 ms wrong for each join.
+- **The length of a FLAC.** A damaged file could claim to last for days. Now the last piece must be found, otherwise the pieces are counted.
+- **Almost zero.** Long silence made the numbers in the reverb so small that the processor became about 30 times slower. Now they become zero.
+- **Export in Original** is now the recording itself, bit for bit, and can be saved at its own sample rate.
+- **ADPCM in WAV.** The library rounds differently from libsndfile: −35 to −38 dB at the worst number, and that is below the format's own noise. Seeks landed wrong, so it is read from the beginning instead.
+
+**Not tried yet:** restoring peaks that have been clipped on loudly mastered records.
+
+## 8. Is the playback right?
+
+Original should sound as the song does on an Amiga. Everything else builds on top of it. The right answer is the original players, running as machine code in UADE, which imitates an Amiga. It has not been measured on a real machine.
+
+**Result**
+
+| What | AHX | Art of Noise | MusicLine | Future Composer |
+|---|---|---|---|---|
+| Pitch and volume, tick by tick | 100 % the same | 100 % and 98-100 % | 100 % the same | 100 % the same |
+| The sound, 40 random songs of each kind, median difference | −56 dB | −56 dB | −60 dB | −58 dB |
+| Voices with a difference below −35 dB | 87 % | 95 % | 99 % | 95 % |
+| 8 voices, the numbers of the mixer | | 94-100 % of the pieces the same | about 99 % of all samples the same | |
+
+For Future Composer it is 24 random songs and 7 that were chosen because they use rare commands. TFMX was measured in another way and has its own section below.
+
+The voices above −35 dB were looked at one by one. A single one was an error (the odd addresses below) and has been corrected. The rest are noise at the chip's speed limit, or songs with 100 ticks a second, where a tick is shorter than the measurement.
+
+**What it took**
+
+- **The chip fetches two bytes per scan line.** Notes that play their sample at more than about 28 kHz therefore get repeated bytes instead of becoming faster. We imitate that.
+- **The next piece of sound is decided when the last word of the current one begins.** A loop that is changed late only comes in the next time round.
+- **Odd addresses.** Art of Noise packs its sounds with no space between them, and the chip can only begin at even addresses. In 69 of 178 songs some sounds therefore begin one byte too early. Original does the same; Clean and Enhanced play the sound as it was drawn.
+- **Pauses that are too short are not seen.** To start a note, the player switches the voice off, waits ten scan lines and switches it on again. The chip only looks between two pairs of bytes, and on low notes a pair takes longer than the pause. Then nothing starts over: the old sound finishes its round and glides into the new one. That happens all the time in Future Composer and makes low notes gentler. In the song "greedy" the worst places went from −21 to −55 dB when we included it. Clean and Enhanced start the note where the composer put it.
+- **A voice that is switched off** stays at its last number and can still be turned up and down. That gives small clicks, which belong to Original.
+- **Sounds that run past their end** go on into the next sound in memory.
+- **8 voices** were mixed in software with coarse steps. Original uses the same mixers, calculation for calculation.
+- **The filters:** the fixed one in the A500, the almost inaudible one in the A1200, and the one that follows the LED, which the songs themselves switch on and off.
+- **The number of voices belongs to the tune, not the song.** 8 MusicLine songs have tunes of both kinds.
+
+**Errors that only real songs found**
+
+All 3,112 songs in the five formats were fetched from Modland and played to the end. The first time, with AHX, Art of Noise and MusicLine:
+
+- 35 AHX songs made the program crash. They ask for a square wave wider than the table, and we believed that the real player then reads on into the table next to it. It does not, see below.
+- 178 songs never ended, because they jump back into the middle of themselves. Now the program detects it.
+- 2 damaged MusicLine files were refused. Now they play.
+
+Each of these has its own test, and besides, thousands of damaged songs are played in all three kinds of sound every time the tests run. In the window, an unknown error can at most stop one song.
+
+**AHX: nine places where AHX itself does something else**
+
+Our AHX is translated from ahx2play. Real songs agreed 100 %, but our own random songs with all the commands agreed only 40-96 %. The machine code of AHX 2.3d-sp3 showed that the errors are in ahx2play too:
+
+- **A new instrument** clears the speed of slides in the track. Here the speed in the instrument's own list was cleared, so that a later slide got going where it should have stood still.
+- **Cutting a note after 0 ticks** does nothing. Here it was cut at once.
+- **An instrument that does not exist** clears only a little, and the old one plays on. A volume below zero then becomes full strength, because the 68000 multiplies without a sign.
+- **The hundreds in a jump** to a position above 99 were in the wrong place.
+
+Those four showed up in pitch and volume. Reading through the code found five more, which can only be heard in the waveform itself:
+
+- **A square that is far too wide** (0x80) becomes the narrowest. AHX counts in 16 bits, and here it was counted in 8 with a sign. We had even built a special waveform for the error.
+- **A filter command of 0x80 or more in the track** is saved for the instrument's list. Here it took effect at once, as the strongest filter.
+- **A saved filter** is heard as soon as the list uses it. Here something else first had to renew the waveform.
+- **The limits of the square's width** are swapped according to sign.
+- **Noise** always begins at an even address.
+
+So the waveform is now compared too, tick by tick, wherever the chip's loop has got to. The song `waves.ahx` is made for the five: before the correction 40 of 580 ticks were wrong, now none.
+
+After that, 13 real songs, our own 6 and 24 random ones agree 100 % in pitch and volume. The waveform agrees in 12 real songs and our own, except for a few ticks in songs with 100 ticks a second or more, where AHX is still copying the wave while it plays, and at the chip's speed limit (period 113), where it is chance which bytes are repeated. One place is kept out of this, because it depends on what happens to be in memory: if one jumps past the end of the song or the list, AHX plays whatever is there. The same happens if a voice has the empty track 0 in the line where another voice jumps: the jump is then read 64 kB too far ahead. That cannot be imitated, and we jump correctly.
+
+**Future Composer: read directly in the machine code**
+
+There is no source code for the players, only translations by others. So we wrote a small program that makes the Amiga's machine code readable, and worked from that. The first 30 of 31 songs agreed 100 % at the first attempt. What is otherwise easily missed:
+
+- 1.3 and 1.4 are not the same player. Slides go twice as fast in 1.3, the lowest note is different, only 1.4 can end a pattern early, and pauses in the volume list are counted differently.
+- The speed is read for every fourth pattern that begins. If the voices have got out of step, it is read in the wrong place, and so it should be.
+- Notes above the table in 1.3 read on into the list of sounds. A number in there is an address and depends on where in memory the song was. There we follow UADE.
+
+**TFMX: the chip worked out clock by clock**
+
+In TFMX every sound is a small program that can wait for the chip, move a loop at every tick and write waveforms itself. It is not enough to know what happens in a tick; one must know when. So here Original runs on a model of the sound chip that counts in single clocks, and the player is written from the machine code of the three versions.
+
+| What | Result |
+|---|---|
+| Pitch and volume, 39 real songs and 9 of our own with all the commands | 100 % the same in 29 songs, at least 99.9 % in the rest |
+| The sound in the ticks where a note begins on the same scan line | −90 dB, that is, the same |
+| The rest | The note begins one scan line (64 µs) earlier or later. That cannot be heard |
+
+The line depends on how fast the processor is. The player waits for the beam to change line, and when it begins to wait right around a change, a few clocks decide which line it will be. Measured on whole voices that gives −10 to −30 dB, even though the sound is the same.
+
+- **Where the speed comes from.** A tick is 5 × (the number in the timer + 1) clocks, and the timer can be changed in the middle of the song.
+- **7 voices.** Three voices are the chip's own, and four are mixed together into the chip's last voice at 24 kHz. The mixer also sets the speed: a tick lasts as long as a piece of sound lasts. The four voices are heard two ticks later than the others. Original does the same. Clean and Enhanced play all seven at once and without the mixer.
+- **Sounds that begin without a pitch.** In "danger freak" one voice was off by a single word. It begins before it has been given a pitch, and the chip then uses the one that was there.
+- **The emulator is not an Amiga.** The chip looks up what to go on with when it fetches the last word of a sound. The emulated one only does so at the next word. In the mixer with 7 voices it therefore loses the race in about 5 % of all pieces and repeats the old one. Original follows the real chip. For the comparison ours can do as the emulated one does, and then they agree.
+
+Found on the way:
+
+- Two songs by Erno have no end to their only tune and were refused. Now they play.
+- A track that is to continue a pattern it has never been given plays, on an Amiga, whatever is first in memory. With us it is silent. No real song does this.
+- Five tunes never ended. Two jump back several thousand times, and in three each track goes round by itself, each with its own length, so that hours pass before they meet. Now the tune counts as heard when all tracks have been round, though after two minutes at the earliest.
+- Clean was slower than the music in one song, `apidya (level 3)`. Its sounds change shape at every tick, and for each shape jumps were looked for at every single place. Shapes that are only there for a moment may now jump in one place: where the end meets the beginning. On a sawtooth with one overtone the result is just as exact, and 20 seconds take 2 seconds instead of 34.
+- `mdat.hanse-ascon` contains no sounds and cannot be played by anybody.
+- TFMX for the Atari ST has a different sound chip and is not included.
+
+**ProTracker: the right answer makes mistakes too**
+
+ProTracker runs on the same model of the chip as TFMX. Ten well-known songs and five of our own with all the commands were held against the player in UADE:
+
+| What | Result |
+|---|---|
+| Pitch, tick by tick | 100 % the same in seven of the ten songs, 99.5-99.99 % in the rest |
+| Volume, tick by tick | At least 99.99 % in all |
+| The sound | Most ticks are the same. The rest begin one scan line (64 µs) earlier or later, as in TFMX |
+
+The last few per mille were looked at one by one. They are all errors in the player that UADE uses, and not in ours. There we follow the real ProTracker:
+
+- Its very first slide up or down does nothing.
+- Its table of notes lacks a zero for each finetune, so arpeggios above the highest note land wrong.
+- It clears the first four bytes of all samples. ProTracker clears only two, and only in samples without a loop.
+- It waits ten scan lines for the chip, ProTracker 2.3F only five.
+
+Other things worth knowing:
+
+- **Old loops.** Some programs wrote the beginning of the loop in bytes instead of words. We discover that for each sample by itself, when the loop would otherwise lie outside the sound.
+- **Restored samples stay with the song.** Restoring a long sample takes 0.2 seconds. It used to happen all over again each time one turned a knob. Now they are made once, in the background, when the song is opened.
+- **Not included yet:** the oldest songs with 15 samples, which have nothing to be recognised by. Modules with 6, 8 and more voices are played as FastTracker 2 does it.
+
+**Impulse Tracker: a PC that works it all out by itself**
+
+Here there is no sound chip to imitate. Impulse Tracker 2.14 mixes up to 128 voices in the processor, with a ramp on the volume and a filter on each voice, and the result is whole numbers. So the sound can be compared number by number. The right answer is it2play, a translation of the original source code, with the driver for Sound Blaster 16 and MMX at 45,454 Hz.
+
+| What | Result |
+|---|---|
+| 6 well-known songs, 60 seconds of each | Every single sample is the same |
+| 6 of our own with all the commands | The same |
+| 216 random songs of six kinds | 211 the same |
+
+The five have two explanations. In one of them the right answer reads outside its table at a very large slide, and there we stop at the end of the table. The other four are the same song in four kinds: one of the filter's numbers lies exactly halfway between two whole numbers and is rounded in different directions. The author of it2play writes that 0.06 % of those numbers can be one away from the real Impulse Tracker. The right answer also skips all samples after one with a loop that is far too short, and therefore refuses `satellite one`. We play it.
+
+**Clean and Enhanced** are only told which part of which sample each voice plays, and how. The rest is ours:
+
+- **Loops back and forth** are laid out in one direction, so that the curve is also right where the sound turns.
+- **Samples played faster than they can be heard** get a filter that follows the speed, four steps per octave. Otherwise the shrill tones would fold back as false deep ones.
+- **The filter** has been converted from Impulse Tracker's three numbers to a cutoff and a resonance. Measured at seven settings it is within 0.4 dB up to 3 kHz. Higher up ours dampens the most, for it falls all the way to zero at the top.
+- **Placing:** each voice has the place the composer gave it, also when it is to sound as if it came from behind.
+- **Check:** Clean was subtracted from Original below 1 kHz. The difference was −14 to −22 dB. The worst of it was because Impulse Tracker rounds the pitch, by up to 2 cents on very low notes. With the same rounding it fell in the two worst songs from −14 and −15 to −21 dB. We keep the pure note. The rest lies where notes begin: Impulse Tracker turns them up over a few milliseconds, and ours begin at once.
+
+Found by the tests before any song found it:
+
+- A song whose order list begins with "end" made the player search for ever. Now it is refused when it is opened.
+- A seek into the middle of the song gave a shift of up to half a sample. Now the place is worked out every time.
+- Damaged songs went on having samples restored in the background after they were closed. Now the work stops when nobody uses it.
+
+**FastTracker 2: the same kind of PC, other peculiarities**
+
+The right answer is ft2play, a translation of the source code of FastTracker 2.09, at 44,100 Hz with interpolation and smooth changes of volume. Here too the result is whole numbers that can be compared one by one. The author of ft2play writes that it has only been held against a handful of songs from the real FastTracker.
+
+| What | Result |
+|---|---|
+| 8 well-known songs, 60 seconds of each | Every single sample is the same |
+| 6 of our own with all the commands, one of them a module with 8 voices | The same |
+| 200 random songs, 25 seconds of each | All the same |
+
+The random songs avoid two things where the right answer reads whatever happens to be in memory or remembers something from the song before: jumps to a row past the end of the pattern, and pauses that hang on. With us the row is empty, and each song begins afresh.
+
+- **Two tracks per voice.** When a new note begins, the old one fades out over 5 ms in the other track, so that there are no clicks.
+- **The table of pitches** can be worked out with a formula, except for the last 17 numbers. So it is not in the code number by number.
+- **Loops back and forth** play both end points twice. Impulse Tracker does it differently.
+- **The amplification** can be set from 1 to 32 in FastTracker. At 4, where it begins, the songs are 8 dB quieter than at 10. We use 10. Then the eight songs are at −17 to −13 LUFS, and the Impulse Tracker songs at −20 to −9. At most 0.01 % of the numbers hit the ceiling.
+- **Check of Clean** below 1 kHz: −13 to −20 dB from Original. `dope` looked completely wrong at first, at −3 dB. That was because FastTracker rounds the pitch. With the same rounding the difference fell to −20 dB. We keep the pure note.
+- **The volume now glides in Clean.** It used to change in small steps, once per tick, where FastTracker itself glides. That brought all five measured XM songs 0.3-1.9 dB closer and did not change Impulse Tracker.
+- **Best live can be too heavy.** With 24 voices in Enhanced, Best only reaches 0.8 times real time on an ordinary PC, against 2.8 at ordinary quality. Now the player measures its own speed and steps down before the sound runs out. See also "A busy computer" in section 6.
+- **The filters for samples are shared by all songs.** They used to be worked out again each time something was played.
+
+**Scream Tracker 3: two sound cards and a synthesizer**
+
+The right answer is st3play by Olav Sørensen, which follows Scream Tracker 3.21. The program played on two very different sound cards. With the **Sound Blaster Pro** the processor mixes by itself: 8 bits, no interpolation, 21,739 Hz in stereo and 43,478 Hz in mono. With the **Gravis Ultrasound** the card mixes: 16, 24 or 32 voices with lines between the points and smooth changes of volume. Beside it there can be 9 channels on the **AdLib card's chip**, the OPL2. Which card a song was made for can be seen in the file, and Original uses it.
+
+| What | Result |
+|---|---|
+| 10 well-known songs, 60 seconds of each | All numbers the same |
+| 6 of our own with all the commands, both cards and AdLib | The same, the chip's own numbers too |
+| More than 1,400 random songs on both cards | All the same |
+
+The right answer is corrected in six places before comparing. `tools/compare/compare_s3m.py` does it with the option `--mend all`. Without it, st3play is used as it is:
+
+- **A sum overflowed** in the C code and gave a negative pitch. In the real program the number has no sign.
+- **The master volume in stereo** must be multiplied by 11/8. That is in Scream Tracker's own description of the format, and st3play did so until January 2026. The difference is 2.5 dB.
+- **Left and right** were swapped on the Sound Blaster. The manual, the description of the format and the program's own Ultrasound part have the first eight channels on the left.
+- **The length of a tick** on the Sound Blaster in stereo. The program counts whole samples and believes that the card runs at 22,000 Hz. It runs at 21,739. So both pitch and tempo are 1.2 % too low. The right answer had only corrected the pitch. This is a conclusion from the code, not a measurement.
+- **Long loops on the Sound Blaster.** If a loop is longer than 32,768 points, it goes silent in the right answer after the first round, because a number becomes negative. In the processor's 16 bits the sum comes out right.
+- **Master volume 0 in the file** means "use the usual one", which is 48.
+
+What we learned:
+
+- **The Ultrasound plays out of tune.** The card can only move in steps of 1/512 point per frame. A deep sound can therefore be up to 8 cents off. At first it looked as if Clean were completely wrong below 1 kHz, only −2 to −5 dB from Original. With the card's out-of-tune notes in both it became −12 to −18 dB. Clean plays the pure notes.
+- **The card runs out of voices.** With 16 voices for 16 channels, a new note has to take a voice that is fading out. Clean has 64 extra.
+- **Long samples.** Scream Tracker could play at most 64,000 points. `unreal - erosion`, which was saved by Impulse Tracker, has samples of 155,681. Original cuts them off, Clean plays them whole.
+- **What others wrote in the files.** Many S3M files were saved by other programs and use commands that Scream Tracker skipped: panning (X, P) and channel volume (M, N). Clean and Enhanced follow them, and channels that would steal notes from each other in Scream Tracker each get their own voice. Original does as Scream Tracker.
+- **The panning in the file header** applies per column in all other programs, but st3play takes it per channel. Original follows st3play. Clean follows the columns, for it is plain what is meant.
+- **The Sound Blaster is hard stereo** without a middle. Clean and Enhanced put the sides where the Ultrasound card has them, so that it is bearable in headphones.
+- **A voice without a pitch could silence the whole song.** The command SC2 cuts a note by giving it the speed 0. In Enhanced that became "not a number" (NaN), and the reverb never forgets one of those. The rest of the song was silent. A code review found the error. None of the ten real songs had it.
+- **The same file means different things.** In a file from Impulse Tracker, V applies to the whole song at once, W slides it, T below 32 is not a tempo, SA is a long jump into a sample, and 128-192 in the volume column is panning. In Scream Tracker all of that is different. Clean and Enhanced look at who saved the file.
+- **Tremolo clicked in Clean.** When a sample goes from silent to audible in the middle of a wave, it has to glide up. The jump was 0.8 of full strength and is now gone. This applies to all tracker formats.
+- **The tone of the AdLib voices depended on the volume of the samples**, because that decided how hard they drove the tape machine in Enhanced. Now it is always equally hard.
+- **Testing the tests.** Each of the 15 new tests was also run without its correction. All 15 failed, as they should.
+- **The strength of the synthesizer** against samples is as in st3play: samples are multiplied by 2/3. That amounts to 8.5 dB between full strength on each, and that number has also been measured on a real Sound Blaster 2.0, according to a forum. Other measurements say 5-6 dB, so here there is room for taste.
+
+**The chip without steps and aliasing.** The OPL2 works at 49,716 Hz with 10 bits of phase and a curve in steps of 0.19 dB. FM makes overtones far above what can be heard, and on the chip they fold down as false tones: from −61 dB to stronger than the tone itself. In Clean and Enhanced each voice is worked out at no less than 8 times the chip's speed (400 kHz) with real sine curves, straight lines between the steps and smoothed corners in the waveforms that are not plain sines.
+
+| Measured on 14 sounds | The chip | Ours |
+|---|---|---|
+| False tones below 20 kHz | −61 to above 0 dB | −92 dB or lower |
+| The 8 lowest overtones against the chip | | at most 0.13 dB difference |
+| Very high tone with strong modulation | about 0 dB | −47 dB |
+
+- **Feedback that turns into noise.** When a voice modulates itself enough, it turns into noise, and the noise depends on the chip's own speed. Worked out at high speed it became 10 dB weaker. So right there we glide over to the chip's speed. Where that happens depends on the waveform, so each has its own limit.
+- **The inner speed must be a multiple of the chip's.** In the first version it was about 380 kHz, and the delay of the feedback fell between two samples. A voice with strong feedback became 1-2.7 dB too weak and full of noise. Now the speed is exactly 8 or 16 times the chip's. A sine with feedback is within 0.005 dB of the calculated right answer.
+- **Feedback can run away.** A single voice could become 12 times too strong. There is a ceiling now.
+- **Changes in the middle of a note** of waveform, feedback or the way the two parts are connected clicked as loudly as on the chip. Now they glide over 1.3 ms and are 7-34 dB weaker.
+- **Clicks.** Changes of volume glide over 1.3 ms, and a note that is interrupted by a new one fades out in the same time.
+- **Energy in 24 bands** against Original in a song with both samples and synthesizer: 0.26 dB difference as the median of all measurements.
+
+**Where we deliberately do not follow the right answer**
+
+- **The volume in Art of Noise.** UADE's player for 4 voices has zeros in two places in a table that is whole in the one for 8. We follow the whole one.
+- **`acid1.ml`** is damaged in the middle. The original player throws the rest of the sounds away; we save them.
+- **Bytes after the last sound** are whatever is in memory on an Amiga. With us there is silence.
+- **Noise at the speed limit.** Which bytes are repeated depends on where on the screen the beam happens to be. The sound is of the same kind, but never the same byte for byte.
+- **The processor's time.** On an Amiga each tick comes a little late, depending on how busy it is. Ours comes exactly.
+
+**False leads on the way**
+
+- AHX suddenly seemed to agree only 18 %. The reference had been made at 44336 Hz and not 48000 Hz.
+- A comparison found the wrong place in songs with steady notes, because they fit in many places. Now it looks close by first.
+- Original lacked treble. The steps were measured in one point instead of over the whole length of the sample.
+
+### The Atari ST
+
+Songs in TFMX for the Atari ST were refused, because that machine has another sound chip, the YM2149: three square waves, one noise and one envelope for all. The player is written from the original one, and the chip (`src/chips/ym.rs`) from what is known of it.
+
+- **Pitch and volume** are the same as the original player's, tick by tick, in the first tune of all 13 songs and in two of our own, one of them random with every command. The original ran in UADE, where it is adapted to the Amiga. What it tells the chip has therefore been checked; the sound of the chip itself has not been held against a real Atari or another emulator.
+- **The three voices share one pin**, so loud ones leave less room for each other. That is imitated. The machine's own amplifier is not.
+- **Clean and Enhanced** take each voice apart into tone and noise. Many songs let the envelope go round as fast as a tone and tune the two against each other, 1 to 2, 3, 4, 5 or 8. Their beating is the sound that was meant, so those voices are played as the chip makes them, 250,000 values a second. Clean is mostly within 1 dB of the same balance as Original from 60 Hz up. Below that, Original has thumps when a volume jumps, which Clean leaves out.
+
+### StarTrekker with synthetic sounds
+
+45 songs were silent, or partly so: their synthetic instruments lie in a second file, `.nt`, which was not read. They now play as the original does in UADE, with every pitch and volume the same in the first 30 seconds, from the first note to the last. Five files are rejected by the original too.
+
+## 9. Not tried yet
+
+### To be tried
+
+These were found on 26 December 2026, and all of them are to be tried, about in this order. The first has been, on the notes alone, and the second is built. Each gets a switch of its own, Original stays as it is, and those that change the music most (1-3) are to be judged by a blind test before they are on by default. The numbers are a rough count in ten ProTracker songs, up to 3 minutes of each, and nobody has listened yet.
+
+1. **Let notes ring out.** The Amiga had four voices, so a new note ends the one before it in that voice, whether it was over or not. Half of the notes (50 % in the middle song) cut off one that was less than 20 dB below the loudest sample, and 23 % cut off another instrument. Today the old one is gone in 1.5 thousandths of a second. It could die away by itself instead, as with the "new note action" of Impulse Tracker. *Risk:* mud, notes that rub against the next chord, and cuts that the composer meant.
+   - **Can the notes tell which cuts were forced?** Only partly. 25 songs with 8 voices and more were squeezed into four, as a composer had to, in three different ways, since nobody knows how they did it. There the answer is known: a note was forced to stop if it goes on in the song as it was. `tools/research/squeeze.py` does this, 2 minutes of each song:
+
+     | Which cuts to undo | How often it is right | Forced cuts found | Wrong sound, when it fades in 0.2 s |
+     |---|---|---|---|
+     | All of them | 32-40 % | 100 % | 55-68 % |
+     | By another instrument, not looped and not turned down by the composer | 43-50 % | 35-40 % | 32-58 % |
+     | And no voice was free, and the sample rang longer elsewhere (the first idea) | 44-65 % | 17-36 % | 24-54 % |
+     | Or: and 0.1 s left to hear, and a third of its plays went on for longer | 60-63 % | 12-26 % | 36-37 % |
+     | And the new note is softer than the old one | 73-81 % | 6-11 % | 18-20 % |
+
+     The middle song of 25, for each of the three ways. Each way has songs where it goes much worse. Eleven clues weighed together, learned from the other songs, did no better: right in 67-83 % when 15 % were chosen.
+   - **What it comes to.** The best rule is right in three or four of five, but in the ten Amiga songs it touches 0.5 % of the notes in the middle song, about 4 in a minute, and none at all in one. The loose ones reach 7 %, and are wrong nearly half of the time.
+   - **What the test cannot say.** It calls a note wrong if it rings on where the song with many voices stopped it. The tail of a drum that rings on may well sound fine all the same, and only ears can tell. *Not built: much work for a few notes a minute.*
+2. **A place for each instrument.** *Built on the same day, as the switch Fixed places; see part 4.*
+3. **Echoes made by hand.** 14 % of the notes repeat one from at most 12 rows before, at 70 % of its volume or less. Many of them are echoes that the composer wrote note by note. They could stand further back and be duller, as echoes are. *Risk:* taking an ordinary soft stroke for an echo, above all in drums.
+4. **Peaks that were clipped.** Of 187 samples, 32 % have three points in a row at the limit, and 14 % have that for more than 0.5 % of their length. The missing tops can be guessed from the rest, and the methods [have been compared](https://arxiv.org/abs/2007.07663v2). It would help loudly mastered recordings too. *Risk:* square waves are meant to be flat and must be left alone.
+5. **Tone that follows the volume.** The ear hears less bass when the sound is turned down. [One gentle filter](https://www.smc2019.uma.es/articles/S2/S2_01_SMC2019_paper.pdf) can follow the ear's own curves. Live only, never in files. *Open:* how loud it really is in the room, which the program cannot know.
+6. **The headphones' own colour.** It can be measured and evened out for each model. *Open:* where to find measurements that we may use, and how to choose the model.
+7. **The head's shadow on the first echoes.** With headphones, the echoes from the walls already reach each ear at their own time and strength, but with the same tone in both. The voice itself is already duller in the far ear, and the echoes could be too. A small step. The room matters as well: sound seems to be less outside the head [the less the room resembles the one we sit in](https://research.facebook.com/file/1268695427274070/Towards-determining-thresholds-for-room-divergence--A-pilot-study-on-perceived-externalization.pdf).
+
+### Others
+
+- **UniverSR**, AI from 2025, a possible improvement for another time. In the paper it beats AudioSR and FlashSR on both music and sound effects. The code is MIT and the model CC-BY 4.0. It was begun on 26 December 2026 and stopped after five sounds, which is too few to judge it by.
+  - **Time.** 33-39 seconds for each second of sound on a laptop without an Nvidia card, in 4 steps. So whole recordings are out of the question, but the samples of a song could be done once, for files only.
+  - **Error from moment to moment**, the mean of the four new bands, as for AudioSR above:
+
+    | | recycle | ding | notify | chimes | candee.it 10 | Mean |
+    |---|---|---|---|---|---|---|
+    | Ours | 5.2 | 11.0 | 12.4 | 7.8 | 8.4 | 9.0 |
+    | UniverSR on our cleaned sample | 12.7 | 41.1 | 17.3 | 7.2 | 19.4 | 19.5 |
+
+    It is mostly too soft. How much of the treble is tone was closer, 5-7 dB off against 6-10 dB for ours in the first four.
+  - **How to feed it.** It judges by the last bit below the edge whether there was more above. Give it a rate of 12 kHz made with torchaudio's own soft filter from the cleaned sample at four times the rate. An 8-bit sample with a sharp edge is taken for a sound without treble, and the error is 30-40 dB. The authors make their test sounds from the real ones in the same way, and that filter lets a little of the real treble through, folded down. With such a perfect sample it came to 9 and 13 dB in two sounds where ours has 8 and 5.
+  - **What is left to try:** more sounds, above all tones, bells and speech; more steps; and only the top of its sound above our own.
+- **The music model from Universal** (2026). No public model found.
+- **Ring modulation and gliding arpeggios** as optional effects.
+
+## Run the measurements yourself
+
+| Measurement | Command |
+|---|---|
+| Waveforms | `cargo run --release -p wavelodia-tools --bin wavetables` |
+| Aliasing | `cargo run --release -p wavelodia-tools --bin aliasing` (add `best` or `max`) |
+| Restoring samples | `cargo run --release -p wavelodia-tools --bin restoring -- FILES.wav` |
+| New treble in recordings | `tools/research/measure_crown.py PROGRAM FOLDER SONGS` |
+| Loudness of recordings | `cargo run --release -p wavelodia-tools --bin level_recorded -- SONGS` |
+| Loudness and speed | `cargo run --release -p wavelodia-tools --bin level -- SONG` |
+| Which notes were cut off for want of a voice | `tools/research/squeeze.py DUMP_TRACKER 120 SONGS`, with songs of many voices |
+| Size of FLAC files, and the time they take | `cargo run --release -p wavelodia-tools --bin flac_size -- RECORDINGS` |
+| Times faster than the song, in its worst second | `cargo run --release -p wavelodia-tools --bin speed -- SONGS` |
+| Playing on a crowded computer (Windows) | `cargo test --release --lib a_busy_computer_is_no -- --ignored --nocapture` |
+| Movement in long notes | `cargo run --release -p wavelodia-tools --bin movement -- 25 SONGS` |
+| Varied hits, placed echoes, fixed places and clean loops | `cargo run --release -p wavelodia-tools --bin improvements -- 15 SONGS` |
+| Where each instrument gets its place | `cargo run --release -p wavelodia-tools --bin chairs -- SONGS` |
+| All songs in a folder to the end | `cargo run --release -p wavelodia-tools --bin all_songs -- FOLDER LOG original` |
+| Presets | `cargo run --release -p wavelodia-tools --bin presets -- 5 SONGS` |
+| Reverb and interpolation | `cargo test --release --lib -- --nocapture` |
+
+With Rust's GNU toolchain on Windows, put `+stable-x86_64-pc-windows-gnu` right after `cargo`.
+
+## Linux
+
+The same code builds on both systems. All tests have been run on Ubuntu 24.04, including those that hold Original against the old players.
+
+- **The sound is the same.** 36 songs in the three kinds of sound, saved on Windows and Linux and subtracted from each other: Original is the same in 35 of them, and the greatest difference of all is −126 dB, that is, the last bits. It comes from the two systems rounding sines and exponentials differently.
+- **Through the sound card.** Ubuntu in WSL has no sound card, so ALSA sent the sound on to a small program that takes it in at the same speed as a sound card. No gaps. It has not been tried on a real Linux machine with speakers.
+- **Sound cards without floating point** get 32-bit whole numbers, or 16 bits with dither, so that the rounding becomes an even hiss and not distortion.
+
+## Sources
+
+- [UniverSR](https://arxiv.org/html/2510.00771v1) and [the code](https://github.com/woongzip1/UniverSR)
+- [Noise removal at 8 bits, 2021](https://ar5iv.arxiv.org/html/2010.16386) and [the version with phase, 2025](https://arxiv.org/html/2510.16813v2)
+- [Reverb without colour](https://arxiv.org/html/2402.11216v2)
+- [Stereo spreader with transients, DAFx 2024](https://dafx.de/paper-archive/2024/papers/DAFx24_paper_92.pdf)
+- [Integrated wavetables, DAFx 2012](https://www.dafx.de/paper-archive/2012/papers/dafx12_submission_69.pdf)
+- [The music model from Universal](https://arxiv.org/html/2601.14356v1)
+- [Survey of methods for new treble, 2026](https://arxiv.org/abs/2605.16681)
+- [libsamplerate, quality](https://libsndfile.github.io/libsamplerate/quality.html) and [Secret Rabbit Code](https://www.mega-nerd.com/SRC/)

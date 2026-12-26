@@ -1,0 +1,50 @@
+# Builds and tests on both systems, whenever something is pushed or proposed.
+name: Test
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: linux-${{ hashFiles('Cargo.lock') }}
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: sh scripts/build.sh --test
+      - name: Without a window, and without a sound card
+        run: |
+          cargo check --locked --no-default-features --features play
+          cargo check --locked --no-default-features
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # The first is the one releases are made with; it needs nothing but Rust.
+        toolchain: [stable-x86_64-pc-windows-gnu, stable-x86_64-pc-windows-msvc]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ matrix.toolchain }}-${{ hashFiles('Cargo.lock') }}
+      - run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal
+      - run: scripts\build.ps1 -Test -Toolchain ${{ matrix.toolchain }}

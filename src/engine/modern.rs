@@ -1,0 +1,756 @@
+//! Voices without the Amiga's limits, for `Clean` and `Enhanced`.
+use super::amiga::Socket;
+use super::body::{Attack, Bass, Body, Pace, Wide};
+use super::chairs::Chairs;
+use super::cycle::{TABLE, Table, read, read_finely, silence};
+use super::dsp::{Care, Halver, smoothstep};
+use super::master::Eq;
+use super::front::{Note, Place, Sound};
+use super::hands::Hands;
+use super::movement::{Movement, SLOWEST};
+use super::paula::Paula;
+use super::reverb::Reverb;
+use super::space::Spot;
+use super::stage::{self, Iron};
+use super::strand::{Curve, Strand};
+use super::strings::Strings;
+use super::variation::{Hits, Stroke, Variation, beginning};
+use super::walls::{Walls, reach};
+use super::{Grade, Mode, Options};
+use crate::chips::opl::Fm;
+use std::sync::Arc;
+
+/// Detuning of the two side copies, as a frequency ratio (about 4 cents).
+const DETUNE: f64 = 1.0023;
+const REVERB: f32 = 0.2;
+/// How far back each voice stands, 0 near to 1 far; neighbours differ.
+pub const DEPTHS: [f32; 8] = [0.15, 0.7, 0.3, 0.55, 0.65, 0.2, 0.8, 0.4];
+/// So many voices are not worth sharing among cores while they only have to keep up with the ear.
+const FEW: usize = 8;
+/// And so many share them otherwise.
+const HANDS: usize = 6;
+/// Lift of the highest treble; depth and warmth take a little of it away.
+const AIR: f32 = 0.45;
+
+#[derive(Clone)]
+struct Tone {
+    from: Table,
+    to: Table,
+    phases: [f64; 3],
+    hz: f64,
+}
+
+/// The low-pass filter of a synthesizer (after Andrew Simper), one state for each copy of the voice. In 64 bits, since
+/// it may close at a thousandth of the rate or less.
+#[derive(Clone, Copy)]
+struct Ladder {
+    /// How far it opens, and how little it rings.
+    now: [f64; 2],
+    state: [[f64; 2]; 3],
+}
+
+impl Ladder {
+    /// `hz` and how much it rings, for sound of `rate`.
+    fn numbers(filter: [f32; 2], rate: f64) -> [f64; 2] {
+        let [hz, ring] = filter.map(f64::from);
+        [(std::f64::consts::PI * (hz / rate).min(0.45)).tan(), 1.0 / ring.max(0.05)]
+    }
+
+    fn run(&mut self, x: f32, copy: usize, [g, k]: [f64; 2]) -> f32 {
+        let [a, b] = self.state[copy];
+        let open = 1.0 / (1.0 + g * (g + k));
+        let rest = f64::from(x) - b;
+        let band = open * (a + g * rest);
+        let low = b + g * band;
+        self.state[copy] = [2.0 * band - a, 2.0 * low - b];
+        low as f32
+    }
+}
+
+struct Voice {
+    tone: Tone,
+    /// How far from `from` to `to` the last tick ended.
+    morph: f32,
+    strand: Option<Strand>,
+    speed: f64,
+    synth: Option<Box<Fm>>,
+    noise: [Paula; 2],
+    noise_on: f32,
+    gain: f32,
+    pan: f32,
+    spot: Spot,
+    /// Who plays it, and where that puts it between left and right. It may have just moved there.
+    who: u32,
+    side: f32,
+    moved: bool,
+    attack: Attack,
+    track: [stage::Memory; 2],
+    beside: Wide,
+    last: Option<Note>,
+    ladder: Option<Ladder>,
+    movement: Option<Movement>,
+    /// The colour of this very note, if the same has been heard before, and what the next is to have.
+    variation: Option<Variation>,
+    hit: Option<Stroke>,
+    walls: Option<Walls>,
+}
+
+/// What is the same for all voices, whoever makes them.
+struct Desk {
+    curve: Arc<Curve>,
+    care: Care,
+    silence: Table,
+    enhanced: bool,
+    /// Whether voices are placed one by one, or simply mixed left and right.
+    placed: bool,
+    detune: f64,
+    rate: f64,
+    width: f32,
+    depth: f32,
+    sides: &'static [f32],
+    /// How loud a voice at full volume is.
+    loud: f32,
+    /// Lift at the start of notes.
+    punch: f32,
+    stage: stage::Curve,
+    pace: Pace,
+    /// Whether voices have first echoes of their own.
+    walls: bool,
+    /// Where each instrument has its place, if it has one.
+    chairs: Chairs,
+}
+
+/// What some of the voices add to the sound.
+struct Buses {
+    sum: Vec<[f32; 2]>,
+    /// What goes to the reverb.
+    send: Vec<[f32; 2]>,
+    /// One side is for the body of an instrument, and the other for strings that ring along.
+    wood: Vec<[f32; 2]>,
+    /// First echoes, and those that will be heard after this tick, for voices that have their own.
+    walls: [Vec<f32>; 2],
+}
+
+impl Buses {
+    fn new(made: usize, desk: &Desk) -> Self {
+        let more = if desk.enhanced { made } else { 0 };
+        let late = if desk.walls { reach(made, desk.rate) } else { 0 };
+        Self { sum: vec![[0.0; 2]; made], send: vec![[0.0; 2]; more], wood: vec![[0.0; 2]; more], walls: [vec![0.0; late], vec![0.0; late]] }
+    }
+
+    fn add(&mut self, other: Self) {
+        for (all, part) in [(&mut self.sum, other.sum), (&mut self.send, other.send), (&mut self.wood, other.wood)] {
+            for (a, p) in all.iter_mut().zip(part) {
+                *a = [a[0] + p[0], a[1] + p[1]];
+            }
+        }
+        for (all, part) in self.walls.iter_mut().zip(other.walls) {
+            all.iter_mut().zip(part).for_each(|(a, p)| *a += p);
+        }
+    }
+}
+
+pub struct Modern {
+    voices: Vec<Voice>,
+    desk: Arc<Desk>,
+    hands: Option<Hands>,
+    hits: Option<Hits>,
+    /// Where the song is, for the one who listens to what is repeated.
+    pub place: Place,
+    /// Output samples are made this many at a time; `halvers` bring them back to one.
+    over: usize,
+    halvers: Vec<[Halver; 4]>,
+    /// First echoes that are still on their way.
+    late: [Vec<f32>; 2],
+    reverb: Reverb,
+    body: Body,
+    strings: Strings,
+    /// Level of the body.
+    ring: f32,
+    iron: Iron,
+    bass: Bass,
+    eq: Eq,
+    room: f32,
+    socket: Socket,
+    /// Bass in the difference between left and right, which is taken out.
+    apart: [f32; 2],
+    /// Everything but the top octave, which gets a lift.
+    dull: [f32; 2],
+    /// Seconds played, for the slow drift of the side copies.
+    time: f64,
+}
+
+fn ramp(from: f32, to: f32, i: usize, len: f32) -> f32 {
+    from + (to - from) * ((i + 1) as f32 / len).min(1.0)
+}
+
+impl Modern {
+    /// `level` is how loud the song wants its voices, if it says so. Then they have no places of their own either.
+    pub fn new(mode: Mode, grade: &Grade, o: &Options, sides: &'static [f32], level: Option<f32>) -> Self {
+        let enhanced = mode == Mode::Enhanced;
+        let makeup = super::makeup(mode, o);
+        // Many quiet voices are together about as loud as four of the Amiga's.
+        let full = super::voice_gain(if level.is_some() { 4 } else { sides.len() }) * makeup;
+        // A headset that is also listening may take no more than 16,000 a second. The synthesizer needs more to work with.
+        let over = if enhanced { grade.oversample } else { 44_100u32.div_ceil(o.rate).next_power_of_two() as usize };
+        let rate = f64::from(o.rate) * over as f64;
+        let silence = silence();
+        Self {
+            voices: sides.iter().zip(DEPTHS.iter().cycle()).enumerate().map(|(c, (side, depth))| Voice {
+                tone: Tone { from: silence.clone(), to: silence.clone(), phases: [0.0, 0.33, 0.67], hz: 0.0 },
+                morph: 1.0,
+                strand: None,
+                speed: 0.0,
+                synth: None,
+                noise: std::array::from_fn(|_| Paula::new(rate, grade)),
+                noise_on: 0.0,
+                gain: 0.0,
+                pan: side * o.width,
+                spot: Spot::new(rate as f32, o.headphones, if enhanced { depth * o.depth } else { 0.0 }),
+                who: 0,
+                side: *side,
+                moved: false,
+                attack: Attack::default(),
+                track: Default::default(),
+                beside: Wide::new(rate as f32, c),
+                last: None,
+                ladder: None,
+                movement: (enhanced && o.movement).then(|| Movement::new(rate, c)),
+                variation: None,
+                hit: None,
+                walls: (enhanced && o.placed && o.room > 0.0).then(|| Walls::new(rate, o.headphones, side * o.width, depth * o.depth)),
+            }).collect(),
+            desk: Arc::new(Desk {
+                curve: Curve::shared(grade),
+                care: grade.care,
+                silence,
+                enhanced,
+                placed: enhanced || o.headphones || level.is_some(),
+                detune: DETUNE,
+                rate,
+                width: o.width,
+                depth: if enhanced { o.depth } else { 0.0 },
+                sides,
+                loud: level.unwrap_or(super::voice_gain(sides.len())) * makeup,
+                punch: o.punch,
+                stage: stage::Curve::new(o.stage, o.warmth, rate),
+                pace: Pace::new(rate as f32),
+                walls: enhanced && o.placed && o.room > 0.0,
+                chairs: if enhanced { o.chairs } else { Chairs::default() },
+            }),
+            late: Default::default(),
+            hands: None,
+            hits: (enhanced && o.variation).then(Hits::default),
+            place: Place::default(),
+            over,
+            halvers: (0..over.trailing_zeros()).rev().map(|k| std::array::from_fn(|_| Halver::new(grade.care, 1 << k))).collect(),
+            reverb: Reverb::new(o.rate as f32, 1.4),
+            body: Body::new(o.rate as f32),
+            strings: Strings::new(&o.tuned, o.strings, f64::from(o.rate)),
+            ring: o.body,
+            iron: Iron::new(o.stage, o.warmth, full, f64::from(o.rate)),
+            bass: Bass::new(o.rate as f32, o.bass, full, grade.care),
+            eq: Eq::new(f64::from(o.rate), &o.tone, if o.stage == stage::Stage::Tape { 2.0 * o.warmth } else { 0.0 }),
+            room: o.room * REVERB,
+            socket: Socket::new(f64::from(o.rate)),
+            apart: [0.0; 2],
+            dull: [0.0; 2],
+            time: 0.0,
+        }
+    }
+
+    /// Without detuning and reverb, which would read as strays when measuring aliasing.
+    pub fn plain(mut self) -> Self {
+        Arc::get_mut(&mut self.desk).expect("nobody else has it yet").detune = 1.0;
+        (self.room, self.ring) = (0.0, 0.0);
+        self
+    }
+
+    /// One tick of `n` frames; no notes is silence.
+    pub fn tick(&mut self, notes: Vec<Option<Note>>, n: usize, out: &mut Vec<[f32; 2]>, scopes: &mut [Vec<f32>]) {
+        let made = n * self.over;
+        let desk = self.desk.clone();
+        let mut all = Buses::new(made, &desk);
+        let mut voices = std::mem::take(&mut self.voices);
+        let mut notes = notes.into_iter();
+        // A voice without a note fades out as what it was.
+        let notes: Vec<Option<Note>> = voices.iter_mut().map(|v| notes.next().flatten().or_else(|| {
+            let mut last = v.last.clone()?;
+            if v.gain == 0.0 && v.noise_on == 0.0 {
+                // It has.
+                (v.last, v.strand, v.ladder, v.synth) = (None, None, None, None);
+                return None;
+            }
+            (last.gain, last.start) = (0.0, false);
+            match &mut last.sound {
+                Sound::Pcm { now, .. } => *now = None,
+                Sound::Noise { buffers, .. } => *buffers = None,
+                Sound::Cycle { from, to, span, .. } => (*from, *span) = (to.clone(), [1.0; 2]),
+                Sound::Synth(shot) => shot.start = false,
+                Sound::Silence => {}
+            }
+            Some(last)
+        })).collect();
+        desk.seat(&mut voices, &notes);
+        if let Some(hits) = &mut self.hits {
+            hits.next();
+            for (v, note) in voices.iter_mut().zip(&notes) {
+                v.hit = note.as_ref().and_then(|n| hits.of(n, self.place, self.time));
+            }
+        }
+        let played: Vec<f32> = notes.iter().flatten().filter(|n| n.gain > 0.05 && n.tone > 0.0).map(|n| n.tone).collect();
+        // Who plays each voice that has something to play.
+        let who: Vec<usize> = notes.iter().enumerate().filter_map(|(c, n)| Some(n.as_ref()?.seat.map_or(c, |s| s.channel))).collect();
+        let mut plain = Vec::with_capacity(who.len());
+        let time = self.time;
+        // Where there is little to do, it takes longer to wake somebody up.
+        if made == 0 || !desk.enhanced || self.over <= 2 && who.len() <= FEW {
+            for (c, (v, note)) in voices.iter_mut().zip(notes).enumerate() {
+                let Some(note) = note else { continue };
+                plain.push(desk.voice(c, v, note, time, made, &mut all));
+            }
+            self.voices = voices;
+        } else {
+            // The best quality is worth several cores, and so are many voices. Who shares with whom is always the same,
+            // so that the sums come out the same to the last bit.
+            let share = who.len().div_ceil(if who.len() <= FEW { 4 } else { HANDS }).max(1);
+            let mut jobs: Vec<Vec<(usize, Voice, Note)>> = Vec::new();
+            let mut seats: Vec<Option<Voice>> = voices.into_iter().map(Some).collect();
+            for (n, (c, note)) in notes.into_iter().enumerate().filter_map(|(c, n)| Some((c, n?))).enumerate() {
+                if n % share == 0 {
+                    jobs.push(Vec::with_capacity(share));
+                }
+                if let (Some(job), Some(v)) = (jobs.last_mut(), seats[c].take()) {
+                    job.push((c, v, note));
+                }
+            }
+            let hands = self.hands.get_or_insert_with(|| Hands::new(HANDS - 1));
+            for (part, mine) in hands.share(jobs.into_iter().map(|job| {
+                let desk = desk.clone();
+                move || {
+                    let mut part = Buses::new(made, &desk);
+                    let mine: Vec<_> = job.into_iter().map(|(c, mut v, note)| {
+                        let plain = desk.voice(c, &mut v, note, time, made, &mut part);
+                        (c, v, plain)
+                    }).collect();
+                    (part, mine)
+                }
+            }).collect()) {
+                all.add(part);
+                for (c, v, p) in mine {
+                    seats[c] = Some(v);
+                    plain.push(p);
+                }
+            }
+            self.voices = seats.into_iter().flatten().collect();
+        }
+        let Buses { mut sum, mut send, mut wood, mut walls } = all;
+        for (now, late) in walls.iter_mut().zip(&mut self.late) {
+            now.iter_mut().zip(late.iter()).for_each(|(n, l)| *n += l);
+            *late = now.split_off(if desk.walls { made } else { 0 });
+        }
+        let mut own: Vec<[f32; 2]> = walls[0].iter().zip(&walls[1]).map(|(l, r)| [*l, *r]).collect();
+        self.time += made as f64 / desk.rate;
+        for scope in scopes.iter_mut() {
+            scope.resize(scope.len() + n, 0.0);
+        }
+        for (channel, v) in who.iter().zip(&plain) {
+            if let Some(scope) = scopes.get_mut(*channel) {
+                let from = scope.len() - n;
+                scope[from..].iter_mut().zip(v.iter().step_by(self.over)).for_each(|(s, v)| *s += v);
+            }
+        }
+        let from = out.len();
+        if desk.enhanced {
+            for h in &mut self.halvers {
+                for (h, bus) in h.iter_mut().zip([&mut sum, &mut send, &mut wood, &mut own]) {
+                    let mut half = Vec::with_capacity(bus.len() / 2);
+                    h.run(bus, &mut half);
+                    *bus = half;
+                }
+            }
+            let mut along = vec![[0.0f32; 2]; if self.strings.silent() { 0 } else { n }];
+            self.strings.run(wood.iter().map(|w| w[1]), &played, &mut along);
+            // They stand in the same room.
+            for (a, (b, s)) in along.iter().zip(sum.iter_mut().zip(&mut send)) {
+                *b = [b[0] + a[0], b[1] + a[1]];
+                *s = [s[0] + a[0] * 0.5, s[1] + a[1] * 0.5];
+            }
+            let mut own = own.into_iter();
+            for (i, ((b, s), w)) in sum.iter_mut().zip(&send).zip(&wood).enumerate() {
+                let ring = self.body.run(w[0]).map(|r| r * self.ring);
+                // Strings and bodies are everywhere.
+                let a = along.get(i).copied().unwrap_or_default();
+                let placed = own.next().map(|own| [[(a[0] + ring[0]) * 0.5, (a[1] + ring[1]) * 0.5], own]);
+                let wet = self.reverb.run_placed([s[0] + ring[0] * 0.5, s[1] + ring[1] * 0.5], placed);
+                b[0] += ring[0] + wet[0] * self.room;
+                b[1] += ring[1] + wet[1] * self.room;
+            }
+            // Bass belongs in the middle, whoever plays it.
+            let speed = (std::f64::consts::TAU * 140.0 * self.over as f64 / desk.rate) as f32;
+            let air = 1.0 - (-std::f64::consts::TAU * 9000.0 * self.over as f64 / desk.rate).exp() as f32;
+            for f in &mut sum {
+                let (mid, mut side) = ((f[0] + f[1]) * 0.5, (f[0] - f[1]) * 0.5);
+                for low in &mut self.apart {
+                    *low += (side - *low) * speed;
+                    side -= *low;
+                }
+                *f = [mid + side, mid - side];
+                for (s, dull) in f.iter_mut().zip(&mut self.dull) {
+                    *dull += (*s - *dull) * air;
+                    *s += (*s - *dull) * AIR;
+                }
+            }
+            self.bass.run(&mut sum);
+            self.iron.run(&mut sum);
+            self.eq.run(&mut sum);
+            out.append(&mut sum);
+        } else if desk.placed {
+            out.append(&mut sum);
+        } else {
+            out.extend((0..n).map(|i| {
+                let mut f = [0.0; 2];
+                for (v, c) in plain.iter().zip(&who) {
+                    let side = desk.sides[*c] * desk.width;
+                    f[0] += v[i] * (1.0 - side);
+                    f[1] += v[i] * (1.0 + side);
+                }
+                f.map(|s| s * desk.loud)
+            }));
+        }
+        self.socket.run(&mut out[from..]);
+    }
+
+    /// Goes on by one tick of `n` frames unheard, so that everything is where it would have been.
+    pub fn skip(&mut self, notes: Vec<Option<Note>>, n: usize) {
+        self.tick(notes, 0, &mut Vec::new(), &mut []);
+        let desk = &self.desk;
+        let made = n * self.over;
+        self.time += made as f64 / desk.rate;
+        for v in &mut self.voices {
+            let turns = v.tone.hz / desk.rate * made as f64;
+            for (phase, ratio) in v.tone.phases.iter_mut().zip([1.0, desk.detune, 1.0 / desk.detune]) {
+                *phase = (*phase + turns * ratio).fract();
+            }
+            if let Some(s) = &mut v.strand {
+                s.skip(v.speed / desk.rate * made as f64);
+            }
+            if v.noise_on > 0.0 {
+                v.noise.iter_mut().for_each(|p| p.skip_on(made));
+            }
+            if let Some(m) = &mut v.movement {
+                m.pass(made as f64 / desk.rate);
+            }
+            if let Some(c) = &mut v.variation {
+                c.pass(made as f64 / desk.rate);
+            }
+        }
+    }
+
+}
+
+impl Desk {
+    /// Finds out where the notes that begin are to be.
+    fn seat(&self, voices: &mut [Voice], notes: &[Option<Note>]) {
+        for c in 0..voices.len() {
+            let Some(note) = &notes[c] else { continue };
+            let other = (note.struck || note.who != voices[c].who) && !self.chairs.none();
+            if !note.start && !other {
+                continue;
+            }
+            voices[c].who = note.who;
+            let chair = self.chairs.of(note.who);
+            if note.seat.is_none() && !self.chairs.none() {
+                // One that is heard in two voices at the same time plays a chord, or its own echo. The composer spread
+                // those between left and right, and there they stay.
+                let alone = |c: usize| !voices.iter().zip(notes).enumerate().any(|(i, (v, n))| {
+                    i != c && n.as_ref().is_some_and(|n| n.who == note.who && n.gain > 0.0 && (n.start || v.strand.as_ref().is_none_or(|s| !s.is_over())))
+                });
+                let side = chair.filter(|_| alone(c)).map_or(self.sides[c], |c| c.side);
+                (voices[c].moved, voices[c].side) = (side != voices[c].side, side);
+            }
+            let voice = note.seat.map_or(c, |s| s.channel);
+            if note.seat.is_some() || !self.chairs.none() {
+                voices[c].spot.depth = chair.map_or(DEPTHS[voice % DEPTHS.len()], |c| c.depth) * self.depth;
+            }
+        }
+    }
+
+    /// Adds a voice to the sound for `n` samples from `time`, and returns it as it is alone.
+    fn voice(&self, c: usize, v: &mut Voice, note: Note, time: f64, n: usize, to: &mut Buses) -> Vec<f32> {
+        let Buses { sum, send, wood, walls } = to;
+        let mut plain = vec![0.0f32; n];
+        let mut echoed = vec![0.0f32; if v.walls.is_some() { n } else { 0 }];
+        // Never glide longer than a tick; the tail is one long block.
+        let whole = (n as f32).min(self.rate as f32 * 0.021);
+        let quick = self.rate as f32 * 0.0015;
+        let old_tone = v.tone.clone();
+        let old_morph = std::mem::replace(&mut v.morph, 1.0);
+        let mut old_strand = None;
+        // A sample begins, and not just goes on.
+        let mut fresh = false;
+        // The filter that the old sound goes out through, and the one of this note.
+        let mut old_ladder = v.ladder;
+        let filter = note.seat.and_then(|s| s.filter).map(|f| Ladder::numbers(f, self.rate));
+        v.ladder = match (filter, v.ladder.filter(|_| !note.start)) {
+            (None, _) => None,
+            (Some(_), Some(old)) => Some(old),
+            // It closes from wide open if the note was already there without it.
+            (Some(f), None) => Some(Ladder { now: if note.start || v.last.is_none() { f } else { Ladder::numbers([18_000.0, 0.7], self.rate) }, state: [[0.0; 2]; 3] }),
+        };
+        let (mut span, mut noise_on, mut speed) = ([1.0; 2], 0.0, v.speed);
+        let (mut from_hz, mut hz) = (v.tone.hz, v.tone.hz);
+        let was_silent = v.gain == 0.0;
+        match &note.sound {
+            Sound::Silence => {
+                old_strand = v.strand.take();
+                (v.tone.from, v.tone.to) = (self.silence.clone(), self.silence.clone());
+            }
+            Sound::Cycle { hz: new, from, to, span: s } => {
+                old_strand = v.strand.take();
+                (v.tone.from, v.tone.to, span, hz) = (from.clone(), to.clone(), *s, *new);
+                v.morph = s[1];
+                if note.start {
+                    v.tone.phases = [0.0, 0.33, 0.67];
+                }
+                let bend = self.enhanced && !note.start && from_hz > 0.0 && (hz / from_hz).log2().abs() < 0.9 / 12.0;
+                if !bend {
+                    from_hz = hz;
+                }
+                v.tone.hz = hz;
+            }
+            Sound::Noise { period, buffers } => {
+                old_strand = v.strand.take();
+                (v.tone.from, v.tone.to) = (self.silence.clone(), self.silence.clone());
+                noise_on = 1.0;
+                for (side, p) in v.noise.iter_mut().enumerate() {
+                    p.period = *period;
+                    if let Some(b) = buffers {
+                        p.swap(b[side].clone());
+                    }
+                }
+            }
+            Sound::Pcm { speed: new, now, then, part } => {
+                (v.tone.from, v.tone.to) = (self.silence.clone(), self.silence.clone());
+                speed = *new;
+                fresh = now.is_some();
+                if let Some(now) = now {
+                    old_strand = v.strand.replace(Strand::new(now.clone(), then.clone(), &self.curve, speed / self.rate, *part));
+                } else if let Some(s) = &mut v.strand {
+                    s.then = then.clone();
+                }
+            }
+            Sound::Synth(_) => {
+                old_strand = v.strand.take();
+                (v.tone.from, v.tone.to) = (self.silence.clone(), self.silence.clone());
+            }
+        }
+        // A bent sample glides too, unless it has just begun.
+        let bend = self.enhanced && !note.start && v.speed > 0.0 && (speed / v.speed).log2().abs() < 0.9 / 12.0;
+        let from_speed = if bend { v.speed } else { speed };
+        let old_speed = std::mem::replace(&mut v.speed, speed);
+        let changed = note.start || old_morph < span[0] || !Arc::ptr_eq(&old_tone.to, &v.tone.from) || !Arc::ptr_eq(&old_tone.to, &v.tone.to);
+
+        if let Some(m) = &mut v.movement {
+            let same = |a: f64, b: f64| (a - b).abs() <= b * 1e-4;
+            let holds = match &note.sound {
+                Sound::Cycle { hz, from, to, .. } => !changed && Arc::ptr_eq(from, to) && same(*hz, old_tone.hz),
+                Sound::Pcm { .. } => !fresh && same(speed, old_speed) && v.strand.as_ref().and_then(Strand::turns).is_some_and(|n| speed >= SLOWEST * n as f64),
+                Sound::Synth(shot) => shot.holds() && matches!(&v.last, Some(Note { sound: Sound::Synth(last), .. }) if last.holds() && same(shot.hz, last.hz)),
+                Sound::Noise { .. } | Sound::Silence => false,
+            };
+            // One that only dies away, as a string does, has the same colour all the way.
+            let alike = v.last.as_ref().is_some_and(|l| l.seat.and_then(|s| s.filter) == note.seat.and_then(|s| s.filter) && note.gain < l.gain + 1e-4);
+            m.tick(holds && alike && !note.start, time, n, if note.start || changed || fresh { quick } else { whole });
+        }
+        let hissing = v.noise_on > 0.0 || noise_on > 0.0;
+        let copies = if self.enhanced { 2 } else { 1 };
+        let mut hiss = vec![[0.0f32; 2]; if hissing { n } else { 0 }];
+        for (side, p) in v.noise.iter_mut().enumerate().take(if hissing { copies } else { 0 }) {
+            p.volume = 1.0;
+            p.run(0.0, n as f64);
+            p.read(n, |i, s| hiss[i][side] = s);
+        }
+        let mut synth = Vec::new();
+        if let Sound::Synth(shot) = &note.sound {
+            synth.resize(n, 0.0);
+            v.synth.get_or_insert_with(|| Box::new(Fm::new(self.rate))).run(shot, &mut synth);
+        }
+        let mut old_variation = None;
+        if note.start {
+            old_variation = v.variation.take();
+            v.variation = v.hit.take().map(|stroke| {
+                let copies = if matches!(note.sound, Sound::Cycle { .. }) { 3 } else { 1 };
+                let made = |t: f64| synth.get((t * self.rate) as usize).copied().unwrap_or(0.0);
+                let sound = beginning(&note.sound, |table, phase| read(table, phase));
+                Variation::new(&stroke, copies, self.rate, |t| sound(t) + made(t))
+            });
+        }
+        v.variation = v.variation.take().filter(|c| !c.is_over());
+        let toned = [&old_tone.from, &old_tone.to, &v.tone.from, &v.tone.to].iter().any(|t| !Arc::ptr_eq(t, &self.silence));
+
+        // Low notes stay near the middle and single; higher ones spread, each pitch in its own spot.
+        let spread = smoothstep(90.0, 350.0, note.heard);
+        let spot = if matches!(note.sound, Sound::Cycle { .. }) { 0.22 * ((12.0 * (note.heard.max(20.0) / 440.0).log2()).round() * 2.4).sin() } else { 0.0 };
+        let near = if matches!(note.sound, Sound::Cycle { .. }) { 0.45 } else { 0.1 };
+        let pan = if let Some(seat) = note.seat {
+            // Where the composer wanted it. Width 0.6 is the usual one, and changes nothing.
+            let width = self.width / 0.6;
+            ((seat.pan + if self.enhanced { spot * 0.5 } else { 0.0 }) * width).clamp(-1.0, 1.0)
+        } else if self.enhanced { ((v.side * 1.25 + spot) * self.width * (near + (1.0 - near) * spread)).clamp(-1.0, 1.0) } else { self.sides[c] * self.width };
+        // What is far away is heard more by its echoes. Bass stays close.
+        let sent = 0.55 + 1.3 * v.spot.depth * spread;
+        let wide = if self.enhanced { 0.5 * spread } else { 0.0 };
+        let recorded = matches!(note.sound, Sound::Pcm { .. } | Sound::Synth(_));
+        // Drums and speech are not instruments with a body.
+        let ring = if matches!(note.sound, Sound::Cycle { .. }) { 1.0 } else { 0.0 };
+        let along = if note.tone > 0.0 { note.seat.map_or(1.0, |s| s.after) } else { 0.0 };
+        // Trackers use it as an effect too, and that may come as fast as they meant it.
+        // An instrument that has its own place is there when it begins.
+        let turn = if std::mem::take(&mut v.moved) { 1.0 } else if note.seat.is_some() && !self.enhanced { 2.0 } else { 4.0 };
+        let louder = self.loud * note.seat.map_or(1.0, |s| s.after);
+        let loud = [louder, if note.seat.is_some_and(|s| s.behind) { -louder } else { louder }];
+        let outer = sent * note.seat.map_or(1.0, |s| s.after);
+        let sharing = old_strand.is_some() && !note.start;
+
+        // Trackers that mix themselves glide from tick to tick as well.
+        let gain_len = if (self.enhanced || note.seat.is_some()) && !note.start && (note.gain - v.gain).abs() < 0.25 { whole } else { quick };
+        // A new note is there at once, while the old one fades underneath it.
+        let gain_from = if note.start || was_silent && fresh { note.gain } else { v.gain };
+        let mut ghost = old_tone.phases;
+        // The copies wander like the oscillators of an analogue synth, each voice at its own pace.
+        let wander = |k: f64| (self.detune - 1.0) * 0.45 * (std::f64::consts::TAU * (time * (0.23 + 0.05 * c as f64) * k + 0.37 * c as f64)).sin();
+        let ratios = [1.0, self.detune + wander(1.0), 1.0 / self.detune + wander(1.37)];
+        let count = if self.enhanced { 3 } else { 1 };
+        let read = |table: &[f32], phase: f64| match self.care {
+            Care::Usual => read(table, phase),
+            Care::Utmost => read_finely(table, phase),
+        };
+        for i in 0..n {
+            let t = ((i + 1) as f32 / quick).min(1.0);
+            let fading = t < 1.0;
+            let gain = ramp(gain_from, note.gain, i, gain_len);
+            let mut s = [0.0f32; 3];
+            let mut under = [0.0f32; 3];
+            if toned {
+                let m = span[0] + (span[1] - span[0]) * ((i + 1) as f32 / n as f32);
+                for k in 0..count {
+                    let phase = v.tone.phases[k];
+                    s[k] = read(&v.tone.to, phase);
+                    if m < 1.0 {
+                        let o = read(&v.tone.from, phase);
+                        s[k] = o + (s[k] - o) * m;
+                    }
+                    if changed && fading {
+                        let o = read(&old_tone.to, ghost[k]);
+                        let f = if old_morph < 1.0 { read(&old_tone.from, ghost[k]) } else { o };
+                        under[k] = f + (o - f) * old_morph;
+                        s[k] *= t;
+                    }
+                }
+                let step = (from_hz + (hz - from_hz) * f64::from(((i + 1) as f32 / whole).min(1.0))) / self.rate;
+                for k in 0..3 {
+                    v.tone.phases[k] = (v.tone.phases[k] + step * ratios[k]).fract();
+                    ghost[k] = (ghost[k] + old_tone.hz / self.rate * ratios[k]).fract();
+                }
+            }
+            if let Some(strand) = &mut v.strand {
+                let speed = from_speed + (speed - from_speed) * f64::from(((i + 1) as f32 / whole).min(1.0));
+                if gain == 0.0 {
+                    strand.skip(speed / self.rate);
+                } else {
+                    let x = strand.next(&self.curve, speed / self.rate);
+                    // The same note from somewhere else comes in as the old one goes.
+                    s[0] += if sharing { x * t } else { x };
+                }
+            }
+            if let Some(v) = synth.get(i) {
+                s[0] += v;
+            }
+            if let Some(strand) = old_strand.as_mut().filter(|_| fading) {
+                under[0] += strand.next(&self.curve, old_speed / self.rate);
+            }
+            if let (Some(ladder), Some(to)) = (&mut v.ladder, filter) {
+                let t = ((i + 1) as f64 / f64::from(if self.enhanced { whole } else { quick })).min(1.0);
+                let now = [0, 1].map(|k| ladder.now[k] + (to[k] - ladder.now[k]) * t);
+                for (copy, s) in s.iter_mut().enumerate().take(if toned { count } else { 1 }) {
+                    *s = ladder.run(*s, copy, now);
+                }
+            }
+            if let Some(c) = &mut v.variation {
+                c.run(&mut s);
+            }
+            if let Some(c) = old_variation.as_mut().filter(|_| fading) {
+                c.run(&mut under);
+            }
+            if let Some(m) = &mut v.movement {
+                s[0] = m.run(s[0]);
+            }
+            if let Some(ladder) = old_ladder.as_mut().filter(|_| fading) {
+                for (copy, s) in under.iter_mut().enumerate().take(if toned { count } else { 1 }) {
+                    *s = ladder.run(*s, copy, ladder.now);
+                }
+            }
+            // The old sound keeps its old volume while it goes.
+            let old_gain = if note.start { v.gain } else { gain } * (1.0 - t);
+            let on = if hissing { v.noise_on + (noise_on - v.noise_on) * t } else { 0.0 };
+            let h = if hissing { hiss[i] } else { [0.0; 2] };
+            plain[i] = (s[0] + h[0] * on) * gain + under[0] * old_gain;
+            if self.placed {
+                v.spot.turn(ramp(v.pan, pan, i, quick * turn));
+                let hit = if self.enhanced { 1.0 + self.punch * v.attack.run(plain[i], &self.pace) } else { 1.0 };
+                let beside = if self.enhanced && recorded { 0.4 * spread * v.beside.run(plain[i]) } else { 0.0 };
+                let dry = [0, 1].map(|side| {
+                    let x = (s[0] + wide * s[1 + side] + h[if self.enhanced { side } else { 0 }] * on) * gain + (under[0] + wide * under[1 + side]) * old_gain;
+                    let x = if side == 0 { x + beside } else { x - beside } * hit;
+                    if self.enhanced { self.stage.run(x, &mut v.track[side]) } else { x }
+                });
+                let y = v.spot.run(dry);
+                if self.enhanced {
+                    let middle = (dry[0] + dry[1]) * 0.5 * self.loud;
+                    wood[i] = [wood[i][0] + middle * ring, wood[i][1] + middle * along];
+                    if let Some(e) = echoed.get_mut(i) {
+                        *e = middle * outer;
+                    }
+                }
+                for side in 0..2 {
+                    sum[i][side] += y[side] * loud[side];
+                    if self.enhanced {
+                        send[i][side] += y[side] * loud[side] * sent;
+                    }
+                }
+            }
+        }
+        if let Some(w) = &mut v.walls {
+            w.send(&echoed, pan, v.spot.depth, walls);
+        }
+        if let (Some(ladder), Some(f)) = (&mut v.ladder, filter) {
+            ladder.now = f;
+        }
+        v.noise_on = noise_on;
+        v.gain = note.gain;
+        v.pan = pan;
+        v.last = Some(note);
+        plain
+    }
+}
+
+const _: () = assert!(TABLE.is_power_of_two());
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filters_add_no_noise() {
+        for hz in [130.0, 1000.0, 8000.0] {
+            let rate = 384_000.0;
+            let off = super::super::dsp::tests::rounding(rate, |x| {
+                let now = Ladder::numbers([hz, 4.0], rate);
+                let mut l = Ladder { now, state: [[0.0; 2]; 3] };
+                x.iter().map(|&x| l.run(x, 0, now)).collect()
+            });
+            assert!(off < -135.0, "{hz} Hz: {off}");
+        }
+    }
+}

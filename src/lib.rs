@@ -1,0 +1,21 @@
+//! Plays Amiga and PC tracker music: exactly as it was, clean, or taken further.
+pub mod chips;
+pub mod engine;
+pub mod file;
+mod flac;
+pub mod formats;
+#[cfg(feature = "play")]
+pub mod live;
+pub mod preset;
+mod song;
+mod urgent;
+mod wide;
+
+pub use song::{HEAD, Song, companion, title, typed};
+
+/// Runs something that a song could go wrong in. Songs come from anywhere, and one that finds a mistake in
+/// our code must not take the program down with it.
+pub fn guarded<T>(what: impl FnOnce() -> T) -> Result<T, String> {
+    // What was being made is thrown away, so nobody sees it half done.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(what)).map_err(|_| "something in this song could not be played".into())
+}

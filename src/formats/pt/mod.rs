@@ -1,0 +1,18 @@
+//! ProTracker modules with four voices, and those of its relatives NoiseTracker and StarTrekker.
+//!
+//! After the replayer of ProTracker 2.3 as Olav Sørensen has written it down in PT2.3F (68000) and
+//! pt2-clone (C), see licenses/pt2-clone.txt. StarTrekker has its own. They run on a model of the Amiga's sound chip.
+#[cfg(test)]
+mod fuzz;
+mod load;
+mod replay;
+mod star;
+mod tables;
+
+pub use load::{LoadError, SIGNATURE, Song, Tracker, is_song};
+pub use replay::Replayer;
+
+/// The player of the program it was made with.
+pub fn replay(song: std::sync::Arc<Song>) -> Box<dyn crate::chips::amiga::Replay> {
+    if song.made_with == Tracker::StarTrekker { Box::new(star::Star::new(song)) } else { Box::new(Replayer::new(song)) }
+}

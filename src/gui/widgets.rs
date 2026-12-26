@@ -1,0 +1,312 @@
+//! Knobs, lamps and plates.
+use super::colour;
+use eframe::egui::{Vec2, Align2, Color32, CursorIcon, FontId, Mesh, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, pos2, vec2};
+use std::f32::consts::{PI, TAU};
+
+fn arc(c: Pos2, r: f32, from: f32, to: f32) -> Vec<Pos2> {
+    let n = ((to - from).abs() * r / 2.0).ceil().max(2.0) as usize;
+    (0..=n).map(|i| from + (to - from) * i as f32 / n as f32).map(|a| c + vec2(a.cos(), a.sin()) * r).collect()
+}
+
+/// A disc lit from above.
+fn disc(p: &Painter, c: Pos2, r: f32, top: Color32, bottom: Color32) {
+    const N: u32 = 48;
+    let mut m = Mesh::default();
+    let mix = |t: f32| Color32::from_rgb(
+        (f32::from(top.r()) + (f32::from(bottom.r()) - f32::from(top.r())) * t) as u8,
+        (f32::from(top.g()) + (f32::from(bottom.g()) - f32::from(top.g())) * t) as u8,
+        (f32::from(top.b()) + (f32::from(bottom.b()) - f32::from(top.b())) * t) as u8,
+    );
+    m.colored_vertex(c, mix(0.5));
+    for i in 0..N {
+        let a = TAU * i as f32 / N as f32;
+        m.colored_vertex(c + vec2(a.cos(), a.sin()) * r, mix((a.sin() + 1.0) * 0.5));
+        m.add_triangle(0, 1 + i, 1 + (i + 1) % N);
+    }
+    p.add(m);
+}
+
+pub fn gradient(p: &Painter, r: Rect, top: Color32, bottom: Color32) {
+    let mut m = Mesh::default();
+    m.colored_vertex(r.left_top(), top);
+    m.colored_vertex(r.right_top(), top);
+    m.colored_vertex(r.right_bottom(), bottom);
+    m.colored_vertex(r.left_bottom(), bottom);
+    m.add_triangle(0, 1, 2);
+    m.add_triangle(0, 2, 3);
+    p.add(m);
+}
+
+/// The turning of a knob that something else than the hand has set.
+#[derive(Clone, Copy)]
+struct Glide {
+    from: f32,
+    to: f32,
+    start: f64,
+}
+
+/// Seconds that a knob takes to get to its new place.
+const TURN: f64 = 0.28;
+
+impl Glide {
+    /// Sets off quickly and comes to rest softly.
+    fn at(self, now: f64) -> f32 {
+        let left = 1.0 - ((now - self.start) / TURN).clamp(0.0, 1.0) as f32;
+        self.to + (self.from - self.to) * left.powi(3)
+    }
+}
+
+/// Where to draw a knob whose value is `to`: right there when `held`, else on its way.
+fn turning(ui: &Ui, response: &Response, to: f32, held: bool) -> f32 {
+    let now = ui.input(|i| i.time);
+    let mut g = ui.data(|d| d.get_temp(response.id)).unwrap_or(Glide { from: to, to, start: now });
+    if held {
+        g = Glide { from: to, to, start: now };
+    } else if g.to != to {
+        g = Glide { from: g.at(now), to, start: now };
+    }
+    ui.data_mut(|d| d.insert_temp(response.id, g));
+    let at = g.at(now);
+    if at != to {
+        ui.ctx().request_repaint();
+    }
+    at
+}
+
+/// Room for one knob with its name.
+pub const KNOB: Vec2 = vec2(62.0, 88.0);
+
+fn cap(p: &Painter, c: Pos2, at: f32, hot: bool) {
+    p.circle_filled(c + vec2(0.0, 3.0), 23.0, Color32::from_black_alpha(90));
+    disc(p, c, 22.5, colour::oklch(0.46, 0.022, 275.0), colour::oklch(0.2, 0.02, 275.0));
+    let hover = if hot { 0.04 } else { 0.0 };
+    disc(p, c, 19.5, colour::oklch(0.3 + hover, 0.022, 275.0), colour::oklch(0.36 + hover, 0.022, 275.0));
+    let d = vec2(at.cos(), at.sin());
+    p.line_segment([c + d * 9.0, c + d * 18.0], Stroke::new(2.5_f32, colour::text()));
+}
+
+/// A switch that turns from one position to the next. Click for the next, right-click for
+/// the one before, or scroll. The name of the position stands below it.
+pub fn switch(ui: &mut Ui, names: &[&str], chosen: &mut usize) -> (Response, bool) {
+    let (r, response) = ui.allocate_exact_size(vec2(KNOB.x + 18.0, KNOB.y), Sense::click());
+    let before = *chosen;
+    let turned = if response.hovered() { ui.input(|i| i.raw_scroll_delta.y) } else { 0.0 };
+    if response.clicked() {
+        *chosen = (*chosen + 1) % names.len();
+    } else if response.secondary_clicked() {
+        *chosen = (*chosen + names.len() - 1) % names.len();
+    } else if turned > 0.0 {
+        *chosen = (*chosen + 1).min(names.len() - 1);
+    } else if turned < 0.0 {
+        *chosen = chosen.saturating_sub(1);
+    }
+    let p = ui.painter();
+    let c = pos2(r.center().x, r.top() + 34.0);
+    let place = |i: usize| 1.1 * PI + 0.8 * PI * i as f32 / (names.len() - 1).max(1) as f32;
+    for i in 0..names.len() {
+        let d = vec2(place(i).cos(), place(i).sin());
+        if i == *chosen {
+            p.circle_filled(c + d * 29.0, 6.0, colour::accent().gamma_multiply(0.18));
+        }
+        p.circle_filled(c + d * 29.0, 2.6, if i == *chosen { colour::accent() } else { colour::oklch(0.42, 0.02, 275.0) });
+    }
+    cap(p, c, 1.1 * PI + 0.8 * PI * turning(ui, &response, *chosen as f32, false) / (names.len() - 1).max(1) as f32, response.hovered());
+    p.text(pos2(c.x, r.bottom() - 6.0), Align2::CENTER_BOTTOM, names[*chosen], FontId::proportional(13.0), colour::text());
+    (response.on_hover_cursor(CursorIcon::PointingHand), *chosen != before)
+}
+
+/// Drag up and down, scroll, or double-click for the default. True when the value has settled.
+pub fn knob(ui: &mut Ui, name: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>, default: f32, show: impl Fn(f32) -> String) -> (Response, bool) {
+    let (r, mut response) = ui.allocate_exact_size(KNOB, Sense::click_and_drag());
+    let (lo, hi) = (*range.start(), *range.end());
+    let before = *value;
+    if response.dragged() {
+        let fine = if ui.input(|i| i.modifiers.shift) { 0.2 } else { 1.0 };
+        *value = (*value - response.drag_delta().y * (hi - lo) / 160.0 * fine).clamp(lo, hi);
+    }
+    if response.hovered() {
+        let turned = ui.input(|i| i.raw_scroll_delta.y);
+        if turned != 0.0 {
+            *value = (*value + turned.signum() * (hi - lo) * 0.04).clamp(lo, hi);
+        }
+    }
+    if response.double_clicked() {
+        *value = default;
+    }
+    response = response.on_hover_cursor(CursorIcon::ResizeVertical);
+    let settled = response.drag_stopped() || (*value != before && !response.dragged());
+    let p = ui.painter();
+    let c = pos2(r.center().x, r.top() + 34.0);
+    let (from, to) = (0.75 * PI, 2.25 * PI);
+    // Under the hand it follows at once; presets and double clicks turn it.
+    let t = turning(ui, &response, (*value - lo) / (hi - lo), response.dragged());
+    let at = from + (to - from) * t;
+    let lit = colour::accent();
+    p.add(Shape::line(arc(c, 29.0, from, to), Stroke::new(3.0_f32, colour::well())));
+    if t > 0.002 {
+        p.add(Shape::line(arc(c, 29.0, from, at), Stroke::new(7.0_f32, lit.gamma_multiply(0.12))));
+        p.add(Shape::line(arc(c, 29.0, from, at), Stroke::new(3.0_f32, lit)));
+    }
+    cap(p, c, at, response.hovered() || response.dragged());
+    let active = response.hovered() || response.dragged();
+    let (label, tint) = if active { (show(*value), colour::text()) } else { (name.to_owned(), colour::quiet()) };
+    p.text(pos2(c.x, r.bottom() - 6.0), Align2::CENTER_BOTTOM, label, FontId::proportional(13.0), tint);
+    (response, settled)
+}
+
+/// The raised plate that buttons are made of, and where it is now.
+fn plate(ui: &mut Ui, on: bool, width: f32, height: f32) -> (eframe::egui::Rect, Response) {
+    let (r, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let p = ui.painter();
+    let hover = if response.hovered() { 0.03 } else { 0.0 };
+    let press = if response.is_pointer_button_down_on() { 1.0 } else { 0.0 };
+    p.rect_filled(r.translate(vec2(0.0, 2.0)), 5.0, Color32::from_black_alpha(90));
+    let face = r.translate(vec2(0.0, press));
+    let l = if on { 0.33 } else { 0.27 };
+    p.rect_filled(face, 5.0, colour::oklch(l + hover, 0.024, 275.0));
+    p.hline(face.left() + 4.0..=face.right() - 4.0, face.top() + 1.0, Stroke::new(1.0_f32, colour::oklch(l + 0.13, 0.02, 275.0)));
+    (face, response.on_hover_cursor(CursorIcon::PointingHand))
+}
+
+/// A push button.
+pub fn button(ui: &mut Ui, text: &str, width: f32, height: f32) -> Response {
+    let (face, response) = plate(ui, false, width, height);
+    ui.painter().text(face.center() + vec2(0.0, 1.5), Align2::CENTER_CENTER, text, FontId::proportional(14.0), colour::text());
+    response
+}
+
+/// A small display that opens a list when clicked.
+pub fn field(ui: &mut Ui, text: &str, width: f32, height: f32, lit: bool) -> Response {
+    let (r, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let p = ui.painter();
+    p.rect_filled(r, 5.0, colour::oklch(if response.hovered() { 0.16 } else { 0.12 }, 0.03, 72.0));
+    p.rect_stroke(r, 5.0, Stroke::new(1.0_f32, colour::line()));
+    let ink = if lit { colour::accent() } else { colour::quiet() };
+    p.with_clip_rect(r.shrink2(vec2(24.0, 0.0))).text(r.center() + vec2(0.0, 1.5), Align2::CENTER_CENTER, text, FontId::proportional(14.0), ink);
+    let c = pos2(r.right() - 14.0, r.center().y);
+    p.add(Shape::convex_polygon(vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)], ink, Stroke::NONE));
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+fn slot(p: &Painter, at: Pos2, on: bool) {
+    let slot = eframe::egui::Rect::from_center_size(at, vec2(24.0, 12.0));
+    p.rect_filled(slot, 6.0, if on { colour::accent().gamma_multiply(0.45) } else { colour::well() });
+    let knob = pos2(if on { slot.right() - 6.0 } else { slot.left() + 6.0 }, at.y);
+    p.circle_filled(knob, 5.0, if on { colour::accent() } else { colour::quiet() });
+}
+
+/// A push button that also tells how things stand.
+pub fn told(ui: &mut Ui, text: &str, state: &str, width: f32, height: f32) -> Response {
+    let (face, response) = plate(ui, false, width, height);
+    let p = ui.painter();
+    p.text(face.center() + vec2(0.0, -6.5), Align2::CENTER_CENTER, text, FontId::proportional(14.0), colour::text());
+    p.text(face.center() + vec2(0.0, 9.5), Align2::CENTER_CENTER, state, FontId::proportional(12.0), colour::accent());
+    response
+}
+
+/// Something to turn on or off in a list, with a line about what it does.
+pub fn choice(ui: &mut Ui, text: &str, hint: &str, on: bool, width: f32) -> Response {
+    let (r, response) = ui.allocate_exact_size(vec2(width, 42.0), Sense::click());
+    let p = ui.painter();
+    if response.hovered() {
+        p.rect_filled(r, 5.0, colour::oklch(0.3, 0.024, 275.0));
+    }
+    slot(p, pos2(r.left() + 20.0, r.center().y), on);
+    p.text(pos2(r.left() + 42.0, r.top() + 14.0), Align2::LEFT_CENTER, text, FontId::proportional(14.0), if on { colour::text() } else { colour::quiet() });
+    p.text(pos2(r.left() + 42.0, r.top() + 31.0), Align2::LEFT_CENTER, hint, FontId::proportional(12.0), colour::quiet());
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+/// Something to turn on or off by itself, whatever stands beside it.
+pub fn toggle(ui: &mut Ui, text: &str, on: bool, width: f32, height: f32) -> Response {
+    let (face, response) = plate(ui, false, width, height);
+    let p = ui.painter();
+    slot(p, pos2(face.left() + 18.0, face.center().y), on);
+    p.text(pos2(face.left() + 35.0, face.center().y + 1.5), Align2::LEFT_CENTER, text, FontId::proportional(14.0), if on { colour::text() } else { colour::quiet() });
+    response
+}
+
+/// One of several buttons of which one is lit.
+pub fn lamp(ui: &mut Ui, text: &str, on: bool, width: f32, height: f32) -> Response {
+    let (face, response) = plate(ui, on, width, height);
+    let p = ui.painter();
+    let led = pos2(face.left() + 13.0, face.center().y);
+    if on {
+        p.circle_filled(led, 8.0, colour::accent().gamma_multiply(0.18));
+        p.circle_filled(led, 3.5, colour::accent());
+    } else {
+        p.circle_filled(led, 3.5, colour::well());
+    }
+    p.text(pos2(face.left() + 25.0, face.center().y + 1.5), Align2::LEFT_CENTER, text, FontId::proportional(14.0), if on { colour::text() } else { colour::quiet() });
+    response
+}
+
+#[derive(Clone, Copy)]
+pub enum Sign {
+    Play,
+    Pause,
+    Back,
+    Forward,
+}
+
+/// A round button for the transport.
+pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool) -> Response {
+    let (r, response) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+    let (p, c) = (ui.painter(), r.center());
+    let hover = if response.hovered() && active { 0.05 } else { 0.0 };
+    disc(p, c, size * 0.5, colour::oklch(0.44, 0.022, 275.0), colour::oklch(0.2, 0.02, 275.0));
+    disc(p, c, size * 0.5 - 2.0, colour::oklch(0.27 + hover, 0.022, 275.0), colour::oklch(0.33 + hover, 0.022, 275.0));
+    let tint = if active { colour::text() } else { colour::line() };
+    let s = size * 0.17;
+    let triangle = |x: f32, turn: f32| Shape::convex_polygon(vec![pos2(x + s * turn, c.y), pos2(x - s * 0.7 * turn, c.y - s), pos2(x - s * 0.7 * turn, c.y + s)], tint, Stroke::NONE);
+    let bar = |x: f32, w: f32| Rect::from_center_size(pos2(x, c.y), vec2(w, s * 2.0));
+    match sign {
+        Sign::Play => drop(p.add(triangle(c.x + s * 0.1, 1.15))),
+        Sign::Pause => {
+            p.rect_filled(bar(c.x - s * 0.55, s * 0.6), 1.0, tint);
+            p.rect_filled(bar(c.x + s * 0.55, s * 0.6), 1.0, tint);
+        }
+        Sign::Back | Sign::Forward => {
+            let turn = if matches!(sign, Sign::Back) { -1.0 } else { 1.0 };
+            p.add(triangle(c.x - s * 0.15 * turn, turn));
+            p.rect_filled(bar(c.x + s * 1.05 * turn, s * 0.4), 1.0, tint);
+        }
+    }
+    if active { response.on_hover_cursor(CursorIcon::PointingHand) } else { response }
+}
+
+/// Returns where to go, 0..=1, when let go or clicked.
+pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>) -> Option<f32> {
+    let (r, response) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click_and_drag());
+    let track = Rect::from_center_size(r.center(), vec2(width - 12.0, 5.0));
+    let pointed = response.interact_pointer_pos().map(|p| ((p.x - track.left()) / track.width()).clamp(0.0, 1.0));
+    if response.dragged() || response.is_pointer_button_down_on() {
+        *held = pointed.or(*held);
+    }
+    let t = held.unwrap_or(now).clamp(0.0, 1.0);
+    let p = ui.painter();
+    let x = track.left() + track.width() * t;
+    p.rect_filled(track, 2.5, colour::well());
+    p.rect_filled(Rect::from_min_max(track.min, pos2(x, track.bottom())), 2.5, colour::accent());
+    p.circle_filled(pos2(x, track.center().y), 11.0, colour::accent().gamma_multiply(0.15));
+    p.circle_filled(pos2(x, track.center().y), 6.5, colour::text());
+    let done = response.drag_stopped() || response.clicked();
+    response.on_hover_cursor(CursorIcon::PointingHand);
+    if done { held.take().or(pointed) } else { None }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_knob_turns_without_jumps_and_arrives() {
+        let g = Glide { from: 0.9, to: 0.2, start: 5.0 };
+        let path: Vec<f32> = (0..=30).map(|i| g.at(5.0 + f64::from(i) / 100.0)).collect();
+        assert_eq!((path[0], path[30]), (0.9, 0.2));
+        assert!(path.windows(2).all(|w| w[1] <= w[0] && w[0] - w[1] < 0.1));
+        // Another preset while it still turns: it goes on from where it is.
+        let next = Glide { from: g.at(5.1), to: 1.0, start: 5.1 };
+        assert!((next.at(5.1) - g.at(5.1)).abs() < 1e-5);
+    }
+}

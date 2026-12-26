@@ -1,0 +1,10 @@
+# Programs for developing the player: they write what the comparisons in tools/compare read, and measure the sound.
+[package]
+name = "wavelodia-tools"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+wavelodia = { path = "..", default-features = false }

@@ -1,0 +1,1021 @@
+//! Plays through the sound card while it computes, and tells what is being heard.
+use crate::Song;
+use crate::engine::{Block, Mode, Options, Place, Player, Quality, master::Limiter};
+use crate::urgent::Urgency;
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use std::collections::VecDeque;
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+#[derive(Clone)]
+pub struct Order {
+    pub song: Arc<Song>,
+    pub mode: Mode,
+    pub options: Options,
+    /// From `engine::level`; the limiter takes what is still too much.
+    pub gain: f32,
+}
+
+enum Command {
+    Play(Order, f64),
+    /// Same song from where it is, in another sound.
+    Change(Order),
+    /// The same as it was, but in the quality that this computer has time for.
+    Ease(Order),
+}
+
+/// Sound ready to be heard, with what the display needs.
+struct Ready {
+    block: Block,
+    /// Its first frame, counted from the start of the song.
+    start: usize,
+}
+
+#[derive(Default)]
+struct Queue {
+    ready: VecDeque<Ready>,
+    frames: usize,
+    /// How far into the first of `ready` we are.
+    at: usize,
+    paused: bool,
+    /// The song has been computed to its end.
+    ended: bool,
+    /// Counts orders to play, to tell old sound from new.
+    run: u64,
+    volume: f32,
+    volume_now: f32,
+    started: bool,
+    heard: State,
+    /// Frame of the song being heard.
+    frame: usize,
+    shown: VecDeque<Shown>,
+    /// The sound card is gone, and this output with it.
+    lost: bool,
+    /// The system now sends its sound somewhere else, as when a headset has been connected.
+    moved: bool,
+    /// Errors since it last asked for sound.
+    troubles: u32,
+    /// We are closing it.
+    leaving: bool,
+    /// Seconds computed ahead, if that has to be more than usual.
+    lead: f64,
+    /// Seconds before trying what was too much again.
+    patience: f64,
+    /// How often the sound has been changed on the way.
+    #[cfg(test)]
+    spliced: usize,
+    /// The worker has made enough for now.
+    #[cfg(test)]
+    resting: bool,
+}
+
+/// What has just been heard, for the display.
+pub struct Shown {
+    pub frames: Vec<[f32; 2]>,
+    pub voices: Vec<Vec<f32>>,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct State {
+    pub time: f64,
+    pub place: Place,
+    pub finished: bool,
+    /// It ended because of a mistake of ours.
+    pub failed: bool,
+    pub gaps: u32,
+    /// How often the sound card ran out because we came too late with what we had.
+    pub dry: u32,
+    /// What was asked for takes longer than the song itself, so for now it is played in something simpler.
+    pub eased: Option<Eased>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Eased {
+    pub mode: Mode,
+    pub asked: Quality,
+    pub to: Quality,
+}
+
+/// What takes less time. The usual quality is as simple as it gets, except in `Enhanced`.
+fn easier(mode: Mode, quality: Quality) -> Option<Quality> {
+    match (mode, quality) {
+        (_, Quality::Utmost | Quality::Best) => Some(Quality::Live),
+        (Mode::Enhanced, Quality::Live) => Some(Quality::Light),
+        _ => None,
+    }
+}
+
+/// How many times longer it takes in `asked` than in `to`, at most.
+fn harder(asked: Quality, to: Quality) -> f64 {
+    match (asked, to) {
+        (Quality::Live, Quality::Light) => 2.5,
+        (_, Quality::Light) => 15.0,
+        _ => 6.0,
+    }
+}
+
+type Shared = Arc<(Mutex<Queue>, Condvar)>;
+
+pub struct Live {
+    pub rate: u32,
+    commands: Sender<Command>,
+    queue: Shared,
+    /// Always there, until it is closed.
+    stream: Option<cpal::Stream>,
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        lock(&self.queue).leaving = true;
+        // The library panics when its sound thread has, and that is no reason for us to stop.
+        let stream = std::panic::AssertUnwindSafe(self.stream.take());
+        std::panic::catch_unwind(move || drop({ stream }.0)).ok();
+    }
+}
+
+/// The lowest rate that holds everything the ear can hear.
+pub const FULL_RATE: u32 = 44_100;
+/// Seconds computed ahead. The best quality has little to spare, so it gets a long lead.
+fn ahead(quality: Quality) -> f64 {
+    if quality == Quality::Best { 3.0 } else { 1.2 }
+}
+/// Seconds that must be ready before a song begins. That is also the time there is to find out that it is too much.
+fn head_start(quality: Quality, pace: &Pace) -> f64 {
+    if quality == Quality::Best || pace.took > pace.made * 0.8 { 0.6 } else { 0.2 }
+}
+/// Below this many seconds ahead, it has to keep up.
+fn low(quality: Quality) -> f64 {
+    if quality == Quality::Best { 1.0 } else { 0.6 }
+}
+/// Seconds after which something simpler may give way to what was asked for. Twice as many each time that fails.
+const PATIENCE: [f64; 2] = [15.0, 240.0];
+/// Where the sound nearly ran out, more is computed ahead from then on, but no more than this many seconds and bytes.
+const MOST: f64 = 10.0;
+const ROOM: f64 = 64e6;
+/// Seconds a changed sound plays unheard first, so that its reverb is filled.
+const WARM_UP: f64 = 0.6;
+/// Blocks kept for a display that is not looking.
+const SHOWN: usize = 64;
+
+fn lock(q: &Shared) -> MutexGuard<'_, Queue> {
+    q.0.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// What we can give a sound card, the best last.
+const KNOWN: [cpal::SampleFormat; 3] = [cpal::SampleFormat::I16, cpal::SampleFormat::I32, cpal::SampleFormat::F32];
+
+fn whole(s: f32) -> i32 {
+    (f64::from(s) * 2_147_483_648.0) as i32
+}
+
+/// Two dice added, so that what is lost in rounding to 16 bits is an even hiss and not a distortion.
+struct Dither(u32);
+
+impl Dither {
+    fn short(&mut self, s: f32) -> i16 {
+        // Silence is silence.
+        if s == 0.0 {
+            return 0;
+        }
+        let mut die = || {
+            self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (self.0 >> 8) as f32 / (1 << 24) as f32
+        };
+        (s * 32_768.0 + die() - die()).round() as i16
+    }
+}
+
+/// Goes with what the sound thread owns, so it is dropped when that thread ends, whatever made it end.
+struct Watch(Shared);
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        lock(&self.0).lost = true;
+    }
+}
+
+/// How often to look at where the system sends its sound. A look takes a few milliseconds of a thread of its own.
+#[cfg(windows)]
+const LOOK: Duration = Duration::from_millis(500);
+/// So many looks must agree. A headset can be more than one device, and they do not all come at once.
+#[cfg(any(windows, test))]
+const AGREE: u32 = 2;
+
+/// Looks now and then at whether the system still sends its sound to where we do, until it does not or `queue` is closed.
+/// `elsewhere` is `None` when there is nowhere to send it.
+#[cfg(any(windows, test))]
+fn follow(queue: &Shared, look: Duration, mut elsewhere: impl FnMut() -> Option<bool>) {
+    let mut agreed = 0;
+    loop {
+        std::thread::sleep(look);
+        if { let q = lock(queue); q.leaving || q.lost } {
+            return;
+        }
+        agreed = if elsewhere() == Some(true) { agreed + 1 } else { 0 };
+        if agreed == AGREE {
+            lock(queue).moved = true;
+            return;
+        }
+    }
+}
+
+/// Whether two are the same. Two of a kind may have the same name.
+#[cfg(windows)]
+fn same(a: &cpal::Device, b: &cpal::Device) -> bool {
+    use cpal::platform::DeviceInner::Wasapi;
+    let (Wasapi(a), Wasapi(b)) = (a.as_inner(), b.as_inner());
+    a == b
+}
+
+/// So many in a row, and it will not work again. On Windows the first is also the last.
+const TROUBLES: u32 = if cfg!(windows) { 1 } else { 3 };
+
+fn open<T: cpal::SizedSample + Send + 'static>(device: &cpal::Device, config: &cpal::StreamConfig, ours: Shared, mut to: impl FnMut(f32) -> T + Send + 'static) -> Result<cpal::Stream, cpal::BuildStreamError> {
+    let (rate, channels) = (config.sample_rate.0, usize::from(config.channels));
+    let (theirs, watch) = (ours.clone(), Watch(ours));
+    // On Windows it asks for as much as there is room for, and that is all of it only when nothing was left.
+    let mut room = 0;
+    let mut first = true;
+    device.build_output_stream(
+        config,
+        move |data: &mut [T], _: &_| {
+            if std::mem::take(&mut first) {
+                // The library means to do this, but tells Windows the wrong thread.
+                Urgency::NOW.take();
+            }
+            let frames = data.len() / channels;
+            let mut q = lock(&watch.0);
+            q.troubles = 0;
+            if cfg!(windows) && frames >= room {
+                q.heard.dry += u32::from(room > 0 && q.started);
+                room = frames;
+            }
+            for frame in data.chunks_mut(channels) {
+                let f = q.next(rate);
+                for (i, s) in frame.iter_mut().enumerate() {
+                    *s = to(if channels == 1 { (f[0] + f[1]) * 0.5 } else { f.get(i).copied().unwrap_or(0.0) });
+                }
+            }
+            drop(q);
+            watch.0.1.notify_one();
+        },
+        move |e| {
+            let mut q = lock(&theirs);
+            q.troubles += 1;
+            if q.troubles >= TROUBLES && !std::mem::replace(&mut q.lost, true) {
+                eprintln!("sound output: {e}");
+            }
+            let hangs = q.leaving && q.troubles > 20;
+            drop(q);
+            // On Linux it says so again and again, as fast as it can, and may never look at whether it should stop.
+            if hangs {
+                std::panic::resume_unwind(Box::new(()));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        },
+        None,
+    )
+}
+
+impl Live {
+    /// Plays where the system sends its sound.
+    pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
+        // The library gives up with a panic when a device goes away while it is being opened, and we open one just when
+        // they come and go.
+        crate::guarded(|| Self::on(cpal::default_host().default_output_device().ok_or("no sound output")?)).unwrap_or_else(|_| Err("the sound output could not be opened".into()))
+    }
+
+    fn on(device: cpal::Device) -> Result<Self, Box<dyn std::error::Error>> {
+        let mut config = device.default_output_config()?;
+        // The rate of the device itself, so that nobody converts the sound after us. But if that
+        // cannot hold all we hear, as with a headset whose microphone is on, ask for a better one.
+        let known = |f| KNOWN.iter().position(|k| *k == f);
+        if config.sample_rate().0 < FULL_RATE || known(config.sample_format()).is_none() {
+            let better = device.supported_output_configs()?.filter(|c| known(c.sample_format()).is_some() && c.max_sample_rate().0 >= FULL_RATE);
+            if let Some(c) = better.max_by_key(|c| (c.channels().min(2), known(c.sample_format()))) {
+                config = c.with_sample_rate(cpal::SampleRate(c.min_sample_rate().0.max(FULL_RATE)));
+            }
+        }
+        // On Linux nobody tells what the device itself runs at. It is nearly always this, and what it says it would
+        // like best may be 16 bits.
+        if cfg!(target_os = "linux") {
+            let usual = |c: cpal::SupportedStreamConfigRange| c.try_with_sample_rate(cpal::SampleRate(48_000));
+            let all = device.supported_output_configs()?.filter(|c| known(c.sample_format()).is_some());
+            // Two channels before any other number, and more before one.
+            if let Some(c) = all.filter_map(usual).max_by_key(|c| (c.channels() == 2, c.channels() > 1, known(c.sample_format()))) {
+                config = c;
+            }
+        }
+        let format = config.sample_format();
+        let config: cpal::StreamConfig = config.into();
+        let rate = config.sample_rate.0;
+        let queue: Shared = Arc::new((Mutex::new(Queue { volume: 1.0, volume_now: 1.0, ..Queue::default() }), Condvar::new()));
+        let (commands, receive) = channel();
+        let theirs = queue.clone();
+        std::thread::spawn(move || {
+            Urgency::SOON.take();
+            work(rate, &receive, &theirs);
+        });
+        let ours = queue.clone();
+        let stream = match format {
+            cpal::SampleFormat::F32 => open(&device, &config, ours, |s| s)?,
+            cpal::SampleFormat::I32 => open(&device, &config, ours, whole)?,
+            cpal::SampleFormat::I16 => {
+                let mut dither = Dither(1);
+                open(&device, &config, ours, move |s| dither.short(s))?
+            }
+            f => return Err(format!("the sound output wants {f}, which is not supported").into()),
+        };
+        stream.play()?;
+        // On Linux the sound server moves us along by itself.
+        #[cfg(windows)]
+        {
+            let queue = queue.clone();
+            let elsewhere = move || cpal::default_host().default_output_device().map(|now| !same(&now, &device));
+            std::thread::spawn(move || crate::guarded(|| follow(&queue, LOOK, elsewhere)));
+        }
+        Ok(Self { rate, commands, queue, stream: Some(stream) })
+    }
+
+    pub fn play(&self, order: Order, from: f64) {
+        let mut q = lock(&self.queue);
+        // What is still waiting belongs to the past; let it go without a click.
+        let last: Vec<[f32; 2]> = (0..200).map(|i| q.take().unwrap_or_default().map(|s| s * (1.0 - i as f32 / 200.0))).collect();
+        q.run += 1;
+        q.ready.clear();
+        q.frame = (from * f64::from(self.rate)) as usize;
+        let start = q.frame;
+        q.ready.push_back(Ready { block: Block { frames: last, ..Block::default() }, start });
+        (q.frames, q.at, q.ended, q.paused, q.started) = (200, 0, false, false, false);
+        q.heard = State { time: from, gaps: q.heard.gaps, dry: q.heard.dry, ..State::default() };
+        // Sent under the lock, so that the worker sees orders in the order of `run`.
+        self.commands.send(Command::Play(order, from)).ok();
+        drop(q);
+        self.queue.1.notify_one();
+    }
+
+    pub fn change(&self, order: Order) {
+        self.commands.send(Command::Change(order)).ok();
+        self.queue.1.notify_one();
+    }
+
+    /// Whether the sound card has gone away. Only a new `Live` can play again.
+    pub fn lost(&self) -> bool {
+        lock(&self.queue).lost
+    }
+
+    /// Whether the system sends its sound somewhere else by now. This one still plays where it did; a new `Live` follows.
+    pub fn moved(&self) -> bool {
+        lock(&self.queue).moved
+    }
+
+    pub fn pause(&self, on: bool) {
+        lock(&self.queue).paused = on;
+    }
+
+    /// 0..=1
+    pub fn volume(&self, v: f32) {
+        lock(&self.queue).volume = v.clamp(0.0, 1.0);
+    }
+
+    pub fn state(&self) -> State {
+        lock(&self.queue).heard
+    }
+
+    /// Everything heard since last asked.
+    pub fn take_shown(&self) -> Vec<Shown> {
+        lock(&self.queue).shown.drain(..).collect()
+    }
+}
+
+impl Queue {
+    fn take(&mut self) -> Option<[f32; 2]> {
+        while let Some(front) = self.ready.front() {
+            if let Some(f) = front.block.frames.get(self.at) {
+                self.frame = front.start + self.at;
+                self.at += 1;
+                return Some(*f);
+            }
+            self.at = 0;
+            if let Some(Ready { block, .. }) = self.ready.pop_front() {
+                self.frames -= block.frames.len();
+                if block.voices.is_empty() {
+                    continue;
+                }
+                self.heard.place = block.place;
+                if self.shown.len() == SHOWN {
+                    self.shown.pop_front();
+                }
+                self.shown.push_back(Shown { frames: block.frames, voices: block.voices });
+            }
+        }
+        None
+    }
+
+    fn next(&mut self, rate: u32) -> [f32; 2] {
+        // Volume and pause fade over a few milliseconds.
+        let wanted = if self.paused { 0.0 } else { self.volume };
+        self.volume_now += (wanted - self.volume_now) * 0.004;
+        if self.paused && self.volume_now < 1e-4 {
+            return [0.0; 2];
+        }
+        // Before the start only the end of the last song may pass.
+        let ending = self.ready.front().is_some_and(|r| r.block.voices.is_empty() && self.at < r.block.frames.len());
+        if !self.started && !self.ended && !ending {
+            return [0.0; 2];
+        }
+        if let Some(f) = self.take() {
+            self.heard.time = self.frame as f64 / f64::from(rate);
+            return f.map(|s| s * self.volume_now);
+        }
+        if self.ended {
+            self.heard.finished = true;
+        } else if self.started {
+            self.heard.gaps += 1;
+        }
+        [0.0; 2]
+    }
+
+    fn add(&mut self, r: Ready, enough: f64) {
+        self.frames += r.block.frames.len();
+        self.ready.push_back(r);
+        self.started |= self.frames as f64 >= enough;
+    }
+
+    /// Swaps what is waiting for the same stretch of the song in a new sound.
+    fn splice(&mut self, mut new: Vec<Ready>) {
+        let now = self.frame + 1;
+        new.retain(|r| r.start + r.block.frames.len() > now);
+        let Some(first) = new.first_mut() else { return };
+        let skip = now.saturating_sub(first.start);
+        let mut old = Vec::new();
+        while old.len() < 1200 {
+            let Some(f) = self.take() else { break };
+            old.push(f);
+        }
+        let n = old.len();
+        let mut fresh = new.iter_mut().flat_map(|r| &mut r.block.frames).skip(skip);
+        for (i, o) in old.into_iter().enumerate() {
+            let Some(f) = fresh.next() else { break };
+            let t = (i as f32 + 0.5) / n as f32;
+            *f = [0, 1].map(|s| o[s] + (f[s] - o[s]) * t);
+        }
+        self.ready = new.into();
+        self.frames = self.ready.iter().map(|r| r.block.frames.len()).sum();
+        self.at = skip;
+        self.ended = false;
+        #[cfg(test)]
+        (self.spliced += 1);
+    }
+}
+
+/// How long it takes to make sound, as a part of how long it lasts, over the last second or so.
+#[derive(Default)]
+struct Pace {
+    took: f64,
+    made: f64,
+    /// The longest single stop in it, which says nothing about how fast it goes otherwise.
+    stop: f64,
+    all: f64,
+}
+
+impl Pace {
+    fn note(&mut self, took: f64, made: f64) {
+        self.all += made;
+        // The first of it has things to prepare.
+        if self.all > 0.1 {
+            let keep = 1.0 - made.min(1.0);
+            (self.took, self.made, self.stop) = (self.took * keep + took, self.made * keep + made, (self.stop * keep).max(took));
+        }
+    }
+
+    fn too_slow(&self) -> bool {
+        self.made > 0.25 && self.took - self.stop > self.made * 0.97
+    }
+
+    /// Whether there is time enough, and to spare, for something that takes so many times longer.
+    fn has_time_for(&self, harder: f64) -> bool {
+        self.made > 0.25 && self.took * harder < self.made * 0.7
+    }
+}
+
+struct Maker<'a> {
+    pace: Pace,
+    rate: f64,
+    #[cfg(test)]
+    slow: Option<fn(Quality, f64) -> f64>,
+    #[cfg(test)]
+    quality: Quality,
+    gain: f32,
+    player: Player<'a>,
+    limiter: Limiter,
+}
+
+impl<'a> Maker<'a> {
+    fn new(order: &'a Order, rate: u32, from: f64) -> Self {
+        #[cfg(test)]
+        assert!(order.gain > 0.0, "a mistake on purpose");
+        let mut player = Player::new(&order.song, order.mode, &Options { rate, ..order.options });
+        player.seek(from);
+        Self {
+            pace: Pace::default(),
+            rate: f64::from(rate),
+            #[cfg(test)]
+            slow: tests::takes(order.gain),
+            #[cfg(test)]
+            quality: order.options.quality,
+            gain: order.gain,
+            player,
+            limiter: Limiter::new(f64::from(rate), 0.95),
+        }
+    }
+
+    fn next(&mut self) -> Option<Ready> {
+        let mut block = Block::default();
+        let start = self.player.frame();
+        let begun = Instant::now();
+        self.player.next_block(&mut block).then(|| {
+            block.frames.iter_mut().flatten().for_each(|s| *s *= self.gain);
+            self.limiter.run(&mut block.frames);
+            let lasts = block.frames.len() as f64 / self.rate;
+            #[cfg_attr(not(test), expect(unused_mut))]
+            let mut took = begun.elapsed().as_secs_f64();
+            #[cfg(test)]
+            if let Some(slow) = self.slow {
+                took = lasts * slow(self.quality, start as f64 / self.rate);
+                tests::pass(took);
+            }
+            self.pace.note(took, lasts);
+            Ready { block, start }
+        })
+    }
+}
+
+fn work(rate: u32, receive: &Receiver<Command>, queue: &Shared) {
+    let mut run = 0;
+    let mut pending = receive.recv().ok();
+    while pending.is_some() {
+        if crate::guarded(|| make(&mut pending, &mut run, rate, receive, queue)).is_err() {
+            let mut q = lock(queue);
+            if q.run == run {
+                (q.ended, q.heard.failed) = (true, true);
+            }
+        }
+        if pending.is_none() {
+            pending = receive.recv().ok();
+        }
+    }
+}
+
+/// Whether there is something else to do now: the next command, or nothing more because this output is being closed.
+fn called(receive: &Receiver<Command>, pending: &mut Option<Command>) -> bool {
+    match receive.try_recv() {
+        Err(TryRecvError::Empty) => false,
+        next => {
+            *pending = next.ok();
+            true
+        }
+    }
+}
+
+/// Carries out one command, until the song ends or the next command comes.
+fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Receiver<Command>, queue: &Shared) {
+    if let Some(command) = pending.take() {
+        let mut eased = lock(queue).heard.eased;
+        let (asked, mut maker_from, change) = match command {
+            Command::Play(o, from) => {
+                *run += 1;
+                (o, from, false)
+            }
+            Command::Change(o) | Command::Ease(o) => (o, (lock(queue).frame as f64 / f64::from(rate) - WARM_UP).max(0.0), true),
+        };
+        let run = *run;
+        if lock(queue).run != run {
+            // A newer order is already waiting.
+            return;
+        }
+        if change && lock(queue).heard.finished {
+            // Nobody hears this one any more. The next begins in the new sound.
+            return;
+        }
+        if !maker_from.is_finite() {
+            maker_from = 0.0;
+        }
+        // What was too much a moment ago still is, until somebody asks for something else.
+        eased = eased.filter(|e| e.mode == asked.mode && e.asked == asked.options.quality);
+        let mut order = asked.clone();
+        {
+            let mut q = lock(queue);
+            q.heard.eased = eased;
+            if !change || q.patience == 0.0 {
+                q.patience = PATIENCE[0];
+            }
+        }
+        if let Some(e) = eased {
+            order.options.quality = e.to;
+        }
+        let quality = order.options.quality;
+        let simpler = easier(order.mode, quality);
+        let mut full = false;
+        let mut late = false;
+        let mut maker = Maker::new(&order, rate, maker_from);
+        if change {
+            let mut made = Vec::new();
+            loop {
+                let next = maker.next();
+                let over = next.is_none();
+                made.extend(next);
+                late = simpler.is_some() && maker.pace.too_slow();
+                if late {
+                    break;
+                }
+                let mut q = lock(queue);
+                let enough = q.frame + (0.12 * f64::from(rate)) as usize;
+                if over || made.last().is_some_and(|r: &Ready| r.start > enough) {
+                    if q.run == run {
+                        q.splice(made);
+                    }
+                    break;
+                }
+            }
+        }
+        loop {
+            if called(receive, pending) {
+                return;
+            }
+            if late {
+                let mut q = lock(queue);
+                if let Some(to) = simpler.filter(|_| q.run == run) {
+                    q.heard.eased = Some(Eased { mode: asked.mode, asked: asked.options.quality, to });
+                    *pending = Some(Command::Ease(asked.clone()));
+                }
+                break;
+            }
+            if let Some(e) = eased {
+                let mut q = lock(queue);
+                if q.run == run && full && maker.pace.all > q.patience && maker.pace.has_time_for(harder(e.asked, e.to)) {
+                    // Whatever kept the computer busy may be over.
+                    q.heard.eased = None;
+                    q.patience = (q.patience * 2.0).min(PATIENCE[1]);
+                    *pending = Some(Command::Ease(asked.clone()));
+                    break;
+                }
+            }
+            let Some(ready) = maker.next() else {
+                let mut q = lock(queue);
+                if q.run == run {
+                    q.ended = true;
+                }
+                break;
+            };
+            let mut q = lock(queue);
+            let lead = q.lead.max(ahead(quality));
+            while q.run == run && q.frames as f64 > lead * f64::from(rate) {
+                full = true;
+                #[cfg(test)]
+                (q.resting = true);
+                q = queue.1.wait_timeout(q, Duration::from_millis(20)).map_or_else(|e| e.into_inner().0, |r| r.0);
+                if called(receive, pending) {
+                    return;
+                }
+            }
+            if q.run == run {
+                let bytes = f64::from(rate) * 4.0 * (ready.block.voices.len() + 2) as f64;
+                q.add(ready, head_start(quality, &maker.pace) * f64::from(rate));
+                late = simpler.is_some() && q.started && maker.pace.too_slow() && (q.frames as f64) < low(quality) * f64::from(rate);
+                if full && (q.frames as f64) < lead * 0.5 * f64::from(rate) {
+                    // Something held us up. The next time it may take longer.
+                    q.lead = (lead * 2.0).min(ROOM / bytes).clamp(ahead(quality), MOST);
+                    full = false;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whole_numbers_say_the_same() {
+        assert_eq!([0.0, 0.5, -1.0, 1.0, -3.0, 7.0].map(whole), [0, 1 << 30, i32::MIN, i32::MAX, i32::MIN, i32::MAX]);
+        let mut d = Dither(1);
+        assert_eq!([0.0, 2.0, -2.0].map(|s| d.short(s)), [0, i16::MAX, i16::MIN]);
+        // Far less than one step, and still there on average.
+        let soft = 0.2 / 32_768.0;
+        let sum: i32 = (0..200_000).map(|_| i32::from(d.short(soft))).sum();
+        assert!((f64::from(sum) / 200_000.0 - 0.2).abs() < 0.01, "{sum}");
+    }
+
+    #[test]
+    fn it_follows_when_the_system_sends_its_sound_elsewhere() {
+        let looks = |all: &[Option<bool>], leave: bool| {
+            let queue: Shared = Arc::default();
+            let mut left = all.iter();
+            follow(&queue, Duration::ZERO, || {
+                let look = left.next().copied();
+                // Whoever finds nothing more to see has been closed.
+                lock(&queue).leaving = leave && left.len() == 0;
+                look.expect("it looks for too long")
+            });
+            (lock(&queue).moved, left.len())
+        };
+        let (here, there, nowhere) = (Some(false), Some(true), None);
+        assert_eq!(looks(&[here, here, there, there, here], false), (true, 1));
+        // Only on its way, or gone for a moment.
+        assert_eq!(looks(&[there, here, there, nowhere, there, here], true), (false, 0));
+        let queue: Shared = Arc::default();
+        lock(&queue).lost = true;
+        follow(&queue, Duration::ZERO, || panic!("nobody needs to know any more"));
+        assert!(!lock(&queue).moved);
+    }
+
+    /// With two real sound cards, and silent. Not for every computer, so it has to be asked for.
+    #[test]
+    #[ignore = "needs two sound outputs"]
+    #[cfg(windows)]
+    fn it_follows_a_real_sound_card() {
+        let host = cpal::default_host();
+        let usual = host.default_output_device().expect("a sound output");
+        // Opening the telephone side of a headset would spoil what somebody hears in it.
+        let music = |d: &cpal::Device| d.default_output_config().is_ok_and(|c| c.sample_rate().0 >= FULL_RATE && c.channels() > 1);
+        let other = host.output_devices().unwrap().find(|d| !same(d, &usual) && music(d)).expect("another sound output");
+        println!("{} rather than {}", other.name().unwrap(), usual.name().unwrap());
+        let begun = Instant::now();
+        assert!(host.default_output_device().is_some_and(|d| same(&d, &usual)));
+        println!("a look takes {:?}", begun.elapsed());
+        let (stays, moves) = (Live::on(usual).unwrap(), Live::on(other).unwrap());
+        std::thread::sleep(LOOK * (AGREE + 2));
+        assert!((stays.moved(), stays.lost(), moves.moved(), moves.lost()) == (false, false, true, false));
+    }
+
+    /// Not for every computer either, and it wants half of the processor for 20 seconds. Another song may be named by
+    /// SONG, and by CROWD how many others want that half.
+    #[test]
+    #[ignore = "needs a sound output, and disturbs what else is going on"]
+    #[cfg(windows)]
+    fn a_busy_computer_is_no_reason_to_stutter() {
+        unsafe extern "system" {
+            fn GetCurrentProcess() -> *mut std::ffi::c_void;
+            fn SetProcessAffinityMask(process: *mut std::ffi::c_void, mask: usize) -> i32;
+        }
+        let cores = std::thread::available_parallelism().unwrap().get();
+        // SAFETY: this only says where this program itself may run.
+        assert!(unsafe { SetProcessAffinityMask(GetCurrentProcess(), ((1 << cores) - 1) ^ ((1 << (cores / 2)) - 1)) } != 0);
+        let song = std::env::var("SONG").map_or_else(|_| Song::load(include_bytes!("../testdata/demo.s3m")).unwrap(), |p| Song::open(p.as_ref()).unwrap());
+        let crowd = std::env::var("CROWD").map_or(cores, |n| n.parse().unwrap());
+        // The window does this before it plays a song.
+        let (_, about) = crate::engine::measure(&song, 0);
+        let live = Live::new().unwrap();
+        live.volume(0.0);
+        live.play(Order { song: Arc::new(song), mode: Mode::Enhanced, options: Options { rate: live.rate, tuned: about.tuned, ..Options::default() }, gain: about.gain }, 20.0);
+        while live.state().time < 20.5 {
+            std::thread::sleep(Duration::from_millis(16));
+        }
+        let before = live.state();
+        let over = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|t| {
+            for _ in 0..crowd {
+                t.spawn(|| while !over.load(std::sync::atomic::Ordering::Relaxed) { std::hint::spin_loop() });
+            }
+            // As the window does.
+            let begun = Instant::now();
+            while begun.elapsed().as_secs() < 20 {
+                _ = live.take_shown();
+                std::thread::sleep(Duration::from_millis(16));
+            }
+            over.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        let heard = live.state();
+        println!("{:.1} s played, {} ms without sound, {} times too late", heard.time - before.time, (heard.gaps - before.gaps) * 1000 / live.rate, heard.dry - before.dry);
+        assert_eq!((heard.gaps, heard.dry), (before.gaps, before.dry));
+    }
+
+    /// With this gain the best quality takes longer than the song, by a clock of our own: a busy computer would spoil a real one.
+    pub const SLOW: f32 = 1.3;
+    /// With this one the usual quality does, but only until ten seconds in.
+    const BUSY: f32 = 1.31;
+    /// And with this one there is time enough, but the computer stops for a moment now and then, each time for longer.
+    const JERKY: f32 = 1.32;
+
+    /// How long a second of sound takes, by quality and by where in the song it is.
+    pub fn takes(gain: f32) -> Option<fn(Quality, f64) -> f64> {
+        match gain {
+            SLOW => Some(|q, _| match q { Quality::Light => 0.2, Quality::Live => 0.4, _ => 1.25 }),
+            BUSY => Some(|q, at| if at > 10.0 { 0.15 } else if q == Quality::Light { 0.6 } else { 1.25 }),
+            JERKY => Some(|_, at| {
+                // Only one block begins in so short a time, for this song's last 0.017 seconds.
+                let stop = |from: f64, long: f64| if at >= from && at < from + 0.0165 { long / 0.0165 } else { 0.0 };
+                0.2 + stop(5.0, 0.8) + stop(12.0, 1.8) + stop(20.0, 3.5)
+            }),
+            _ => None,
+        }
+    }
+
+    thread_local!(static CARD: std::cell::RefCell<Option<Shared>> = const { std::cell::RefCell::new(None) });
+
+    /// So much time goes by while sound is being made, and the sound card plays on.
+    pub fn pass(seconds: f64) {
+        CARD.with_borrow(|card| {
+            let mut q = lock(card.as_ref().unwrap());
+            (0..(seconds * 48_000.0) as usize).for_each(|_| _ = q.next(48_000));
+        });
+    }
+
+    #[test]
+    fn what_is_too_much_for_the_computer_is_made_simpler_without_a_gap() {
+        const RATE: u32 = 48_000;
+        let song = Arc::new(Song::load(include_bytes!("../testdata/demo4.aon")).unwrap());
+        let order = |quality| Order { song: song.clone(), mode: Mode::Clean, options: Options { quality, ..Options::default() }, gain: SLOW };
+        for first in [Quality::Best, Quality::Live] {
+            let queue: Shared = Arc::new((Mutex::new(Queue { volume: 1.0, volume_now: 1.0, run: 1, ..Queue::default() }), Condvar::new()));
+            let (commands, receive) = channel();
+            let theirs = queue.clone();
+            let worker = std::thread::spawn(move || {
+                CARD.set(Some(theirs.clone()));
+                work(RATE, &receive, &theirs);
+            });
+            commands.send(Command::Play(order(first), 0.0)).unwrap();
+            // Time also goes by when there is enough to wait for, but not sooner. Otherwise it would go on while the
+            // worker waits for a busy computer, and take from the lead that the program always has.
+            let enough = (ahead(Quality::Live) * f64::from(RATE)) as usize;
+            let begun = Instant::now();
+            let mut asked = first == Quality::Best;
+            while lock(&queue).heard.time < 6.0 {
+                assert!(begun.elapsed().as_secs() < 100);
+                if !asked && lock(&queue).heard.time > 2.0 {
+                    asked = true;
+                    commands.send(Command::Change(order(Quality::Best))).unwrap();
+                }
+                let mut q = lock(&queue);
+                if q.frames > enough {
+                    (0..480).for_each(|_| _ = q.next(RATE));
+                }
+                drop(q);
+                queue.1.notify_one();
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let heard = lock(&queue).heard;
+            assert_eq!((heard.gaps, heard.eased), (0, Some(Eased { mode: Mode::Clean, asked: Quality::Best, to: Quality::Live })), "from {first:?}");
+            // Asked for less, it forgets.
+            commands.send(Command::Change(order(Quality::Live))).unwrap();
+            let begun = Instant::now();
+            while lock(&queue).heard.eased.is_some() {
+                assert!(begun.elapsed().as_secs() < 30);
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            drop(commands);
+            worker.join().unwrap();
+        }
+    }
+
+    /// Plays by the clock of `takes` until `till` seconds, and tells what was heard on the way and how far ahead it was.
+    fn by_the_clock(gain: f32, till: f64) -> (Vec<State>, f64) {
+        const RATE: u32 = 48_000;
+        let song = Arc::new(Song::load(include_bytes!("../testdata/demo4.aon")).unwrap());
+        let options = Options { loops: 100, ..Options::default() };
+        let queue: Shared = Arc::new((Mutex::new(Queue { volume: 1.0, volume_now: 1.0, run: 1, ..Queue::default() }), Condvar::new()));
+        let (commands, receive) = channel();
+        let theirs = queue.clone();
+        let worker = std::thread::spawn(move || {
+            CARD.set(Some(theirs.clone()));
+            work(RATE, &receive, &theirs);
+        });
+        commands.send(Command::Play(Order { song, mode: Mode::Enhanced, options, gain }, 0.0)).unwrap();
+        let (begun, mut all) = (Instant::now(), Vec::new());
+        loop {
+            assert!(begun.elapsed().as_secs() < 100);
+            let mut q = lock(&queue);
+            if q.heard.time >= till {
+                break;
+            }
+            all.push(q.heard);
+            // Time goes by here only while the worker has nothing to do. It has to say so itself: on a busy computer, sound
+            // would be taken from it here before it ever saw that there was enough.
+            if std::mem::take(&mut q.resting) {
+                (0..960).for_each(|_| _ = q.next(RATE));
+            }
+            drop(q);
+            queue.1.notify_one();
+            std::thread::sleep(Duration::from_micros(500));
+        }
+        let lead = lock(&queue).lead;
+        drop(commands);
+        worker.join().unwrap();
+        (all, lead)
+    }
+
+    #[test]
+    fn a_busy_computer_gets_something_simpler_until_it_has_time_again() {
+        let (all, _) = by_the_clock(BUSY, 40.0);
+        assert_eq!(all.last().unwrap().gaps, 0);
+        let eased = Some(Eased { mode: Mode::Enhanced, asked: Quality::Live, to: Quality::Light });
+        let mut seen: Vec<_> = all.iter().map(|s| s.eased).collect();
+        seen.dedup();
+        assert_eq!(seen, [None, eased, None]);
+        // Not before it can be done, and not much later.
+        let back = all.iter().rfind(|s| s.eased.is_some()).unwrap().time;
+        assert!((10.0..20.0).contains(&back), "{back}");
+    }
+
+    #[test]
+    fn it_looks_further_ahead_after_a_hitch() {
+        let (all, lead) = by_the_clock(JERKY, 26.0);
+        let last = all.last().unwrap();
+        assert_eq!((last.gaps, last.eased), (0, None));
+        assert!((4.0..=MOST).contains(&lead), "{lead}");
+        // Those with many voices take more room.
+        assert!(ROOM / (48_000.0 * 4.0 * 66.0) > 2.0);
+    }
+
+    #[test]
+    fn a_song_that_goes_wrong_ends_and_the_next_one_plays() {
+        let song = Arc::new(Song::load(include_bytes!("../testdata/demo4.aon")).unwrap());
+        let order = |gain| Order { song: song.clone(), mode: Mode::Original, options: Options::default(), gain };
+        let queue: Shared = Arc::new((Mutex::new(Queue { volume: 1.0, volume_now: 1.0, run: 1, ..Queue::default() }), Condvar::new()));
+        let (commands, receive) = channel();
+        let theirs = queue.clone();
+        let worker = std::thread::spawn(move || work(48_000, &receive, &theirs));
+        let wait = |what: fn(&Queue) -> bool| (0..5000).any(|_| {
+            std::thread::sleep(Duration::from_millis(1));
+            what(&lock(&queue))
+        });
+        commands.send(Command::Play(order(-1.0), 0.0)).unwrap();
+        assert!(wait(|q| q.ended && q.heard.failed));
+        assert_eq!(lock(&queue).next(48_000), [0.0; 2]);
+        assert!(lock(&queue).heard.finished);
+        {
+            let mut q = lock(&queue);
+            (q.run, q.ended, q.heard) = (2, false, State::default());
+        }
+        commands.send(Command::Play(order(1.0), 0.0)).unwrap();
+        assert!(wait(|q| q.started && !q.heard.failed));
+        // Once it is over, another sound does not wake it.
+        lock(&queue).heard.finished = true;
+        let had = lock(&queue).ready.len();
+        commands.send(Command::Change(order(-1.0))).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!lock(&queue).heard.failed && lock(&queue).ready.len() >= had);
+        drop(commands);
+        worker.join().unwrap();
+    }
+
+    /// A sound card of our own, listening to `work`.
+    #[test]
+    fn changing_the_sound_leaves_no_gap_and_keeps_the_place() {
+        const RATE: u32 = 48_000;
+        let song = Arc::new(Song::load(include_bytes!("../testdata/demo8.aon")).unwrap());
+        let order = |mode| Order { song: song.clone(), mode, options: Options::default(), gain: 1.4 };
+        let plain_order = order(Mode::Clean);
+        let mut plain = Maker::new(&plain_order, RATE, 0.0);
+        let mut wanted = Vec::new();
+        while wanted.len() < RATE as usize * 4 {
+            wanted.extend(plain.next().unwrap().block.frames);
+        }
+
+        let queue: Shared = Arc::new((Mutex::new(Queue { volume: 1.0, volume_now: 1.0, run: 1, ..Queue::default() }), Condvar::new()));
+        let (commands, receive) = channel();
+        let theirs = queue.clone();
+        let worker = std::thread::spawn(move || work(RATE, &receive, &theirs));
+        commands.send(Command::Play(order(Mode::Clean), 0.0)).unwrap();
+        while !lock(&queue).started {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let mut heard = Vec::new();
+        while heard.len() < RATE as usize * 3 {
+            // To another sound after a second, and back after two.
+            if heard.len() == RATE as usize {
+                commands.send(Command::Change(order(Mode::Original))).unwrap();
+            } else if heard.len() == RATE as usize * 2 {
+                commands.send(Command::Change(order(Mode::Clean))).unwrap();
+            }
+            // A busy machine may be late, so our card waits for it. But what was waiting is never taken away.
+            let mut q = lock(&queue);
+            let begun = Instant::now();
+            // The same goes for a change it should have made by now.
+            let due = [RATE as usize, RATE as usize * 2].iter().filter(|&&sent| heard.len() >= sent + 19_200).count();
+            while q.frames - q.at < 4800 || q.spliced < due {
+                assert!(q.frames - q.at >= 4000, "only {} frames left", q.frames - q.at);
+                assert!(begun.elapsed().as_secs() < 60);
+                queue.1.notify_one();
+                drop(q);
+                std::thread::sleep(Duration::from_millis(1));
+                q = lock(&queue);
+            }
+            heard.extend((0..480).map(|_| q.next(RATE)));
+            drop(q);
+            queue.1.notify_one();
+            std::thread::sleep(Duration::from_millis(8));
+        }
+        assert_eq!(lock(&queue).heard.gaps, 0);
+        let off = |range: std::ops::Range<usize>| range.map(|i| (heard[i][0] - wanted[i][0]).abs()).fold(0.0, f32::max);
+        // Untouched before the change, different during it, and exactly back in place after.
+        assert!(off(0..47_000) < 1e-6);
+        assert!(off(70_000..90_000) > 0.01);
+        assert!(off(130_000..140_000) < 0.02, "{}", off(130_000..140_000));
+        drop(commands);
+        worker.join().unwrap();
+    }
+}

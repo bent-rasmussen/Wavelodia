@@ -1,0 +1,3 @@
+# The same bytes on every system: shell scripts need it, and the tests read the songs as they are.
+* text=auto eol=lf
+testdata/** -text
