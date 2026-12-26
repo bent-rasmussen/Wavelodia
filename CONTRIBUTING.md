@@ -49,5 +49,5 @@ The icon is `packaging/wavelodia.ico` for Windows and `packaging/wavelodia.png` 
 
 1. Set the version in `Cargo.toml`, run `cargo check`, and write what is new in `CHANGELOG.md`.
 2. If a library has changed: `python tools/notices.py`.
-3. Commit, and push a tag such as `v1.0.0`. GitHub tests and packs for both systems and makes a draft.
+3. Commit, and push a tag such as `v0.5.0`. GitHub tests and packs for both systems and makes a draft.
 4. Try the files, and press Publish.

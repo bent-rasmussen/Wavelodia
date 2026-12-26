@@ -8,7 +8,7 @@ pub mod formats;
 pub mod live;
 pub mod preset;
 mod song;
-mod urgent;
+pub mod urgent;
 mod wide;
 
 pub use song::{HEAD, Song, companion, title, typed};

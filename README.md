@@ -13,6 +13,10 @@ without the limits of the machine, or takes them further.
 - **Enhanced:** Clean, with room, depth, deeper bass, tube or tape stages, and drums that are not the same every time. All of
   it can be adjusted or turned off while you listen.
 
+> [!NOTE]
+> Several of the effects in Enhanced are experimental. They are tuned by measurement, few ears have judged them, and they may
+> sound different in later versions. You can turn them down or off one by one, and Original and Clean leave them all out.
+
 Runs on Windows and Linux. Everything is calculated on your own machine; nothing is sent anywhere.
 
 *This program was vibe-coded with [Claude](https://claude.com/claude-code): a human decides what it should be,

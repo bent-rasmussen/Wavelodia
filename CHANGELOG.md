@@ -2,7 +2,7 @@
 
 What GitHub shows for a release is the part below its number here. Keep each point on one line, for GitHub keeps the line breaks.
 
-## 1.0.0
+## 0.5.0
 
 The first version of Wavelodia, a player for Amiga and PC tracker music. It plays a song as it was, clean, or taken further.
 
@@ -25,6 +25,6 @@ The first version of Wavelodia, a player for Amiga and PC tracker music. It play
 ### Good to know
 
 - Original has been compared with the Amiga players running in the emulator UADE and with ports of the PC trackers, not with a real Amiga or sound card. `docs/accuracy.md` has all the figures.
-- Enhanced is a matter of taste. It has been measured a great deal, but there has been no blind test.
+- Several of the effects in Enhanced are experimental, and may sound different in later versions. They have been measured a great deal, but there has been no blind test. Turn off what you do not care for.
 - If a song sounds wrong, open an issue with the song, or where to find it.
 - Vibe-coded with Claude: a human decides what it should be, and Claude writes the code.

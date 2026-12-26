@@ -15,6 +15,21 @@ mod system {
     }
 }
 
+#[cfg(target_os = "linux")]
+unsafe extern "C" {
+    fn setpriority(which: i32, who: u32, nice: i32) -> i32;
+}
+
+/// For what may take its time, such as a file that is being made while something plays. On Windows the sound goes before it
+/// by itself, but on Linux nothing can be put in front, so the rest has to step back. Threads begun later follow along.
+pub fn give_way() {
+    #[cfg(target_os = "linux")]
+    // SAFETY: this takes numbers alone. 0 and 0 are the thread that calls; if it is refused, all is as it was.
+    unsafe {
+        setpriority(0, 0, 10);
+    }
+}
+
 impl Urgency {
     /// For what makes the sound: before ordinary work, but behind what the system itself has to do.
     #[cfg(any(feature = "play", test))]

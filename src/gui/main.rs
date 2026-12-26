@@ -553,6 +553,7 @@ impl App {
         self.export = Some(export.clone());
         let ctx = ctx.clone();
         std::thread::spawn(move || {
+            wavelodia::urgent::give_way();
             let made = guarded(|| {
                 let mut player = Player::new(&song, mode, &options);
                 let (mut all, mut block) = (Vec::new(), Block::default());
@@ -1451,20 +1452,39 @@ fn icon() -> egui::IconData {
     eframe::icon_data::from_png_bytes(include_bytes!("../../packaging/wavelodia.png")).unwrap_or_default()
 }
 
-fn main() -> eframe::Result {
+/// Says why there is no window, also to whoever started us from a menu and has no terminal to look in.
+fn give_up(why: &str, quietly: bool) -> ! {
+    eprintln!("{why}");
+    if !quietly {
+        // On Linux it is read as markup.
+        let why = if cfg!(target_os = "linux") { why.replace('&', "&amp;").replace('<', "&lt;") } else { why.into() };
+        failures::any();
+        rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("Wavelodia").set_description(&why).show();
+        // Without zenity, a small desktop may still have this.
+        if failures::any() {
+            std::process::Command::new("notify-send").args(["--app-name=Wavelodia", "--icon=wavelodia", "Wavelodia", &why]).status().ok();
+        }
+    }
+    std::process::exit(1)
+}
+
+fn main() {
     let mut viewport = egui::ViewportBuilder::default().with_app_id("wavelodia").with_inner_size([1280.0, 800.0]).with_min_inner_size([1000.0, 640.0]).with_drag_and_drop(true).with_icon(icon());
-    if std::env::args_os().any(|a| a == "--shot") {
+    let quietly = std::env::args_os().any(|a| a == "--shot");
+    if quietly {
         // Whoever sits at the computer is doing something else.
         viewport = viewport.with_active(false).with_position([-20_000.0, 0.0]);
     }
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     let run = || eframe::run_native("Wavelodia", options, Box::new(|cc| Ok(Box::new(App::new(cc)))));
-    // A library that is missing on Linux is met with a panic below us. Say it in a way that helps.
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|e| {
-        if e.downcast_ref::<String>().is_some_and(|m| m.contains("could not be loaded")) {
-            eprintln!("{}", text::NO_LIBRARY);
-            std::process::exit(1);
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => give_up(&format!("{}\n\n{e}", text::NO_WINDOW), quietly),
+        Err(e) => {
+            let what = e.downcast_ref::<String>().map(String::as_str).or(e.downcast_ref::<&str>().copied()).unwrap_or_default();
+            // A library that is missing on Linux is met with a panic below us.
+            let help = if what.contains("could not be loaded") { text::NO_LIBRARY } else { text::BROKEN };
+            give_up(&format!("{what}\n\n{help}"), quietly)
         }
-        std::panic::resume_unwind(e)
-    })
+    }
 }
