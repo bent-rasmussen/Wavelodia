@@ -1,4 +1,4 @@
-# Push a tag such as v0.1.0, and both systems are tested and packed into a draft release.
+# Push a tag such as v1.0.0, and both systems are tested and packed into a draft release.
 # Nobody sees a draft before someone presses Publish on GitHub.
 name: Release
 on:

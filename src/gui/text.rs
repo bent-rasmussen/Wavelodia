@@ -18,7 +18,7 @@ pub const EMPTY: &str = "Drop a song or a folder here";
 pub const FAILED: &str = "something in this song could not be played";
 pub const POSITION: &str = "pos";
 pub const ROW: &str = "row";
-pub const ORIGINAL: &str = "Exactly as it was then: the samples, the mixing and the filters of its time (key 1)";
+pub const ORIGINAL: &str = "As it was then: the samples, the mixing and the filters of its time (key 1)";
 pub const CLEAN: &str = "The same sounds redrawn in full quality (key 2)";
 /// The same for recordings, which have no voices of their own to work on.
 pub const RECORDED: [&str; 3] = [

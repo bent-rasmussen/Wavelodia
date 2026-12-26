@@ -9,11 +9,11 @@ license = "MIT AND BSD-3-Clause"
 
 [package]
 name = "wavelodia"
-version = "0.1.0"
+version = "1.0.0"
 edition.workspace = true
 rust-version = "1.95"
 license.workspace = true
-description = "A player for Amiga and PC tracker music: exactly as it was, clean, or taken further"
+description = "A player for Amiga and PC tracker music: as it was, clean, or taken further"
 readme = "README.md"
 keywords = ["tracker", "amiga", "chiptune", "music", "player"]
 categories = ["multimedia::audio"]

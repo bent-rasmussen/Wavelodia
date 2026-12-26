@@ -7,7 +7,8 @@ without the limits of the machine, or takes them further.
 
 ![The window of Wavelodia](docs/window.png)
 
-- **Original:** what the old player and its hardware did, checked number for number against the original players.
+- **Original:** what the old player and its hardware did, [compared](#how-exact-is-original) with the Amiga players in an
+  emulator and with ports of the PC trackers.
 - **Clean:** the same notes, without 8-bit steps, aliasing and coarse mixing.
 - **Enhanced:** Clean, with room, depth, deeper bass, tube or tape stages, and drums that are not the same every time. All of
   it can be adjusted or turned off while you listen.
