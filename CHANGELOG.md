@@ -9,6 +9,10 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **Written echoes, a new enhancement with its own switch.** Composers often wrote echoes as softer notes a few rows later. Enhanced now finds them and places them further back in the room, as real echoes are.
 - **Ringing drums, a new enhancement with its own switch.** A drum or a cymbal dies away by itself when another sound takes its voice, and is no longer cut off. Only in songs with up to 8 voices.
 - **Varied hits no longer makes clicks noisy.** Short, bright sounds stay as short and bright as they are, and drums with a single tone no longer get louder.
+- **Soft beginnings as the trackers had them.** FastTracker 2, Impulse Tracker and the Ultrasound turn a new sound up over a few milliseconds. Clean and Enhanced began at once, which gave clear clicks in songs whose samples do not begin in silence.
+- **Deep chip sounds no longer click** in FastTracker 2, Impulse Tracker and Ultrasound songs. Clean and Enhanced drew their edges sharper than these trackers did. They now have the same softness, still without false tones.
+- **Filters in Impulse Tracker songs no longer click** in Clean and Enhanced. Their ringing was heard twice at the beginning of every tick.
+- **Going to Original and back keeps the place** in Scream Tracker songs for the Sound Blaster. They are 1.2 % slower in Original, so it jumped by up to a few seconds.
 - **The song list shows folders as a tree,** is wider, and keeps the folder you are in at the top while you scroll. Buttons show only some formats.
 - **Favourites.** Mark a song with the star or the key F. The program knows it by what is in the file, whatever it is called and wherever it lies.
 - **The song list follows the folder.** Files that come or go while the program is open come and go in the list. F5 looks again at once.

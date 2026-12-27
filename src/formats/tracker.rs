@@ -55,6 +55,18 @@ pub struct Path {
 /// How loud what a tracker mixes is when there is a synthesizer beside it.
 pub const BESIDE_SYNTH: f32 = 2.0 / 3.0;
 
+/// How the volume of a voice gets to where it goes, in a tracker that sees to it that nothing clicks. A new sound begins
+/// from silence. In seconds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Ease {
+    /// As fast all the way, in this time.
+    Line(f32),
+    /// Slower and slower. This long until a third is left, or a little more.
+    Curve(f32),
+    /// This long to be twice as loud, or half.
+    Double(f32),
+}
+
 /// A voice at the beginning of a tick.
 #[derive(Debug, Clone)]
 pub struct Voice {
@@ -71,6 +83,8 @@ pub struct Voice {
     pub hz: f64,
     /// 0 to 1.
     pub volume: f32,
+    /// `None` if it is there at once.
+    pub ease: Option<Ease>,
     /// How much of it goes left and right, where 1 and 1 is the middle. Turned over on one side, it seems to
     /// come from behind.
     pub sides: [f32; 2],

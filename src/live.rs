@@ -30,6 +30,8 @@ struct Ready {
     block: Block,
     /// Its first frame, counted from the start of the song.
     start: usize,
+    /// From `Song::faster`. Time is that of `Original` for all of them.
+    faster: f64,
 }
 
 #[derive(Default)]
@@ -52,8 +54,9 @@ struct Queue {
     last: [f32; 2],
     back: f32,
     heard: State,
-    /// Frame of the song being heard.
+    /// Frame of the song being heard, and how fast that goes.
     frame: usize,
+    faster: f64,
     shown: VecDeque<Shown>,
     /// The sound card is gone, and this output with it.
     lost: bool,
@@ -356,9 +359,10 @@ impl Live {
         let last: Vec<[f32; 2]> = (0..200).map(|i| q.take().unwrap_or_default().map(|s| s * (1.0 - i as f32 / 200.0))).collect();
         q.run += 1;
         q.ready.clear();
-        q.frame = (from * f64::from(self.rate)) as usize;
-        let start = q.frame;
-        q.ready.push_back(Ready { block: Block { frames: last, ..Block::default() }, start });
+        q.faster = order.song.faster(order.mode);
+        q.frame = (from / q.faster * f64::from(self.rate)) as usize;
+        let (start, faster) = (q.frame, q.faster);
+        q.ready.push_back(Ready { block: Block { frames: last, ..Block::default() }, start, faster });
         (q.frames, q.at, q.ended, q.paused, q.started) = (200, 0, false, false, false);
         (q.short, q.back) = (None, 1.0);
         q.heard = State { time: from, gaps: q.heard.gaps, dry: q.heard.dry, waiting: Some(0.0), ..State::default() };
@@ -406,7 +410,7 @@ impl Queue {
     fn take(&mut self) -> Option<[f32; 2]> {
         while let Some(front) = self.ready.front() {
             if let Some(f) = front.block.frames.get(self.at) {
-                self.frame = front.start + self.at;
+                (self.frame, self.faster) = (front.start + self.at, front.faster);
                 self.at += 1;
                 return Some(*f);
             }
@@ -443,7 +447,7 @@ impl Queue {
             (self.short, self.heard.waiting) = (None, None);
         }
         if let Some(f) = self.short.is_none().then(|| self.take()).flatten() {
-            self.heard.time = self.frame as f64 / f64::from(rate);
+            self.heard.time = self.frame as f64 / f64::from(rate) * self.faster;
             self.back = (self.back + 0.004).min(1.0);
             self.last = f.map(|s| s * self.volume_now * self.back);
             return self.last;
@@ -477,9 +481,14 @@ impl Queue {
         self.heard.waiting = wanted.map(|w| (ready / w) as f32);
     }
 
+    /// The frame being heard as one that goes so fast would count it.
+    fn frame_of(&self, faster: f64) -> usize {
+        if self.faster == faster { self.frame } else { (self.frame as f64 * self.faster / faster) as usize }
+    }
+
     /// Swaps what is waiting for the same stretch of the song in a new sound.
     fn splice(&mut self, mut new: Vec<Ready>) {
-        let now = self.frame + 1;
+        let now = new.first().map_or(0, |r| self.frame_of(r.faster)) + 1;
         new.retain(|r| r.start + r.block.frames.len() > now);
         let Some(first) = new.first_mut() else { return };
         let skip = now.saturating_sub(first.start);
@@ -537,6 +546,7 @@ impl Pace {
 struct Maker<'a> {
     pace: Pace,
     rate: f64,
+    faster: f64,
     #[cfg(test)]
     slow: Option<fn(Quality, f64) -> f64>,
     #[cfg(test)]
@@ -551,8 +561,10 @@ impl<'a> Maker<'a> {
         #[cfg(test)]
         assert!(order.gain > 0.0, "a mistake on purpose");
         let mut player = Player::new(&order.song, order.mode, &Options { rate, ..order.options });
-        player.seek(from);
+        let faster = order.song.faster(order.mode);
+        player.seek(from / faster);
         Self {
+            faster,
             pace: Pace::default(),
             rate: f64::from(rate),
             #[cfg(test)]
@@ -581,7 +593,7 @@ impl<'a> Maker<'a> {
                 tests::pass(took);
             }
             self.pace.note(took, lasts);
-            Ready { block, start }
+            Ready { block, start, faster: self.faster }
         })
     }
 }
@@ -622,7 +634,10 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
                 *run += 1;
                 (o, from, false)
             }
-            Command::Change(o) | Command::Ease(o) => (o, (lock(queue).frame as f64 / f64::from(rate) - WARM_UP).max(0.0), true),
+            Command::Change(o) | Command::Ease(o) => {
+                let q = lock(queue);
+                (o, (q.frame as f64 / f64::from(rate) * q.faster - WARM_UP).max(0.0), true)
+            }
         };
         let run = *run;
         if lock(queue).run != run {
@@ -665,7 +680,7 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
                     break;
                 }
                 let mut q = lock(queue);
-                let enough = q.frame + (0.12 * f64::from(rate)) as usize;
+                let enough = q.frame_of(maker.faster) + (0.12 * f64::from(rate)) as usize;
                 if over || made.last().is_some_and(|r: &Ready| r.start > enough) {
                     if q.run == run {
                         q.splice(made);
@@ -746,7 +761,7 @@ mod tests {
     #[test]
     fn it_waits_for_enough_when_the_sound_runs_out() {
         const RATE: u32 = 1000;
-        let block = |start: usize| Ready { block: Block { frames: vec![[0.5; 2]; 100], voices: vec![Vec::new()], ..Block::default() }, start };
+        let block = |start: usize| Ready { block: Block { frames: vec![[0.5; 2]; 100], voices: vec![Vec::new()], ..Block::default() }, start, faster: 1.0 };
         let mut q = Queue { volume: 1.0, volume_now: 1.0, back: 1.0, ..Queue::default() };
         let play = |q: &mut Queue, n: usize| (0..n).map(|_| q.next(RATE)[0]).collect::<Vec<f32>>();
         // Before a song begins it waits too, but that is no stop.

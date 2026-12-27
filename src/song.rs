@@ -1,4 +1,5 @@
 //! A song in any of the formats we play.
+use crate::engine::Mode;
 use crate::formats::{ahx, aon, audio, fc, it, ml, pt, s3m, tfmx, xm};
 use std::path::Path;
 use std::sync::Arc;
@@ -249,6 +250,14 @@ impl Song {
             Self::Ml(s) => &s.author,
             Self::Audio(s) => &s.author,
             _ => "",
+        }
+    }
+
+    /// How many times faster it goes in a mode than in `Original`.
+    pub fn faster(&self, mode: Mode) -> f64 {
+        match self {
+            Self::S3m(s) if mode != Mode::Original => s3m::slower(s),
+            _ => 1.0,
         }
     }
 

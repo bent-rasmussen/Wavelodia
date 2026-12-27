@@ -10,6 +10,8 @@ pub const RATE: u32 = 45_454;
 /// Voices that are heard.
 pub const VOICES: usize = 128;
 const RAMP: u32 = 7;
+/// Seconds until 1/e of the way is left.
+pub const SETTLES: f32 = (1 << RAMP) as f32 / RATE as f32;
 const ROUND_UP: i32 = 63;
 const FILTER_BITS: u32 = 14;
 const SURROUND: u8 = super::replay::SURROUND;

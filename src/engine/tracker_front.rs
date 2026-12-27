@@ -2,7 +2,7 @@
 //!
 //! `Original` gets what the tracker mixes. For the others, it only says which part of which sample each voice
 //! plays, and how. They get samples whose loops are laid out in one direction, and that have been restored.
-use super::cycle::{Cycles, Table};
+use super::cycle::{Cycles, Table, soften};
 use super::front::{Front, Note, Place, Regs, Seat, Sound, Stretch};
 use super::restore::{self, Care, Heard, Kept, Sample, Top, UP};
 use super::shelf::CYCLE;
@@ -115,7 +115,10 @@ impl TrackerFront {
                 _ => v.path.end,
             };
             let hz = v.hz / len as f64;
-            let to = self.cycles.table(&v.path, hz, || curve::redraw_fine(&round(&bank.points(v.path), v.path).unwrap_or_default(), if bank.fine(v.path.sample) { 16 } else { 8 }));
+            let to = self.cycles.table(&v.path, hz, || {
+                let drawn = curve::redraw_fine(&round(&bank.points(v.path), v.path).unwrap_or_default(), if bank.fine(v.path.sample) { 16 } else { 8 });
+                if bank.lines() { soften(&drawn, len) } else { drawn }
+            });
             let from = self.hands[i].take().and_then(|h| h.table).filter(|_| !begins).unwrap_or_else(|| to.clone());
             self.hands[i] = Some(Hand { path: v.path, table: Some(to.clone()) });
             return (Sound::Cycle { hz, from, to, span: [1.0; 2] }, [hz; 2]);
@@ -186,15 +189,48 @@ impl Front for TrackerFront {
             let (sound, [heard, tone]) = self.sound(i, v);
             let (pan, loud) = place(v.sides);
             let behind = v.sides[0] * v.sides[1] < 0.0;
-            Some(Note { heard: heard as f32, tone: tone as f32, gain: v.volume * loud, start: v.start, sound, seat: Some(Seat { channel: v.channel, pan, behind, after: 1.0, filter: v.filter }), who: self.bank.player(v.path.sample), struck: false })
+            Some(Note { heard: heard as f32, tone: tone as f32, gain: v.volume * loud, start: v.start, sound, seat: Some(Seat { channel: v.channel, pan, behind, after: 1.0, filter: v.filter, ease: v.ease }), who: self.bank.player(v.path.sample), struck: false })
         }).collect();
         // The synthesizer is as loud as it is, whatever the song wants of its samples.
         let gain = DRIVE;
         let after = 1.0 / (self.tracker.level() * gain);
         notes.extend(self.tracker.shots().iter().map(|s| {
             let (channel, shot) = s.as_ref()?;
-            Some(Note { heard: shot.hz as f32, tone: shot.hz as f32, gain, start: shot.start, sound: Sound::Synth(Box::new(shot.clone())), seat: Some(Seat { channel: *channel, pan: 0.0, behind: false, after, filter: None }), who: 0, struck: false })
+            Some(Note { heard: shot.hz as f32, tone: shot.hz as f32, gain, start: shot.start, sound: Sound::Synth(Box::new(shot.clone())), seat: Some(Seat { channel: *channel, pan: 0.0, behind: false, after, filter: None, ease: None }), who: 0, struck: false })
         }));
         notes
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::engine::{Block, Options, Player};
+    use crate::song::Song;
+
+    /// A module with one sound that begins at its loudest, held in the first voice.
+    fn module(mark: &[u8; 4], voices: usize) -> Vec<u8> {
+        let mut b = vec![0; 1084 + 256 * voices];
+        // 200 bytes as loud as can be, over and over.
+        b[42..50].copy_from_slice(&[0, 100, 0, 64, 0, 0, 0, 100]);
+        b[950] = 1;
+        b[1080..1084].copy_from_slice(mark);
+        b[1084..1087].copy_from_slice(&[1, 0xac, 0x10]);
+        b.extend((0..200).map(|i| (100.0 * (std::f64::consts::TAU * f64::from(i) / 200.0).cos()) as i8 as u8));
+        b
+    }
+
+    /// Clean once began every sound at once, and those that do not begin in silence clicked where FastTracker 2 had none.
+    #[test]
+    fn a_new_sound_comes_in_as_its_tracker_let_it() {
+        for (mark, voices, soft) in [(b"M.K.", 4, false), (b"8CHN", 8, true)] {
+            let song = Song::load(&module(mark, voices)).unwrap();
+            let (mut p, mut block, mut out) = (Player::new(&song, super::Mode::Clean, &Options::default()), Block::default(), Vec::new());
+            while p.time() < 0.05 && p.next_block(&mut block) {
+                out.extend(block.frames.iter().map(|f| f[0].abs().max(f[1].abs())));
+            }
+            let most = |ms: usize| out[..ms * 48].iter().copied().fold(0.0, f32::max);
+            let early = most(1) / most(20);
+            assert!(if soft { early < 0.3 && most(6) / most(20) > 0.35 } else { early > 0.6 }, "{mark:?}: {early} {}", most(6) / most(20));
+        }
     }
 }

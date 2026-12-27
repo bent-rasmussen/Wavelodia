@@ -200,7 +200,7 @@ impl Front for YmFront {
         // Tones, noises, and voices as they are.
         let mut notes: Vec<Option<Note>> = (0..ATARI_VOICES).map(|_| None).collect();
         for (v, p) in voices.into_iter().enumerate() {
-            let seat = Some(Seat { channel: v, pan: PANS[v], behind: false, after: 1.0, filter: None });
+            let seat = Some(Seat { channel: v, pan: PANS[v], behind: false, after: 1.0, filter: None, ease: None });
             let old = std::mem::replace(&mut self.hands[v], Hand { noise: p.noise.map(|n| n.0), whole: p.whole.is_some() });
             if let Some(s) = p.speech {
                 notes[v] = self.speech(s).map(|sound| Note { heard: 1000.0, tone: 0.0, gain: s.3, start: s.2, sound, seat, who: 0, struck: false });

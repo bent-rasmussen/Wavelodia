@@ -369,3 +369,36 @@ fn a_held_note_is_there_after_a_jump() {
         assert!(a > 0.003 && (b / a - 1.0).abs() < 0.2, "at {start}: {a} {b}");
     }
 }
+
+#[test]
+fn a_new_sound_comes_in_as_softly_as_on_the_ultrasound() {
+    // It begins at its loudest.
+    let mut m = Made::new(OWN, &[NOTE]);
+    m.samples = vec![Sample { points: (0..200).map(|i| (20_000.0 * (std::f64::consts::TAU * f64::from(i) / 200.0).cos()) as i16).collect(), turns: Some([0, 200]), c2: 8363 }];
+    let out = m.clean(0.1);
+    let most = |a: usize, b: usize| out[a..b].iter().map(|f| f[0].abs()).fold(0.0, f32::max);
+    // Six octaves of 17 frames at 38,588 Hz. The sound itself has fallen to three quarters by then.
+    let (early, all) = (most(0, 48), most(0, 2400));
+    assert!(early > 0.0 && early < 0.2 * all && most(0, 130) > 0.7 * all, "{early} {} {all}", most(0, 130));
+}
+
+/// On a Sound Blaster in stereo, Clean is 1.2 % faster than Original. Going from one to the other once jumped by that much of
+/// all that had been played.
+#[test]
+fn all_modes_are_at_the_same_place_at_the_same_time() {
+    for loudness in [0x30, 0xb0] {
+        let mut m = Made::new(OWN, &[NOTE]);
+        // Two samples in the same place cannot have been on the Ultrasound.
+        (m.loudness, m.orders, m.samples) = (loudness, vec![0; 20], vec![held(32, 8363), held(32, 8363)]);
+        let song = Song::load(&m.bytes()).unwrap();
+        let place = |mode: Mode| {
+            let (mut p, mut block) = (Player::new(&song, mode, &Options::default()), Block::default());
+            p.seek(100.0 / song.faster(mode));
+            assert!(p.next_block(&mut block));
+            (block.place.position, block.place.row)
+        };
+        let all = [Mode::Original, Mode::Clean, Mode::Enhanced].map(place);
+        assert!(all[0] == all[1] && all[1] == all[2] && all[0].0 > 10, "{all:?}");
+        assert!((song.faster(Mode::Clean) > 1.01) == (loudness > 0x7f), "{}", song.faster(Mode::Clean));
+    }
+}

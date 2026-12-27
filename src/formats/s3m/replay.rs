@@ -1072,6 +1072,7 @@ impl Replayer {
                     backwards: false,
                     hz: s.hz,
                     volume: s.loud,
+                    ease: None,
                     // Two sides without a middle are hard on the ears. This is as far as they are apart on the other card.
                     sides: if song.stereo { gus::sides(true, self.seat(c)).map(|v| v * std::f32::consts::FRAC_1_SQRT_2) } else { [1.0; 2] },
                     filter: None,
@@ -1091,6 +1092,7 @@ impl Replayer {
                     backwards: false,
                     hz,
                     volume: if v.stop { 0.0 } else { s.loud },
+                    ease: Some(gus::ease(song.voices)),
                     sides: gus::sides(song.stereo, self.seat(v.channel)),
                     filter: None,
                 })
@@ -1196,6 +1198,14 @@ impl Tracker for Replayer {
 
     fn mute(&mut self, on: bool) {
         self.mute = on;
+    }
+}
+
+/// How many times slower the card was than the program believed, which only `Original` is.
+pub fn slower(song: &Song) -> f64 {
+    match song.card {
+        Card::SoundBlaster => f64::from(sb::thought(song.stereo)) / sb::rate(song.stereo),
+        Card::Ultrasound => 1.0,
     }
 }
 

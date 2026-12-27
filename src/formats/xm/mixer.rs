@@ -40,6 +40,8 @@ pub struct Lane {
     goal: [i32; 2],
     slide: [i32; 2],
     left: i32,
+    /// In how many frames it was to get there.
+    pub over: i32,
     /// For the engine: 0 to 256, and exact.
     pub loud: u16,
     pub hz: f64,
@@ -85,7 +87,7 @@ impl Lane {
         let pan = usize::from(self.pan);
         self.goal = [SIDE[256 - pan], SIDE[pan]].map(|side| (volume.wrapping_mul(side) >> 4) as i32);
         self.slide = [0, 1].map(|i| (self.goal[i] - self.now[i]) / frames);
-        self.left = frames;
+        (self.left, self.over) = (frames, frames);
     }
 
     /// Goes round if it has come to the end; without a loop, that was all.

@@ -14,4 +14,4 @@ mod slot;
 mod tables;
 
 pub use load::{Card, Instrument, Kind, LoadError, Song, is_song};
-pub use replay::{Replayer, level};
+pub use replay::{Replayer, level, slower};

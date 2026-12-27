@@ -4,7 +4,7 @@
 use super::load::{Envelope, Instrument, KEY_OFF, Note, SAMPLES, Song, env};
 use super::mixer::{LEVEL, Mixer, RATE};
 use super::tables::{AMIGA, ARPEGGIO, LINEAR, NOTES, OCTAVE, SINE, SWING};
-use crate::formats::tracker::{Path, Place, Tracker, Voice};
+use crate::formats::tracker::{Ease, Path, Place, Tracker, Voice};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -966,6 +966,7 @@ impl Replayer {
                 backwards: l.backwards,
                 hz: l.hz,
                 volume: f32::from(l.loud) / 256.0,
+                ease: Some(Ease::Line(l.over as f32 / RATE as f32)),
                 sides: [256.0 - f32::from(l.pan), f32::from(l.pan)].map(|v| (v / 128.0).sqrt()),
                 filter: None,
             })

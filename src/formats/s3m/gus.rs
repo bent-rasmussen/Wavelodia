@@ -3,6 +3,7 @@
 use super::load::{NO_LOOP, Song};
 use super::slot::{Out, Slot};
 use super::tables::{LOG, PAN, SOFTEST};
+use crate::formats::tracker::Ease;
 
 /// What the program thought its rate was, whichever it was.
 pub const THOUGHT: u32 = 38_587;
@@ -15,6 +16,11 @@ pub const LEVEL: f32 = 0.492 * std::f32::consts::FRAC_1_SQRT_2;
 
 pub fn rate(voices: usize) -> f64 {
     14.0 * 44_100.0 / voices as f64
+}
+
+/// How the card gets from one volume to the next, which counts in octaves.
+pub fn ease(voices: usize) -> Ease {
+    Ease::Double((f64::from(4096 / u32::from(SLIDE) / 2) / rate(voices)) as f32)
 }
 
 /// Where a channel without a place of its own is.

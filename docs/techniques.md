@@ -88,6 +88,8 @@ What we learned:
 - One shape, a sawtooth through a resonant filter with 64 points, became slightly worse: −36 against −38 dB.
 - The calculation takes about 4 ms per waveform.
 
+**As soft as the tracker's lines.** A waveform of 42 points played at 40 Hz has only 1,660 points per second. FastTracker 2, Impulse Tracker and the Ultrasound draw lines between them, so the edge of a square takes 0.6 ms. Ours were as sharp as they could be, and clicked at every turn. Each overtone now gets the strength that lines would leave of it: sin(x)/x up to three quarters of the points' own rate, and the middle of what follows above it. It is within 1.5 dB of real lines in every band, but without their false tones. Where the old player holds each point until the next, as the Amiga does, a sharp edge is right and stays. In `a tribute to kootie` the bursts above 5 kHz that Original does not have went from 32 to 2 in 30 s, in `inspiration` from more than 60 to 2, and 8-16 kHz came 1-2 dB closer to Original. *Kept.*
+
 **Smooth changes.** When a waveform changes in the middle of a note, the old one glides into the new one. *Kept.*
 
 ## 2. Samples
@@ -521,7 +523,9 @@ The five have two explanations. In one of them the right answer reads outside it
 - **Samples played faster than they can be heard** get a filter that follows the speed, four steps per octave. Otherwise the shrill tones would fold back as false deep ones.
 - **The filter** has been converted from Impulse Tracker's three numbers to a cutoff and a resonance. Measured at seven settings it is within 0.4 dB up to 3 kHz. Higher up ours dampens the most, for it falls all the way to zero at the top.
 - **Placing:** each voice has the place the composer gave it, also when it is to sound as if it came from behind.
-- **Check:** Clean was subtracted from Original below 1 kHz. The difference was −14 to −22 dB. The worst of it was because Impulse Tracker rounds the pitch, by up to 2 cents on very low notes. With the same rounding it fell in the two worst songs from −14 and −15 to −21 dB. We keep the pure note. The rest lies where notes begin: Impulse Tracker turns them up over a few milliseconds, and ours begin at once.
+- **Check:** Clean was subtracted from Original below 1 kHz. The difference was −14 to −22 dB. The worst of it was because Impulse Tracker rounds the pitch, by up to 2 cents on very low notes. With the same rounding it fell in the two worst songs from −14 and −15 to −21 dB. We keep the pure note. The rest lay where notes begin: Impulse Tracker turns them up over a few milliseconds, and ours began at once. Now they do the same (see below).
+- **Soft beginnings.** All three mix so that nothing clicks when a sample does not begin in silence: FastTracker 2 turns a new sound up along a line in 5 ms or in a tick, Impulse Tracker along a curve with 2.8 ms to a third, and the Ultrasound by octaves. Composers have heard their songs that way, and some relied on it: `feng shui schematics` clicked clearly in Clean and Enhanced, 25 dB louder above 5 kHz than now. New sounds now come in the way their tracker brings them in. The Amiga and the Sound Blaster begin at once, and so do ours there.
+- **A filter that rang twice.** While one sound gives way to the next, both go through filters of their own. The old one was also run at the beginning of every tick of a note that just went on, with a copy of the ringing that the new one had as well. So every tick began with a jump, up to twice as loud in `bookworm`. A note that goes on now has one filter, and one that gets a filter or loses it fades between the two.
 
 Found by the tests before any song found it:
 
@@ -565,7 +569,7 @@ The right answer is corrected in six places before comparing. `tools/compare/com
 - **A sum overflowed** in the C code and gave a negative pitch. In the real program the number has no sign.
 - **The master volume in stereo** must be multiplied by 11/8. That is in Scream Tracker's own description of the format, and st3play did so until January 2026. The difference is 2.5 dB.
 - **Left and right** were swapped on the Sound Blaster. The manual, the description of the format and the program's own Ultrasound part have the first eight channels on the left.
-- **The length of a tick** on the Sound Blaster in stereo. The program counts whole samples and believes that the card runs at 22,000 Hz. It runs at 21,739. So both pitch and tempo are 1.2 % too low. The right answer had only corrected the pitch. This is a conclusion from the code, not a measurement.
+- **The length of a tick** on the Sound Blaster in stereo. The program counts whole samples and believes that the card runs at 22,000 Hz. It runs at 21,739. So both pitch and tempo are 1.2 % too low. The right answer had only corrected the pitch. This is a conclusion from the code, not a measurement. Clean and Enhanced keep the pitch and tempo that were meant. When the mode is changed in the middle of a song, the place in the music is kept and not the seconds, or it would jump by two seconds after three minutes.
 - **Long loops on the Sound Blaster.** If a loop is longer than 32,768 points, it goes silent in the right answer after the first round, because a number becomes negative. In the processor's 16 bits the sum comes out right.
 - **Master volume 0 in the file** means "use the usual one", which is 48.
 

@@ -6,6 +6,7 @@ use super::cycle::{TABLE, Table, read, read_finely, silence};
 use super::dsp::{Care, Halver, smoothstep};
 use super::master::Eq;
 use super::front::{Note, Place, Sound};
+use crate::formats::tracker::Ease;
 use super::hands::Hands;
 use super::movement::{Movement, SLOWEST};
 use super::paula::Paula;
@@ -205,6 +206,42 @@ pub struct Modern {
 
 fn ramp(from: f32, to: f32, i: usize, len: f32) -> f32 {
     from + (to - from) * ((i + 1) as f32 / len).min(1.0)
+}
+
+/// Where a sound begins whose volume counts in octaves, which never come to nothing.
+const SOFT: f32 = 1.0 / 64.0;
+
+/// How the volume moves in one tick. At the end of it, it is there.
+struct Glide {
+    from: f32,
+    to: f32,
+    ease: Option<Ease>,
+    /// In frames.
+    len: f32,
+    /// What is left of a curve at the end, and is spread over all of it.
+    rest: f32,
+}
+
+impl Glide {
+    fn new(from: f32, to: f32, ease: Option<Ease>, usual: f32, n: usize, rate: f32) -> Self {
+        let len = match ease {
+            None => usual,
+            Some(Ease::Line(s)) => (s * rate).min(n as f32),
+            Some(Ease::Curve(s) | Ease::Double(s)) => s * rate,
+        };
+        Self { from, to, ease, len, rest: (-(n as f32) / len).exp() }
+    }
+
+    fn at(&self, i: usize) -> f32 {
+        let now = (i + 1) as f32 / self.len;
+        match self.ease {
+            _ if self.from == self.to => self.to,
+            None | Some(Ease::Line(_)) => ramp(self.from, self.to, i, self.len),
+            Some(Ease::Curve(_)) => self.to + (self.from - self.to) * (((-now).exp() - self.rest) / (1.0 - self.rest)).max(0.0),
+            Some(Ease::Double(_)) if self.to > self.from => (self.from.max(SOFT) * now.exp2()).min(self.to),
+            Some(Ease::Double(_)) => (self.from * (-now).exp2()).max(self.to),
+        }
+    }
 }
 
 impl Modern {
@@ -577,15 +614,15 @@ impl Desk {
         let mut old_strand = None;
         // A sample begins, and not just goes on.
         let mut fresh = false;
-        // The filter that the old sound goes out through, and the one of this note.
-        let mut old_ladder = v.ladder;
-        let filter = note.seat.and_then(|s| s.filter).map(|f| Ladder::numbers(f, self.rate));
-        v.ladder = match (filter, v.ladder.filter(|_| !note.start)) {
-            (None, _) => None,
-            (Some(_), Some(old)) => Some(old),
-            // It closes from wide open if the note was already there without it.
-            (Some(f), None) => Some(Ladder { now: if note.start || v.last.is_none() { f } else { Ladder::numbers([18_000.0, 0.7], self.rate) }, state: [[0.0; 2]; 3] }),
-        };
+        // The filter that the old note goes out through, and the one of this.
+        let mut old_ladder = v.ladder.filter(|_| note.start);
+        let own = note.seat.and_then(|s| s.filter).map(|f| Ladder::numbers(f, self.rate));
+        // One that comes or goes in the middle of a note does so little by little.
+        let had = v.ladder.filter(|_| !note.start);
+        let filter = own.or(had.map(|l| l.now));
+        let comes = had.is_none() && !note.start && v.last.is_some();
+        let through = [if comes { 0.0f32 } else { 1.0 }, if own.is_some() { 1.0 } else { 0.0 }];
+        v.ladder = filter.map(|now| had.unwrap_or(Ladder { now, state: [[0.0; 2]; 3] }));
         let (mut span, mut noise_on, mut speed) = ([1.0; 2], 0.0, v.speed);
         let (mut from_hz, mut hz) = (v.tone.hz, v.tone.hz);
         let was_silent = v.gain == 0.0;
@@ -701,10 +738,15 @@ impl Desk {
         let outer = sent * note.seat.map_or(1.0, |s| s.after);
         let sharing = old_strand.is_some() && !note.start;
 
+        // Composers have heard their songs with the glides of their tracker, and it hides the clicks of samples that do
+        // not begin in silence.
+        let ease = note.seat.and_then(|s| s.ease);
         // Trackers that mix themselves glide from tick to tick as well.
         let gain_len = if (self.enhanced || note.seat.is_some()) && !note.start && (note.gain - v.gain).abs() < 0.25 { whole } else { quick };
-        // A new note is there at once, while the old one fades underneath it.
-        let gain_from = if note.start || was_silent && fresh { note.gain } else { v.gain };
+        // Otherwise a new note is there at once, while the old one fades underneath it.
+        let begins = note.start || was_silent && fresh;
+        let gain_from = if !begins { v.gain } else if ease.is_some() { 0.0 } else { note.gain };
+        let glide = Glide::new(gain_from, note.gain, ease, gain_len, n, self.rate as f32);
         let mut ghost = old_tone.phases;
         // The copies wander like the oscillators of an analogue synth, each voice at its own pace.
         let wander = |k: f64| (self.detune - 1.0) * 0.45 * (std::f64::consts::TAU * (time * (0.23 + 0.05 * c as f64) * k + 0.37 * c as f64)).sin();
@@ -717,7 +759,7 @@ impl Desk {
         for i in 0..n {
             let t = ((i + 1) as f32 / quick).min(1.0);
             let fading = t < 1.0;
-            let gain = ramp(gain_from, note.gain, i, gain_len);
+            let gain = glide.at(i);
             let mut s = [0.0f32; 3];
             let mut under = [0.0f32; 3];
             if toned {
@@ -758,11 +800,23 @@ impl Desk {
             if let Some(strand) = old_strand.as_mut().filter(|_| fading) {
                 under[0] += strand.next(&self.curve, old_speed / self.rate);
             }
+            // What is still the same note has only one filter to go through, which rings only once.
+            if !note.start {
+                for (s, u) in s.iter_mut().zip(&mut under) {
+                    *s += std::mem::take(u) * (1.0 - t);
+                }
+            }
             if let (Some(ladder), Some(to)) = (&mut v.ladder, filter) {
                 let t = ((i + 1) as f64 / f64::from(if self.enhanced { whole } else { quick })).min(1.0);
                 let now = [0, 1].map(|k| ladder.now[k] + (to[k] - ladder.now[k]) * t);
+                let much = through[0] + (through[1] - through[0]) * smoothstep(0.0, 1.0, t as f32);
                 for (copy, s) in s.iter_mut().enumerate().take(if toned { count } else { 1 }) {
-                    *s = ladder.run(*s, copy, now);
+                    if comes && i == 0 {
+                        // As if it had been there, or it would swing first.
+                        ladder.state[copy][1] = f64::from(*s);
+                    }
+                    let out = ladder.run(*s, copy, now);
+                    *s = if much < 1.0 { *s + (out - *s) * much } else { out };
                 }
             }
             if let Some(c) = &mut v.variation {
@@ -780,7 +834,7 @@ impl Desk {
                 }
             }
             // The old sound keeps its old volume while it goes.
-            let old_gain = if note.start { v.gain } else { gain } * (1.0 - t);
+            let old_gain = v.gain * (1.0 - t);
             let on = if hissing { v.noise_on + (noise_on - v.noise_on) * t } else { 0.0 };
             let h = if hissing { hiss[i] } else { [0.0; 2] };
             plain[i] = (s[0] + h[0] * on) * gain + under[0] * old_gain;
@@ -812,9 +866,7 @@ impl Desk {
         if let Some(w) = &mut v.walls {
             w.send(&echoed, pan, v.spot.depth, walls);
         }
-        if let (Some(ladder), Some(f)) = (&mut v.ladder, filter) {
-            ladder.now = f;
-        }
+        v.ladder = v.ladder.zip(own).map(|(l, now)| Ladder { now, ..l });
         v.noise_on = noise_on;
         v.gain = note.gain;
         v.pan = pan;
@@ -827,7 +879,45 @@ const _: () = assert!(TABLE.is_power_of_two());
 
 #[cfg(test)]
 mod tests {
+    use super::super::front::Seat;
     use super::*;
+
+    /// Its ringing was once heard twice at the beginning of every tick, which clicked.
+    #[test]
+    fn a_filter_that_moves_does_not_click() {
+        let table: Table = (0..silence().len()).map(|i| (std::f64::consts::TAU * i as f64 / TABLE as f64).sin() as f32).collect();
+        let grade = super::super::Quality::Live.grade(48_000);
+        let mut m = Modern::new(Mode::Clean, &grade, &Options::default(), &[0.0], None);
+        let (mut out, mut ends) = (Vec::new(), Vec::new());
+        for i in 0..60 {
+            // It opens and closes again, and is gone and comes back.
+            let filter = (i % 20 < 14).then_some([400.0 * 1.12f32.powi(if i % 20 < 7 { i % 20 } else { 14 - i % 20 }), 4.0]);
+            let seat = Seat { channel: 0, pan: 0.0, behind: false, after: 1.0, filter, ease: None };
+            let sound = Sound::Cycle { hz: 110.0, from: table.clone(), to: table.clone(), span: [1.0; 2] };
+            m.tick(vec![Some(Note { heard: 110.0, tone: 110.0, gain: 1.0, start: i == 0, sound, seat: Some(seat), who: 1, struck: false })], 960, &mut out, &mut []);
+            ends.push(out.len());
+        }
+        let bends: Vec<f32> = out.windows(3).map(|w| (w[2][0] - 2.0 * w[1][0] + w[0][0]).abs()).collect();
+        let most = |r: std::ops::Range<usize>| bends[r].iter().copied().fold(0.0, f32::max);
+        let quiet = most(700..950);
+        let worst = ends[1..59].iter().map(|e| most(e - 20..e + 200)).fold(0.0, f32::max);
+        assert!(quiet > 0.0 && worst < 4.0 * quiet, "{worst} against {quiet}");
+    }
+
+    #[test]
+    fn a_glide_arrives_the_way_its_tracker_does() {
+        for (ease, half) in [(Some(Ease::Line(0.005)), Some(120)), (Some(Ease::Curve(0.0028)), Some(93)), (Some(Ease::Double(0.0004)), None), (None, Some(36))] {
+            for (from, to) in [(0.0f32, 0.8f32), (0.8, 0.0), (0.5, 0.5), (0.2, 0.6)] {
+                let g = Glide::new(from, to, ease, 72.0, 960, 48_000.0);
+                let all: Vec<f32> = (0..960).map(|i| g.at(i)).collect();
+                assert!((all[959] - to).abs() < 1e-5 && all.iter().all(|v| (0.0..=0.8).contains(v)));
+                assert!(all.windows(2).all(|w| (w[1] - w[0]) * (to - from) >= 0.0));
+                assert!(half.is_none_or(|h| (all[h] - (from + to) / 2.0).abs() < 0.02), "{ease:?} {from} {to}");
+            }
+        }
+        // A tick that is shorter than the glide.
+        assert_eq!(Glide::new(0.0, 1.0, Some(Ease::Line(0.005)), 72.0, 100, 48_000.0).at(99), 1.0);
+    }
 
     #[test]
     fn filters_add_no_noise() {

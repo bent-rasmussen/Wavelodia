@@ -2,9 +2,9 @@
 //! ways, and with the order in which it does things.
 use super::bank::path;
 use super::load::{HOSTS, Song, env, head};
-use super::mixer::{Mixer, RATE, VOICES, Way, shape};
+use super::mixer::{Mixer, RATE, SETTLES, VOICES, Way, shape};
 use super::tables::{DOWN, FINE_DOWN, FINE_UP, PITCH, UP};
-use crate::formats::tracker::{Loop, Path, Place, Tracker, Voice};
+use crate::formats::tracker::{Ease, Loop, Path, Place, Tracker, Voice};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -1988,6 +1988,7 @@ impl Replayer {
             backwards: v.backwards && v.around == Loop::PingPong,
             hz: f64::from(v.frequency as u32),
             volume: if stop || v.flags & slave::MUTED != 0 { 0.0 } else { f32::from(v.loud) / 32768.0 },
+            ease: Some(Ease::Curve(SETTLES)),
             sides,
             filter: None,
         })

@@ -2,6 +2,7 @@
 use super::PAULA_HZ;
 use super::cycle::Table;
 use crate::chips::opl::Shot;
+use crate::formats::tracker::Ease;
 use std::sync::Arc;
 
 /// Part of a buffer of samples in -1..=1.
@@ -43,6 +44,8 @@ pub struct Seat {
     pub after: f32,
     /// Hz and how much it rings.
     pub filter: Option<[f32; 2]>,
+    /// How its tracker gets from one volume to the next, if that takes time.
+    pub ease: Option<Ease>,
 }
 
 /// A voice as a musician would write it down.
