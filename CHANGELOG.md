@@ -2,7 +2,16 @@
 
 What GitHub shows for a release is the part below its number here. Keep each point on one line, for GitHub keeps the line breaks.
 
-## Next
+## 0.6.0
+
+Clean and Enhanced are closer to the balance of the old players, and several causes of clicks are gone. The song list has folders and favourites.
+
+### Download
+
+- **Windows:** take the `.zip`, unpack it and start `wavelodia-gui.exe`. The programs are not signed, so Windows may ask whether you trust them.
+- **Linux:** take the `.tar.gz`, unpack it and start `./wavelodia-gui`, or run `./install.sh` to put it among your programs. It needs Debian 12, Ubuntu 22.04, Fedora 35 or later.
+
+### The sound
 
 - **Clean sounds as open as Original.** It lost nearly everything above the top of the samples, which in most MODs is all treble above 4-8 kHz. Each sample now gets a top that is as strong as what the old player put there, but in tune.
 - **Enhanced keeps the treble too.** Balance no longer takes any away, which it did in every other song, and hi-hats and other hissing sounds in Amiga songs are no longer thinner than in Original.
@@ -14,6 +23,9 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **Deep chip sounds no longer click** in FastTracker 2, Impulse Tracker and Ultrasound songs. Clean and Enhanced drew their edges sharper than these trackers did. They now have the same softness, still without false tones.
 - **Filters in Impulse Tracker songs no longer click** in Clean and Enhanced. Their ringing was heard twice at the beginning of every tick.
 - **Going to Original and back keeps the place** in Scream Tracker songs for the Sound Blaster. They are 1.2 % slower in Original, so it jumped by up to a few seconds.
+
+### The window
+
 - **The song list shows folders as a tree,** is wider, and keeps the folder you are in at the top while you scroll. Buttons show only some formats.
 - **Favourites.** Mark a song with the star or the key F. The program knows it by what is in the file, whatever it is called and wherever it lies.
 - **The song list follows the folder.** Files that come or go while the program is open come and go in the list. F5 looks again at once.
