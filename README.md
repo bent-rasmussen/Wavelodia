@@ -54,8 +54,14 @@ It looks inside the files and does not rely on their names. Songs are best found
 ## A short manual
 
 **Open something.** Start `wavelodia-gui` and drop a song or a whole folder on the window, or press **Open**. A folder is played
-with everything below it, and the list tells the format of each song. **Find** above a long list searches it, and its right edge
-can be dragged. Next time the program opens the same folder and song again, and waits until you press Play.
+with everything below it, and the list shows its folders as a tree. The folder you are in stays at the top while you scroll.
+**Find** above a long list searches it, and the buttons below show only some formats, or only your favourites. The list's right
+edge can be dragged. Next time the program opens the same folder and song again, and waits until you press Play.
+
+**Favourites.** Click the star beside a song, or press F. The program knows the song by what is in the file, so it is still a
+favourite when you move it, rename it or find it in another folder. They are kept in `favourites.txt`, beside your presets.
+
+**Buffering.** If the computer needs time to get the sound ready, a bar in the display shows how far it is.
 
 **Look.** At the top is the spectrogram, with treble above and bass below, then the spectrum of this moment and the stereo image.
 The dot under that one is to the right when left and right agree, and turns red when they work against each other. Below, each
@@ -101,6 +107,7 @@ asks more of the computer. *Repeat* lets a song that goes round go on for ever; 
 | Space | Play or pause |
 | Left, right | 5 seconds back or forward |
 | 1, 2, 3 | Original, Clean, Enhanced |
+| F | Favourite, or no longer one |
 | Double-click a knob | Back to the value of the preset |
 | Shift while turning | Finer steps |
 

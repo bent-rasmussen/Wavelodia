@@ -9,6 +9,9 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **Written echoes, a new enhancement with its own switch.** Composers often wrote echoes as softer notes a few rows later. Enhanced now finds them and places them further back in the room, as real echoes are.
 - **Ringing drums, a new enhancement with its own switch.** A drum or a cymbal dies away by itself when another sound takes its voice, and is no longer cut off. Only in songs with up to 8 voices.
 - **Varied hits no longer makes clicks noisy.** Short, bright sounds stay as short and bright as they are, and drums with a single tone no longer get louder.
+- **The song list shows folders as a tree,** is wider, and keeps the folder you are in at the top while you scroll. Buttons show only some formats.
+- **Favourites.** Mark a song with the star or the key F. The program knows it by what is in the file, whatever it is called and wherever it lies.
+- **A bar in the display shows when the sound is being made ready,** and how far it is. If the computer cannot keep up, there is one pause instead of many short ones.
 - **The program begins with the preset Neutral** and no longer with Standard, in the window and on the command line. Standard is the next one in the list.
 
 ## 0.5.0

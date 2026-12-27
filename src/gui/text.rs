@@ -82,6 +82,16 @@ pub const OPEN_FOLDER_TITLE: &str = "Open a folder with songs, also in the folde
 pub const LOOKING: &str = "Looking for songs…";
 pub const NO_SONGS: &str = "There are no songs in";
 pub const FIND: &str = "Find";
+pub const OF: &str = "of";
+pub const SONGS: &str = "songs";
+pub const NOTHING: &str = "No songs like that here";
+pub const ONLY_FAVOURITES: &str = "Only favourites";
+pub const FAVOURITE: &str = "Make it a favourite (key F for the song that plays)";
+pub const NO_FAVOURITE: &str = "No longer a favourite (key F for the song that plays)";
+pub const NOT_MARKED: &str = "This could not be written down";
+/// While the sound waits for the computer.
+pub const BUFFERING: &str = "Buffering";
+pub const PREPARING: &str = "Preparing the sounds";
 #[cfg(windows)]
 pub const SONG_FILES: &str = "Songs and recordings";
 #[cfg(windows)]

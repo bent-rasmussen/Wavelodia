@@ -252,6 +252,18 @@ impl Song {
         }
     }
 
+    /// How many of its samples are ready to be played in the mode that was asked for last, and how many these are.
+    pub fn prepared(&self) -> [usize; 2] {
+        match self {
+            Self::Pt(s) => s.restored.progress(),
+            Self::Tfmx(s) => s.restored.progress(),
+            Self::It(s) => s.ready.progress(),
+            Self::S3m(s) => s.ready.progress(),
+            Self::Xm(s) => s.ready.progress(),
+            _ => [0; 2],
+        }
+    }
+
     /// The sample rate of a recording, if a file can have the same.
     pub fn rate(&self) -> Option<u32> {
         if let Self::Audio(s) = self { Some(s.rate).filter(|r| (8_000..=192_000).contains(r)) } else { None }

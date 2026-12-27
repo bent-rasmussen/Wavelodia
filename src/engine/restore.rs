@@ -204,19 +204,30 @@ fn as_it_is(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
 
 /// Restored samples of a song. It takes a while to make them, so they stay with the song and not with
 /// whoever plays it: a turn of a knob begins a new player.
-pub struct Kept<K>(Mutex<HashMap<K, Arc<OnceLock<Arc<Sample>>>>>);
+pub struct Kept<K> {
+    made: Mutex<HashMap<K, Arc<OnceLock<Arc<Sample>>>>>,
+    /// What was asked for last.
+    wanted: Mutex<Vec<K>>,
+}
 
 impl<K> Default for Kept<K> {
     fn default() -> Self {
-        Self(Mutex::default())
+        Self { made: Mutex::default(), wanted: Mutex::default() }
     }
 }
 
 impl<K: Eq + Hash> Kept<K> {
     /// If somebody else is making it right now, this waits for it.
     pub fn get(&self, key: K, make: impl FnOnce() -> Sample) -> Arc<Sample> {
-        let place = self.0.lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_default().clone();
+        let place = self.made.lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_default().clone();
         place.get_or_init(|| Arc::new(make())).clone()
+    }
+
+    /// How many are ready of those that were asked for last, and how many these are.
+    pub fn progress(&self) -> [usize; 2] {
+        let wanted = self.wanted.lock().unwrap_or_else(|e| e.into_inner());
+        let made = self.made.lock().unwrap_or_else(|e| e.into_inner());
+        [wanted.iter().filter(|k| made.get(k).is_some_and(|p| p.get().is_some())).count(), wanted.len()]
     }
 }
 
@@ -226,6 +237,7 @@ impl<K: Copy + Eq + Hash + Send + Sync + 'static> Kept<K> {
     #[must_use]
     pub fn prepare(self: &Arc<Self>, all: Vec<K>, make: impl Fn(K) -> Sample + Send + Sync + 'static) -> Arc<()> {
         let wanted = Arc::new(());
+        self.wanted.lock().unwrap_or_else(|e| e.into_inner()).clone_from(&all);
         const HANDS: usize = 4;
         let next = Arc::new(AtomicUsize::new(0));
         let (all, make) = (Arc::new(all), Arc::new(make));

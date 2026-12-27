@@ -241,6 +241,33 @@ pub fn lamp(ui: &mut Ui, text: &str, on: bool, width: f32, height: f32) -> Respo
     response
 }
 
+/// The sign of a favourite, or its outline.
+pub fn star(p: &Painter, c: Pos2, size: f32, ink: Color32, full: bool) {
+    let points: Vec<Pos2> = (0..10).map(|i| (TAU * i as f32 / 10.0, if i % 2 == 0 { size } else { size * 0.45 })).map(|(a, r)| c + vec2(a.sin(), -a.cos()) * r).collect();
+    if full {
+        let mut m = Mesh::default();
+        m.colored_vertex(c, ink);
+        points.iter().for_each(|q| m.colored_vertex(*q, ink));
+        (0..10).for_each(|i| m.add_triangle(0, 1 + i, 1 + (i + 1) % 10));
+        p.add(m);
+    }
+    p.add(Shape::closed_line(points, Stroke::new(1.0_f32, ink)));
+}
+
+/// A small one of several that may each be on or off. Without a text it is for favourites.
+pub fn chip(ui: &mut Ui, text: Option<&str>, on: bool) -> Response {
+    let ink = if on { colour::accent() } else { colour::quiet() };
+    let words = text.map(|t| ui.painter().layout_no_wrap(t.into(), FontId::proportional(12.0), ink));
+    let (r, response) = ui.allocate_exact_size(vec2(words.as_ref().map_or(12.0, |w| w.size().x) + 14.0, 22.0), Sense::click());
+    let p = ui.painter();
+    p.rect_filled(r, 4.0, if on { colour::oklch(0.33, 0.035, 72.0) } else { colour::oklch(if response.hovered() { 0.31 } else { 0.265 }, 0.024, 275.0) });
+    match words {
+        Some(w) => drop(p.galley(r.center() - w.size() / 2.0 + vec2(0.0, 1.0), w, ink)),
+        None => star(p, r.center() + vec2(0.0, 0.5), 5.5, ink, on),
+    }
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
 #[derive(Clone, Copy)]
 pub enum Sign {
     Play,

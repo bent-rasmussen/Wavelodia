@@ -2,6 +2,7 @@
 //! The window.
 mod better;
 mod colour;
+mod favourites;
 mod keeper;
 mod last;
 mod loading;
@@ -12,6 +13,7 @@ mod songs;
 #[cfg(windows)]
 mod taskbar;
 mod text;
+mod waiting;
 mod widgets;
 
 use eframe::egui::{self, Align, Align2, Color32, FontFamily, FontId, Key, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
@@ -21,12 +23,14 @@ use wavelodia::live::{FULL_RATE, Live, Order};
 use wavelodia::{file, guarded};
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use better::{Better, PARTS};
+use favourites::{Favourites, Mark};
 use keeper::Keeper;
 use loading::{Loaded, Loading, Outcome};
 use logo::Picture;
-use songs::{Reading, Row, Songs};
+use songs::{Line, Reading, Row, Songs};
 use widgets::Sign;
 
 /// Where it is written down what played last, and which enhancements are on.
@@ -37,6 +41,16 @@ enum Wish {
     Song,
     Folder,
     Save(Box<Render>),
+}
+
+/// What a click in the list is for.
+#[derive(Clone, Copy)]
+enum Act {
+    /// Opens a folder or closes it.
+    Turn(usize),
+    Play(usize),
+    Tune(usize),
+    Mark(usize),
 }
 
 /// Dialogs run beside the window. On some desktops it is taken for dead if it stops for one.
@@ -79,6 +93,13 @@ struct App {
     /// How far down the list is, and whether to go to the song that plays.
     list: f32,
     reveal: bool,
+    /// Where it is to be next.
+    jump: Option<f32>,
+    loved: Favourites,
+    /// Songs whose mark is being written down.
+    marks: (Sender<Result<Mark, String>>, Receiver<Result<Mark, String>>),
+    /// Tells that the sound waits for the computer.
+    waiting: waiting::Waiting,
     mode: Mode,
     options: Options,
     /// Those that came with the program, then the user's own.
@@ -140,7 +161,9 @@ struct App {
 /// and the width of the song list, which the name above it shares.
 const TEXT: f32 = 20.0;
 const EDGE: f32 = 14.0;
-const SIDE: f32 = 260.0;
+const SIDE: f32 = 310.0;
+/// The logo and the name beside it.
+const LOGO: f32 = 220.0;
 /// How wide the mark is where there is room for it.
 const MARK: f32 = 290.0;
 /// What the knobs and switches need beside the list.
@@ -197,6 +220,10 @@ impl App {
             then_play: false,
             list: 0.0,
             reveal: false,
+            jump: None,
+            loved: Favourites::load(),
+            marks: std::sync::mpsc::channel(),
+            waiting: waiting::Waiting::default(),
             mode: Mode::Enhanced,
             options: preset::first(Options { rate, ..Options::default() }),
             presets: preset::built_in().into_iter().chain(preset::load()).collect(),
@@ -367,7 +394,7 @@ impl App {
 
     /// Those from here on in the list, in case the first is no song after all.
     fn from(&self, i: usize, by: isize) -> Vec<PathBuf> {
-        std::iter::successors(Some(i), |i| i.checked_add_signed(by)).map_while(|i| self.songs.files.get(i)).take(100).map(|f| f.path.clone()).collect()
+        self.songs.from(i, by, &self.loved).take(100).map(|i| self.songs.files[i].path.clone()).collect()
     }
 
     /// How far into the song we are.
@@ -468,7 +495,7 @@ impl App {
     fn look(&mut self, folder: &Path, deep: bool, ctx: &egui::Context) {
         let ctx = ctx.clone();
         self.then_play = deep;
-        self.reading = Some(Songs::look(folder.into(), deep, move || ctx.request_repaint()));
+        self.reading = Some(Songs::look(folder.into(), deep, self.loved.clone(), move || ctx.request_repaint()));
     }
 
     fn ask(&mut self, folder: bool) {
@@ -583,8 +610,8 @@ impl App {
         // The display begins where the pictures below it do. Without a list there is still a logo to make room for, and
         // beside a narrow list it is smaller.
         let left = if self.left > 2.0 * EDGE { self.left } else { SIDE + EDGE };
-        let scale = ((left - EDGE) / SIDE).min(1.0);
-        let logo = Rect::from_min_max(pos2(TEXT, r.top()), pos2(TEXT + (SIDE - 2.0 * TEXT) * scale, r.bottom()));
+        let scale = ((left - EDGE - 2.0 * TEXT) / LOGO).min(1.0);
+        let logo = Rect::from_min_max(pos2(TEXT, r.top()), pos2(TEXT + LOGO * scale, r.bottom()));
         let clef = 66.0 * scale;
         self.icon.show(p, Rect::from_min_size(pos2(logo.left() - 1.0, logo.center().y - clef / 2.0), vec2(clef, clef)));
         let tagline = scale > 0.9;
@@ -604,11 +631,24 @@ impl App {
         p.rect_stroke(lcd, 7.0, Stroke::new(1.0_f32, colour::line()));
         let glow = colour::accent();
         let state = self.live.as_ref().map(Live::state).unwrap_or_default();
+        let waits = self.waiting.look(state.waiting.filter(|_| self.playing), state.stops, || self.loaded.as_ref().map_or([0; 2], |l| l.song.prepared()), ui.input(|i| i.time));
+        let now = self.playing_now();
+        let p = ui.painter();
         let clip = p.with_clip_rect(lcd.shrink(8.0));
         if let Some(l) = &self.loaded {
             let name = l.song.name().trim();
             let name = if name.is_empty() { wavelodia::title(&l.path) } else { name.to_owned() };
-            clip.text(lcd.min + vec2(16.0, 11.0), Align2::LEFT_TOP, name, FontId::proportional(22.0), glow);
+            let end = clip.text(lcd.min + vec2(16.0, 11.0), Align2::LEFT_TOP, name, FontId::proportional(22.0), glow).right();
+            if let Some(i) = now {
+                let loved = self.loved.has(self.songs.files[i].print);
+                let zone = Rect::from_center_size(pos2((end + 18.0).min(lcd.right() - 134.0), lcd.top() + 23.0), vec2(24.0, 24.0));
+                let star = ui.interact(zone, ui.id().with("star"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                clip.rect_filled(zone, 0.0, colour::oklch(0.12, 0.03, 72.0));
+                widgets::star(&clip, zone.center(), 7.0, if loved { glow } else { glow.gamma_multiply(if star.hovered() { 0.9 } else { 0.4 }) }, loved);
+                if star.on_hover_text(if loved { text::NO_FAVOURITE } else { text::FAVOURITE }).clicked() {
+                    self.mark(i, ui.ctx());
+                }
+            }
             let kind = match l.song.author() {
                 "" => l.song.format(self.options.subsong).to_owned(),
                 author => format!("{}  ·  {author}", l.song.format(self.options.subsong)),
@@ -618,7 +658,12 @@ impl App {
                 Ok(live) => format!("{kind}  ·  {} kHz", f64::from(live.rate) / 1000.0),
                 Err(_) => kind,
             };
-            clip.text(lcd.left_bottom() + vec2(16.0, -11.0), Align2::LEFT_BOTTOM, kind, FontId::proportional(13.0), glow.gamma_multiply(0.65));
+            // The bar has its place below this, so that nothing moves when it comes and goes.
+            let at = lcd.left_bottom() + vec2(16.0, -11.0);
+            match waits.as_ref().and_then(|w| w.words.clone()) {
+                Some(words) => clip.text(at, Align2::LEFT_BOTTOM, words, FontId::proportional(13.0), glow),
+                None => clip.text(at, Align2::LEFT_BOTTOM, kind, FontId::proportional(13.0), glow.gamma_multiply(0.65)),
+            };
             let right = lcd.right() - 16.0;
             // Room for the numbers, so a long name does not run into them.
             p.rect_filled(Rect::from_min_max(pos2(right - 104.0, lcd.top() + 4.0), pos2(lcd.right() - 4.0, lcd.bottom() - 4.0)), 0.0, colour::oklch(0.12, 0.03, 72.0));
@@ -632,6 +677,10 @@ impl App {
             let at = pos2(right - place.size().x, lcd.bottom() - 11.0 - place.size().y);
             p.rect_filled(Rect::from_min_max(at - vec2(12.0, 2.0), pos2(lcd.right() - 4.0, lcd.bottom() - 4.0)), 0.0, colour::oklch(0.12, 0.03, 72.0));
             clip.galley(at, place, glow);
+            if let Some(w) = &waits {
+                w.show(p, Rect::from_min_max(pos2(lcd.left() + 16.0, lcd.bottom() - 8.0), pos2(lcd.right() - 16.0, lcd.bottom() - 3.0)));
+                ui.ctx().request_repaint();
+            }
         } else {
             clip.text(lcd.center(), Align2::CENTER_CENTER, text::EMPTY, FontId::proportional(18.0), glow.gamma_multiply(0.8));
         }
@@ -999,8 +1048,9 @@ impl App {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             ui.add_space(TEXT - EDGE);
-            let at = self.songs.now;
-            if widgets::round(ui, Sign::Back, 36.0, at.is_some_and(|i| i > 0)).clicked() {
+            let more = |by| self.songs.now.and_then(|i: usize| i.checked_add_signed(by)).is_some_and(|i| self.songs.from(i, by, &self.loved).next().is_some());
+            let (back, on) = (more(-1), more(1));
+            if widgets::round(ui, Sign::Back, 36.0, back).clicked() {
                 self.step(-1, &ctx);
             }
             let state = self.live.as_ref().map(Live::state).unwrap_or_default();
@@ -1008,7 +1058,7 @@ impl App {
             if widgets::round(ui, sign, 48.0, self.loaded.is_some()).clicked() {
                 self.toggle();
             }
-            if widgets::round(ui, Sign::Forward, 36.0, at.is_some_and(|i| i + 1 < self.songs.files.len())).clicked() {
+            if widgets::round(ui, Sign::Forward, 36.0, on).clicked() {
                 self.step(1, &ctx);
             }
             let seconds = self.loaded.as_ref().map_or(0.0, |l| l.seconds).max(0.1);
@@ -1106,11 +1156,101 @@ impl App {
 
     fn song_list(&mut self, ui: &mut Ui) {
         const ROW: f32 = 28.0;
-        // Which folder this is.
-        let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
+        let (head, about) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
+        about.on_hover_text(self.songs.root.display().to_string());
+        let mut wanted = None;
+        if self.songs.files.len() > 20 {
+            let line = ui.add(egui::TextEdit::singleline(&mut self.songs.find).hint_text(RichText::new(text::FIND).color(colour::quiet())).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8.0, 5.0)));
+            if line.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                wanted = self.songs.rows(0, &self.loved).into_iter().find_map(|l| if let Row::Song(i) = l.row { Some(Act::Play(i)) } else { None });
+            }
+            ui.add_space(6.0);
+        }
+        if self.songs.formats.len() > 1 || self.songs.loved || self.songs.files.iter().any(|f| self.loved.has(f.print)) {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+                self.songs.loved ^= widgets::chip(ui, None, self.songs.loved).on_hover_text(text::ONLY_FAVOURITES).clicked();
+                for (format, count) in self.songs.formats.iter().filter(|_| self.songs.formats.len() > 1) {
+                    let at = self.songs.only.iter().position(|k| k == format);
+                    if widgets::chip(ui, Some(format), at.is_some()).on_hover_text(format!("{count} {}", text::SONGS)).clicked() {
+                        match at {
+                            Some(i) => drop(self.songs.only.remove(i)),
+                            None => self.songs.only.push(format),
+                        }
+                    }
+                }
+            });
+            ui.add_space(6.0);
+        }
+
+        let tunes = self.loaded.as_ref().map_or(&[][..], |l| &l.tunes);
+        let rows = self.songs.rows(tunes.len(), &self.loved);
+        self.list_head(ui, head, &rows);
+        if rows.is_empty() {
+            ui.painter().text(pos2(TEXT, ui.cursor().top() + 8.0), Align2::LEFT_TOP, text::NOTHING, FontId::proportional(13.0), colour::quiet());
+        }
+        let mut area = egui::ScrollArea::vertical().auto_shrink(false);
+        if let Some(to) = self.jump.take() {
+            area = area.vertical_scroll_offset(to);
+        } else if std::mem::take(&mut self.reveal) {
+            if let Some((i, l)) = rows.iter().enumerate().find(|(_, l)| matches!(l.row, Row::Song(i) if self.songs.now == Some(i))) {
+                // Not under the folders that stay at the top.
+                let (at, above) = (i as f32 * ROW, self.songs.depth(l) as f32 * ROW);
+                let (top, height) = (self.list, ui.available_height());
+                if at < top + above || at + ROW > top + height {
+                    area = area.vertical_scroll_offset((at - height * 0.4).max(0.0));
+                }
+            }
+        }
+        ui.spacing_mut().item_spacing.y = 2.0;
+        // Otherwise the lines would be seen a little above and below their place.
+        ui.visuals_mut().clip_rect_margin = 0.0;
+        // Only what is in sight is drawn: there can be thousands.
+        let seen = area.show_rows(ui, ROW - 2.0, rows.len(), |ui, range| {
+            for line in &rows[range] {
+                let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW - 2.0), Sense::click());
+                wanted = self.list_line(ui, r, response, line, tunes).or(wanted);
+            }
+        });
+        // The folders that the first of them is in stay above it.
+        let (view, top) = (seen.inner_rect, seen.state.offset.y);
+        self.list = top;
+        let held = self.songs.held(&rows, top / ROW, ((view.height() * 0.4 / ROW) as usize).min(6));
+        let mut over = ui.new_child(egui::UiBuilder::new().max_rect(view));
+        over.set_clip_rect(view.intersect(ui.clip_rect()));
+        for h in held.iter().rev() {
+            let r = Rect::from_min_size(pos2(view.left(), view.top() + h.down * ROW), vec2(view.width(), ROW));
+            over.painter().rect_filled(r, 0.0, colour::panel());
+            if h.line == held[held.len() - 1].line {
+                over.painter().hline(r.x_range(), r.bottom(), Stroke::new(1.0_f32, colour::line()));
+                // What goes under it fades, and is not cut off.
+                widgets::gradient(over.painter(), Rect::from_min_size(r.left_bottom() + vec2(0.0, 0.5), vec2(r.width(), 9.0)), colour::panel(), Color32::TRANSPARENT);
+            }
+            let response = over.interact(r.intersect(view), over.id().with(("held", h.line)), Sense::click());
+            if let Some(act) = self.list_line(&over, r.with_max_y(r.bottom() - 2.0), response, &rows[h.line], tunes) {
+                wanted = Some(act);
+                // It stays where it is when what is in it goes away.
+                self.jump = Some((h.line as f32 - h.down) * ROW);
+            }
+        }
+        let ctx = ui.ctx().clone();
+        match wanted {
+            Some(Act::Turn(n)) => self.songs.folders[n].open ^= true,
+            Some(Act::Tune(n)) => self.choose(n, &ctx),
+            Some(Act::Play(i)) => self.open(vec![self.songs.files[i].path.clone()], &ctx),
+            Some(Act::Mark(i)) => self.mark(i, &ctx),
+            None => {}
+        }
+    }
+
+    /// Which folder it is, and how many songs are shown.
+    fn list_head(&self, ui: &Ui, r: Rect, rows: &[Line]) {
         let p = ui.painter().with_clip_rect(r);
         let right = r.right() - 8.0;
-        let count = p.text(pos2(right, r.top() + 2.0), Align2::RIGHT_TOP, self.songs.files.len(), FontId::proportional(13.0), colour::quiet());
+        let all = self.songs.files.len();
+        let shown: usize = rows.iter().filter(|l| l.inside.is_none()).map(|l| match l.row { Row::Folder(_, n) => n, Row::Song(_) => 1, Row::Tune(_) => 0 }).sum();
+        let count = if shown < all { format!("{shown} {} {all}", text::OF) } else { all.to_string() };
+        let count = p.text(pos2(right, r.top() + 2.0), Align2::RIGHT_TOP, count, FontId::proportional(13.0), colour::quiet());
         let root = &self.songs.root;
         let name = root.file_name().unwrap_or(root.as_os_str()).to_string_lossy();
         p.with_clip_rect(Rect::from_min_max(r.min, pos2(count.left() - 6.0, r.bottom()))).text(pos2(TEXT, r.top()), Align2::LEFT_TOP, name, FontId::proportional(15.0), colour::text());
@@ -1124,85 +1264,91 @@ impl App {
         if let Some(g) = above {
             p.galley(pos2(TEXT, r.top() + 20.0), g, colour::quiet());
         }
-        response.on_hover_text(root.display().to_string());
+    }
 
-        let mut wanted = None;
-        if self.songs.files.len() > 20 {
-            let line = ui.add(egui::TextEdit::singleline(&mut self.songs.find).hint_text(RichText::new(text::FIND).color(colour::quiet())).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8.0, 5.0)));
-            if line.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                wanted = self.songs.rows(0).into_iter().find_map(|r| if let Row::Song(i) = r { Some(i) } else { None });
+    /// Draws one line of the list, and tells what a click on it is for.
+    fn list_line(&self, ui: &Ui, r: Rect, response: egui::Response, line: &Line, tunes: &[(usize, String)]) -> Option<Act> {
+        const STEP: f32 = 13.0;
+        let inside = r.shrink2(vec2(6.0, 0.0)).intersect(ui.clip_rect());
+        let mut p = ui.painter().with_clip_rect(inside);
+        // However deep it is, there must be room for the name.
+        let depth = self.songs.depth(line).min(8);
+        let left = TEXT + depth as f32 * STEP;
+        let beside = if self.songs.folders.is_empty() { 0.0 } else { 12.0 };
+        let (name, indent, size, now) = match line.row {
+            Row::Folder(n, _) => (self.songs.folders[n].name.clone(), 12.0, 13.0, false),
+            Row::Song(i) => (self.songs.title(i).0, beside, 14.0, self.songs.now == Some(i)),
+            Row::Tune(i) => {
+                let (n, name) = &tunes[i];
+                (if name.is_empty() { format!("{} {}", text::TUNE, i + 1) } else { name.clone() }, beside + 14.0, 13.0, *n == self.options.subsong)
             }
-            ui.add_space(6.0);
+        };
+        let song = matches!(line.row, Row::Song(_));
+        if song && now || response.hovered() {
+            ui.painter().rect_filled(r, 4.0, if song && now { colour::oklch(0.33, 0.035, 72.0) } else { colour::oklch(0.26, 0.022, 275.0) });
         }
+        for d in 0..depth {
+            ui.painter().vline(TEXT + 3.0 + d as f32 * STEP, r.top() - 1.0..=r.bottom() + 1.0, Stroke::new(1.0_f32, colour::line()));
+        }
+        let ink = if now { colour::accent() } else if song { colour::text() } else { colour::quiet() };
+        let (mut end, mut star) = (inside.right(), None);
+        let aside = |t: String, ink| p.text(pos2(r.right() - 8.0, r.center().y), Align2::RIGHT_CENTER, t, FontId::proportional(11.0), ink).left() - 6.0;
+        match line.row {
+            Row::Folder(n, count) => {
+                let c = pos2(left + 3.0, r.center().y - 1.5);
+                let open = self.songs.folders[n].open || self.songs.loved || !self.songs.find.trim().is_empty();
+                let arrow = if open { [vec2(-4.0, -2.0), vec2(4.0, -2.0), vec2(0.0, 3.0)] } else { [vec2(-2.0, -4.0), vec2(3.0, 0.0), vec2(-2.0, 4.0)] };
+                p.add(egui::Shape::convex_polygon(arrow.map(|a| c + a).to_vec(), colour::quiet(), Stroke::NONE));
+                end = aside(count.to_string(), colour::quiet());
+            }
+            Row::Song(i) => {
+                end = aside(self.songs.title(i).1.to_owned(), if now { ink } else { colour::quiet() });
+                let loved = self.loved.has(self.songs.files[i].print);
+                if loved || response.hovered() {
+                    // All of them in one column, whatever the format.
+                    let zone = Rect::from_center_size(pos2(r.right() - 48.0, r.center().y), vec2(20.0, r.height()));
+                    let at = response.hover_pos().is_some_and(|p| zone.contains(p));
+                    widgets::star(&p, zone.center(), 6.0, if loved { colour::accent() } else if at { colour::text() } else { colour::quiet() }, loved);
+                    end = zone.left();
+                    star = Some((zone, at, loved));
+                }
+            }
+            Row::Tune(_) => {}
+        }
+        p.set_clip_rect(inside.with_max_x(end));
+        let shown = p.text(pos2(left + indent, r.center().y), Align2::LEFT_CENTER, &name, FontId::proportional(size), ink);
+        let mut response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        if let Some((_, true, loved)) = star {
+            response = response.on_hover_text(if loved { text::NO_FAVOURITE } else { text::FAVOURITE });
+        } else if shown.right() > end {
+            response = response.on_hover_text(name);
+        }
+        if !response.clicked() {
+            return None;
+        }
+        match line.row {
+            Row::Folder(n, _) => Some(Act::Turn(n)),
+            Row::Song(i) if star.is_some_and(|s| response.interact_pointer_pos().is_some_and(|p| s.0.contains(p))) => Some(Act::Mark(i)),
+            Row::Song(i) => Some(Act::Play(i)),
+            Row::Tune(i) => (!now).then_some(Act::Tune(tunes[i].0)),
+        }
+    }
 
-        let tunes = self.loaded.as_ref().map_or(&[][..], |l| &l.tunes);
-        let rows = self.songs.rows(tunes.len());
-        let mut area = egui::ScrollArea::vertical().auto_shrink(false);
-        if std::mem::take(&mut self.reveal) {
-            let at = rows.iter().position(|r| matches!(r, Row::Song(i) if self.songs.now == Some(*i))).unwrap_or(0) as f32 * ROW;
-            let (top, height) = (self.list, ui.available_height());
-            if at < top || at + ROW > top + height {
-                area = area.vertical_scroll_offset((at - height * 0.4).max(0.0));
-            }
-        }
-        let (mut tune, mut folder) = (None, None);
-        ui.spacing_mut().item_spacing.y = 2.0;
-        // Only what is in sight is drawn: there can be thousands.
-        let seen = area.show_rows(ui, ROW - 2.0, rows.len(), |ui, range| {
-            for row in &rows[range] {
-                let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW - 2.0), Sense::click());
-                let inside = r.shrink2(vec2(6.0, 0.0)).intersect(ui.clip_rect());
-                let mut p = ui.painter().with_clip_rect(inside);
-                let (name, indent, size, now) = match *row {
-                    Row::Folder(n) => (self.songs.groups[n].name.clone(), 12.0, 13.0, false),
-                    Row::Song(i) => (self.songs.title(i).0, if self.songs.groups.len() > 1 { 12.0 } else { 0.0 }, 14.0, self.songs.now == Some(i)),
-                    Row::Tune(i) => {
-                        let (n, name) = &tunes[i];
-                        (if name.is_empty() { format!("{} {}", text::TUNE, i + 1) } else { name.clone() }, if self.songs.groups.len() > 1 { 26.0 } else { 14.0 }, 13.0, *n == self.options.subsong)
-                    }
-                };
-                let song = matches!(row, Row::Song(_));
-                if song && now || response.hovered() {
-                    ui.painter().rect_filled(r, 4.0, if song && now { colour::oklch(0.33, 0.035, 72.0) } else { colour::oklch(0.26, 0.022, 275.0) });
-                }
-                if let Row::Folder(n) = *row {
-                    let g = &self.songs.groups[n];
-                    let c = pos2(TEXT + 3.0, r.center().y);
-                    let arrow = if g.open || !self.songs.find.trim().is_empty() { [vec2(-4.0, -2.0), vec2(4.0, -2.0), vec2(0.0, 3.0)] } else { [vec2(-2.0, -4.0), vec2(3.0, 0.0), vec2(-2.0, 4.0)] };
-                    p.add(egui::Shape::convex_polygon(arrow.map(|a| c + a).to_vec(), colour::quiet(), Stroke::NONE));
-                }
-                let ink = if now { colour::accent() } else if song { colour::text() } else { colour::quiet() };
-                let mut end = inside.right();
-                if let Row::Song(i) = *row {
-                    let format = p.text(pos2(r.right() - 8.0, r.center().y), Align2::RIGHT_CENTER, self.songs.title(i).1, FontId::proportional(11.0), if now { ink } else { colour::quiet() });
-                    end = format.left() - 6.0;
-                    p.set_clip_rect(inside.with_max_x(end));
-                }
-                let shown = p.text(pos2(TEXT + indent, r.center().y), Align2::LEFT_CENTER, &name, FontId::proportional(size), ink);
-                let mut response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-                if shown.right() > end {
-                    response = response.on_hover_text(name);
-                }
-                if response.clicked() {
-                    match *row {
-                        Row::Folder(n) => folder = Some(n),
-                        Row::Song(i) => wanted = Some(i),
-                        Row::Tune(i) if !now => tune = Some(tunes[i].0),
-                        Row::Tune(_) => {}
-                    }
-                }
-            }
+    /// Makes this song a favourite, or no longer one. Reading and writing may take a while.
+    fn mark(&self, i: usize, ctx: &egui::Context) {
+        let (path, beside, keep) = (self.songs.files[i].path.clone(), self.songs.like(i), self.keepers.is_some());
+        let on = !self.loved.has(self.songs.files[i].print);
+        let (send, ctx) = (self.marks.0.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            send.send(favourites::mark(&path, on, beside, keep)).ok();
+            ctx.request_repaint();
         });
-        self.list = seen.state.offset.y;
-        if let Some(n) = folder {
-            self.songs.groups[n].open ^= true;
-        }
-        if let Some(n) = tune {
-            self.choose(n, &ui.ctx().clone());
-        }
-        if let Some(p) = wanted.and_then(|i| self.songs.files.get(i)).map(|f| f.path.clone()) {
-            self.open(vec![p], &ui.ctx().clone());
-        }
+    }
+
+    /// The song in the display, if it is in the list.
+    fn playing_now(&self) -> Option<usize> {
+        let path = &self.loaded.as_ref()?.path;
+        self.songs.now.filter(|i| self.songs.files[*i].path == *path)
     }
 
     fn pictures(&mut self, ui: &mut Ui) {
@@ -1330,11 +1476,23 @@ impl eframe::App for App {
                 self.remember();
             }
         }
+        while let Ok(m) = self.marks.1.try_recv() {
+            match m {
+                Ok(m) => {
+                    self.loved.mark(m.print, m.on);
+                    self.songs.files.iter_mut().filter(|f| m.same.contains(&f.path)).for_each(|f| f.print = Some(m.print));
+                }
+                Err(e) => self.say(ctx, format!("{}: {e}", text::NOT_MARKED)),
+            }
+        }
         // Letters typed into a field are not commands.
         let typing = ctx.wants_keyboard_input();
         let key = |k| !typing && ctx.input(|i| i.key_pressed(k));
         if key(Key::Space) {
             self.toggle();
+        }
+        if let Some(i) = self.playing_now().filter(|_| key(Key::F)) {
+            self.mark(i, ctx);
         }
         for (k, m) in [Key::Num1, Key::Num2, Key::Num3].into_iter().zip(Mode::ALL) {
             if key(k) && self.mode != m {

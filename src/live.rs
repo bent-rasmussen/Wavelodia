@@ -46,6 +46,11 @@ struct Queue {
     volume: f32,
     volume_now: f32,
     started: bool,
+    /// The sound ran out, and waits until so many frames are ready again.
+    short: Option<f64>,
+    /// What was heard last, which fades when the sound runs out, and how far it is back.
+    last: [f32; 2],
+    back: f32,
     heard: State,
     /// Frame of the song being heard.
     frame: usize,
@@ -84,6 +89,10 @@ pub struct State {
     /// It ended because of a mistake of ours.
     pub failed: bool,
     pub gaps: u32,
+    /// It waits for more to be ready, and so much of that is, from 0 to 1. Every song does before it begins.
+    pub waiting: Option<f32>,
+    /// How many times it has had to wait on the way.
+    pub stops: u32,
     /// How often the sound card ran out because we came too late with what we had.
     pub dry: u32,
     /// What was asked for takes longer than the song itself, so for now it is played in something simpler.
@@ -144,6 +153,9 @@ fn ahead(quality: Quality) -> f64 {
 fn head_start(quality: Quality, pace: &Pace) -> f64 {
     if quality == Quality::Best || pace.took > pace.made * 0.8 { 0.6 } else { 0.2 }
 }
+/// Seconds that must be ready again once the sound has run out, the first time and later in the same song. One stop is
+/// better than a stutter.
+const AGAIN: [f64; 2] = [0.4, 1.0];
 /// Below this many seconds ahead, it has to keep up.
 fn low(quality: Quality) -> f64 {
     if quality == Quality::Best { 1.0 } else { 0.6 }
@@ -348,7 +360,8 @@ impl Live {
         let start = q.frame;
         q.ready.push_back(Ready { block: Block { frames: last, ..Block::default() }, start });
         (q.frames, q.at, q.ended, q.paused, q.started) = (200, 0, false, false, false);
-        q.heard = State { time: from, gaps: q.heard.gaps, dry: q.heard.dry, ..State::default() };
+        (q.short, q.back) = (None, 1.0);
+        q.heard = State { time: from, gaps: q.heard.gaps, dry: q.heard.dry, waiting: Some(0.0), ..State::default() };
         // Sent under the lock, so that the worker sees orders in the order of `run`.
         self.commands.send(Command::Play(order, from)).ok();
         drop(q);
@@ -425,14 +438,31 @@ impl Queue {
         if !self.started && !self.ended && !ending {
             return [0.0; 2];
         }
-        if let Some(f) = self.take() {
+        if self.ended {
+            // There is nothing more to wait for.
+            (self.short, self.heard.waiting) = (None, None);
+        }
+        if let Some(f) = self.short.is_none().then(|| self.take()).flatten() {
             self.heard.time = self.frame as f64 / f64::from(rate);
-            return f.map(|s| s * self.volume_now);
+            self.back = (self.back + 0.004).min(1.0);
+            self.last = f.map(|s| s * self.volume_now * self.back);
+            return self.last;
         }
         if self.ended {
             self.heard.finished = true;
-        } else if self.started {
+            return [0.0; 2];
+        }
+        if self.started {
             self.heard.gaps += 1;
+            if self.short.is_none() {
+                self.short = Some(AGAIN[usize::from(self.heard.stops > 0)] * f64::from(rate));
+                self.heard.stops += 1;
+                self.heard.waiting = Some(0.0);
+            }
+            // Without a click, now and when it is back.
+            self.back = 0.0;
+            self.last = self.last.map(|s| s * 0.98);
+            return self.last;
         }
         [0.0; 2]
     }
@@ -440,7 +470,11 @@ impl Queue {
     fn add(&mut self, r: Ready, enough: f64) {
         self.frames += r.block.frames.len();
         self.ready.push_back(r);
-        self.started |= self.frames as f64 >= enough;
+        let ready = self.frames as f64;
+        self.started |= ready >= enough;
+        self.short = self.short.filter(|s| ready < *s);
+        let wanted = if self.started { self.short } else { Some(enough) };
+        self.heard.waiting = wanted.map(|w| (ready / w) as f32);
     }
 
     /// Swaps what is waiting for the same stretch of the song in a new sound.
@@ -707,6 +741,43 @@ mod tests {
         let soft = 0.2 / 32_768.0;
         let sum: i32 = (0..200_000).map(|_| i32::from(d.short(soft))).sum();
         assert!((f64::from(sum) / 200_000.0 - 0.2).abs() < 0.01, "{sum}");
+    }
+
+    #[test]
+    fn it_waits_for_enough_when_the_sound_runs_out() {
+        const RATE: u32 = 1000;
+        let block = |start: usize| Ready { block: Block { frames: vec![[0.5; 2]; 100], voices: vec![Vec::new()], ..Block::default() }, start };
+        let mut q = Queue { volume: 1.0, volume_now: 1.0, back: 1.0, ..Queue::default() };
+        let play = |q: &mut Queue, n: usize| (0..n).map(|_| q.next(RATE)[0]).collect::<Vec<f32>>();
+        // Before a song begins it waits too, but that is no stop.
+        q.add(block(0), 200.0);
+        assert_eq!((q.heard.waiting, play(&mut q, 10)), (Some(0.5), vec![0.0; 10]));
+        q.add(block(100), 200.0);
+        assert_eq!((q.heard.waiting, q.heard.stops), (None, 0));
+        assert_eq!(play(&mut q, 200), [0.5; 200]);
+        // It fades away and comes back without a jump, and not before there is enough.
+        let mut at = 200;
+        for (stop, blocks) in [4, 10, 10].into_iter().enumerate() {
+            let mut heard = play(&mut q, 300);
+            assert_eq!((q.heard.waiting, q.heard.stops), (Some(0.0), stop as u32 + 1));
+            assert!(heard[299].abs() < 0.01);
+            for n in 1..=blocks {
+                q.add(block(at), 200.0);
+                at += 100;
+                assert_eq!(q.heard.waiting, (n < blocks).then_some(n as f32 / blocks as f32));
+                heard.extend(play(&mut q, usize::from(n < blocks) * 5));
+            }
+            heard.extend(play(&mut q, blocks * 100));
+            assert!(heard.windows(2).all(|w| (w[1] - w[0]).abs() < 0.011), "a jump");
+            assert_eq!(heard.last(), Some(&0.5));
+        }
+        // What is left at the end is played, however little.
+        play(&mut q, 10);
+        q.add(block(at), 200.0);
+        q.ended = true;
+        let last = play(&mut q, 101);
+        assert!(last[99] > 0.15 && last[100] == 0.0);
+        assert_eq!((q.heard.waiting, q.heard.finished), (None, true));
     }
 
     #[test]
