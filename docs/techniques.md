@@ -17,6 +17,7 @@ Begun on 23 December 2026. This says what has been tried, what was measured, and
 | Strings tuned to the song that ring along | 1-3 % of their sound rubs against the song in most, against 2-8 % with strings for all twelve notes | Kept, off in every preset but one, needs listening |
 | Movement in long notes | Harmonics wander by 1.5 dB, loudness by 0.2 dB at most, pitch not at all | Kept as a switch, on, needs listening |
 | Repeated notes that differ a little | Exact repetitions from 41-96 % of the notes to 9-37 % in six songs, loudness within 0.1 dB | Kept as a switch, on, needs listening |
+| Clicks that stay clicks when they vary | The tail after a click from 11.5 dB more to 0.0, treble in 25 songs within 0.3 dB | Kept |
 | First echoes for the place of each voice | Two places have 12 % of their echoes in common, against all of them before | Kept as a switch, on, needs listening |
 | A fixed place for each instrument | An instrument that takes over a voice has a place of its own in 70-99 % of the cases, against none before, loudness within 0.5 dB | Kept as a switch, on, needs a blind test |
 | Echoes that the composer wrote stand further back | 7-38 % of the notes in seven songs, none in six others, loudness within 0.04 dB | Kept as a switch, on, needs listening |
@@ -263,6 +264,11 @@ It is arithmetic and no AI, and a song always gets the same places. In songs for
 - **Time is left alone.** In a study with 160 listeners, music with exact time and with the players' own had [as much groove](https://pmc.ncbi.nlm.nih.gov/articles/PMC5050221/) (Senn and others, 2016), and the time is the composer's.
 - **Measured:** bands are 2.2 dB apart from stroke to stroke in a drum and 0.9 in a tone, loudness 0.35 dB at most. The bass is off by 0.1 dB, and the first thousandth of a click loses 0.6 dB at most. Exact repetitions fell from 63 to 22 % in `stardust memories`, 41 to 19 in `cream of the earth`, 64 to 37 in `candee.it`, and in three demo songs from 59 to 9, 96 to 33 and 96 to 26. What is left is mostly bass, which stays as it is.
 - **The first of its kind is as it was,** and so is a voice that never begins a note anew, as in AHX.
+- **Clicks became noise.** A listener heard bright, sketchy clicks in `beyond the network` (Skaven), and only in Enhanced. The drums there begin with ticks that are over in a thousandth of a second. Echoes spread over three thousandths make several clicks of one. In a test with such a tick, what followed it was 11.5 dB stronger, and the brightest stroke 6 dB. Drums with a single tone could also get up to 10 dB louder, since the correction that was to prevent it had a limit.
+  - *Now* only the body of a sound, below 2.5 kHz, has those echoes. What is above has three within a ten thousandth of a second, which colour a hi-hat and are too close to be heard one by one. Each side keeps its own loudness, and a sound with a single tone gets weaker echoes.
+  - *After it:* what follows the tick is 0.0 dB stronger, the brightest stroke 0.3 dB, and a drum with a single tone 0.25 dB louder at most. Bands are 1.4 dB apart from stroke to stroke in a drum and 0.7 in a tone.
+  - *Did it harm anything?* In 25 songs in nine formats the treble moved by up to 0.9 dB before and 0.3 now. The body of the drums varies nearly as much as it did, the treble less than half as much. Original and Clean are the same to the last bit.
+  - *Tried on the way:* one correction for the whole sound (0.6 dB off, for a deep tone counted as treble where the two sides overlap), and none for the treble at all (hi-hats hardly varied).
 
 *Kept as a switch. Somebody who loves a chiptune for its machine will want it off.*
 

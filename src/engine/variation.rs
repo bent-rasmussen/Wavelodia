@@ -1,7 +1,9 @@
 //! No two strokes on a drum are the same, but a sample is, every time.
 //!
 //! A note that has been heard before, the same sound at the same pitch, gets a colour of its own: a few faint echoes
-//! within three thousandths of a second lift some frequencies and lower others. The idea is from Fagerstrom, Schlecht
+//! within three thousandths of a second lift some frequencies and lower others. Only the body of the sound has these. A
+//! click that is shorter than they are would turn into several, and sound like noise, so what is above the body has
+//! echoes within a ten thousandth of a second, and stays as short and as loud as it is. The idea is from Fagerstrom, Schlecht
 //! and Valimaki, "One-to-Many Conversion for Percussive Samples" (DAFx 2021), who measured thirty strokes on each of
 //! several drums and had people judge the result. Ours keeps each note as loud as the composer wanted it, leaves the
 //! bass alone, and lets the sound come back to itself as it rings on. The first of its kind is played as it is. When a
@@ -26,6 +28,13 @@ const GRID: f64 = 48_000.0;
 const DEEP: [f32; 2] = [0.26, 0.12];
 /// Below this many Hz nothing changes.
 const BASS: f64 = 130.0;
+/// Hz where the body of a sound ends. What is above it has other echoes: when they come, in steps of the grid, and how
+/// strong they are against the others.
+const BODY: f64 = 2500.0;
+const CLOSE: [(usize, f32); 3] = [(1, 0.39), (2, 0.31), (4, 0.23)];
+/// How deep the echoes of the body are, as deep as they can be while it takes no more than this to keep it as loud.
+const DEPTHS: [f64; 7] = [1.0, 0.7, 0.5, 0.35, 0.25, 0.15, 0.0];
+const EVEN: [f64; 2] = [0.7, 1.45];
 /// Seconds in which most of it is gone.
 const FADE: f64 = 0.4;
 /// So little of it is nothing.
@@ -87,6 +96,8 @@ struct Known {
 pub struct Stroke {
     /// When each echo comes, in steps of the grid, and how strong it is.
     echoes: [(usize, f32); ECHOES],
+    /// The same for what is above the body.
+    close: [(usize, f32); CLOSE.len()],
     /// How strong the treble is, 1 being all of it.
     bright: f32,
 }
@@ -125,7 +136,7 @@ impl Hits {
         let drum = note.tone == 0.0 && matches!(note.sound, Sound::Pcm { .. });
         let softer = if drum { (20.0 * (k.loudest / note.gain).log10() * DULLER[0]).min(DULLER[1]) } else { 0.0 };
         let deep = if k.count > 0 { DEEP[usize::from(note.tone > 0.0)] } else { 0.0 };
-        let stroke = (deep > 0.0 || softer > 0.1).then(|| Stroke { echoes: echoes(&k, place.row, deep), bright: 10f32.powf(-softer / 20.0) });
+        let stroke = (deep > 0.0 || softer > 0.1).then(|| Stroke { echoes: echoes(&k, place.row, deep), close: close(&k, place.row, deep), bright: 10f32.powf(-softer / 20.0) });
         self.known.push_back(k);
         if self.known.len() > KNOWN {
             self.known.pop_front();
@@ -158,17 +169,24 @@ fn drift(which: u64, count: u64) -> f64 {
     }).sum::<f64>() / 5f64.sqrt() * 1.15
 }
 
+/// What one part of a sound's colour is this time, 1 on average.
+fn colour(k: &Known, row: usize, m: usize) -> f64 {
+    let own = k.order << 8 | m as u64;
+    let [phrase, slow, any, other] = PARTS;
+    phrase * swing(own ^ 1 << 50, row as u64) + slow * drift(own, k.count) + any * swing(own ^ 1 << 51, k.count) + if k.other { other * swing(own, 1) } else { 0.0 }
+}
+
 /// The echoes of a sound always come at the same times, as a drum has its shape, and what changes is how strong they are.
 fn echoes(k: &Known, row: usize, deep: f32) -> [(usize, f32); ECHOES] {
     let step = WITHIN * GRID / ECHOES as f64;
-    let sound = k.order << 8;
     std::array::from_fn(|m| {
-        let own = sound | m as u64;
-        let late = (((m as f64 + chance(own, 0)) * step) as usize).max(1);
-        let [phrase, slow, any, other] = PARTS;
-        let colour = phrase * swing(own ^ 1 << 50, row as u64) + slow * drift(own, k.count) + any * swing(own ^ 1 << 51, k.count) + if k.other { other * swing(own, 1) } else { 0.0 };
-        (late, deep * (10f64.powf(-(m as f64) / ECHOES as f64) * 1.32 * colour) as f32)
+        let late = (((m as f64 + chance(k.order << 8 | m as u64, 0)) * step) as usize).max(1);
+        (late, deep * (10f64.powf(-(m as f64) / ECHOES as f64) * 1.32 * colour(k, row, m)) as f32)
     })
+}
+
+fn close(k: &Known, row: usize, deep: f32) -> [(usize, f32); CLOSE.len()] {
+    std::array::from_fn(|m| (CLOSE[m].0, deep * CLOSE[m].1 * colour(k, row, ECHOES + m).clamp(-2.0, 2.0) as f32))
 }
 
 /// Of a sample as it will be played, or of a waveform that is read in turns: the beginning, at one place after another.
@@ -188,18 +206,48 @@ pub fn beginning<'a>(sound: &'a Sound, read: impl Fn(&Table, f64) -> f32 + 'a) -
     }
 }
 
+/// Divides a sound. The two sides fall by 12 dB an octave, and what lies between them belongs to neither: otherwise a deep
+/// tone would count as treble.
+#[derive(Clone, Copy, Default)]
+struct Parts([f64; 4]);
+
+impl Parts {
+    /// The next sample's body, the body without its bass, and what is above it.
+    fn of(&mut self, x: f32, [body, bass]: [f64; 2]) -> [f32; 3] {
+        let [a, b, low, c] = &mut self.0;
+        let x = f64::from(x);
+        *a += (x - *a) * body;
+        *b += (*a - *b) * body;
+        *low += (*b - *low) * bass;
+        let upper = x - *a;
+        *c += (upper - *c) * body;
+        [*b as f32, (*b - *low) as f32, (upper - *c) as f32]
+    }
+
+    fn speeds(rate: f64) -> [f64; 2] {
+        [BODY, BASS].map(|hz| 1.0 - (-TAU * hz / rate).exp())
+    }
+}
+
+/// The sum of some echoes of what was heard until now. The line is as long as a power of two.
+fn late(line: &[f32], at: usize, echoes: &[(usize, f32)]) -> f32 {
+    echoes.iter().map(|&(late, g)| line[at.wrapping_sub(late) & (line.len() - 1)] * g).sum()
+}
+
 /// The colour of one note.
 pub struct Variation {
-    lines: Vec<Vec<f32>>,
-    low: Vec<f64>,
-    low_speed: f64,
+    /// Of each copy, the body without its bass and what is above the body.
+    lines: Vec<[Vec<f32>; 2]>,
+    parts: Vec<Parts>,
+    speeds: [f64; 2],
     at: usize,
     echoes: [(usize, f32); ECHOES],
+    close: [(usize, f32); CLOSE.len()],
     bright: f32,
     dull: Vec<f64>,
     dull_speed: f64,
-    /// What keeps it as loud as it was.
-    even: f32,
+    /// What keeps the body as loud as it was, and what is above it.
+    even: [f32; 2],
     amount: f32,
     fall: f32,
 }
@@ -207,28 +255,54 @@ pub struct Variation {
 impl Variation {
     /// `copies` of the voice sound at once. `sound` is what will be heard so many seconds after it begins.
     pub fn new(stroke: &Stroke, copies: usize, rate: f64, sound: impl Fn(f64) -> f32) -> Self {
-        let &Stroke { echoes, bright } = stroke;
-        // At half the grid's rate, for as long as a sharp beginning lasts.
-        const LOOK: usize = 960;
-        let (mut x, mut low) = (Vec::with_capacity(LOOK), 0.0);
-        let mut power = [1e-9f32; 2];
+        let &Stroke { echoes, close, bright } = stroke;
+        // For as long as a sharp beginning lasts: the sound, its body, the echoes of that, what is above it, and the echoes
+        // of that. All that is needed to know is how strong they are and what each has in common with the others.
+        const LOOK: usize = 1920;
+        let (mut parts, speeds) = (Parts::default(), Parts::speeds(GRID));
+        let (mut lines, mut common) = ([[0.0; 256]; 2], [[0.0f64; 5]; 5]);
         for i in 0..LOOK {
-            let v = sound(i as f64 * 2.0 / GRID);
-            low += (v - low) * (1.0 - (-TAU * BASS * 2.0 / GRID).exp()) as f32;
-            x.push(v - low);
-            let more: f32 = echoes.iter().filter_map(|&(late, g)| Some(x.get(i.checked_sub(late / 2)?)? * g)).sum();
-            power = [power[0] + v * v, power[1] + (v + more).powi(2)];
+            // In the middle of each step, or a sample that is played at this very rate would be read twice at one place
+            // and not at all at the next.
+            let v = sound((i as f64 + 0.5) / GRID);
+            let [body, inner, upper] = parts.of(v, speeds);
+            let at = i & 255;
+            (lines[0][at], lines[1][at]) = (inner, upper);
+            let all = [v, body, late(&lines[0], at, &echoes), upper, late(&lines[1], at, &close)].map(f64::from);
+            for (row, a) in common.iter_mut().zip(all) {
+                row.iter_mut().zip(all).for_each(|(sum, b)| *sum += a * b);
+            }
         }
-        let even = if power[0] > 1e-6 { (power[0] / power[1]).sqrt().clamp(0.6, 1.5) } else { 1.0 / (1.0 + echoes.iter().map(|e| e.1 * e.1).sum::<f32>()).sqrt() };
-        let fine = rate / GRID;
-        let echoes = echoes.map(|(late, g)| ((late as f64 * fine).round() as usize, g));
+        let both = |p: [f64; 5], q: [f64; 5]| common.iter().zip(p).map(|(row, p)| p * row.iter().zip(q).map(|(c, q)| c * q).sum::<f64>()).sum::<f64>();
+        let usual = |g: f32| 1.0 / (1.0 + g).sqrt();
+        let (mut depth, mut even) = (1.0, [usual(echoes.iter().map(|e| e.1 * e.1).sum()), usual(close.iter().map(|e| e.1 * e.1).sum())]);
+        if common[0][0] > 1e-6 {
+            // What is above the body is as strong as it was, and then the body is what makes the whole as loud as it was.
+            let sharp = [0.0, 0.0, 0.0, 1.0, 1.0];
+            let upper = (common[3][3] / both(sharp, sharp).max(1e-12)).sqrt().clamp(0.6, 1.5);
+            let rest = [1.0, -1.0, 0.0, upper - 1.0, upper];
+            // A sound with a single tone may be nearly doubled by its echoes, or nearly gone. It gets weaker ones.
+            for d in DEPTHS {
+                let body = [0.0, 1.0, d, 0.0, 0.0];
+                let (a, half, c) = (both(body, body), both(rest, body), both(rest, rest) - common[0][0]);
+                let root = half * half - a * c;
+                let e = if a > 1e-9 { (root.max(0.0).sqrt() - half) / a } else { 1.0 };
+                (depth, even) = (d as f32, [e.clamp(EVEN[0], EVEN[1]) as f32, upper as f32]);
+                if root >= 0.0 && (EVEN[0]..=EVEN[1]).contains(&e) {
+                    break;
+                }
+            }
+        }
+        let echoes = echoes.map(|(late, g)| (late, g * depth));
+        let fine = |(late, g): (usize, f32)| (((late as f64 * rate / GRID).round() as usize).max(1), g);
         let size = ((WITHIN * rate) as usize + 2).next_power_of_two();
         Self {
-            lines: vec![vec![0.0; size]; copies],
-            low: vec![0.0; copies],
-            low_speed: 1.0 - (-TAU * BASS / rate).exp(),
+            lines: vec![[vec![0.0; size], vec![0.0; size]]; copies],
+            parts: vec![Parts::default(); copies],
+            speeds: Parts::speeds(rate),
             at: 0,
-            echoes,
+            echoes: echoes.map(fine),
+            close: close.map(fine),
             bright,
             dull: vec![0.0; copies],
             dull_speed: 1.0 - (-TAU * BRIGHT / rate).exp(),
@@ -250,13 +324,13 @@ impl Variation {
 
     /// The next sample of all copies.
     pub fn run(&mut self, copies: &mut [f32]) {
-        let around = self.lines[0].len() - 1;
+        let around = self.lines[0][0].len() - 1;
         let amount = (self.amount - LEAST).max(0.0);
-        for (((x, line), low), dull) in copies.iter_mut().zip(&mut self.lines).zip(&mut self.low).zip(&mut self.dull) {
-            *low += (f64::from(*x) - *low) * self.low_speed;
-            line[self.at] = (f64::from(*x) - *low) as f32;
-            let more: f32 = self.echoes.iter().map(|&(late, g)| line[self.at.wrapping_sub(late) & around] * g).sum();
-            *x += ((*x + more) * self.even - *x) * amount;
+        for (((x, [line, above]), parts), dull) in copies.iter_mut().zip(&mut self.lines).zip(&mut self.parts).zip(&mut self.dull) {
+            let [body, inner, upper] = parts.of(*x, self.speeds);
+            (line[self.at], above[self.at]) = (inner, upper);
+            let new = *x - body - upper + (body + late(line, self.at, &self.echoes)) * self.even[0] + (upper + late(above, self.at, &self.close)) * self.even[1];
+            *x += (new - *x) * amount;
             // Not as loud either: the composer said how loud the whole is, and a softer stroke has less treble in it.
             *dull += (f64::from(*x) - *dull) * self.dull_speed;
             *x -= (*x - *dull as f32) * (1.0 - self.bright) * amount;
@@ -294,7 +368,7 @@ mod tests {
     fn play(stroke: &Stroke, sound: impl Fn(f64) -> f32, seconds: f64) -> Vec<f32> {
         let mut v = Variation::new(stroke, 1, RATE, &sound);
         (0..(seconds * RATE) as usize).map(|i| {
-            let mut x = [sound(i as f64 / RATE)];
+            let mut x = [sound((i as f64 + 0.5) / RATE)];
             v.run(&mut x);
             x[0]
         }).collect()
@@ -317,7 +391,7 @@ mod tests {
         for (pitched, least, most) in [(false, 1.0, 2.6), (true, 0.5, 1.4)] {
             let all: Vec<Vec<f32>> = strokes(if pitched { 200.0 } else { 0.0 }, 0.25, |_| 1.0).iter().map(|s| play(s, stroke, 0.17)).collect();
             assert_eq!(all.len(), 96);
-            let plain: Vec<f32> = (0..all[0].len()).map(|i| stroke(i as f64 / RATE)).collect();
+            let plain: Vec<f32> = (0..all[0].len()).map(|i| stroke((i as f64 + 0.5) / RATE)).collect();
             let (own, colours) = (bands(&plain), all.iter().map(|x| bands(x)).collect::<Vec<_>>());
             let off: Vec<f64> = colours.iter().flat_map(|c| c.iter().zip(&own).map(|(a, b)| a - b).collect::<Vec<_>>()).collect();
             let usual = (off.iter().map(|v| v * v).sum::<f64>() / off.len() as f64).sqrt();
@@ -335,13 +409,46 @@ mod tests {
         // How much of the first ten thousandths of a second is there after one.
         let early = |x: &[f32]| x[..96].iter().map(|v| v * v).sum::<f32>() / x[..960].iter().map(|v| v * v).sum::<f32>();
         let click = |t: f64| ((-t / 0.002).exp() * (chance(3, (t * 48_000.0) as u64) * 2.0 - 1.0)) as f32;
-        let plain: Vec<f32> = (0..960).map(|i| click(i as f64 / RATE)).collect();
+        let plain: Vec<f32> = (0..960).map(|i| click((i as f64 + 0.5) / RATE)).collect();
         let all = strokes(0.0, 0.1, |_| 1.0);
         let worst = all.iter().map(|s| 10.0 * (early(&play(s, click, 0.01)) / early(&plain)).log10()).fold(0.0f32, |m, v| m.min(v));
         let deep = |t: f64| (TAU * 50.0 * t).sin() as f32;
         let bass = all.iter().map(|s| bass_of(&play(s, deep, 0.1))).fold(0.0f64, |m, v| m.max(v.abs()));
         println!("a click has lost {worst:.2} dB of its first thousandth at most; bass is off by {bass:.2} dB at most");
         assert!(worst > -1.5 && bass < 0.8);
+    }
+
+    #[test]
+    fn a_click_stays_one_click_and_as_bright() {
+        // A tick as in dance music: a hiss that is over in a thousandth of a second, and nothing after it but a soft tail.
+        let tick = |t: f64| ((-t / 0.0004).exp() * (chance(5, (t * 48_000.0) as u64) * 2.0 - 1.0) + (TAU * 400.0 * t).sin() * (-t / 0.03).exp() * 0.2) as f32;
+        // What is above 5 kHz in the first thousandth of a second and in the four after it.
+        let sharp = |x: &[f32]| {
+            let mut parts = [0.0f64; 2];
+            let high: Vec<f64> = x.iter().map(|&v| {
+                parts[0] += (f64::from(v) - parts[0]) * (1.0 - (-TAU * 5000.0 / RATE).exp());
+                let rest = f64::from(v) - parts[0];
+                parts[1] += (rest - parts[1]) * (1.0 - (-TAU * 5000.0 / RATE).exp());
+                rest - parts[1]
+            }).collect();
+            [&high[..96], &high[96..480]].map(|p| p.iter().map(|v| v * v).sum::<f64>())
+        };
+        let plain = sharp(&play(&Stroke { echoes: [(1, 0.0); ECHOES], close: [(1, 0.0); 3], bright: 1.0 }, tick, 0.01));
+        let all: Vec<[f64; 2]> = strokes(0.0, 0.1, |_| 1.0).iter().map(|s| sharp(&play(s, tick, 0.01))).collect();
+        let n = all.len() as f64;
+        let [mean, tail] = [0, 1].map(|k| 10.0 * (all.iter().map(|s| s[k]).sum::<f64>() / n / plain[k]).log10());
+        let most = all.iter().map(|s| 10.0 * ((s[0] + s[1]) / (plain[0] + plain[1])).log10()).fold(f64::MIN, f64::max);
+        println!("the click is {mean:.2} dB louder on average, what follows it {tail:.2}, and the brightest stroke {most:.2}");
+        assert!(mean.abs() < 0.3 && tail < 0.5 && most < 1.0);
+        // A drum with a single tone, which the echoes could make much louder.
+        for hz in [150.0, 400.0, 1200.0] {
+            let tone = |t: f64| ((TAU * hz * t).sin() * (-t / 0.1).exp()) as f32;
+            let power = |s: &Stroke| 10.0 * play(s, tone, 0.17).iter().map(|v| v * v).sum::<f32>().log10();
+            let plain = power(&Stroke { echoes: [(1, 0.0); ECHOES], close: [(1, 0.0); 3], bright: 1.0 });
+            let most = strokes(0.0, 0.25, |_| 1.0).iter().map(|s| (power(s) - plain).abs()).fold(0.0, f32::max);
+            println!("a drum of {hz} Hz is {most:.2} dB louder or softer at most");
+            assert!(most < 0.5);
+        }
     }
 
     /// How far apart two strokes are, against what is usual between any two.
