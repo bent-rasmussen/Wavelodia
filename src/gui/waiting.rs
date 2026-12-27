@@ -2,6 +2,7 @@
 //! each of them has a field that lights up; if the sound runs out on the way, the bar fills with what is ready again.
 use super::{colour, text};
 use eframe::egui::{Color32, Painter, Rect, pos2};
+use std::f64::consts::TAU;
 
 /// Nothing is shown of a wait shorter than this, or every song would begin with a flash.
 const SOON: f64 = 0.25;
@@ -14,6 +15,9 @@ const FIELDS: usize = 48;
 /// So many when there is nothing to count.
 const MANY: usize = 32;
 const ROUND: f32 = 1.5;
+/// So many waves are seen at once, and so many seconds pass between two of them.
+const WAVES: f64 = 2.5;
+const BETWEEN: f64 = 1.1;
 
 #[derive(Default)]
 pub struct Waiting {
@@ -95,14 +99,13 @@ impl Look {
         }
     }
 
-    /// How bright a field is. A slow wave goes through those that are lit, for as long as it takes.
+    /// How bright a field is. A wave runs from left to right through all of them, for as long as it takes: strongly
+    /// through those that are lit, and as a shimmer through the others.
     fn light(&self, k: usize, n: usize) -> f32 {
-        let at = self.share * n as f32;
-        let lit = (at - k as f32).clamp(0.0, 1.0);
-        let wave = 0.5 - 0.5 * (self.now * 4.4 - k as f64 * 5.0 / n as f64).cos() as f32;
-        // The one that is being made breathes too.
-        let dark = if lit < 1.0 && at >= k as f32 { 0.28 + 0.27 * wave } else { 0.24 };
-        dark + (0.66 + 0.34 * wave - dark) * lit * lit
+        let lit = (self.share * n as f32 - k as f32).clamp(0.0, 1.0);
+        let wave = 0.5 + 0.5 * ((self.now / BETWEEN - k as f64 / n as f64 * WAVES) * TAU).cos() as f32;
+        let (dark, bright) = (0.17 + 0.15 * wave, 0.48 + 0.52 * wave);
+        dark + (bright - dark) * lit * lit
     }
 }
 
@@ -152,13 +155,13 @@ mod tests {
     }
 
     #[test]
-    fn what_is_lit_pulses_and_never_looks_like_what_is_not() {
+    fn a_wave_runs_to_the_right_through_what_is_lit() {
+        let look = |share, now| Look { words: None, fields: 40, share, strength: 1.0, now };
+        let brightest = |now| (0..14).max_by(|a, b| look(1.0, now).light(*a, 40).total_cmp(&look(1.0, now).light(*b, 40))).unwrap_or(0);
+        assert_eq!([0.0, 0.25, 0.5, 0.75].map(|t| brightest(t * BETWEEN)), [0, 4, 8, 12]);
         for i in 0..200 {
-            let look = Look { words: None, fields: 40, share: 0.5, strength: 1.0, now: f64::from(i) * 0.03 };
-            assert!((0..20).all(|k| (0.65..=1.0).contains(&look.light(k, 40))));
-            assert!((21..40).all(|k| look.light(k, 40) == 0.24) && look.light(20, 40) < 0.6);
+            let look = look(0.5, f64::from(i) * 0.03);
+            assert!((0..20).all(|k| look.light(k, 40) > 0.47) && (20..40).all(|k| look.light(k, 40) < 0.33));
         }
-        let at = |now| Look { words: None, fields: 40, share: 1.0, strength: 1.0, now }.light(3, 40);
-        assert!((0..50).map(|i| at(f64::from(i) * 0.03)).fold(0.0, f32::max) > 0.95 && (0..50).map(|i| at(f64::from(i) * 0.03)).fold(1.0, f32::min) < 0.7);
     }
 }

@@ -241,6 +241,15 @@ pub fn lamp(ui: &mut Ui, text: &str, on: bool, width: f32, height: f32) -> Respo
     response
 }
 
+/// An arrow that goes round, for looking once more.
+pub fn again(p: &Painter, c: Pos2, size: f32, ink: Color32) {
+    let at = |a: f32, r: f32| c + vec2(a.sin(), -a.cos()) * r;
+    let end = TAU * 0.86;
+    p.add(Shape::line((0..=24).map(|i| at(TAU * 0.12 + (end - TAU * 0.12) * i as f32 / 24.0, size)).collect(), Stroke::new(1.3_f32, ink)));
+    let head = size * 0.62;
+    p.add(Shape::convex_polygon(vec![at(end, size - head), at(end, size + head), at(end + 0.85, size)], ink, Stroke::NONE));
+}
+
 /// The sign of a favourite, or its outline.
 pub fn star(p: &Painter, c: Pos2, size: f32, ink: Color32, full: bool) {
     let points: Vec<Pos2> = (0..10).map(|i| (TAU * i as f32 / 10.0, if i % 2 == 0 { size } else { size * 0.45 })).map(|(a, r)| c + vec2(a.sin(), -a.cos()) * r).collect();

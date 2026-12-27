@@ -30,7 +30,7 @@ use favourites::{Favourites, Mark};
 use keeper::Keeper;
 use loading::{Loaded, Loading, Outcome};
 use logo::Picture;
-use songs::{Line, Reading, Row, Songs};
+use songs::{Line, Reading, Row, Songs, Watch};
 use widgets::Sign;
 
 /// Where it is written down what played last, and which enhancements are on.
@@ -86,6 +86,8 @@ struct App {
     loading: Option<Loading>,
     next: Option<Loading>,
     songs: Songs,
+    /// Tells when files come or go there.
+    watch: Option<Watch>,
     /// A folder that is being looked through.
     reading: Option<Reading>,
     /// Whether to play what is found there.
@@ -216,6 +218,7 @@ impl App {
             loading: None,
             next: None,
             songs: Songs::default(),
+            watch: None,
             reading: None,
             then_play: false,
             list: 0.0,
@@ -477,7 +480,7 @@ impl App {
     }
 
     fn step(&mut self, by: isize, ctx: &egui::Context) {
-        if let Some(i) = self.songs.now.and_then(|i| i.checked_add_signed(by)) {
+        if let Some(i) = self.songs.beside(by) {
             self.open(self.from(i, by), ctx);
         }
     }
@@ -496,6 +499,21 @@ impl App {
         let ctx = ctx.clone();
         self.then_play = deep;
         self.reading = Some(Songs::look(folder.into(), deep, self.loved.clone(), move || ctx.request_repaint()));
+    }
+
+    /// Looks again at the folder that is open. The list stays as it is until all of the new one is there.
+    fn refresh(&mut self, ctx: &egui::Context) {
+        if self.reading.is_none() && self.songs.is_open() {
+            let ctx = ctx.clone();
+            (self.then_play, self.watch) = (false, None);
+            self.reading = Some(self.songs.again(self.loved.clone(), move || ctx.request_repaint()));
+        }
+    }
+
+    /// Notices what happens in the folder from now on.
+    fn keep_watch(&mut self, ctx: &egui::Context) {
+        let ctx = ctx.clone();
+        self.watch = self.songs.is_open().then(|| Watch::new(&self.songs, move || ctx.request_repaint()));
     }
 
     fn ask(&mut self, folder: bool) {
@@ -1048,7 +1066,7 @@ impl App {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             ui.add_space(TEXT - EDGE);
-            let more = |by| self.songs.now.and_then(|i: usize| i.checked_add_signed(by)).is_some_and(|i| self.songs.from(i, by, &self.loved).next().is_some());
+            let more = |by| self.songs.beside(by).is_some_and(|i| self.songs.from(i, by, &self.loved).next().is_some());
             let (back, on) = (more(-1), more(1));
             if widgets::round(ui, Sign::Back, 36.0, back).clicked() {
                 self.step(-1, &ctx);
@@ -1158,6 +1176,13 @@ impl App {
         const ROW: f32 = 28.0;
         let (head, about) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
         about.on_hover_text(self.songs.root.display().to_string());
+        let zone = Rect::from_center_size(pos2(head.right() - 14.0, head.top() + 28.0), vec2(22.0, 22.0));
+        let look = ui.interact(zone, ui.id().with("refresh"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        widgets::again(ui.painter(), zone.center(), 5.0, if look.hovered() { colour::accent() } else { colour::quiet() });
+        if look.on_hover_text(text::REFRESH).clicked() {
+            let ctx = ui.ctx().clone();
+            self.refresh(&ctx);
+        }
         let mut wanted = None;
         if self.songs.files.len() > 20 {
             let line = ui.add(egui::TextEdit::singleline(&mut self.songs.find).hint_text(RichText::new(text::FIND).color(colour::quiet())).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8.0, 5.0)));
@@ -1260,7 +1285,7 @@ impl App {
             let path = parts[from..].join(MAIN_SEPARATOR_STR);
             let start = if from > 0 && !path.is_empty() { "…" } else { "" };
             p.layout_no_wrap(if from > 0 && path.is_empty() || from == 0 && (cfg!(windows) || root.is_relative()) { path } else { format!("{start}{MAIN_SEPARATOR_STR}{path}") }, FontId::proportional(12.0), colour::quiet())
-        }).find(|g| g.size().x <= right - TEXT);
+        }).find(|g| g.size().x <= right - 20.0 - TEXT);
         if let Some(g) = above {
             p.galley(pos2(TEXT, r.top() + 20.0), g, colour::quiet());
         }
@@ -1453,17 +1478,30 @@ impl eframe::App for App {
         if let Some(p) = dropped {
             self.take(&p, ctx);
         }
-        if let Some(mut songs) = self.reading.as_ref().and_then(|r| r.songs.try_recv().ok()) {
-            if songs.all {
-                self.reading = None;
+        if self.watch.as_ref().is_some_and(Watch::changed) {
+            self.refresh(ctx);
+        }
+        let read = self.reading.as_ref().and_then(|r| r.songs.try_recv().ok());
+        let whole = read.as_ref().is_some_and(|s| s.as_ref().is_none_or(|s| s.all));
+        if whole {
+            self.reading = None;
+        }
+        if let Some(None) = read {
+            if self.then_play {
+                self.say(ctx, text::NO_FOLDER.to_owned());
             }
+            // It may come back.
+            self.keep_watch(ctx);
+        }
+        if let Some(Some(mut songs)) = read {
+            let same = songs.root == self.songs.root && songs.deep == self.songs.deep && !self.songs.files.is_empty();
             if self.then_play && !songs.files.is_empty() {
                 self.then_play = false;
                 (self.songs, self.list, self.reveal) = (songs, 0.0, true);
                 self.open(self.from(0, 1), ctx);
             } else if self.then_play && songs.all {
                 self.say(ctx, format!("{} {}", text::NO_SONGS, songs.root.display()));
-            } else if !self.then_play {
+            } else if !self.then_play && (songs.all || !same) {
                 if songs.root == self.songs.root {
                     songs.follow(&self.songs);
                 } else {
@@ -1474,6 +1512,9 @@ impl eframe::App for App {
                     self.songs.play(&l.path);
                 }
                 self.remember();
+            }
+            if whole {
+                self.keep_watch(ctx);
             }
         }
         while let Ok(m) = self.marks.1.try_recv() {
@@ -1490,6 +1531,9 @@ impl eframe::App for App {
         let key = |k| !typing && ctx.input(|i| i.key_pressed(k));
         if key(Key::Space) {
             self.toggle();
+        }
+        if ctx.input(|i| i.key_pressed(Key::F5)) {
+            self.refresh(ctx);
         }
         if let Some(i) = self.playing_now().filter(|_| key(Key::F)) {
             self.mark(i, ctx);
@@ -1521,7 +1565,7 @@ impl eframe::App for App {
         }
         // Once this song is under way, so that it does not get in the way of its beginning.
         if self.playing && self.loading.is_none() && self.next.is_none() && self.live.as_ref().is_ok_and(|l| l.state().time > 3.0) {
-            if let Some(paths) = self.songs.now.map(|i| self.from(i + 1, 1)).filter(|p| !p.is_empty()) {
+            if let Some(paths) = self.songs.beside(1).map(|i| self.from(i, 1)).filter(|p| !p.is_empty()) {
                 self.next = Some(Loading::files(paths, || {}));
             }
         }

@@ -6,8 +6,10 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Weak, mpsc};
+use std::time::{Duration, Instant, SystemTime};
 
 /// For the file dialog, where it can be told to show no others.
 #[cfg(windows)]
@@ -51,21 +53,76 @@ pub struct File {
     low: String,
 }
 
+/// What was found out about a file, and what it was like then. It is only read again when it has changed.
+#[derive(Clone)]
+struct Seen {
+    size: u64,
+    time: Option<SystemTime>,
+    format: Option<&'static str>,
+    print: Option<Print>,
+}
+
 /// The folders on the way to a song, in small letters and as they are.
 type Way = Arc<[(String, String)]>;
 type Found = (Way, File);
+type Known = HashMap<PathBuf, Seen>;
+
+/// A file in a folder, how long it is and when it was written.
+struct Entry {
+    way: Way,
+    path: PathBuf,
+    at: std::fs::DirEntry,
+    size: u64,
+    time: Option<SystemTime>,
+}
+
+/// All files in a folder, and with `deep` in all below it too, with a number that is another one as soon as a file comes,
+/// goes or changes. Nothing if the folder cannot be read or nobody waits for it any more.
+fn list(root: &Path, deep: bool, given_up: &dyn Fn() -> bool) -> Option<(Vec<Entry>, u64)> {
+    let mut files = Vec::new();
+    let mut folders = vec![root.to_path_buf()];
+    let mut state = 0u64;
+    while let Some(folder) = folders.pop() {
+        if given_up() {
+            return None;
+        }
+        let way: Way = folder.strip_prefix(root).unwrap_or(&folder).iter().map(|p| p.to_string_lossy()).map(|p| (p.to_lowercase(), p.into_owned())).collect();
+        // An empty path is where the program is.
+        let read = std::fs::read_dir(if folder.as_os_str().is_empty() { Path::new(".") } else { &folder });
+        if read.is_err() && folder == root {
+            return None;
+        }
+        for e in read.into_iter().flatten().flatten() {
+            // Links are not followed, so this comes to an end.
+            match e.file_type() {
+                Ok(t) if t.is_dir() => folders.extend(deep.then(|| folder.join(e.file_name()))),
+                Ok(t) if t.is_file() => {
+                    let about = e.metadata().ok();
+                    let (size, time) = (about.as_ref().map_or(0, |m| m.len()), about.and_then(|m| m.modified().ok()));
+                    let mut one = DefaultHasher::new();
+                    (&folder, e.file_name(), size, time).hash(&mut one);
+                    // The order in which they come says nothing.
+                    state = state.wrapping_add(one.finish());
+                    files.push(Entry { way: way.clone(), path: folder.join(e.file_name()), at: e, size, time });
+                }
+                _ => {}
+            }
+        }
+    }
+    Some((files, state))
+}
 
 /// Which of these are songs. Waiting for the disk takes the time, so many are asked for at once.
-fn check(files: &[(Way, std::fs::DirEntry)], loved: &Favourites, wanted: &Weak<()>) -> Vec<Found> {
+fn check(files: &[Entry], loved: &Favourites, known: &Known, wanted: &Weak<()>) -> Vec<(PathBuf, Seen, Way)> {
     let next = AtomicUsize::new(0);
     let look = || {
         let mut found = Vec::new();
-        while let Some((way, e)) = files.get(next.fetch_add(1, Relaxed)).filter(|_| wanted.strong_count() > 0) {
-            if let Some(format) = format(e) {
-                let (path, size) = (e.path(), e.metadata().map_or(0, |m| m.len()));
-                let print = if elsewhere(e) { None } else { loved.look(&path, size) };
-                found.push((way.clone(), File { path, format, size, print, low: e.file_name().to_string_lossy().to_lowercase() }));
-            }
+        while let Some(e) = files.get(next.fetch_add(1, Relaxed)).filter(|_| wanted.strong_count() > 0) {
+            let (path, size, time) = (e.path.clone(), e.size, e.time);
+            let before = known.get(&path).filter(|s| s.size == size && s.time == time && time.is_some());
+            let format = before.map_or_else(|| format(&e.at), |s| s.format);
+            let print = before.and_then(|s| s.print).or_else(|| if format.is_none() || elsewhere(&e.at) { None } else { loved.look(&path, size) });
+            found.push((path, Seen { size, time, format, print }, e.way.clone()));
         }
         found
     };
@@ -146,33 +203,33 @@ pub struct Songs {
     pub all: bool,
     /// Whether those in the folders below are here too.
     pub deep: bool,
+    /// Where the song that plays was, if its file is gone: before this one.
+    gap: Option<usize>,
+    /// All that was looked at, and what the folder was like then.
+    seen: Arc<Known>,
+    state: u64,
 }
 
 impl Songs {
     /// The songs in a folder, and with `deep` in all below it too. Gives up when nobody waits for it any more.
-    pub fn read(root: &Path, deep: bool, loved: &Favourites, wanted: &Weak<()>, early: impl FnOnce(Self)) -> Self {
-        let mut files: Vec<(Way, std::fs::DirEntry)> = Vec::new();
-        let mut folders = vec![root.to_path_buf()];
-        let given_up = || wanted.strong_count() == 0;
-        while let Some(folder) = folders.pop().filter(|_| !given_up()) {
-            let way: Way = folder.strip_prefix(root).unwrap_or(&folder).iter().map(|p| p.to_string_lossy()).map(|p| (p.to_lowercase(), p.into_owned())).collect();
-            for e in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
-                // Links are not followed, so this comes to an end.
-                match e.file_type() {
-                    Ok(t) if t.is_dir() => folders.extend(deep.then(|| e.path())),
-                    Ok(t) if t.is_file() => files.push((way.clone(), e)),
-                    _ => {}
-                }
-            }
-        }
+    /// Nothing if the folder cannot be read. `known` is what was found there before.
+    fn read(root: &Path, deep: bool, loved: &Favourites, known: &Known, wanted: &Weak<()>, early: impl FnOnce(Self)) -> Option<Self> {
+        let (files, state) = list(root, deep, &|| wanted.strong_count() == 0)?;
         // Those with the right names come first, so that one can listen while the rest is looked at.
-        let (likely, rest): (Vec<_>, Vec<_>) = files.into_iter().partition(|(_, e)| typed(&e.file_name().to_string_lossy()).is_some());
-        let mut found = check(&likely, loved, wanted);
+        let (likely, rest): (Vec<_>, Vec<_>) = files.into_iter().partition(|e| typed(&e.at.file_name().to_string_lossy()).is_some());
+        let songs = |all: &[(PathBuf, Seen, Way)]| -> Vec<Found> {
+            all.iter().filter_map(|(path, s, way)| {
+                let low = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+                Some((way.clone(), File { path: path.clone(), format: s.format?, size: s.size, print: s.print, low }))
+            }).collect()
+        };
+        let mut all = check(&likely, loved, known, wanted);
         if !rest.is_empty() {
-            early(Self { deep, ..Self::sorted(root, found.clone(), false) });
-            found.extend(check(&rest, loved, wanted));
+            early(Self { deep, ..Self::sorted(root, songs(&all), false) });
+            all.extend(check(&rest, loved, known, wanted));
         }
-        Self { deep, ..Self::sorted(root, found, true) }
+        let found = songs(&all);
+        Some(Self { deep, state, seen: Arc::new(all.into_iter().map(|(p, s, _)| (p, s)).collect()), ..Self::sorted(root, found, true) })
     }
 
     fn sorted(root: &Path, mut found: Vec<Found>, all: bool) -> Self {
@@ -228,6 +285,12 @@ impl Songs {
         for f in &mut self.folders {
             f.open = was.get(&*f.low).copied().unwrap_or(f.open);
         }
+        // What plays may be gone. The next one is then the one that came after it.
+        let after = before.now.map(|i| i + 1).or(before.gap);
+        if let Some(i) = after.filter(|_| before.now.is_none_or(|i| !self.files.iter().any(|f| f.path == before.files[i].path))) {
+            let at: HashMap<&Path, usize> = self.files.iter().enumerate().map(|(i, f)| (&*f.path, i)).collect();
+            self.gap = Some(before.files[i..].iter().find_map(|f| at.get(&*f.path).copied()).unwrap_or(self.files.len()));
+        }
         // Marked while this one was being read.
         let known: HashMap<&Path, Print> = before.files.iter().filter_map(|f| Some((&*f.path, f.print?))).collect();
         self.files.iter_mut().filter(|_| !known.is_empty()).for_each(|f| f.print = f.print.or_else(|| known.get(&*f.path).copied()));
@@ -235,12 +298,21 @@ impl Songs {
 
     /// Reads on its own thread, for a folder can hold very much. Dropping what comes back stops it.
     pub fn look(root: PathBuf, deep: bool, loved: Favourites, news: impl Fn() + Send + 'static) -> Reading {
+        Self::start(root, deep, loved, Arc::default(), news)
+    }
+
+    /// The same folder once more. Only what is new there takes time.
+    pub fn again(&self, loved: Favourites, news: impl Fn() + Send + 'static) -> Reading {
+        Self::start(self.root.clone(), self.deep, loved, self.seen.clone(), news)
+    }
+
+    fn start(root: PathBuf, deep: bool, loved: Favourites, known: Arc<Known>, news: impl Fn() + Send + 'static) -> Reading {
         let (send, songs) = mpsc::channel();
         let wanted = Arc::new(());
         let weak = Arc::downgrade(&wanted);
         std::thread::spawn(move || {
-            let songs = Self::read(&root, deep, &loved, &weak, |songs| {
-                let _ = send.send(songs);
+            let songs = Self::read(&root, deep, &loved, &known, &weak, |songs| {
+                let _ = send.send(Some(songs));
                 news();
             });
             let _ = send.send(songs);
@@ -253,9 +325,20 @@ impl Songs {
     pub fn play(&mut self, path: &Path) -> bool {
         self.now = self.files.iter().position(|f| f.path == path);
         if let Some(i) = self.now {
+            self.gap = None;
             self.folders.iter_mut().filter(|f| f.files.contains(&i)).for_each(|f| f.open = true);
         }
         self.now.is_some()
+    }
+
+    /// Whether there is a folder at all. It may have lost its songs.
+    pub fn is_open(&self) -> bool {
+        !self.files.is_empty() || !self.root.as_os_str().is_empty()
+    }
+
+    /// The one after the one that plays, or with -1 the one before.
+    pub fn beside(&self, by: isize) -> Option<usize> {
+        self.now.and_then(|i| i.checked_add_signed(by)).or_else(|| self.gap.filter(|_| self.now.is_none())?.checked_add_signed(by.min(0)))
     }
 
     /// Whether this kind of song is wanted now.
@@ -380,9 +463,66 @@ fn joined(all: Vec<Folder>) -> Vec<Folder> {
     kept
 }
 
+/// The songs, or nothing if the folder cannot be read.
 pub struct Reading {
-    pub songs: mpsc::Receiver<Songs>,
+    pub songs: mpsc::Receiver<Option<Songs>>,
     _wanted: Arc<()>,
+}
+
+/// Notices when files come and go in the folder that is open. It looks itself now and then, for a drive somewhere on the
+/// network does not always tell. Dropping it stops it.
+pub struct Watch {
+    news: mpsc::Receiver<()>,
+    _stop: mpsc::Sender<()>,
+}
+
+/// How often to look, at least and at most. A folder that takes long to look through is left alone for longer.
+const OFTEN: Duration = Duration::from_secs(2);
+const SELDOM: Duration = Duration::from_secs(300);
+const REST: u32 = 25;
+/// Files that are being copied go on changing. This long it waits for the end of that before it tells anyway.
+const RESTLESS: Duration = Duration::from_secs(8);
+
+impl Watch {
+    pub fn new(s: &Songs, news: impl Fn() + Send + 'static) -> Self {
+        Self::every(OFTEN, s, news)
+    }
+
+    fn every(often: Duration, s: &Songs, news: impl Fn() + Send + 'static) -> Self {
+        let ((tell, told), (stop, stopped)) = (mpsc::channel(), mpsc::channel::<()>());
+        let (root, deep, state) = (s.root.clone(), s.deep, s.state);
+        std::thread::spawn(move || {
+            wavelodia::urgent::give_way();
+            let mut pause = often;
+            let mut other: Option<(u64, Instant)> = None;
+            let over = |r: Result<(), mpsc::TryRecvError>| matches!(r, Err(mpsc::TryRecvError::Disconnected));
+            while matches!(stopped.recv_timeout(pause), Err(mpsc::RecvTimeoutError::Timeout)) {
+                let begun = Instant::now();
+                // A drive that is away for a while is no reason to empty the list.
+                let now = list(&root, deep, &|| over(stopped.try_recv())).map(|l| l.1);
+                pause = (begun.elapsed() * REST).clamp(often, SELDOM.max(often));
+                match (now, other) {
+                    (Some(now), Some((before, since))) if now != state && (now == before || since.elapsed() > RESTLESS) => {
+                        let _ = tell.send(());
+                        news();
+                        return;
+                    }
+                    (Some(now), _) if now != state => {
+                        other = Some((now, other.map_or(begun, |o| o.1)));
+                        pause = pause.min(often / 2);
+                    }
+                    (Some(_), _) => other = None,
+                    (None, _) => {}
+                }
+            }
+        });
+        Self { news: told, _stop: stop }
+    }
+
+    /// Whether something is different now. It says so once.
+    pub fn changed(&self) -> bool {
+        self.news.try_recv().is_ok()
+    }
 }
 
 #[cfg(test)]
@@ -407,7 +547,7 @@ mod tests {
 
     fn all(root: &Path, deep: bool, loved: &Favourites) -> Songs {
         let wanted = Arc::new(());
-        Songs::read(root, deep, loved, &Arc::downgrade(&wanted), |_| {})
+        Songs::read(root, deep, loved, &Known::new(), &Arc::downgrade(&wanted), |_| {}).unwrap()
     }
 
     fn rows(s: &Songs, tunes: usize) -> Vec<Row> {
@@ -522,15 +662,87 @@ mod tests {
     #[test]
     fn stops_looking_when_nobody_waits() {
         let root = folder();
-        assert!(Songs::read(&root, true, &Favourites::default(), &Weak::new(), |_| {}).files.is_empty());
+        assert!(Songs::read(&root, true, &Favourites::default(), &Known::new(), &Weak::new(), |_| {}).is_none());
         let reading = Songs::look(root.clone(), true, Favourites::default(), || {});
         // First those with the right names, then the others too.
-        let (mut first, mut all) = (reading.songs.recv().unwrap(), reading.songs.recv().unwrap());
+        let (mut first, mut all) = (reading.songs.recv().unwrap().unwrap(), reading.songs.recv().unwrap().unwrap());
         assert_eq!(((first.files.len(), first.all), (all.files.len(), all.all)), ((8, false), (9, true)));
         first.folders[0].open = false;
         first.find = "x".into();
         all.follow(&first);
         assert_eq!((all.folders[0].open, all.folders[1].open, all.find.as_str()), (false, true, "x"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The same folder again, as the window does it.
+    fn again(s: &Songs) -> Option<Songs> {
+        let reading = s.again(Favourites::default(), || {});
+        let mut new = std::iter::from_fn(|| reading.songs.recv().ok()).last()??;
+        assert!(new.all);
+        new.follow(s);
+        Some(new)
+    }
+
+    #[test]
+    fn files_that_come_and_go_are_noticed() {
+        let root = folder();
+        let mut s = all(&root, true, &Favourites::default());
+        let quick = Duration::from_millis(20);
+        let watch = |s: &Songs| Watch::every(quick, s, || {});
+        let told = |w: &Watch| (0..500).any(|_| { std::thread::sleep(quick / 2); w.changed() });
+        // Nothing happens, so nothing is told.
+        let w = watch(&s);
+        std::thread::sleep(quick * 15);
+        assert!(!w.changed());
+        s.folders.iter_mut().for_each(|f| f.open = false);
+        assert!(s.play(&root.join("beta").join("two.ml")));
+        s.folders[2].open = false;
+        std::fs::write(root.join("beta/new.ml"), b"MLEDMODL\0\0").unwrap();
+        assert!(told(&w) && !w.changed());
+        let mut s = again(&s).unwrap();
+        assert!(s.play(&root.join("beta").join("two.ml")));
+        assert_eq!((s.files.len(), s.name(s.now.unwrap()).into_owned(), s.beside(1).map(|i| s.name(i).into_owned())), (10, "two.ml".into(), Some("wrong.ahx".into())));
+        // What plays is taken away, and what came after it is next.
+        let w = watch(&s);
+        std::fs::remove_file(root.join("beta/two.ml")).unwrap();
+        std::fs::remove_file(root.join("beta/wrong.ahx")).unwrap();
+        assert!(told(&w));
+        let mut s = again(&s).unwrap();
+        assert!(!s.play(&root.join("beta").join("two.ml")));
+        assert_eq!([1, -1].map(|by| s.beside(by).map(|i| s.name(i).into_owned())), [Some("mdat.level 1".into()), Some("One.aon".into())]);
+        // The place is kept when more happens.
+        std::fs::write(root.join("Alpha/more.ml"), b"MLEDMODL\0\0").unwrap();
+        let mut s = again(&s).unwrap();
+        assert_eq!((s.now, s.beside(1).map(|i| s.name(i).into_owned())), (None, Some("mdat.level 1".into())));
+        assert!(s.play(&root.join("Zed.ahx")) && s.beside(1) == Some(s.files.len()));
+        // Another song under the same name.
+        let w = watch(&s);
+        std::fs::write(root.join("Zed.ahx"), b"AON4artofnoise").unwrap();
+        assert!(told(&w));
+        let s = again(&s).unwrap();
+        assert_eq!(s.title(s.files.len() - 1), ("Zed.ahx".into(), "AON"));
+        // A folder that is away tells nothing, and one that comes back as it was does not either.
+        let w = watch(&s);
+        let away = root.with_extension("away");
+        std::fs::rename(&root, &away).unwrap();
+        std::thread::sleep(quick * 15);
+        assert!(!w.changed() && again(&s).is_none());
+        std::fs::rename(&away, &root).unwrap();
+        std::thread::sleep(quick * 15);
+        assert!(!w.changed());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn only_what_is_new_is_read_again() {
+        let root = folder();
+        let mut s = all(&root, true, &Favourites::default());
+        // It would be another one if somebody read it.
+        let odd = root.join("Zed.ahx");
+        Arc::make_mut(&mut s.seen).get_mut(&odd).unwrap().format = Some("XM");
+        let new = again(&s).unwrap();
+        assert_eq!(new.files.iter().find(|f| f.path == odd).unwrap().format, "XM");
+        assert_eq!((new.files.len(), new.state), (s.files.len(), s.state));
         std::fs::remove_dir_all(root).unwrap();
     }
 }

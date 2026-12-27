@@ -56,7 +56,8 @@ It looks inside the files and does not rely on their names. Songs are best found
 **Open something.** Start `wavelodia-gui` and drop a song or a whole folder on the window, or press **Open**. A folder is played
 with everything below it, and the list shows its folders as a tree. The folder you are in stays at the top while you scroll.
 **Find** above a long list searches it, and the buttons below show only some formats, or only your favourites. The list's right
-edge can be dragged. Next time the program opens the same folder and song again, and waits until you press Play.
+edge can be dragged. Files that come or go while the program is open come and go in the list too; F5 or the round arrow looks
+again at once. Next time the program opens the same folder and song again, and waits until you press Play.
 
 **Favourites.** Click the star beside a song, or press F. The program knows the song by what is in the file, so it is still a
 favourite when you move it, rename it or find it in another folder. They are kept in `favourites.txt`, beside your presets.
