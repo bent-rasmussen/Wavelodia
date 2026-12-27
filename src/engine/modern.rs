@@ -14,6 +14,7 @@ use super::space::Spot;
 use super::stage::{self, Iron};
 use super::strand::{Curve, Strand};
 use super::strings::Strings;
+use super::struck::Struck;
 use super::variation::{Hits, Stroke, Variation, beginning};
 use super::walls::{Walls, reach};
 use super::written::{self, Echoes};
@@ -96,6 +97,20 @@ struct Voice {
     walls: Option<Walls>,
 }
 
+/// A drum that something else took the voice from, and that dies away beside it.
+struct Tail {
+    /// The voice it was played in.
+    at: usize,
+    voice: Voice,
+    /// The same drum is struck again, and it has only one skin.
+    over: bool,
+}
+
+/// So many drums may die away at the same time.
+const TAILS: usize = 6;
+/// With more voices than this the composer could have let a drum ring, and cut it off on purpose.
+const FEW_VOICES: usize = 8;
+
 /// What is the same for all voices, whoever makes them.
 struct Desk {
     curve: Arc<Curve>,
@@ -119,6 +134,8 @@ struct Desk {
     walls: bool,
     /// Where each instrument has its place, if it has one.
     chairs: Chairs,
+    /// Those that are drums though they have a pitch.
+    struck: Struck,
 }
 
 /// What some of the voices add to the sound.
@@ -153,6 +170,9 @@ impl Buses {
 
 pub struct Modern {
     voices: Vec<Voice>,
+    tails: Vec<Tail>,
+    /// Makes the voice that takes over from a drum, if they may die away.
+    another: Option<Box<dyn Fn(usize) -> Voice + Send>>,
     desk: Arc<Desk>,
     hands: Option<Hands>,
     hits: Option<Hits>,
@@ -198,20 +218,23 @@ impl Modern {
         let over = if enhanced { grade.oversample } else { 44_100u32.div_ceil(o.rate).next_power_of_two() as usize };
         let rate = f64::from(o.rate) * over as f64;
         let silence = silence();
-        Self {
-            voices: sides.iter().zip(DEPTHS.iter().cycle()).enumerate().map(|(c, (side, depth))| Voice {
-                tone: Tone { from: silence.clone(), to: silence.clone(), phases: [0.0, 0.33, 0.67], hz: 0.0 },
+        let ringing = enhanced && o.ringing && (1..=FEW_VOICES).contains(&sides.len());
+        let (o, kind, quiet) = (*o, grade.clone(), silence.clone());
+        let make = move |c: usize| {
+            let (side, depth) = (sides[c % sides.len()], DEPTHS[c % DEPTHS.len()]);
+            Voice {
+                tone: Tone { from: quiet.clone(), to: quiet.clone(), phases: [0.0, 0.33, 0.67], hz: 0.0 },
                 morph: 1.0,
                 strand: None,
                 speed: 0.0,
                 synth: None,
-                noise: std::array::from_fn(|_| Paula::new(rate, grade)),
+                noise: std::array::from_fn(|_| Paula::new(rate, &kind)),
                 noise_on: 0.0,
                 gain: 0.0,
                 pan: side * o.width,
                 spot: Spot::new(rate as f32, o.headphones, if enhanced { depth * o.depth } else { 0.0 }),
                 who: 0,
-                side: *side,
+                side,
                 moved: false,
                 attack: Attack::default(),
                 track: Default::default(),
@@ -222,7 +245,12 @@ impl Modern {
                 variation: None,
                 hit: None,
                 walls: (enhanced && o.placed && o.room > 0.0).then(|| Walls::new(rate, o.headphones, side * o.width, depth * o.depth)),
-            }).collect(),
+            }
+        };
+        Self {
+            voices: (0..sides.len()).map(&make).collect(),
+            tails: Vec::new(),
+            another: ringing.then(|| Box::new(make) as _),
             desk: Arc::new(Desk {
                 curve: Curve::shared(grade),
                 care: grade.care,
@@ -240,6 +268,7 @@ impl Modern {
                 pace: Pace::new(rate as f32),
                 walls: enhanced && o.placed && o.room > 0.0,
                 chairs: if enhanced { o.chairs } else { Chairs::default() },
+                struck: o.struck,
             }),
             late: Default::default(),
             hands: None,
@@ -270,6 +299,27 @@ impl Modern {
         self
     }
 
+    /// Drums whose voice is taken by something else move over, and die away there.
+    fn let_ring(&mut self, voices: &mut [Voice], notes: &[Option<Note>]) {
+        let Some(another) = &self.another else { return };
+        for (c, (v, note)) in voices.iter_mut().zip(notes).enumerate() {
+            let Some(note) = note.as_ref().filter(|n| n.start) else { continue };
+            self.tails.iter_mut().filter(|t| t.at == c && t.voice.who == note.who).for_each(|t| t.over = true);
+            // A note without a sound is how a composer stops one.
+            let taken = note.gain > 0.0 && v.gain > 0.0 && v.last.as_ref().is_some_and(|l| l.who != note.who && matches!(l.sound, Sound::Pcm { .. }));
+            let pitched = v.last.as_ref().is_some_and(|l| l.tone > 0.0);
+            let drum = |s: &Strand| s.dies_away(v.speed) && (!pitched || self.desk.struck.has(v.last.as_ref().map_or(0, |l| l.who)) && s.falls_fast(v.speed));
+            if !taken || self.tails.len() == TAILS || !v.strand.as_ref().is_some_and(drum) {
+                continue;
+            }
+            // What is still on its way in the echoes of the old one goes with the drum. The new one spreads its sound
+            // and moves the way this voice always does.
+            let mut new = another(c);
+            new.stands_like(v);
+            self.tails.push(Tail { at: c, voice: std::mem::replace(v, new), over: false });
+        }
+    }
+
     /// One tick of `n` frames; no notes is silence.
     pub fn tick(&mut self, notes: Vec<Option<Note>>, n: usize, out: &mut Vec<[f32; 2]>, scopes: &mut [Vec<f32>]) {
         let made = n * self.over;
@@ -295,6 +345,7 @@ impl Modern {
             }
             Some(last)
         })).collect();
+        self.let_ring(&mut voices, &notes);
         let echoes = self.echoes.as_mut().map(|e| e.hear(&notes, self.place));
         desk.seat(&mut voices, &notes, echoes.as_deref());
         if let Some(hits) = &mut self.hits {
@@ -305,7 +356,24 @@ impl Modern {
         }
         let played: Vec<f32> = notes.iter().flatten().filter(|n| n.gain > 0.05 && n.tone > 0.0).map(|n| n.tone).collect();
         // Who plays each voice that has something to play.
-        let who: Vec<usize> = notes.iter().enumerate().filter_map(|(c, n)| Some(n.as_ref()?.seat.map_or(c, |s| s.channel))).collect();
+        let mut who: Vec<usize> = notes.iter().enumerate().filter_map(|(c, n)| Some(n.as_ref()?.seat.map_or(c, |s| s.channel))).collect();
+        // Those that only die away come after the others.
+        let (mut notes, own) = (notes, voices.len());
+        let mut left = Vec::with_capacity(self.tails.len());
+        for t in self.tails.drain(..) {
+            let Some(mut note) = t.voice.last.clone() else { continue };
+            note.start = false;
+            if t.over {
+                note.gain = 0.0;
+            }
+            if let Sound::Pcm { now, then, .. } = &mut note.sound {
+                (*now, *then) = (None, None);
+            }
+            who.push(note.seat.map_or(t.at, |s| s.channel));
+            left.push(t.at);
+            voices.push(t.voice);
+            notes.push(Some(note));
+        }
         let mut plain = Vec::with_capacity(who.len());
         let time = self.time;
         // Where there is little to do, it takes longer to wake somebody up.
@@ -348,6 +416,11 @@ impl Modern {
                 }
             }
             self.voices = seats.into_iter().flatten().collect();
+        }
+        for (voice, at) in self.voices.split_off(own).into_iter().zip(left) {
+            if voice.gain > 0.0 && voice.strand.as_ref().is_some_and(|s| !s.is_over()) {
+                self.tails.push(Tail { at, voice, over: false });
+            }
         }
         let Buses { mut sum, mut send, mut wood, mut walls } = all;
         for (now, late) in walls.iter_mut().zip(&mut self.late) {
@@ -432,7 +505,7 @@ impl Modern {
         let desk = &self.desk;
         let made = n * self.over;
         self.time += made as f64 / desk.rate;
-        for v in &mut self.voices {
+        for v in self.voices.iter_mut().chain(self.tails.iter_mut().map(|t| &mut t.voice)) {
             let turns = v.tone.hz / desk.rate * made as f64;
             for (phase, ratio) in v.tone.phases.iter_mut().zip([1.0, desk.detune, 1.0 / desk.detune]) {
                 *phase = (*phase + turns * ratio).fract();
@@ -452,6 +525,14 @@ impl Modern {
         }
     }
 
+}
+
+impl Voice {
+    /// In the place where `old` is.
+    fn stands_like(&mut self, old: &Self) {
+        (self.who, self.side, self.pan, self.moved) = (old.who, old.side, old.pan, old.moved);
+        (self.spot.depth, self.spot.dull) = (old.spot.depth, old.spot.dull);
+    }
 }
 
 impl Desk {

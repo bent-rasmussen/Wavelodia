@@ -342,7 +342,7 @@ fn echoing() -> Song {
 /// The parts of Enhanced that can be chosen one by one do what they say, and nothing at all to the other modes.
 #[test]
 fn what_can_be_turned_off_is_for_enhanced_alone() {
-    let none = Options { movement: false, variation: false, placed: false, clean_loops: false, max_seconds: 3.0, ..Options::default() };
+    let none = Options { movement: false, variation: false, placed: false, clean_loops: false, ringing: false, max_seconds: 3.0, ..Options::default() };
     let songs = [song("demo.s3m"), clicking(), song("demo.mod"), echoing()];
     let chairs = super::analyse(&songs[2], 0).chairs;
     let written = super::analyse(&songs[3], 0).written;
@@ -366,6 +366,78 @@ fn what_can_be_turned_off_is_for_enhanced_alone() {
     };
     let (before, after) = (bend(false), bend(true));
     assert!(after < before * 0.4, "{before} {after}");
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Drum {
+    Hiss,
+    /// It grows louder again before it is over.
+    Swells,
+    /// It has a pitch, always the same.
+    Bell,
+    /// And it plays a melody.
+    Tune,
+}
+
+/// A module where a drum begins on every eighth row, and a tone takes its voice one row later if `taken`.
+fn drumming(taken: bool, drum: Drum) -> Song {
+    let mut b = vec![0u8; 20 + 31 * 30];
+    for (sample, words) in [[2000u16, 64, 0, 1], [1000, 24, 0, 1000]].into_iter().enumerate() {
+        for (i, w) in words.into_iter().enumerate() {
+            b[20 + 30 * sample + 22 + 2 * i..][..2].copy_from_slice(&w.to_be_bytes());
+        }
+    }
+    b.extend([1, 127]);
+    b.extend([0; 128]);
+    b.extend(b"M.K.");
+    let mut notes = [0u8; 1024];
+    let note = |period: u16, what: u8| [(period >> 8) as u8, period as u8, what, 0];
+    for (n, tune) in [428, 381, 340, 320, 428, 285, 254, 340].into_iter().enumerate() {
+        notes[n * 8 * 16..][..4].copy_from_slice(&note(if drum == Drum::Tune { tune } else { 428 }, 0x10));
+        if taken {
+            notes[(n * 8 + 1) * 16..][..4].copy_from_slice(&note(428, 0x20));
+        }
+    }
+    b.extend(notes);
+    let mut chance = 1u32;
+    b.extend((0..4000).map(|i| {
+        chance = chance.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let falls = (-f64::from(i) / 900.0).exp() + if drum == Drum::Swells && i > 2500 { 0.6 } else { 0.0 };
+        let sound = if matches!(drum, Drum::Hiss | Drum::Swells) { f64::from((chance >> 24) as u8 as i8) } else { (f64::from(i) * std::f64::consts::TAU / 4.6).sin() * 120.0 };
+        (if i < 2 { 0.0 } else { sound * falls.min(1.0) }) as i8 as u8
+    }));
+    b.extend((0..2000).map(|i| ((f64::from(i) * std::f64::consts::TAU / 40.0).sin() * 100.0) as i8 as u8));
+    Song::load(&b).unwrap()
+}
+
+/// A drum dies away in Enhanced though something else takes its voice, as loud as if nothing had. Only in Enhanced, only if
+/// it does die away, and only if that is wanted.
+#[test]
+fn drums_ring_out() {
+    let o = Options { movement: false, variation: false, placed: false, clean_loops: false, ringing: false, room: 0.0, max_seconds: 3.0, ..Options::default() };
+    let play = |song: &Song, mode, ringing| super::render(song, mode, &Options { ringing, ..o });
+    // The hiss while the tone is heard: a tenth of a second after it began, and for as long.
+    let hiss = |x: &[[f32; 2]]| {
+        let power = |from: usize| x[from + 10_560..from + 15_360].windows(3).map(|w| f64::from(w[0][0] - 2.0 * w[1][0] + w[2][0]).powi(2)).sum::<f64>();
+        10.0 * (0..3).map(|n| power(n * 46_080)).sum::<f64>().log10()
+    };
+    for drum in [Drum::Hiss, Drum::Bell] {
+        let song = drumming(true, drum);
+        let struck = super::analyse(&song, 0).struck;
+        for mode in [Mode::Original, Mode::Clean] {
+            assert!(play(&song, mode, true) == play(&song, mode, false), "{mode:?}");
+        }
+        let on = super::render(&song, Mode::Enhanced, &Options { ringing: true, struck, ..o });
+        let (off, on, alone) = (hiss(&play(&song, Mode::Enhanced, false)), hiss(&on), hiss(&play(&drumming(false, drum), Mode::Enhanced, false)));
+        println!("{off:.1} dB of treble without, {on:.1} with, {alone:.1} when nothing takes the voice");
+        assert!(on > off + 10.0 && (on - alone).abs() < 2.0, "{off} {on} {alone}");
+    }
+    // What grows louder again is none, and what plays a melody neither.
+    for drum in [Drum::Swells, Drum::Tune] {
+        let song = drumming(true, drum);
+        let struck = super::analyse(&song, 0).struck;
+        assert!(super::render(&song, Mode::Enhanced, &Options { ringing: true, struck, ..o }) == play(&song, Mode::Enhanced, false));
+    }
 }
 
 /// Jumping into a song sounds the same as having listened that far.

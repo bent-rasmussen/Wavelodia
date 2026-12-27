@@ -18,11 +18,12 @@ Begun on 23 December 2026. This says what has been tried, what was measured, and
 | Movement in long notes | Harmonics wander by 1.5 dB, loudness by 0.2 dB at most, pitch not at all | Kept as a switch, on, needs listening |
 | Repeated notes that differ a little | Exact repetitions from 41-96 % of the notes to 9-37 % in six songs, loudness within 0.1 dB | Kept as a switch, on, needs listening |
 | Clicks that stay clicks when they vary | The tail after a click from 11.5 dB more to 0.0, treble in 25 songs within 0.3 dB | Kept |
+| Drums that die away when their voice is taken | At both places in `enlighten vector` where a listener missed it, loudness within 0.1 dB | Kept as a switch, on, needs listening |
 | First echoes for the place of each voice | Two places have 12 % of their echoes in common, against all of them before | Kept as a switch, on, needs listening |
 | A fixed place for each instrument | An instrument that takes over a voice has a place of its own in 70-99 % of the cases, against none before, loudness within 0.5 dB | Kept as a switch, on, needs a blind test |
 | Echoes that the composer wrote stand further back | 7-38 % of the notes in seven songs, none in six others, loudness within 0.04 dB | Kept as a switch, on, needs listening |
 | Clicks out of loops | The sharpest bend at a bad seam from 1.66 to 0.03 | Kept as a switch, on |
-| Notes that ring on where the Amiga had no voice left | The best rule is right in 73-81 % of the cuts it chooses, but that is 4 notes in a minute | Not built |
+| Notes that ring on where the Amiga had no voice left | The best rule is right in 73-81 % of the cuts it chooses, but that is 4 notes in a minute | Built for drums alone |
 | Guessing the tops of clipped samples | 1.4-3.7 dB closer in the middle sample, up to 20 dB further off in the worst 5 % | Not built |
 | Voices that make room for each other | 0.3-0.8 % more is heard, on paper | Dropped |
 | The Atari ST's sound chip | Every pitch and volume as the original player in 13 songs | Kept |
@@ -298,6 +299,16 @@ What the final rule finds, and what the switch does to 10 seconds of the song:
 | `unatco` | 644 | 1677 | 2 | −0.03 dB |
 
 It finds none in `stardust memories`, `testlast`, `solar wind`, `jesus stole my jelly beans`, `blue mazda 323` and `cybernoid2`. The width of the stereo picture is the same with and without. *Kept as a switch, on. Needs listening.*
+
+**Drums that die away** (`let_ring` in `src/engine/modern.rs`, `src/engine/struck.rs`). A listener missed the end of a cymbal in `enlighten vector`, and OpenMPT cuts it at the same places: the composer had four voices, and something else took that one. Now a drum moves over and dies away beside the new sound. Nothing else does, for a chord that rings on may rub against the next.
+
+- **What is a drum.** Either it has no pitch, or it is struck at least 8 times at the same one or two pitches (90 % of the strokes) and is 12 dB softer within a quarter of a second. Among 81 Amiga songs the second rule finds 115 sounds in 56 songs, nearly all of them drums. Guitar chords stay out, since they do not fall that fast.
+- **What is left must only die away.** Speech and drum loops grow louder again and are cut as before, and so is what would ring for more than 2 seconds. A new stroke on the same drum ends the old one, as on a real drum.
+- **Only in songs of up to 8 voices.** With more, a composer had room.
+- **Measured** in 60 seconds of `enlighten vector`: 6 places, among them the two that the listener named, 0.1 dB louder in all. In the first 20 seconds of 25 songs four had such places, 1 to 8 of them, none got more than 0.04 dB louder, and the treble stayed. Before a drum with a pitch counted as one, neither of the two places rang.
+- **Tried on the way:** to let the new sound use a spare voice. It then stood and moved as another voice did, and the whole song was 12 dB off. The new sound now gets a fresh voice with its own channel's place and movement.
+
+*Kept as a switch, on. Whether it sounds right has to be judged by ear.*
 
 **Clicks where loops are joined** (`src/engine/restore.rs`). In 10 ProTracker songs, 6 of 48 loops of more than 1000 points had a jump of more than 4 times what is usual in that sample. The last 64 points of such a loop now turn into what comes before its beginning, as loud on the way as at both ends. Loops without a click are not touched, and neither are short ones, where what is sharp belongs to the tone. *Kept as a switch. A small gain, in few songs.*
 
@@ -633,7 +644,7 @@ These were found on 26 December 2026, and all of them are to be tried, about in 
 
      The middle song of 25, for each of the three ways. Each way has songs where it goes much worse. Eleven clues weighed together, learned from the other songs, did no better: right in 67-83 % when 15 % were chosen.
    - **What it comes to.** The best rule is right in three or four of five, but in the ten Amiga songs it touches 0.5 % of the notes in the middle song, about 4 in a minute, and none at all in one. The loose ones reach 7 %, and are wrong nearly half of the time.
-   - **What the test cannot say.** It calls a note wrong if it rings on where the song with many voices stopped it. The tail of a drum that rings on may well sound fine all the same, and only ears can tell. *Not built: much work for a few notes a minute.*
+   - **What the test cannot say.** It calls a note wrong if it rings on where the song with many voices stopped it. The tail of a drum that rings on may well sound fine all the same, and only ears can tell. *Not built for all notes: much work for a few of them a minute. Built for drums on 27 December, see part 5.*
 2. **A place for each instrument.** *Built on the same day, as the switch Fixed places; see part 4.*
 3. **Echoes made by hand.** *Built on the same day, as the switch Written echoes; see part 5.* 14 % of the notes repeat one from at most 12 rows before, at 70 % of its volume or less. Many of them are echoes that the composer wrote note by note. They could stand further back and be duller, as echoes are. *Risk:* taking an ordinary soft stroke for an echo, above all in drums.
 4. **Peaks that were clipped.** *Tried on the same day, and not built.* Of 187 samples, 32 % have three points in a row at the limit, and 14 % have that for more than 0.5 % of their length. The missing tops can be guessed from the rest, and the methods [have been compared](https://arxiv.org/abs/2007.07663v2). It would help loudly mastered recordings too. *Risk:* square waves are meant to be flat and must be left alone.

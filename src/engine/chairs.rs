@@ -365,7 +365,7 @@ mod tests {
             if song.recorded() || !name.starts_with("demo") && !name.starts_with("torture1") {
                 continue;
             }
-            let (_, c, _) = super::super::listen(&song, 0, 20.0);
+            let (_, c, ..) = super::super::listen(&song, 0, 20.0);
             for c in c.all() {
                 assert!(c.side.abs() <= WIDEST && (NEAREST..=FARTHEST).contains(&c.depth), "{name}: {c:?}");
             }

@@ -150,6 +150,33 @@ impl Strand {
         self.at >= self.now.len && self.then.as_ref().is_none_or(|s| s.len == 0)
     }
 
+    /// Whether what is left of it only dies away, as a drum does. `speed` is how many points are heard in a second. Speech
+    /// and a beat with several strokes grow louder again, and a loop goes on for ever.
+    pub fn dies_away(&self, speed: f64) -> bool {
+        const LONGEST: f64 = 2.0;
+        let part = |s: &Stretch| s.data.get(s.start..s.start + s.len).unwrap_or_default().to_vec();
+        if self.is_over() || self.then.as_ref().is_some_and(|s| part(s).iter().any(|v| v.abs() > 0.01)) {
+            return false;
+        }
+        let Some(left) = self.now.data.get(self.now.start + self.at..self.now.start + self.now.len).filter(|l| l.len() as f64 <= speed * LONGEST) else { return false };
+        // A fiftieth of a second at a time, and hiss may go up and down a little.
+        let mut least = f32::MAX;
+        left.chunks((speed / 50.0) as usize + 8).all(|x| {
+            let loud = (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+            let falls = loud <= least * 1.6 + 0.004;
+            least = least.min(loud);
+            falls
+        })
+    }
+
+    /// Whether it is 12 dB softer a quarter of a second after it was loudest, as drums are, and chords are not.
+    pub fn falls_fast(&self, speed: f64) -> bool {
+        let block = (speed / 50.0) as usize + 8;
+        let loud: Vec<f32> = self.now.data.get(self.now.start..self.now.start + self.now.len).unwrap_or_default().chunks(block).map(|x| x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).collect();
+        let (top, most) = loud.iter().enumerate().fold((0, 0.0), |m, (i, l)| if *l > m.1 { (i, *l) } else { m });
+        loud.iter().skip(top + 1).take(12).any(|l| *l < most / 16.0)
+    }
+
     /// How many points it repeats, if it has got as far as its loop.
     pub fn turns(&self) -> Option<usize> {
         let next = self.then.as_ref()?;
@@ -201,6 +228,33 @@ impl Strand {
 mod tests {
     use super::*;
     use std::f64::consts::{PI, TAU};
+
+    #[test]
+    fn a_drum_dies_away_and_speech_does_not() {
+        let mut chance = 1u32;
+        let mut hiss = |len: usize, loud: &dyn Fn(f64) -> f64| -> Arc<[f32]> {
+            (0..len).map(|i| {
+                chance = chance.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (f64::from(chance) / f64::from(u32::MAX) - 0.5) as f32 * loud(i as f64 / 8000.0) as f32
+            }).collect()
+        };
+        let curve = Curve::new(32, Care::Usual);
+        let dies = |data: &Arc<[f32]>, from: usize, then: Option<Stretch>| {
+            let now = Stretch { data: data.clone(), start: from, len: data.len() - from };
+            Strand::new(now, then, &curve, 0.2, 0.0).dies_away(8000.0)
+        };
+        let drum = hiss(6000, &|t| (-t * 8.0).exp());
+        assert!((0..5500).step_by(500).all(|from| dies(&drum, from, None)));
+        assert!(!dies(&drum, 0, Some(Stretch { data: drum.clone(), start: 0, len: 2000 })), "a loop");
+        let quiet: Arc<[f32]> = vec![0.0; 2].into();
+        assert!(dies(&drum, 0, Some(Stretch { data: quiet, start: 0, len: 2 })), "the silence that ProTracker goes round in");
+        let twice = hiss(6000, &|t| (-(t % 0.3) * 12.0).exp());
+        assert!(!dies(&twice, 0, None) && dies(&twice, 4900, None), "two strokes, and the last of them");
+        assert!(!dies(&hiss(17_000, &|_| 1.0), 0, None), "too long for a drum");
+        let falls = |data: &Arc<[f32]>| Strand::new(Stretch { data: data.clone(), start: 0, len: data.len() }, None, &curve, 0.2, 0.0).falls_fast(8000.0);
+        assert!(falls(&drum) && !falls(&hiss(6000, &|t| (-t * 3.0).exp())) && !falls(&hiss(6000, &|_| 1.0)) && !falls(&hiss(100, &|_| 1.0)) && !falls(&hiss(0, &|_| 1.0)));
+        assert!(falls(&hiss(6000, &|t| (t * 10.0).min(1.0) * (-(t - 0.1).max(0.0) * 8.0).exp())), "it may take a moment to begin");
+    }
 
     /// Plays a sine of `f` cycles per sample at `step`, and gives what was lost of it and the noise beside it, in dB.
     fn sine(taps: usize, care: Care, f: f64, step: f64) -> (f64, f64) {

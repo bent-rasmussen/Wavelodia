@@ -15,12 +15,13 @@ const fn part(key: &'static str, (name, hint): (&'static str, &'static str), wor
     Part { key, name, hint, works }
 }
 
-pub const PARTS: [Part; 8] = [
+pub const PARTS: [Part; 9] = [
     part("balance", text::BALANCE, [true; 2]),
     part("movement", text::MOVEMENT, [true, false]),
     part("varied hits", text::VARIED_HITS, [true, false]),
     part("placed echoes", text::PLACED_ECHOES, [true, false]),
     part("written echoes", text::WRITTEN_ECHOES, [true, false]),
+    part("ringing drums", text::RINGING_DRUMS, [true, false]),
     part("fixed places", text::FIXED_PLACES, [true, false]),
     part("clean loops", text::CLEAN_LOOPS, [true, false]),
     part("new treble", text::TREBLE, [false, true]),
@@ -38,9 +39,9 @@ impl Default for Better {
 
 impl Better {
     pub fn on(self, o: Options, a: &Analysis) -> Options {
-        let [balance, movement, variation, placed, written, places, clean_loops, treble] = self.0;
+        let [balance, movement, variation, placed, written, ringing, places, clean_loops, treble] = self.0;
         let nothing = Options { tone: [0.0; 5], edge: [0.0; 2], chairs: Chairs::default(), written: Written::default(), ..o };
-        Options { chairs: if places { a.chairs } else { nothing.chairs }, written: if written { a.written } else { nothing.written }, tone: if balance { a.tone } else { nothing.tone }, edge: if treble { a.edge } else { nothing.edge }, movement, variation, placed, clean_loops, ..o }
+        Options { chairs: if places { a.chairs } else { nothing.chairs }, written: if written { a.written } else { nothing.written }, tone: if balance { a.tone } else { nothing.tone }, edge: if treble { a.edge } else { nothing.edge }, struck: a.struck, movement, variation, placed, ringing, clean_loops, ..o }
     }
 
     /// Why one of them does nothing to this kind of song, if so.
@@ -82,7 +83,7 @@ mod tests {
         for text in ["", "movement", "movement = maybe\n\n= off\n", "\u{0}==="] {
             assert_eq!(Better::read(text), Better::default());
         }
-        assert_eq!((Better::default().count(false), Better::default().count(true)), ((7, 7), (2, 2)));
+        assert_eq!((Better::default().count(false), Better::default().count(true)), ((8, 8), (2, 2)));
     }
 
     /// A module with one voice, where each note comes again three rows later and softer.
@@ -111,7 +112,7 @@ mod tests {
         assert!(!a.chairs.none() && !a.written.none());
         let told = |b: Better| {
             let o = b.on(Options::default(), &a);
-            [o.tone == a.tone, o.movement, o.variation, o.placed, o.written == a.written, o.chairs == a.chairs, o.clean_loops, o.edge == a.edge]
+            [o.tone == a.tone, o.movement, o.variation, o.placed, o.written == a.written, o.ringing, o.chairs == a.chairs, o.clean_loops, o.edge == a.edge]
         };
         assert_eq!(told(Better::default()), Better::default().0);
         for i in 0..PARTS.len() {

@@ -45,6 +45,8 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
                              not for recordings
   --written-echoes on|off    echoes that the composer wrote as softer notes stand further back, in enhanced, default on;
                              not for recordings
+  --ringing-drums on|off     drums die away by themselves when something else takes their voice, in enhanced, default on;
+                             only in songs of up to 8 voices
   --fixed-places on|off      each instrument has its own place in the room, whichever voice plays it, in enhanced,
                              default on; not for recordings
   --clean-loops on|off       takes out clicks where the loops of samples are joined, in enhanced, default on;
@@ -104,6 +106,7 @@ fn parse() -> Result<Args, Error> {
             "--placed-echoes" if matches!(value.as_str(), "on" | "off") => a.options.placed = value == "on",
             "--fixed-places" if matches!(value.as_str(), "on" | "off") => a.fixed_places = value == "on",
             "--written-echoes" if matches!(value.as_str(), "on" | "off") => a.written_echoes = value == "on",
+            "--ringing-drums" if matches!(value.as_str(), "on" | "off") => a.options.ringing = value == "on",
             "--clean-loops" if matches!(value.as_str(), "on" | "off") => a.options.clean_loops = value == "on",
             "--balance" if matches!(value.as_str(), "on" | "off") => a.balance = value == "on",
             "--treble" if matches!(value.as_str(), "on" | "off") => a.treble = value == "on",
@@ -158,6 +161,7 @@ fn run() -> Result<(), Error> {
     }
     a.options.level = analysis.level;
     a.options.tuned = analysis.tuned;
+    a.options.struck = analysis.struck;
     if a.fixed_places {
         a.options.chairs = analysis.chairs;
     }

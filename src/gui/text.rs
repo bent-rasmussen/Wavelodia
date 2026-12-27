@@ -61,6 +61,7 @@ pub const MOVEMENT: (&str, &str) = ("Movement", "Long notes that stand still slo
 pub const VARIED_HITS: (&str, &str) = ("Varied hits", "Repeated notes and drums differ a little, as played by hand");
 pub const PLACED_ECHOES: (&str, &str) = ("Placed echoes", "Each voice has the echoes of its own place in the room");
 pub const WRITTEN_ECHOES: (&str, &str) = ("Written echoes", "Echoes written as softer notes stand further back");
+pub const RINGING_DRUMS: (&str, &str) = ("Ringing drums", "Drums die away when a note takes their voice");
 pub const FIXED_PLACES: (&str, &str) = ("Fixed places", "Each instrument has its own place in the room");
 pub const CLEAN_LOOPS: (&str, &str) = ("Clean loops", "Takes out clicks where the loops of samples are joined");
 pub const TREBLE: (&str, &str) = ("New treble", "Grows a new top on recordings that lost theirs, as MP3 does");

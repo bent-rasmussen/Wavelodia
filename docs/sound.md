@@ -46,6 +46,7 @@ does anything in Original and Clean.
 | Varied hits | A sample is the same every time, and no stroke on a drum is. A note that is repeated gets a slightly different colour, with habits like those of a player. Its time, pitch and loudness stay as the composer wrote them. Turn it off if you like the machine to be a machine | `--varied-hits` |
 | Placed echoes | The first echoes from the walls are worked out for the place of each voice, and not once for all of them | `--placed-echoes` |
 | Written echoes | The Amiga had no echo, so composers wrote their own: the same notes again a few rows later, softer. They came from the same spot as the melody and just as clear. With this, the song is looked through first, and those notes stand further back, duller and with more of the room. Notes that are only played softly are left alone, and so are drums | `--written-echoes` |
+| Ringing drums | On the Amiga a new note ends the one before it in that voice, and that often cuts the end off a cymbal or a drum. With this, a drum dies away by itself when something else takes its voice. Only drums, and only in songs with up to 8 voices | `--ringing-drums` |
 | Fixed places | On the Amiga a voice has a place and an instrument has not, so a drum and a melody that take turns in a voice stand on the same spot. With this, the song is looked through first, and each instrument gets a place of its own near where the composer had it: bass nearer to the middle, drums and short notes nearer to you. Chords and echoes that the composer spread between left and right stay there. In Impulse Tracker, FastTracker 2 and Scream Tracker 3 songs only the distance changes, and in songs for the Atari ST and for the AdLib card nothing does. It changes the composer's stereo a little; turn it off if you want that as it was | `--fixed-places` |
 | Clean loops | Takes out the click where the end of a looped sample does not meet its beginning. Few samples have one | `--clean-loops` |
 | New treble | For recordings only; see below | `--treble` |
@@ -90,7 +91,7 @@ If a file holds several tunes, they are listed below it.
 ## Recordings
 
 A WAV, FLAC, MP3 or OGG has no separate voices, so the knobs work on all of it at once. Depth, Body, Strings, Movement,
-Varied hits, Placed echoes, Written echoes, Fixed places and Clean loops are off.
+Varied hits, Placed echoes, Written echoes, Ringing drums, Fixed places and Clean loops are off.
 
 - **Original** is the recording as it is. While you listen, all three modes are brought to the same loudness, so a loud
   recording plays softer than elsewhere, and the sample rate follows the sound card. Exported **unchanged**, nothing is

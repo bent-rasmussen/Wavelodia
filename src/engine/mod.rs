@@ -38,6 +38,7 @@ mod strings;
 mod tracker_front;
 mod variation;
 mod walls;
+pub mod struck;
 pub mod written;
 mod ym_front;
 
@@ -60,6 +61,7 @@ use front::{Front, Regs};
 use modern::Modern;
 use paula::{Exact, Paula};
 use recording::Recording;
+use struck::Struck;
 use written::Written;
 
 pub const PAULA_HZ: f64 = ahx::PAULA_HZ;
@@ -107,6 +109,7 @@ pub enum Quality {
 }
 
 /// The numbers behind a quality.
+#[derive(Clone)]
 pub struct Grade {
     step_taps: usize,
     curve_taps: usize,
@@ -187,6 +190,10 @@ pub struct Options {
     pub chairs: Chairs,
     /// Echoes that the composer wrote note by note stand further back in `Enhanced`; see `analyse`.
     pub written: Written,
+    /// Drums die away by themselves in `Enhanced` when something else takes their voice.
+    pub ringing: bool,
+    /// Who is a drum though it has a pitch, as `analyse` found. Those ring on too.
+    pub struck: Struck,
     /// Samples that click where their loops are joined are mended in `Enhanced`.
     pub clean_loops: bool,
     /// Correction of the song's balance in `Enhanced`, in dB from bass to treble; see `analyse`.
@@ -205,7 +212,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), clean_loops: true, tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false }
+        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), ringing: true, struck: Struck::default(), clean_loops: true, tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false }
     }
 }
 
@@ -649,6 +656,8 @@ pub struct Analysis {
     pub chairs: Chairs,
     /// For `Options::written`.
     pub written: Written,
+    /// For `Options::struck`.
+    pub struck: Struck,
 }
 
 /// How much of a song is listened to for that, and in how many parts at the same time.
@@ -698,18 +707,20 @@ pub fn measure(song: &Song, subsong: usize) -> (f64, Analysis) {
             gain = gain.min(0.9 / peak).max(1.0);
         }
     }
-    let (tuned, chairs, written) = if song.recorded() { ([0.0; STRINGS], Chairs::default(), Written::default()) } else { listen(song, subsong, seconds.min(600.0)) };
+    let (tuned, chairs, written, struck) = if song.recorded() { ([0.0; STRINGS], Chairs::default(), Written::default(), Struck::default()) } else { listen(song, subsong, seconds.min(600.0)) };
     let edge = match song {
         Song::Audio(s) => crown::edge(&parts, rate).filter(|e| crown::made_by_machine(e[0], s.rate as f32)).unwrap_or_default(),
         _ => [0.0; 2],
     };
-    (seconds, Analysis { gain, level, edge, tone, tuned, chairs, written })
+    (seconds, Analysis { gain, level, edge, tone, tuned, chairs, written, struck })
 }
 
-/// Goes through the notes of a song: which strings suit it, where its instruments should sit, and which notes are echoes.
-fn listen(song: &Song, subsong: usize, seconds: f64) -> ([f32; STRINGS], Chairs, Written) {
+/// Goes through the notes of a song: which strings suit it, where its instruments should sit, which notes are
+/// echoes, and who is a drum.
+fn listen(song: &Song, subsong: usize, seconds: f64) -> ([f32; STRINGS], Chairs, Written, Struck) {
     let mut front = front(song, Mode::Clean, &Quality::Live.grade(48_000).for_notes(), subsong, 0);
     let (mut tuner, mut usher, mut reader) = (strings::Tuner::default(), chairs::Usher::default(), written::Reader::default());
+    let mut counter = struck::Counter::default();
     let (mut clocks, sides) = (0, song.sides(subsong));
     front.hurry(true);
     while (clocks as f64) < seconds * front.clock() && front.loops() == 0 {
@@ -719,8 +730,9 @@ fn listen(song: &Song, subsong: usize, seconds: f64) -> ([f32; STRINGS], Chairs,
         tuner.hear(&notes, long);
         usher.hear(&notes, long, sides, &modern::DEPTHS);
         reader.hear(&notes, front.place());
+        counter.hear(&notes);
     }
-    (tuner.tune(), usher.seat(), reader.read())
+    (tuner.tune(), usher.seat(), reader.read(), counter.read())
 }
 
 /// Seconds until the song is over or starts again, at most `most` for one that might never. A recording knows.
