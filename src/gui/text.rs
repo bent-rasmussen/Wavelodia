@@ -64,6 +64,7 @@ pub const WRITTEN_ECHOES: (&str, &str) = ("Written echoes", "Echoes written as s
 pub const RINGING_DRUMS: (&str, &str) = ("Ringing drums", "Drums die away when a note takes their voice");
 pub const FIXED_PLACES: (&str, &str) = ("Fixed places", "Each instrument has its own place in the room");
 pub const CLEAN_LOOPS: (&str, &str) = ("Clean loops", "Takes out clicks where the loops of samples are joined");
+pub const LESS_HISS: (&str, &str) = ("Less hiss", "Turns down the hiss in sampled strings and choirs");
 pub const TREBLE: (&str, &str) = ("New treble", "Grows a new top on recordings that lost theirs, as MP3 does");
 pub const RECORDINGS_ONLY: &str = "Only for recordings: WAV, FLAC, MP3 and OGG";
 pub const HEADPHONES: &str = "Headphones";

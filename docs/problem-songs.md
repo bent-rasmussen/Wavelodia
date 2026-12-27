@@ -18,7 +18,7 @@ Most mistakes in Clean and Enhanced were found because somebody listened, or bec
 
 Two things that sound wrong and are not:
 
-- **Jogeir Liljedahl, `overture` (MOD)** hisses in the background in all modes. The hiss is in the looped sample itself. How it could be taken out is in part 9 of [techniques.md](techniques.md).
+- **Jogeir Liljedahl, `overture` (MOD)** hisses in the background in all modes. The hiss is in the looped sample itself. *Since then:* "Less hiss" in Enhanced turns it down when it is switched on; see "Hiss that goes round" in [techniques.md](techniques.md).
 - **Turrican 2 and Apidya (TFMX):** where the Amiga mixed several voices into one, those come about 30 ms later in Original than in Clean, as they did then.
 
 ## Check them again

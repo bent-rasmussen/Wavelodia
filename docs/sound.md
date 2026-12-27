@@ -36,7 +36,7 @@ colours the deepest bass.
 ## The enhancements
 
 These need no knob, only a choice. The button **Enhancements** opens a list where each is turned on and off by itself while the
-song plays. The choice is remembered, and files are made with the same. All are on from the beginning, and none
+song plays, and the button tells how many are on. The choice is remembered, and files are made with the same. All but Less hiss are on from the beginning, and none
 does anything in Original and Clean.
 
 | Enhancement | What it does | Command line |
@@ -49,6 +49,7 @@ does anything in Original and Clean.
 | Ringing drums | On the Amiga a new note ends the one before it in that voice, and that often cuts the end off a cymbal or a drum. With this, a drum dies away by itself when something else takes its voice. Only drums, and only in songs with up to 8 voices | `--ringing-drums` |
 | Fixed places | On the Amiga a voice has a place and an instrument has not, so a drum and a melody that take turns in a voice stand on the same spot. With this, the song is looked through first, and each instrument gets a place of its own near where the composer had it: bass nearer to the middle, drums and short notes nearer to you. Chords and echoes that the composer spread between left and right stay there. In Impulse Tracker, FastTracker 2 and Scream Tracker 3 songs only the distance changes, and in songs for the Atari ST and for the AdLib card nothing does. It changes the composer's stereo a little; turn it off if you want that as it was | `--fixed-places` |
 | Clean loops | Takes out the click where the end of a looped sample does not meet its beginning. Few samples have one | `--clean-loops` |
+| Less hiss | Many strings and choirs were sampled with hiss in them, and a loop repeats the same second of it for as long as the note lasts. With this, the hiss between the tones is turned down by up to 12 dB. Only in loops with clear tones, and never by so much that the treble goes with it. A flute's breath is hiss too and gets a little softer, so it is off until you turn it on | `--less-hiss` |
 | New treble | For recordings only; see below | `--treble` |
 
 ## The quality of files
@@ -91,7 +92,7 @@ If a file holds several tunes, they are listed below it.
 ## Recordings
 
 A WAV, FLAC, MP3 or OGG has no separate voices, so the knobs work on all of it at once. Depth, Body, Strings, Movement,
-Varied hits, Placed echoes, Written echoes, Ringing drums, Fixed places and Clean loops are off.
+Varied hits, Placed echoes, Written echoes, Ringing drums, Fixed places, Clean loops and Less hiss are off.
 
 - **Original** is the recording as it is. While you listen, all three modes are brought to the same loudness, so a loud
   recording plays softer than elsewhere, and the sample rate follows the sound card. Exported **unchanged**, nothing is

@@ -117,7 +117,7 @@ fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let kind = match args.first().map(String::as_str) {
         Some("--clean") => Some(Top::Steps),
-        Some("--lines") => Some(Top::Drawn),
+        Some("--lines") => Some(Top::Drawn { calm: false }),
         _ => None,
     };
     if kind.is_some() {
@@ -137,7 +137,7 @@ fn main() {
         if top(4) < loudest - 60.0 {
             continue;
         }
-        let made = restore(&eight, None, kind.unwrap_or(Top::Heard)).data;
+        let made = restore(&eight, None, kind.unwrap_or(Top::Heard { calm: false })).data;
         if let Some(dir) = &out {
             let name = name.trim_end_matches(".wav").replace(' ', "_");
             for (kind, rate, x) in [("eight", rate / UP as f64, &eight[..]), ("truth", rate, &truth[..]), ("made", rate, &made[..])] {

@@ -299,14 +299,14 @@ fn only_long_notes_in_enhanced_move() {
     assert!((-30.0..-6.0).contains(&far) && louder.abs() < 0.3, "{far} {louder}");
 }
 
-/// A module of one sample that clicks once each time it goes round.
-fn clicking() -> Song {
+/// A module that plays one sample once. Its length, its volume, where its loop begins and how long that is, all but the
+/// volume in words.
+fn one_sample(about: [u16; 4], points: impl Iterator<Item = f64>) -> Song {
     let mut b = vec![0u8; 20 + 31 * 30];
     let words = |b: &mut Vec<u8>, at: usize, v: [u16; 4]| for (i, w) in v.into_iter().enumerate() {
         b[at + 2 * i..][..2].copy_from_slice(&w.to_be_bytes());
     };
-    // Length, volume, where the loop begins and how long it is, all but the volume in words.
-    words(&mut b, 20 + 22, [3000, 64, 1000, 2000]);
+    words(&mut b, 20 + 22, about);
     b.extend([1, 127]);
     b.extend([0; 128]);
     b.extend(b"M.K.");
@@ -314,8 +314,23 @@ fn clicking() -> Song {
     // Sample 1 at period 428, once.
     notes[..4].copy_from_slice(&[0x01, 0xac, 0x10, 0]);
     b.extend(notes);
-    b.extend((0..6000).map(|i| ((f64::from(i) * std::f64::consts::TAU * 80.4 / 4000.0).sin() * 100.0).round() as i8 as u8));
+    b.extend(points.map(|v| v.round() as i8 as u8));
     Song::load(&b).unwrap()
+}
+
+/// Its loop clicks once each time it goes round.
+fn clicking() -> Song {
+    one_sample([3000, 64, 1000, 2000], (0..6000).map(|i| (f64::from(i) * std::f64::consts::TAU * 80.4 / 4000.0).sin() * 100.0))
+}
+
+/// Three notes with hiss 19 dB below them, in a loop of two thirds of a second.
+fn hissing() -> Song {
+    let mut n = 1u32;
+    one_sample([3000, 64, 0, 3000], (0..6000).map(move |i| {
+        n = n.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let tones: f64 = [160, 202, 240].iter().map(|f| (f64::from(f * i % 6000) / 6000.0 * std::f64::consts::TAU).sin()).sum();
+        30.0 * tones + 7.0 * f64::from(n as i32) / f64::from(i32::MAX)
+    }))
 }
 
 /// A module of one tone and one voice, that plays a tune on every fourth row and its echo three rows later.
@@ -342,12 +357,12 @@ fn echoing() -> Song {
 /// The parts of Enhanced that can be chosen one by one do what they say, and nothing at all to the other modes.
 #[test]
 fn what_can_be_turned_off_is_for_enhanced_alone() {
-    let none = Options { movement: false, variation: false, placed: false, clean_loops: false, ringing: false, max_seconds: 3.0, ..Options::default() };
-    let songs = [song("demo.s3m"), clicking(), song("demo.mod"), echoing()];
+    let none = Options { movement: false, variation: false, placed: false, clean_loops: false, less_hiss: false, ringing: false, max_seconds: 3.0, ..Options::default() };
+    let songs = [song("demo.s3m"), clicking(), song("demo.mod"), echoing(), hissing()];
     let chairs = super::analyse(&songs[2], 0).chairs;
     let written = super::analyse(&songs[3], 0).written;
     assert_eq!(super::written::count(&songs[3], 0, written), [32, 16]);
-    for (s, choices) in [(0, [Options { variation: true, ..none }, Options { placed: true, ..none }]), (1, [Options { clean_loops: true, ..none }, none]), (2, [Options { chairs, ..none }, none]), (3, [Options { written, ..none }, none])] {
+    for (s, choices) in [(0, [Options { variation: true, ..none }, Options { placed: true, ..none }]), (1, [Options { clean_loops: true, ..none }, none]), (2, [Options { chairs, ..none }, none]), (3, [Options { written, ..none }, none]), (4, [Options { less_hiss: true, ..none }, none])] {
         for mode in Mode::ALL {
             let plain = super::render(&songs[s], mode, &none);
             for (i, o) in choices.iter().enumerate() {
@@ -366,6 +381,15 @@ fn what_can_be_turned_off_is_for_enhanced_alone() {
     };
     let (before, after) = (bend(false), bend(true));
     assert!(after < before * 0.4, "{before} {after}");
+    // And so is much of the hiss, between the tones and above them.
+    let hiss = |less_hiss| {
+        let x = super::render(&songs[4], Mode::Enhanced, &Options { less_hiss, room: 0.0, stage: super::Stage::Off, ..none });
+        let mut a: Vec<(f64, f64)> = (0..65_536).map(|i| (f64::from(x[24_000 + i][0]) * (i as f64 / 65_536.0 * std::f64::consts::PI).sin().powi(2), 0.0)).collect();
+        super::dsp::fft(&mut a, false);
+        10.0 * a[1400..5000].iter().map(|v| v.0 * v.0 + v.1 * v.1).sum::<f64>().log10()
+    };
+    let (before, after) = (hiss(false), hiss(true));
+    assert!((3.0..12.0).contains(&(before - after)), "{before} {after}");
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -414,7 +438,7 @@ fn drumming(taken: bool, drum: Drum) -> Song {
 /// it does die away, and only if that is wanted.
 #[test]
 fn drums_ring_out() {
-    let o = Options { movement: false, variation: false, placed: false, clean_loops: false, ringing: false, room: 0.0, max_seconds: 3.0, ..Options::default() };
+    let o = Options { movement: false, variation: false, placed: false, clean_loops: false, less_hiss: false, ringing: false, room: 0.0, max_seconds: 3.0, ..Options::default() };
     let play = |song: &Song, mode, ringing| super::render(song, mode, &Options { ringing, ..o });
     // The hiss while the tone is heard: a tenth of a second after it began, and for as long.
     let hiss = |x: &[[f32; 2]]| {
@@ -674,7 +698,7 @@ fn damaged_songs_never_stop_the_program() {
                 let Ok(song) = Song::load(&b) else { continue };
                 played += 1;
                 let (mode, seconds) = [(Mode::Original, 8.0), (Mode::Original, 8.0), (Mode::Clean, 2.0), (Mode::Enhanced, 1.0)][round % 4];
-                let (mut p, mut block) = (Player::new(&song, mode, &Options { subsong: random(3), ..Options::default() }), super::Block::default());
+                let (mut p, mut block) = (Player::new(&song, mode, &Options { subsong: random(3), less_hiss: true, ..Options::default() }), super::Block::default());
                 let mut ticks = 0;
                 while p.time() < seconds && p.next_block(&mut block) {
                     ticks += 1;

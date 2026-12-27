@@ -34,6 +34,8 @@ pub struct AonFront<'a> {
     /// With the wave and where its first part ends.
     voices: Vec<(Playing, usize, usize)>,
     enhanced: bool,
+    /// What samples get above their own top, if they are restored.
+    top: Top,
     /// Start sounds where the sound chip can.
     even: bool,
     /// How the Amiga plays eight voices.
@@ -55,6 +57,7 @@ impl<'a> AonFront<'a> {
             clean: false,
             voices: vec![(Playing::Nothing, 0, 0); song.channels],
             enhanced: mode == Mode::Enhanced,
+            top: grade.top(mode).unwrap_or(Top::Steps),
             even: mode == Mode::Original,
             mixer: (mode == Mode::Original && song.channels > 4).then(|| AonMixer::new(song)),
         }
@@ -77,7 +80,7 @@ impl<'a> AonFront<'a> {
 
     fn restored(&mut self, wave: usize, end: usize, looped: Option<Segment>) -> Arc<Sample> {
         let (memory, starts) = (&self.memory, &self.starts);
-        let top = if self.enhanced { Top::Heard } else { Top::Steps };
+        let top = self.top;
         let make = || {
             let l = looped.map(|l| &memory[starts[l.wave] + l.start..][..l.len]);
             Arc::new(restore::restore(&memory[starts[wave]..][..end], l, top))

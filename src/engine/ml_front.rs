@@ -64,6 +64,8 @@ pub struct MlFront<'a> {
     clean: bool,
     hands: Vec<Hand>,
     enhanced: bool,
+    /// What samples get above their own top, if they are restored.
+    top: Top,
     /// How the Amiga plays eight voices.
     mixer: Option<MlMixer>,
     hurry: bool,
@@ -204,6 +206,7 @@ impl<'a> MlFront<'a> {
             restored: HashMap::new(),
             clean: false,
             enhanced: mode == Mode::Enhanced,
+            top: grade.top(mode).unwrap_or(Top::Steps),
             mixer: (mode == Mode::Original && song.eight(tune)).then(|| MlMixer::new(8)),
             hurry: false,
             settle: false,
@@ -271,7 +274,7 @@ impl<'a> MlFront<'a> {
 
     fn restored(&mut self, sample: usize, end: usize, looped: Option<Segment>) -> Arc<Sample> {
         let samples = &self.samples;
-        let top = if self.enhanced { Top::Heard } else { Top::Steps };
+        let top = self.top;
         let make = || {
             let l = looped.map(|l| &samples[l.sample][l.start..l.start + l.len]);
             Arc::new(restore::restore(&samples[sample][..end], l, top))

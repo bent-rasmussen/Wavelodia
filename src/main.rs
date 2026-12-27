@@ -51,6 +51,8 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
                              default on; not for recordings
   --clean-loops on|off       takes out clicks where the loops of samples are joined, in enhanced, default on;
                              not for recordings
+  --less-hiss on|off         turns down the hiss that goes round in the loops of sampled strings, choirs and the like,
+                             in enhanced, default off; not for recordings
   --balance on|off           evens out the song's tone in enhanced, default on
   --treble on|off            grows a new top on recordings that lost theirs, as MP3 does, in enhanced, default on
   --headphones on|off        sound around the head, clean and enhanced, default off";
@@ -108,6 +110,7 @@ fn parse() -> Result<Args, Error> {
             "--written-echoes" if matches!(value.as_str(), "on" | "off") => a.written_echoes = value == "on",
             "--ringing-drums" if matches!(value.as_str(), "on" | "off") => a.options.ringing = value == "on",
             "--clean-loops" if matches!(value.as_str(), "on" | "off") => a.options.clean_loops = value == "on",
+            "--less-hiss" if matches!(value.as_str(), "on" | "off") => a.options.less_hiss = value == "on",
             "--balance" if matches!(value.as_str(), "on" | "off") => a.balance = value == "on",
             "--treble" if matches!(value.as_str(), "on" | "off") => a.treble = value == "on",
             "--headphones" if matches!(value.as_str(), "on" | "off") => a.options.headphones = value == "on",

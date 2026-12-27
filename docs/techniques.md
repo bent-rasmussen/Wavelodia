@@ -23,6 +23,7 @@ Begun on 23 December 2026. This says what has been tried, what was measured, and
 | First echoes for the place of each voice | Two places have 12 % of their echoes in common, against all of them before | Kept as a switch, on, needs listening |
 | A fixed place for each instrument | An instrument that takes over a voice has a place of its own in 70-99 % of the cases, against none before, loudness within 0.5 dB | Kept as a switch, on, needs a blind test |
 | Echoes that the composer wrote stand further back | 7-38 % of the notes in seven songs, none in six others, loudness within 0.04 dB | Kept as a switch, on, needs listening |
+| Hiss that goes round in loops, turned down | 4-6 dB better signal-to-noise where the answer is known, treble of whole songs 0.1 dB softer in the middle one | Kept as a switch, off |
 | Clicks out of loops | The sharpest bend at a bad seam from 1.66 to 0.03 | Kept as a switch, on |
 | Notes that ring on where the Amiga had no voice left | The best rule is right in 73-81 % of the cuts it chooses, but that is 4 notes in a minute | Built for drums alone |
 | Guessing the tops of clipped samples | 1.4-3.7 dB closer in the middle sample, up to 20 dB further off in the worst 5 % | Not built |
@@ -196,6 +197,17 @@ The real treble is not in the sample, so it is always an educated guess.
 - **Tried and dropped:** three bands instead of one, a finer and a coarser shape, leaving steady sounds alone, and leaving out the images of the bass. All were as good or worse.
 
 **Tone against hiss: little left to win.** Measured as an ear hears it, so that hiss far below a tone does not count, the new treble was 1 dB too much like tones on average, and 3-4 dB off from moment to moment. Even the best guess that can be made from the sample itself only gets from 3.7 to 3.1 dB, on 280 sounds it had not seen. Steeper tilts gave 0.06 dB. *Not changed.* What is left between the new treble and real recordings is mostly its strength, and that is the tracker's.
+
+**Hiss that goes round** (`src/engine/hiss.rs`). A listener heard noise in the strings of `overture` (Jogeir Liljedahl). It is not from the 8 bits, which would be 44 dB below the tones. It is in the recording itself, 12-22 dB below, and a loop of 1.7 seconds says it again and again. "Removing noise" above only knows the strength of the rounding. But a loop has no end, so it can be looked at for long: the middle value of each frequency over time, and then of its neighbours, is the hiss, and what stands out is tone. The hiss is turned down by up to 12 dB and never taken away.
+
+- **With a known answer:** 15 clean loops of 16 bits got hiss put on. With hiss 18 or 24 dB below the sound, signal-to-noise got 4-6 dB better. The clean ones are not touched.
+- **In `overture`:** 4-5 dB less between the tones of the whole song, and the tones below 1.5 kHz stay within 0.2 dB.
+- **What is left alone:** hiss nearly as strong as the tones (less than 12 dB below), for it belongs to the sound; hiss that comes and goes, as in a loop of drums; and loops shorter than about a fifth of a second. Between touched and not touched there is a slope and no edge.
+- **Treble comes first.** Where there is hardly anything but hiss, it is the treble of the sound. No octave may lose more than about 4 dB. In 1738 loops from 507 songs the most any band lost is 5.7 dB, and the middle one 0.3 dB at 1.5-3 kHz and 1.7 dB above. In 24 whole songs, 18 changed, by 0.1 dB in the middle one and up to 3 dB in the treble of the worst.
+- **On the way:** a click where the loop is joined made two strings look like drums. The places around the joint no longer count when it is judged how steady the hiss is.
+- *Risk:* the breath of a flute and the air of a choir are hiss too, and get softer. That is why it has to be asked for.
+
+*Kept as a switch, off from the beginning. Only for loops.*
 
 **AudioSR (AI).** Tried in two rounds on sounds where the right answer is known. Error from moment to moment in the four new bands:
 
@@ -687,10 +699,7 @@ The first seven were found on 26 December 2026, and all of them are to be tried,
 6. **The headphones' own colour.** It can be measured and evened out for each model. *Open:* where to find measurements that we may use, and how to choose the model.
 7. **The head's shadow on the first echoes.** With headphones, the echoes from the walls already reach each ear at their own time and strength, but with the same tone in both. The voice itself is already duller in the far ear, and the echoes could be too. A small step. The room matters as well: sound seems to be less outside the head [the less the room resembles the one we sit in](https://research.facebook.com/file/1268695427274070/Towards-determining-thresholds-for-room-divergence--A-pilot-study-on-perceived-externalization.pdf).
 
-8. **Hiss in looped recordings.** *Tried on 27 December 2026, promising, not built.* A listener heard noise in the strings of `overture` (Jogeir Liljedahl). It is not from the 8 bits, which would be 44 dB below the tones. It is in the recording itself, 12-22 dB below, and a loop of 1.7 seconds says it again and again. What we remove today is only as strong as the rounding.
-   - **What was tried.** The loop goes round without an end, so it can be looked at in long windows. What does not stand out above its neighbours is turned down by up to 12 dB.
-   - **What it gave.** Five clean sounds from a 16-bit song got hiss put on, so that the answer was known. With hiss 12-24 dB below the sound, signal-to-noise got 3-6 dB better. In `overture` the hiss between the tones falls by 7-11 dB, and the tones below 1.5 kHz stay within 0.2 dB.
-   - *Risk:* breath, bows and cymbals are hiss too. A sound that is clean already loses a little (it is then 31-46 dB from what it was). So it must be a switch, and only for loops with tones.
+8. **Hiss in looped recordings.** *Built on 27 December 2026.* See "Hiss that goes round" in part 2. *Still open:* breath and other hiss that belongs to a sound repeats itself in a loop as well. It could be replaced by hiss of the same strength that never comes again, so that nothing is lost and nothing repeats.
 9. **A library of known samples.** The user's idea: many songs used the same sample disks (ST-01 and so on), so one that has been cleaned or found in a better version could be put right wherever it is used. Among 3092 samples in 181 ProTracker songs, 7 % are in another song exactly as they are, and 13 % share a piece with one, in 84 of the songs. A checksum alone would miss nearly half, so they have to be known by how they look inside. *Open:* where a better version comes from. Recordings of the old synths belong to somebody, so we could only ship what is free, or what can be calculated. Whether an AI can tell which synth it was has not been tried; making the same sound again is much harder.
 10. **New treble with a truer colour.** *Tried on 27 December 2026.* The strength was settled: as the tracker had it. How much is tone and how much hiss was already nearly as good as it can be told from a sample; the first measure had exaggerated the error, by counting hiss that nobody hears. But hits were smeared in time, and that is mended. See "In time as well" and "Tone against hiss" in part 2.
 
