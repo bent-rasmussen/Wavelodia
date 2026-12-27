@@ -98,8 +98,10 @@ moves the instruments a little from where the composer had them.
 
 <img src="docs/enhancements.png" width="420" alt="The list of enhancements, each with a switch">
 
-**The other switches.** *Headphones* places the voices around your head. *Best live* calculates more finely while you listen, and
-asks more of the computer. *Repeat* lets a song that goes round go on for ever; otherwise it fades out.
+**The other switches.** *Headphones* places the voices around your head. On Windows it turns itself on when the sound comes out of
+headphones, and off again when it does not; if you choose otherwise, your choice is kept for each of the two. *Best live* calculates
+more finely while you listen, and asks more of the computer. *Repeat* lets a song that goes round go on for ever; otherwise it
+fades out.
 
 **Export** saves what you hear as FLAC or WAV with 24 bits, for speakers or for headphones. *Best* is right for nearly everything.
 *Maximum* takes about twice as long. 96 kHz sounds the same, and is meant for further work in a studio.

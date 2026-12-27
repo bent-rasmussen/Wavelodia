@@ -131,6 +131,8 @@ type Shared = Arc<(Mutex<Queue>, Condvar)>;
 
 pub struct Live {
     pub rate: u32,
+    /// Whether it comes out of headphones, if the system knows.
+    pub worn: Option<bool>,
     commands: Sender<Command>,
     queue: Shared,
     /// Always there, until it is closed.
@@ -243,6 +245,23 @@ fn same(a: &cpal::Device, b: &cpal::Device) -> bool {
     a == b
 }
 
+/// Whether what the system sends its sound to is worn on the head. Such a thing says what it is made as; a cable in a
+/// socket does so on most computers too.
+#[cfg(windows)]
+fn worn() -> Option<bool> {
+    use windows::Win32::Media::Audio::{EndpointFormFactor, Headphones, Headset, IMMDeviceEnumerator, MMDeviceEnumerator, PKEY_AudioEndpoint_FormFactor, eConsole, eRender};
+    use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, STGM_READ};
+    // SAFETY: plain calls of what the system offers, and what they return cleans up after itself. The sound library has
+    // made this thread ready for them.
+    let form = unsafe {
+        let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+        let store = all.GetDefaultAudioEndpoint(eRender, eConsole).ok()?.OpenPropertyStore(STGM_READ).ok()?;
+        store.GetValue(&PKEY_AudioEndpoint_FormFactor).ok()?
+    };
+    let form = EndpointFormFactor(u32::try_from(&form).ok()? as i32);
+    Some(form == Headphones || form == Headset)
+}
+
 /// So many in a row, and it will not work again. On Windows the first is also the last.
 const TROUBLES: u32 = if cfg!(windows) { 1 } else { 3 };
 
@@ -322,6 +341,10 @@ impl Live {
                 config = c;
             }
         }
+        #[cfg(windows)]
+        let worn = worn();
+        #[cfg(not(windows))]
+        let worn = None;
         let format = config.sample_format();
         let config: cpal::StreamConfig = config.into();
         let rate = config.sample_rate.0;
@@ -350,7 +373,7 @@ impl Live {
             let elsewhere = move || cpal::default_host().default_output_device().map(|now| !same(&now, &device));
             std::thread::spawn(move || crate::guarded(|| follow(&queue, LOOK, elsewhere)));
         }
-        Ok(Self { rate, commands, queue, stream: Some(stream) })
+        Ok(Self { rate, worn, commands, queue, stream: Some(stream) })
     }
 
     pub fn play(&self, order: Order, from: f64) {

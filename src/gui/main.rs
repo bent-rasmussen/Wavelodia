@@ -2,6 +2,7 @@
 //! The window.
 mod better;
 mod colour;
+mod ears;
 mod favourites;
 mod keeper;
 mod last;
@@ -26,6 +27,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use better::{Better, PARTS};
+use ears::Ears;
 use favourites::{Favourites, Mark};
 use keeper::Keeper;
 use loading::{Loaded, Loading, Outcome};
@@ -34,7 +36,7 @@ use songs::{Line, Reading, Row, Songs, Watch};
 use widgets::Sign;
 
 /// Where it is written down what played last, and which enhancements are on.
-const KEPT: [&str; 2] = ["last", "enhancements"];
+const KEPT: [&str; 3] = ["last", "enhancements", "headphones"];
 
 /// What to do with a chosen file.
 enum Wish {
@@ -118,13 +120,14 @@ struct App {
     about: bool,
     /// What will be opened next time, unless this window is only here for a picture.
     /// Write down what plays, and which enhancements are chosen, unless this is only a trial.
-    keepers: Option<[Keeper; 2]>,
+    keepers: Option<[Keeper; 3]>,
     /// The song that is on its way is not to play before someone asks for it.
     quiet: bool,
     /// The scale of the screen that the window's icons were made for.
     #[cfg(windows)]
     scale: f32,
     better: Better,
+    ears: Ears,
     repeat: bool,
     /// How many times a recording had been all through when Repeat was turned off. The time it is on is its last.
     passes: u32,
@@ -242,6 +245,7 @@ impl App {
             #[cfg(windows)]
             scale: 0.0,
             better: Better::default(),
+            ears: Ears::default(),
             repeat: false,
             passes: 0,
             volume: 0.8,
@@ -307,7 +311,9 @@ impl App {
         }
         if app.keepers.is_some() {
             app.better = preset::kept(KEPT[1]).map(|t| Better::read(&t)).unwrap_or_default();
+            app.ears = preset::kept(KEPT[2]).map(|t| Ears::read(&t)).unwrap_or_default();
         }
+        app.listen();
         if let Ok(l) = &app.live {
             l.volume(app.loudness());
             if l.rate < FULL_RATE {
@@ -332,7 +338,7 @@ impl App {
 
     /// Writes down what plays, for the next time.
     fn remember(&mut self) {
-        if let (Some([k, _]), Some(l), Some(_)) = (&mut self.keepers, &self.loaded, self.songs.now) {
+        if let (Some([k, ..]), Some(l), Some(_)) = (&mut self.keepers, &self.loaded, self.songs.now) {
             if let Some(last) = last::Last::new(&self.songs.root, self.songs.deep, &l.path).and_then(|l| l.write()) {
                 k.keep(last);
             }
@@ -434,7 +440,11 @@ impl App {
         if let Ok(l) = &self.live {
             l.volume(self.loudness());
             self.options.rate = l.rate;
-            if l.rate < FULL_RATE {
+            let low = l.rate < FULL_RATE;
+            if self.listen() && self.mode != Mode::Original {
+                self.message = Some((if self.options.headphones { text::AROUND } else { text::AHEAD }.into(), now + 6.0));
+            }
+            if low {
                 self.message = Some((text::LOW_RATE.into(), now + 30.0));
             }
             if let Some(l) = &self.loaded {
@@ -446,6 +456,14 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Places the voices around the head if the sound comes out of headphones, or as was chosen the last time it did.
+    /// Tells whether that is a change.
+    fn listen(&mut self) -> bool {
+        let Ok(Live { worn: Some(worn), .. }) = &self.live else { return false };
+        let on = self.ears.on(*worn);
+        std::mem::replace(&mut self.options.headphones, on) != on
     }
 
     fn play(&mut self, from: f64) {
@@ -919,6 +937,7 @@ impl App {
     /// The front panel: groups of knobs that spread out over the width there is.
     fn controls(&mut self, ui: &mut Ui) {
         let mut changed = false;
+        let around = self.options.headphones;
         let percent = |v: f32| format!("{:.0} %", v * 100.0);
         // A double click takes a knob back to where the preset has it.
         let usual = self.presets[self.preset].sound.on(Options::default());
@@ -1049,7 +1068,7 @@ impl App {
                                 if r.clicked() {
                                     self.better.0[i] ^= true;
                                     changed = true;
-                                    if let Some([_, k]) = &mut self.keepers {
+                                    if let Some([_, k, _]) = &mut self.keepers {
                                         k.keep(self.better.write());
                                     }
                                 }
@@ -1065,6 +1084,13 @@ impl App {
         });
         if let Ok(l) = &self.live {
             l.volume(self.loudness());
+        }
+        let now = self.options.headphones;
+        if let (true, Ok(Live { worn: Some(worn), .. })) = (now != around, &self.live) {
+            self.ears.choose(*worn, now);
+            if let Some([.., k]) = &mut self.keepers {
+                k.keep(self.ears.write());
+            }
         }
         if changed {
             self.change();

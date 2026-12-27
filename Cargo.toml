@@ -22,7 +22,7 @@ publish = false
 
 [features]
 default = ["play", "gui"]
-play = ["dep:cpal"]
+play = ["dep:cpal", "dep:windows"]
 gui = ["play", "dep:eframe", "dep:rfd", "dep:winit", "dep:log", "dep:raw-window-handle"]
 
 [[bin]]
@@ -47,6 +47,8 @@ symphonia = { version = "0.6.1", default-features = false, features = ["wav", "p
 [target.'cfg(windows)'.dependencies]
 # To know which window to give its icons.
 raw-window-handle = { version = "0.6", optional = true }
+# To ask whether the sound comes out of headphones. The same as cpal uses.
+windows = { version = "0.54", features = ["Win32_Devices_Properties", "Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem"], optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # What the window needs here: both ways of showing one, a frame with a title where the desktop draws none,

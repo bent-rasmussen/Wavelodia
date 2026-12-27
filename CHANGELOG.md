@@ -17,6 +17,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **Favourites.** Mark a song with the star or the key F. The program knows it by what is in the file, whatever it is called and wherever it lies.
 - **The song list follows the folder.** Files that come or go while the program is open come and go in the list. F5 looks again at once.
 - **The artist stands beside the title** when the file, its name or the names of its samples tell who it was.
+- **Headphones turns itself on** when the sound comes out of headphones, by cable or Bluetooth, and off again when it does not. Your own choice is kept for each. On Windows only, for now.
 - **A bar in the display shows when the sound is being made ready,** and how far it is. If the computer cannot keep up, there is one pause instead of many short ones.
 - **The program begins with the preset Neutral** and no longer with Standard, in the window and on the command line. Standard is the next one in the list.
 
