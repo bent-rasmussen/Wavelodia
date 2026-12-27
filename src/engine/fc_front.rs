@@ -33,7 +33,7 @@ impl<'a> FcFront<'a> {
         let mut replayer = Replayer::new(song);
         // Nothing is asked for before the first `advance`; this only fills the space.
         let tick = replayer.tick();
-        Self { replayer: Replayer::new(song), tick, shelf: Shelf::new(&song.memory, song.end, grade, enhanced), voices: Default::default(), enhanced, old: song.old }
+        Self { replayer: Replayer::new(song), tick, shelf: Shelf::new(&song.memory, song.end, grade, grade.top(mode)), voices: Default::default(), enhanced, old: song.old }
     }
 }
 

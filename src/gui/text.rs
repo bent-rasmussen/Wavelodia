@@ -56,10 +56,11 @@ pub const ENHANCEMENTS: &str = "Enhancements";
 pub const ENHANCEMENTS_HINT: &str = "Choose what Enhanced does to the sound besides the knobs. Files are made with the same.";
 pub const ENHANCED_ONLY: &str = "Original and Clean leave all of this out";
 /// Name and what it does.
-pub const BALANCE: (&str, &str) = ("Balance", "Evens out bass and treble to suit the song");
+pub const BALANCE: (&str, &str) = ("Balance", "Evens out bass and middle, and lifts weak treble");
 pub const MOVEMENT: (&str, &str) = ("Movement", "Long notes that stand still slowly change their colour");
 pub const VARIED_HITS: (&str, &str) = ("Varied hits", "Repeated notes and drums differ a little, as played by hand");
 pub const PLACED_ECHOES: (&str, &str) = ("Placed echoes", "Each voice has the echoes of its own place in the room");
+pub const WRITTEN_ECHOES: (&str, &str) = ("Written echoes", "Echoes written as softer notes stand further back");
 pub const FIXED_PLACES: (&str, &str) = ("Fixed places", "Each instrument has its own place in the room");
 pub const CLEAN_LOOPS: (&str, &str) = ("Clean loops", "Takes out clicks where the loops of samples are joined");
 pub const TREBLE: (&str, &str) = ("New treble", "Grows a new top on recordings that lost theirs, as MP3 does");

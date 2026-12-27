@@ -2,6 +2,13 @@
 
 What GitHub shows for a release is the part below its number here. Keep each point on one line, for GitHub keeps the line breaks.
 
+## Next
+
+- **Clean sounds as open as Original.** It lost nearly everything above the top of the samples, which in most MODs is all treble above 4-8 kHz. Each sample now gets a top that is as strong as what the old player put there, but in tune.
+- **Enhanced keeps the treble too.** Balance no longer takes any away, which it did in every other song, and hi-hats and other hissing sounds in Amiga songs are no longer thinner than in Original.
+- **Written echoes, a new enhancement with its own switch.** Composers often wrote echoes as softer notes a few rows later. Enhanced now finds them and places them further back in the room, as real echoes are.
+- **The program begins with the preset Neutral** and no longer with Standard, in the window and on the command line. Standard is the next one in the list.
+
 ## 0.5.0
 
 The first version of Wavelodia, a player for Amiga and PC tracker music. It plays a song as it was, clean, or taken further.

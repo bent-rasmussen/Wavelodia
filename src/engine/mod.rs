@@ -38,6 +38,7 @@ mod strings;
 mod tracker_front;
 mod variation;
 mod walls;
+pub mod written;
 mod ym_front;
 
 pub use amiga::Amiga;
@@ -45,6 +46,7 @@ pub use front::Place;
 pub use shelf::Restored;
 pub use stage::Stage;
 use chairs::Chairs;
+use restore::Top;
 use strings::STRINGS;
 pub use tracker_front::Ready;
 
@@ -58,6 +60,7 @@ use front::{Front, Regs};
 use modern::Modern;
 use paula::{Exact, Paula};
 use recording::Recording;
+use written::Written;
 
 pub const PAULA_HZ: f64 = ahx::PAULA_HZ;
 
@@ -112,6 +115,24 @@ pub struct Grade {
     top_hz: f64,
     tables_per_octave: f64,
     care: Care,
+    /// Only the notes are wanted and nobody will hear them, so samples may stay as they are.
+    notes_only: bool,
+}
+
+impl Grade {
+    fn for_notes(self) -> Self {
+        Self { notes_only: true, ..self }
+    }
+
+    /// What `mode` gives samples whose points the old player held.
+    fn top(&self, mode: Mode) -> Option<Top> {
+        match mode {
+            _ if self.notes_only => None,
+            Mode::Original => None,
+            Mode::Clean => Some(Top::Steps),
+            Mode::Enhanced => Some(Top::Heard),
+        }
+    }
 }
 
 impl Quality {
@@ -122,9 +143,9 @@ impl Quality {
         let rate = f64::from(rate);
         match self {
             Self::Light => Grade { oversample: light, ..Self::Live.grade(rate as u32) },
-            Self::Live => Grade { step_taps: 64, curve_taps: 32, oversample: live, top_hz: (rate * 0.417).min(20_000.0), tables_per_octave: 6.0, care: Care::Usual },
-            Self::Best => Grade { step_taps: 256, curve_taps: 128, oversample: best, top_hz: (rate * 0.45).min(22_000.0), tables_per_octave: 24.0, care: Care::Usual },
-            Self::Utmost => Grade { step_taps: 512, curve_taps: 512, oversample: 2 * best, top_hz: (rate * 0.455).min(22_000.0), tables_per_octave: 24.0, care: Care::Utmost },
+            Self::Live => Grade { step_taps: 64, curve_taps: 32, oversample: live, top_hz: (rate * 0.417).min(20_000.0), tables_per_octave: 6.0, care: Care::Usual, notes_only: false },
+            Self::Best => Grade { step_taps: 256, curve_taps: 128, oversample: best, top_hz: (rate * 0.45).min(22_000.0), tables_per_octave: 24.0, care: Care::Usual, notes_only: false },
+            Self::Utmost => Grade { step_taps: 512, curve_taps: 512, oversample: 2 * best, top_hz: (rate * 0.455).min(22_000.0), tables_per_octave: 24.0, care: Care::Utmost, notes_only: false },
         }
     }
 }
@@ -164,6 +185,8 @@ pub struct Options {
     /// Each instrument has its own place in the room in `Enhanced`, whichever voice plays it; see `analyse`. Nobody has
     /// one at first.
     pub chairs: Chairs,
+    /// Echoes that the composer wrote note by note stand further back in `Enhanced`; see `analyse`.
+    pub written: Written,
     /// Samples that click where their loops are joined are mended in `Enhanced`.
     pub clean_loops: bool,
     /// Correction of the song's balance in `Enhanced`, in dB from bass to treble; see `analyse`.
@@ -182,7 +205,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), clean_loops: true, tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false }
+        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), clean_loops: true, tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false }
     }
 }
 
@@ -624,6 +647,8 @@ pub struct Analysis {
     pub tuned: [f32; STRINGS],
     /// For `Options::chairs`.
     pub chairs: Chairs,
+    /// For `Options::written`.
+    pub written: Written,
 }
 
 /// How much of a song is listened to for that, and in how many parts at the same time.
@@ -673,18 +698,18 @@ pub fn measure(song: &Song, subsong: usize) -> (f64, Analysis) {
             gain = gain.min(0.9 / peak).max(1.0);
         }
     }
-    let (tuned, chairs) = if song.recorded() { ([0.0; STRINGS], Chairs::default()) } else { listen(song, subsong, seconds.min(600.0)) };
+    let (tuned, chairs, written) = if song.recorded() { ([0.0; STRINGS], Chairs::default(), Written::default()) } else { listen(song, subsong, seconds.min(600.0)) };
     let edge = match song {
         Song::Audio(s) => crown::edge(&parts, rate).filter(|e| crown::made_by_machine(e[0], s.rate as f32)).unwrap_or_default(),
         _ => [0.0; 2],
     };
-    (seconds, Analysis { gain, level, edge, tone, tuned, chairs })
+    (seconds, Analysis { gain, level, edge, tone, tuned, chairs, written })
 }
 
-/// Goes through the notes of a song: which strings suit it, and where its instruments should sit.
-fn listen(song: &Song, subsong: usize, seconds: f64) -> ([f32; STRINGS], Chairs) {
-    let mut front = front(song, Mode::Clean, &Quality::Live.grade(48_000), subsong, 0);
-    let (mut tuner, mut usher) = (strings::Tuner::default(), chairs::Usher::default());
+/// Goes through the notes of a song: which strings suit it, where its instruments should sit, and which notes are echoes.
+fn listen(song: &Song, subsong: usize, seconds: f64) -> ([f32; STRINGS], Chairs, Written) {
+    let mut front = front(song, Mode::Clean, &Quality::Live.grade(48_000).for_notes(), subsong, 0);
+    let (mut tuner, mut usher, mut reader) = (strings::Tuner::default(), chairs::Usher::default(), written::Reader::default());
     let (mut clocks, sides) = (0, song.sides(subsong));
     front.hurry(true);
     while (clocks as f64) < seconds * front.clock() && front.loops() == 0 {
@@ -693,8 +718,9 @@ fn listen(song: &Song, subsong: usize, seconds: f64) -> ([f32; STRINGS], Chairs)
         let (long, notes) = (c as f64 / front.clock(), front.notes());
         tuner.hear(&notes, long);
         usher.hear(&notes, long, sides, &modern::DEPTHS);
+        reader.hear(&notes, front.place());
     }
-    (tuner.tune(), usher.seat())
+    (tuner.tune(), usher.seat(), reader.read())
 }
 
 /// Seconds until the song is over or starts again, at most `most` for one that might never. A recording knows.
@@ -832,6 +858,33 @@ mod tests {
                 });
                 assert!((live - best).abs() < 0.3 && (utmost - best).abs() < 0.1, "{name} {mode:?}: {live} {best} {utmost}");
             }
+        }
+    }
+
+    /// Clean once lost everything above the top of the samples, and sounded shut in beside Original.
+    #[test]
+    fn clean_is_no_duller_than_original() {
+        const N: usize = 4096;
+        for name in ["demo.mod", "demo4.aon", "demo8.ml", "demo.fc", "demo.tfx", "demo.xm", "demo.it"] {
+            let song = Song::open(format!("{}/testdata/{name}", env!("CARGO_MANIFEST_DIR")).as_ref()).map_err(|e| e.to_string()).unwrap();
+            // How strong the treble is against the rest, in dB, where samples have little or nothing of their own.
+            let [original, clean] = [Mode::Original, Mode::Clean].map(|mode| {
+                let all = render(&song, mode, &Options { quality: Quality::Live, max_seconds: 12.0, ..Options::default() });
+                let (mut low, mut high) = (1e-9, 1e-9);
+                for w in all.chunks_exact(N) {
+                    let x: Vec<f64> = w.iter().enumerate().map(|(i, f)| f64::from(f[0] + f[1]) * (std::f64::consts::PI * i as f64 / N as f64).sin().powi(2)).collect();
+                    for (k, (re, im)) in dsp::spectrum(&x).into_iter().enumerate().take(N / 2) {
+                        match k as f64 * 48_000.0 / N as f64 {
+                            100.0..2_000.0 => low += re * re + im * im,
+                            8_000.0..18_000.0 => high += re * re + im * im,
+                            _ => {}
+                        }
+                    }
+                }
+                10.0 * (high / low).log10()
+            });
+            println!("{name}: treble {original:.1} dB in Original, {clean:.1} dB in Clean");
+            assert!(clean > original - 5.0, "{name}: {clean} against {original}");
         }
     }
 

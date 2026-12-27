@@ -12,14 +12,17 @@ Begun on 23 December 2026. This says what has been tried, what was measured, and
 | The likeliest curve behind 8-bit waveforms | 6 dB closer to the right answer, 25 dB less false treble | Kept |
 | Removing noise from samples | 1.5 dB better signal-to-noise on average | Kept |
 | New treble for samples | Error of 6-7 dB from moment to moment, against 12-28 dB without | Kept |
+| A top for samples in Clean, as strong as the old players' false tones | From up to 60 dB less treble than Original to 5 dB less at most, in ten songs | Kept |
 | Tone and hiss apart in that treble | Pitch and noise 0.5-1.5 dB closer to real sounds, level about 1 dB closer in three of four bands | Kept, needs listening |
 | Strings tuned to the song that ring along | 1-3 % of their sound rubs against the song in most, against 2-8 % with strings for all twelve notes | Kept, off in every preset but one, needs listening |
 | Movement in long notes | Harmonics wander by 1.5 dB, loudness by 0.2 dB at most, pitch not at all | Kept as a switch, on, needs listening |
 | Repeated notes that differ a little | Exact repetitions from 41-96 % of the notes to 9-37 % in six songs, loudness within 0.1 dB | Kept as a switch, on, needs listening |
 | First echoes for the place of each voice | Two places have 12 % of their echoes in common, against all of them before | Kept as a switch, on, needs listening |
 | A fixed place for each instrument | An instrument that takes over a voice has a place of its own in 70-99 % of the cases, against none before, loudness within 0.5 dB | Kept as a switch, on, needs a blind test |
+| Echoes that the composer wrote stand further back | 7-38 % of the notes in seven songs, none in six others, loudness within 0.04 dB | Kept as a switch, on, needs listening |
 | Clicks out of loops | The sharpest bend at a bad seam from 1.66 to 0.03 | Kept as a switch, on |
 | Notes that ring on where the Amiga had no voice left | The best rule is right in 73-81 % of the cuts it chooses, but that is 4 notes in a minute | Not built |
+| Guessing the tops of clipped samples | 1.4-3.7 dB closer in the middle sample, up to 20 dB further off in the worst 5 % | Not built |
 | Voices that make room for each other | 0.3-0.8 % more is heard, on paper | Dropped |
 | The Atari ST's sound chip | Every pitch and volume as the original player in 13 songs | Kept |
 | AudioSR (AI) | Error of 11-13 dB, against our 6-7 dB | Dropped |
@@ -133,6 +136,34 @@ A modest gain. *Kept.*
 
 The real treble is not in the sample, so it is always an educated guess.
 
+**A top for Clean as well** (`Top` in `src/engine/restore.rs`). Up to and with version 0.5.0, Clean only read samples along their curve. That is correct, and it sounded shut in: most samples of a MOD hold nothing above 4-8 kHz, and what is heard above that on an Amiga are mirror images of the sample, since the chip holds each point until the next. They are false, but they are also the treble that the composer heard. A listener noticed it in `testlast`. Level against Original in dB, the middle one of five MODs, and the worst:
+
+| | 5.7 kHz | 8 kHz | 11 kHz | 16 kHz | 19 kHz |
+|---|---|---|---|---|---|
+| Clean before | 1.0 | −1.5 | −11.6 | −47.0 | −49.0 |
+| the worst | 0.3 | −3.5 | −52.1 | −61.0 | −60.4 |
+| Clean now | 1.6 | 2.3 | 1.8 | 0.6 | 2.5 |
+| the worst | 0.7 | 0.2 | −4.0 | −3.6 | −4.9 |
+
+- **How strong.** An image is weaker than what it mirrors by the ratio of their frequencies, or by its square where the tracker draws lines between the points (Impulse Tracker, FastTracker 2, the Ultrasound). The new top gets that strength, a third of an octave at a time, but is made as in Enhanced, by whole overtones of the sample. It never gets stronger than the treble it is made from, or the image of a bass would be filled with hiss.
+- **What is not touched.** Below its own top the sample is the same to −102 dB, with its hiss. Enhanced takes the hiss out.
+- **A little brighter than Original** at 5-8 kHz, by 1-2 dB, for the chip also loses some of the treble below the top, and Clean does not.
+- XM and IT songs were not shut in before, since their samples reach higher.
+
+*Kept, without a switch: Clean was meant to be as open as Original all along.*
+
+**The same strength in Enhanced.** Enhanced went on guessing how strong the new treble should be, from how the sample falls towards its top. A listener heard a bright drum in `enlighten vector` become thin, and it was: hiss does not fall towards the top, so it got far too much. Now the strength in songs for the Amiga is the one that was heard there. The share of each band in that drum, in dB, over 69 hits before and 25 now:
+
+| | 0.3-2.5 kHz | 2.5-4.1 kHz | 4.1-8 kHz | 8-14 kHz | 14-20 kHz |
+|---|---|---|---|---|---|
+| Original | −17.6 | −1.8 | −6.2 | −11.4 | −20.4 |
+| Enhanced before | −15.7 | −3.7 | −4.0 | −8.3 | −18.5 |
+| Enhanced now | −18.0 | −2.4 | −4.8 | −12.4 | −20.8 |
+
+- **All nine presets** are now within 1.6 dB of Original in every band.
+- **It is not nearer the truth.** Against real sounds the guess is better: 4-6 dB off, against 3-12 dB, in five samples from PC songs. But whoever wrote a song on an Amiga heard the Amiga, and chose the samples by that. In XM, IT and S3M, where little was added, the guess is still used.
+- **A limit for the guess,** so that it could never be stronger than what an Amiga adds, came 0-4 dB further from the real sounds. *Dropped.*
+
 **AudioSR (AI).** Tried in two rounds on sounds where the right answer is known. Error from moment to moment in the four new bands:
 
 | | Band 1 | Band 2 | Band 3 | Band 4 |
@@ -207,7 +238,7 @@ It is arithmetic and no AI, and a song always gets the same places. In songs for
 - **Bass.** Lifts weak bass the most and adds overtones, so that small speakers can hint at the low notes. *Kept, needs listening.*
 - **Body.** 14 resonances as in the body of a guitar, only on tones, not on drums or speech. This is the physical modelling that is included. *Kept, needs listening.*
 - **Punch.** Finds hits and lifts them briefly. *Kept, needs listening.*
-- **Balance.** Measures each song and corrects by at most 3 dB. *Kept.*
+- **Balance.** Measures each song and corrects by at most 3 dB. *Kept, but it no longer lowers the treble.* It compared with other music, and tracker songs are brighter: in 49 of 99 songs it took more than 1 dB off above 3.5 kHz, and in 14 of them all of 3 dB. A listener heard that Enhanced was duller than Clean in `checknobankh`, and this was why. Now treble is only lifted, where it is weak. With the preset Neutral, no song of 17 has less than Clean in any band above 4 kHz, and the middle of 12 of them (MOD, S3M, XM, IT and AHX) has 1-2 dB more.
 - **Equal loudness.** Enhanced was 3-4 dB quieter than the others and therefore sounded worse when switching. Now they are within about 1 dB. *Kept.*
 - **Presets.** The effect of each knob on the loudness has been measured and taken off, so that presets can be compared on tone alone. Without that, Close Up was 1.4 dB louder than Original. *Kept, the values need listening.*
 - **Compression in several bands.** Not tried. It risks making the music flat.
@@ -236,6 +267,31 @@ It is arithmetic and no AI, and a song always gets the same places. In songs for
 *Kept as a switch. Somebody who loves a chiptune for its machine will want it off.*
 
 **First echoes for each voice** (`src/engine/walls.rs`). All voices used to share the first echoes from the walls, wherever they stood. Now the 14 loudest within 56 thousandths of a second are worked out for the place of each in a room of 8.3 × 10.7 × 4.1 metres. They are as strong as the shared ones were, and songs are as loud within 0.1 dB. Two places have 12 % of their echoes in common on average and 37 % at most. A voice that moves fades from one place to the other. The tail of the reverb is still shared, as it is in a real room. *Kept as a switch. It should help most with headphones, and has to be judged by ear.*
+
+**Echoes that the composer wrote** (`src/engine/written.rs`). The Amiga had no echo, so composers wrote their own: the same notes again some rows later and softer, often in the gaps of the melody itself. They came from the same spot as the melody, and just as clear. Now they stand further back: 70 % of the way from their instrument's place to the farthest there is, and all of the way for the echo of an echo, duller above 4.5 kHz and with more of the room. Their time, pitch and volume stay as they were written.
+
+The hard part is to tell an echo from a soft stroke. The song is looked through first, and a note is an echo only if
+
+- the same instrument played the same pitch a fixed number of rows before, at most 12, and this one has 76 % of that volume or less,
+- at least three such notes follow each other in the voice, with the same distance and not all at one pitch, and at most two others between them,
+- at least half of that instrument's softer repeats at that distance are of this kind, and six in the song,
+- and at least half of those are not already echoes at another distance, and they are not few beside the ones there. A figure that goes round comes back to the same notes again and again.
+
+Sounds without a pitch, as drums, are left alone. In 65 ProTracker songs, counted by the second rule alone, 38 have such echoes in more than 2 % of their notes. The middle song has 3 %, a quarter have more than 10.5 %, and most of the echoes lie in the same voice as the melody.
+
+What the final rule finds, and what the switch does to 10 seconds of the song:
+
+| Song | Echoes | of so many notes | Rows behind | Loudness |
+|---|---|---|---|---|
+| `hymn_to_aurora` | 726 | 3787 | 2 and 3 | −0.04 dB |
+| `playing with delay` | 52 | 770 | 4 | 0.00 dB |
+| `space_debris` | 416 | 4176 | 2 and 3 | 0.00 dB |
+| `stardust title` | 313 | 2408 | 3 | −0.01 dB |
+| `ascent of the cloud eagle` | 407 | 5134 | 2 and 3 | −0.04 dB |
+| `clashofsynth` | 2060 | 5938 | 1 and 2 | −0.01 dB |
+| `unatco` | 644 | 1677 | 2 | −0.03 dB |
+
+It finds none in `stardust memories`, `testlast`, `solar wind`, `jesus stole my jelly beans`, `blue mazda 323` and `cybernoid2`. The width of the stereo picture is the same with and without. *Kept as a switch, on. Needs listening.*
 
 **Clicks where loops are joined** (`src/engine/restore.rs`). In 10 ProTracker songs, 6 of 48 loops of more than 1000 points had a jump of more than 4 times what is usual in that sample. The last 64 points of such a loop now turn into what comes before its beginning, as loud on the way as at both ends. Loops without a click are not touched, and neither are short ones, where what is sharp belongs to the tone. *Kept as a switch. A small gain, in few songs.*
 
@@ -556,7 +612,7 @@ Songs in TFMX for the Atari ST were refused, because that machine has another so
 
 ### To be tried
 
-These were found on 26 December 2026, and all of them are to be tried, about in this order. The first has been, on the notes alone, and the second is built. Each gets a switch of its own, Original stays as it is, and those that change the music most (1-3) are to be judged by a blind test before they are on by default. The numbers are a rough count in ten ProTracker songs, up to 3 minutes of each, and nobody has listened yet.
+These were found on 26 December 2026, and all of them are to be tried, about in this order. The first and the fourth have been, and the second and the third are built. Each gets a switch of its own, Original stays as it is, and those that change the music most (1-3) still need a blind test. The numbers are a rough count in ten ProTracker songs, up to 3 minutes of each, and nobody has listened yet.
 
 1. **Let notes ring out.** The Amiga had four voices, so a new note ends the one before it in that voice, whether it was over or not. Half of the notes (50 % in the middle song) cut off one that was less than 20 dB below the loudest sample, and 23 % cut off another instrument. Today the old one is gone in 1.5 thousandths of a second. It could die away by itself instead, as with the "new note action" of Impulse Tracker. *Risk:* mud, notes that rub against the next chord, and cuts that the composer meant.
    - **Can the notes tell which cuts were forced?** Only partly. 25 songs with 8 voices and more were squeezed into four, as a composer had to, in three different ways, since nobody knows how they did it. There the answer is known: a note was forced to stop if it goes on in the song as it was. `tools/research/squeeze.py` does this, 2 minutes of each song:
@@ -573,8 +629,10 @@ These were found on 26 December 2026, and all of them are to be tried, about in 
    - **What it comes to.** The best rule is right in three or four of five, but in the ten Amiga songs it touches 0.5 % of the notes in the middle song, about 4 in a minute, and none at all in one. The loose ones reach 7 %, and are wrong nearly half of the time.
    - **What the test cannot say.** It calls a note wrong if it rings on where the song with many voices stopped it. The tail of a drum that rings on may well sound fine all the same, and only ears can tell. *Not built: much work for a few notes a minute.*
 2. **A place for each instrument.** *Built on the same day, as the switch Fixed places; see part 4.*
-3. **Echoes made by hand.** 14 % of the notes repeat one from at most 12 rows before, at 70 % of its volume or less. Many of them are echoes that the composer wrote note by note. They could stand further back and be duller, as echoes are. *Risk:* taking an ordinary soft stroke for an echo, above all in drums.
-4. **Peaks that were clipped.** Of 187 samples, 32 % have three points in a row at the limit, and 14 % have that for more than 0.5 % of their length. The missing tops can be guessed from the rest, and the methods [have been compared](https://arxiv.org/abs/2007.07663v2). It would help loudly mastered recordings too. *Risk:* square waves are meant to be flat and must be left alone.
+3. **Echoes made by hand.** *Built on the same day, as the switch Written echoes; see part 5.* 14 % of the notes repeat one from at most 12 rows before, at 70 % of its volume or less. Many of them are echoes that the composer wrote note by note. They could stand further back and be duller, as echoes are. *Risk:* taking an ordinary soft stroke for an echo, above all in drums.
+4. **Peaks that were clipped.** *Tried on the same day, and not built.* Of 187 samples, 32 % have three points in a row at the limit, and 14 % have that for more than 0.5 % of their length. The missing tops can be guessed from the rest, and the methods [have been compared](https://arxiv.org/abs/2007.07663v2). It would help loudly mastered recordings too. *Risk:* square waves are meant to be flat and must be left alone.
+   - **What was tried.** A larger count found three points in a row at the limit in 338 of 797 samples. Sounds that were whole were clipped on purpose, so that the answer was known, and the tops were guessed from the points around them (Janssen's method, with an autoregressive model).
+   - **What it gave.** At the tops, the middle sample came 1.4-3.7 dB closer to the right answer. In the worst 5 % it was up to 20 dB further off than the flat top was. We cannot tell beforehand which samples those are, and a flat top is what the composer heard.
 5. **Tone that follows the volume.** The ear hears less bass when the sound is turned down. [One gentle filter](https://www.smc2019.uma.es/articles/S2/S2_01_SMC2019_paper.pdf) can follow the ear's own curves. Live only, never in files. *Open:* how loud it really is in the room, which the program cannot know.
 6. **The headphones' own colour.** It can be measured and evened out for each model. *Open:* where to find measurements that we may use, and how to choose the model.
 7. **The head's shadow on the first echoes.** With headphones, the echoes from the walls already reach each ear at their own time and strength, but with the same tone in both. The voice itself is already duller in the far ear, and the echoes could be too. A small step. The room matters as well: sound seems to be less outside the head [the less the room resembles the one we sit in](https://research.facebook.com/file/1268695427274070/Towards-determining-thresholds-for-room-divergence--A-pilot-study-on-perceived-externalization.pdf).
@@ -611,7 +669,7 @@ These were found on 26 December 2026, and all of them are to be tried, about in 
 | Times faster than the song, in its worst second | `cargo run --release -p wavelodia-tools --bin speed -- SONGS` |
 | Playing on a crowded computer (Windows) | `cargo test --release --lib a_busy_computer_is_no -- --ignored --nocapture` |
 | Movement in long notes | `cargo run --release -p wavelodia-tools --bin movement -- 25 SONGS` |
-| Varied hits, placed echoes, fixed places and clean loops | `cargo run --release -p wavelodia-tools --bin improvements -- 15 SONGS` |
+| Varied hits, placed echoes, written echoes, fixed places and clean loops | `cargo run --release -p wavelodia-tools --bin improvements -- 15 SONGS` |
 | Where each instrument gets its place | `cargo run --release -p wavelodia-tools --bin chairs -- SONGS` |
 | All songs in a folder to the end | `cargo run --release -p wavelodia-tools --bin all_songs -- FOLDER LOG original` |
 | Presets | `cargo run --release -p wavelodia-tools --bin presets -- 5 SONGS` |

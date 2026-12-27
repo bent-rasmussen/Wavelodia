@@ -1,7 +1,7 @@
 //! Sounds of a song that lie in one long row, by where they start and how long they are.
 use super::cycle::{Cycles, Table};
 use super::front::Stretch;
-use super::restore::{self, Heard, Kept, UP};
+use super::restore::{self, Heard, Kept, Top, UP};
 use super::{Grade, curve};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -17,7 +17,7 @@ pub struct Part {
 }
 
 /// Recordings and what they go on with.
-pub type Restored = Kept<(Part, Option<Part>)>;
+pub type Restored = Kept<(Part, Option<Part>, Top)>;
 
 pub struct Shelf {
     memory: Arc<[f32]>,
@@ -28,21 +28,22 @@ pub struct Shelf {
     ear: HashMap<Part, Heard>,
     /// Recordings that may also be played from somewhere in the middle.
     whole: Vec<Part>,
-    restore: bool,
+    /// `None` if the points are to be played as they are.
+    top: Option<Top>,
     /// Whether clicks in loops are taken out.
     pub clean: bool,
     /// Held for as long as what is restored in the background is wanted.
     wanted: Option<Arc<()>>,
 }
 
-fn restored_part(memory: &[f32], first: Part, looped: Option<Part>) -> restore::Sample {
+fn restored_part(memory: &[f32], first: Part, looped: Option<Part>, top: Top) -> restore::Sample {
     let slice = |p: Part| &memory[p.start..][..p.len];
-    restore::restore(slice(first), looped.map(slice))
+    restore::restore(slice(first), looped.map(slice), top)
 }
 
 impl Shelf {
-    /// With `restore`, recordings are cleaned up before they are played.
-    pub fn new(memory: &[i8], end: usize, grade: &Grade, restore: bool) -> Self {
+    /// With `top`, recordings are made better before they are played.
+    pub fn new(memory: &[i8], end: usize, grade: &Grade, top: Option<Top>) -> Self {
         Self {
             memory: memory.iter().map(|&b| f32::from(b) / 128.0).collect(),
             end,
@@ -50,7 +51,7 @@ impl Shelf {
             restored: Arc::default(),
             ear: HashMap::new(),
             whole: Vec::new(),
-            restore,
+            top,
             clean: false,
             wanted: None,
         }
@@ -69,9 +70,10 @@ impl Shelf {
 
     /// Restores all of this in the background, so that no sound has to wait for it when its time comes.
     pub fn prepare(&mut self, all: Vec<(Part, Option<Part>)>) {
-        if self.restore {
+        if let Some(top) = self.top {
             let memory = self.memory.clone();
-            self.wanted = Some(self.restored.prepare(all, move |(first, looped)| restored_part(&memory, first, looped)));
+            let all = all.into_iter().map(|(first, looped)| (first, looped, top)).collect();
+            self.wanted = Some(self.restored.prepare(all, move |(first, looped, top)| restored_part(&memory, first, looped, top)));
         }
     }
 
@@ -110,7 +112,7 @@ impl Shelf {
 
     /// A loop that is only there for a moment, as fine as `sample` gives it.
     pub fn finer(&self, p: Part) -> (Option<Stretch>, f64) {
-        if !self.restore {
+        if self.top.is_none() {
             return (Some(Stretch { data: self.memory.clone(), start: p.start, len: p.len }), 1.0);
         }
         let data: Arc<[f32]> = restore::smooth(self.slice(p)).into();
@@ -123,13 +125,13 @@ impl Shelf {
 
     /// A recording and what it goes on with, and how much finer they are than they were.
     pub fn sample(&mut self, first: Part, looped: Option<Part>) -> (Stretch, Option<Stretch>, f64) {
-        if !self.restore {
+        let Some(top) = self.top else {
             let plain = |p: Part| Stretch { data: self.memory.clone(), start: p.start, len: p.len };
             return (plain(first), looped.map(plain), 1.0);
-        }
+        };
         let part = first;
         let first = self.whole(part);
-        let sample = self.restored.get((first, looped), || restored_part(&self.memory, first, looped)).choose(self.clean);
+        let sample = self.restored.get((first, looped, top), || restored_part(&self.memory, first, looped, top)).choose(self.clean);
         (Stretch { data: sample.data.clone(), start: (part.start - first.start) * UP, len: part.len * UP }, sample.looped.clone(), UP as f64)
     }
 

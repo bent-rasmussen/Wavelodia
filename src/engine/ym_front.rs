@@ -106,7 +106,7 @@ impl YmFront {
         // The volumes of a recording as what they sound like, at rest in the middle.
         let speech: Vec<i8> = song.samples.iter().map(|&v| ((2.0 * ym::loudness(ym::step(v as u8)) - 1.0) * 127.0).round() as i8).collect();
         let speeches: Vec<Part> = song.speeches().into_iter().map(|(start, len)| Part { start, len }).collect();
-        let mut shelf = Shelf::new(&speech, speech.len(), grade, mode == Mode::Enhanced).with_restored(song.restored.clone());
+        let mut shelf = Shelf::new(&speech, speech.len(), grade, grade.top(mode)).with_restored(song.restored.clone());
         shelf.prepare(speeches.iter().map(|&p| (p, None)).collect());
         let mut f = Self { replayer, mode, now: None, next: None, cycles: Cycles::new(grade.top_hz, grade.tables_per_octave), noises: HashMap::new(), hands: Default::default(), shelf, speeches, begun: false, levels: Vec::new() };
         if mode != Mode::Original {

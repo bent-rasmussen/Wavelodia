@@ -3,7 +3,7 @@ use super::curve;
 use super::cycle::{Cycles, Table};
 use super::front::{Action, Front, Note, Place, Regs, Sound, Stretch};
 use super::mixers::AonMixer;
-use super::restore::{self, Heard, Sample, UP};
+use super::restore::{self, Heard, Sample, Top, UP};
 use super::{Grade, Mode, PAULA_HZ};
 use crate::formats::aon::{Loop, Replayer, Segment, Song, Voice};
 use std::collections::HashMap;
@@ -77,18 +77,16 @@ impl<'a> AonFront<'a> {
 
     fn restored(&mut self, wave: usize, end: usize, looped: Option<Segment>) -> Arc<Sample> {
         let (memory, starts) = (&self.memory, &self.starts);
+        let top = if self.enhanced { Top::Heard } else { Top::Steps };
         let make = || {
             let l = looped.map(|l| &memory[starts[l.wave] + l.start..][..l.len]);
-            Arc::new(restore::restore(&memory[starts[wave]..][..end], l))
+            Arc::new(restore::restore(&memory[starts[wave]..][..end], l, top))
         };
         self.restored.entry((wave, end, looped)).or_insert_with(make).choose(self.clean)
     }
 
-    /// The parts to play, cleaned up if this is `Enhanced`, and how much finer they are.
+    /// The parts to play, and how much finer they are.
     fn pcm(&mut self, wave: usize, end: usize, now: Option<Segment>, then: Option<Segment>) -> (Option<Stretch>, Option<Stretch>, f64) {
-        if !self.enhanced {
-            return (now.map(|s| self.stretch(s)), then.map(|s| self.stretch(s)), 1.0);
-        }
         let sample = self.restored(wave, end, then);
         let now = now.map(|s| Stretch { data: sample.data.clone(), start: s.start * UP, len: s.len * UP });
         (now, sample.looped.clone(), UP as f64)

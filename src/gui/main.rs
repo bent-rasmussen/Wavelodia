@@ -198,7 +198,7 @@ impl App {
             list: 0.0,
             reveal: false,
             mode: Mode::Enhanced,
-            options: Options { rate, ..Options::default() },
+            options: preset::first(Options { rate, ..Options::default() }),
             presets: preset::built_in().into_iter().chain(preset::load()).collect(),
             preset: 0,
             name: String::new(),

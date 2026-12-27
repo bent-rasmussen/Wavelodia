@@ -16,6 +16,7 @@ use super::strand::{Curve, Strand};
 use super::strings::Strings;
 use super::variation::{Hits, Stroke, Variation, beginning};
 use super::walls::{Walls, reach};
+use super::written::{self, Echoes};
 use super::{Grade, Mode, Options};
 use crate::chips::opl::Fm;
 use std::sync::Arc;
@@ -155,7 +156,9 @@ pub struct Modern {
     desk: Arc<Desk>,
     hands: Option<Hands>,
     hits: Option<Hits>,
-    /// Where the song is, for the one who listens to what is repeated.
+    /// Who knows the echoes that the composer wrote, if there are any.
+    echoes: Option<Echoes>,
+    /// Where the song is, for those who listen to what is repeated.
     pub place: Place,
     /// Output samples are made this many at a time; `halvers` bring them back to one.
     over: usize,
@@ -241,6 +244,7 @@ impl Modern {
             late: Default::default(),
             hands: None,
             hits: (enhanced && o.variation).then(Hits::default),
+            echoes: (enhanced && !o.written.none()).then(|| Echoes::new(o.written)),
             place: Place::default(),
             over,
             halvers: (0..over.trailing_zeros()).rev().map(|k| std::array::from_fn(|_| Halver::new(grade.care, 1 << k))).collect(),
@@ -291,7 +295,8 @@ impl Modern {
             }
             Some(last)
         })).collect();
-        desk.seat(&mut voices, &notes);
+        let echoes = self.echoes.as_mut().map(|e| e.hear(&notes, self.place));
+        desk.seat(&mut voices, &notes, echoes.as_deref());
         if let Some(hits) = &mut self.hits {
             hits.next();
             for (v, note) in voices.iter_mut().zip(&notes) {
@@ -450,11 +455,11 @@ impl Modern {
 }
 
 impl Desk {
-    /// Finds out where the notes that begin are to be.
-    fn seat(&self, voices: &mut [Voice], notes: &[Option<Note>]) {
+    /// Finds out where the notes that begin are to be. `echoes` tells which of them are echoes, if anybody knows.
+    fn seat(&self, voices: &mut [Voice], notes: &[Option<Note>], echoes: Option<&[u8]>) {
         for c in 0..voices.len() {
             let Some(note) = &notes[c] else { continue };
-            let other = (note.struck || note.who != voices[c].who) && !self.chairs.none();
+            let other = (note.struck || note.who != voices[c].who) && (!self.chairs.none() || echoes.is_some());
             if !note.start && !other {
                 continue;
             }
@@ -470,8 +475,10 @@ impl Desk {
                 (voices[c].moved, voices[c].side) = (side != voices[c].side, side);
             }
             let voice = note.seat.map_or(c, |s| s.channel);
-            if note.seat.is_some() || !self.chairs.none() {
-                voices[c].spot.depth = chair.map_or(DEPTHS[voice % DEPTHS.len()], |c| c.depth) * self.depth;
+            if note.seat.is_some() || !self.chairs.none() || echoes.is_some() {
+                let depth = chair.map_or(DEPTHS[voice % DEPTHS.len()], |c| c.depth);
+                let times = echoes.map_or(0, |e| e[c]);
+                (voices[c].spot.depth, voices[c].spot.dull) = (written::further(depth, times) * self.depth, written::duller(times) * self.depth);
             }
         }
     }
@@ -599,7 +606,7 @@ impl Desk {
             ((seat.pan + if self.enhanced { spot * 0.5 } else { 0.0 }) * width).clamp(-1.0, 1.0)
         } else if self.enhanced { ((v.side * 1.25 + spot) * self.width * (near + (1.0 - near) * spread)).clamp(-1.0, 1.0) } else { self.sides[c] * self.width };
         // What is far away is heard more by its echoes. Bass stays close.
-        let sent = 0.55 + 1.3 * v.spot.depth * spread;
+        let sent = 0.55 + (1.3 * v.spot.depth + 1.2 * v.spot.dull) * spread;
         let wide = if self.enhanced { 0.5 * spread } else { 0.0 };
         let recorded = matches!(note.sound, Sound::Pcm { .. } | Sound::Synth(_));
         // Drums and speech are not instruments with a body.

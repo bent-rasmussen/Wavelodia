@@ -80,7 +80,7 @@ impl ChipFront {
             levels: Vec::new(),
             now: None,
             ahead,
-            shelf: Shelf::new(&memory, memory.len(), grade, mode == Mode::Enhanced).with_whole(whole),
+            shelf: Shelf::new(&memory, memory.len(), grade, grade.top(mode)).with_whole(whole),
             hands: (0..voices).map(|_| Hand { playing: Playing::Nothing, table: cycle::silence(), restless: 0, who: 0 }).collect(),
             mode,
             hurry: false,

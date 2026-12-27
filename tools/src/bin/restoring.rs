@@ -1,10 +1,11 @@
 //! Restoration against the truth: real recordings are made into 8-bit samples at a
 //! quarter of their rate, restored, and compared with what they were.
-//! usage: restoring [--out DIR] FILE...   (16-bit PCM in WAV, or songs of the PC trackers with 16-bit samples)
+//! usage: restoring [--clean] [--out DIR] FILE...   (16-bit PCM in WAV, or songs of the PC trackers with 16-bit samples)
+//! With --clean it judges the treble of `Clean` and not that of `Enhanced`.
 //! With --out it also writes the 8-bit sample, the truth and the restored one, to compare with other tools.
 use wavelodia::engine::dsp::{Care, Halver, fft};
 use wavelodia::Song;
-use wavelodia::engine::restore::{UP, restore};
+use wavelodia::engine::restore::{Top, UP, restore};
 use wavelodia::formats::tracker::{Bank, Loop, Path};
 
 fn read(path: &str) -> Option<(f64, Vec<f32>)> {
@@ -114,6 +115,7 @@ fn kinds(x: &[f32]) -> Vec<[[f64; 2]; 6]> {
 fn main() {
     let (mut total, mut files) = ([[0.0f64; 9]; 6], 0.0);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let grown = if args.first().is_some_and(|a| a == "--clean") { args.remove(0); Top::Steps } else { Top::Grown };
     let out = (args.first().is_some_and(|a| a == "--out")).then(|| args.drain(..2).nth(1).unwrap());
     for (name, rate, x) in args.iter().flat_map(|a| sounds(a)).filter(|s| s.2.len() > 8000) {
         let x = &x[..x.len().min(200_000)];
@@ -128,7 +130,7 @@ fn main() {
         if top(4) < loudest - 60.0 {
             continue;
         }
-        let made = restore(&eight, None).data;
+        let made = restore(&eight, None, grown).data;
         if let Some(dir) = &out {
             let name = name.trim_end_matches(".wav").replace(' ', "_");
             for (kind, rate, x) in [("eight", rate / UP as f64, &eight[..]), ("truth", rate, &truth[..]), ("made", rate, &made[..])] {

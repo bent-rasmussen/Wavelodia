@@ -1,5 +1,5 @@
 //! The samples of a song for the engine.
-use super::load::{FADE, Instrument, Kind, Song};
+use super::load::{Card, FADE, Instrument, Kind, Song};
 use crate::formats::tracker::{Bank, Loop, Path};
 
 fn way(n: usize, i: &Instrument) -> Path {
@@ -32,6 +32,10 @@ impl Bank for Song {
 
     fn fine(&self, sample: usize) -> bool {
         self.instruments[sample].fine
+    }
+
+    fn lines(&self) -> bool {
+        matches!(self.card, Card::Ultrasound)
     }
 
     fn paths(&self) -> Vec<Path> {

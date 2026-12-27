@@ -61,14 +61,14 @@ impl Sound {
     }
 }
 
-/// The presets that come with the program; the first is the standard sound.
+/// The presets that come with the program. It begins with the first.
 pub fn built_in() -> Vec<Preset> {
     let make = |name: &str, hint, knobs, stage| Preset { name: name.into(), hint, sound: Sound { knobs, stage } };
     let usual = Sound::of(&Options::default());
     //                        width depth room  bass  body  strs  punch warmth
     vec![
-        make("Standard", "A bit of everything", usual.knobs, usual.stage),
         make("Neutral", "Clean and dry, with only a hint of room", [0.60, 0.30, 0.35, 0.0, 0.0, 0.0, 0.0, 0.50], Stage::Off),
+        make("Standard", "A bit of everything", usual.knobs, usual.stage),
         make("Warm Tape", "Full bass and rounded tops", [0.60, 0.70, 0.90, 0.45, 0.30, 0.0, 0.30, 0.80], Stage::Tape),
         make("Valve", "Soft and close, with body", [0.55, 0.60, 0.80, 0.35, 0.40, 0.0, 0.35, 0.65], Stage::Triode),
         make("Power Amp", "Tight and forward, for drums and leads", [0.65, 0.50, 0.60, 0.40, 0.20, 0.0, 0.70, 0.60], Stage::PushPull),
@@ -121,6 +121,11 @@ pub fn keep(name: &str, text: &str) -> std::io::Result<()> {
     std::fs::rename(new, path)
 }
 
+/// `o` with the sound that the program begins with.
+pub fn first(o: Options) -> Options {
+    built_in()[0].sound.on(o)
+}
+
 /// The user's own presets; none if there are none yet.
 pub fn load() -> Vec<Preset> {
     kept("presets").map(|t| read_all(&t)).unwrap_or_default()
@@ -140,6 +145,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn it_begins_with_neutral() {
+        let o = first(Options { rate: 96_000, ..Options::default() });
+        assert_eq!((built_in()[0].name.as_str(), o.rate, o.stage), ("Neutral", 96_000, Stage::Off));
+        assert_eq!(Sound::of(&o), find("neutral").unwrap().sound);
+        // What a preset does not say is as in Standard, or the user's own would change.
+        assert_eq!(Sound::read(""), find("standard").unwrap().sound);
+    }
+
+    #[test]
     fn presets_survive_being_written_and_read() {
         let all = built_in();
         let back = read_all(&write_all(&all));
@@ -148,7 +162,7 @@ mod tests {
             assert_eq!((&a.name, a.sound), (&b.name, b.sound));
             assert_eq!(Sound::of(&a.sound.on(Options::default())), a.sound);
         }
-        assert_eq!(all[0].sound, Sound::of(&Options::default()));
+        assert_eq!((all[1].name.as_str(), all[1].sound), ("Standard", Sound::of(&Options::default())));
         assert!(all.iter().enumerate().all(|(i, a)| all[..i].iter().all(|b| a.sound != b.sound && a.name != b.name)));
     }
 

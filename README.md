@@ -24,8 +24,8 @@ and Claude writes the code.*
 
 ## Get it
 
-Take the archive for your system from [Releases](../../releases) and unpack it. If that page is empty, no version is out yet,
-and you can [build it yourself](#build-it) in a few minutes.
+Take the archive for your system from [Releases](../../releases) and unpack it. You can also
+[build it yourself](#build-it) in a few minutes.
 
 - **Windows:** start `wavelodia-gui.exe`. The programs are not signed, so Windows may ask whether you trust them.
 - **Linux:** start `./wavelodia-gui`, or run `./install.sh` to put it among your programs. It needs glibc 2.34 or newer:

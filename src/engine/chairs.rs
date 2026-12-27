@@ -230,7 +230,7 @@ impl Usher {
 
 /// For measuring: who has which chair, and how often an instrument begins a note on another side than its last one.
 pub fn explain(song: &crate::Song, subsong: usize, chairs: &Chairs) -> Vec<String> {
-    let mut front = super::front(song, super::Mode::Clean, &super::Quality::Live.grade(48_000), subsong, 0);
+    let mut front = super::front(song, super::Mode::Clean, &super::Quality::Live.grade(48_000).for_notes(), subsong, 0);
     let (mut usher, sides) = (Usher::default(), song.sides(subsong));
     let (mut clocks, mut last): (u64, HashMap<u32, (f32, f32)>) = (0, HashMap::new());
     let (mut playing, mut before): (Vec<u32>, Vec<f32>) = (Vec::new(), Vec::new());
@@ -365,7 +365,7 @@ mod tests {
             if song.recorded() || !name.starts_with("demo") && !name.starts_with("torture1") {
                 continue;
             }
-            let (_, c) = super::super::listen(&song, 0, 20.0);
+            let (_, c, _) = super::super::listen(&song, 0, 20.0);
             for c in c.all() {
                 assert!(c.side.abs() <= WIDEST && (NEAREST..=FARTHEST).contains(&c.depth), "{name}: {c:?}");
             }

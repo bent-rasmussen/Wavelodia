@@ -9,8 +9,10 @@ was saved for, a Sound Blaster Pro or a Gravis Ultrasound, with the AdLib chip b
 Songs from the Atari ST have its three voices in the middle, as there was only one side.
 
 **Clean** draws the waveforms again with all their harmonics up to 20 kHz. Those of AHX are known from their formula.
-For the others it works out the most likely curve behind the 8-bit numbers. Samples are read along their curve, and lose the
-noise of their rounding. Songs with 8 voices escape the Amiga's coarse mixer.
+For the others it works out the most likely curve behind the 8-bit numbers. Samples are read along their curve. The old
+players put false tones above the top of each sample, and those are gone, but they were also most of the treble. In their
+place each sample gets a new top that is just as strong and in tune with it. Below that the sample stays as it was. Songs
+with 8 voices escape the Amiga's coarse mixer.
 
 **Enhanced** is Clean plus everything below.
 
@@ -39,10 +41,11 @@ does anything in Original and Clean.
 
 | Enhancement | What it does | Command line |
 |---|---|---|
-| Balance | Measures the song and corrects bass and treble by 3 dB at most | `--balance` |
+| Balance | Measures the song and corrects its tone by 3 dB at most. It never takes treble away | `--balance` |
 | Movement | Long notes that stand still slowly change their colour a little, never their pitch. Mostly heard in songs with few and simple sounds; many composers moved their long notes themselves | `--movement` |
 | Varied hits | A sample is the same every time, and no stroke on a drum is. A note that is repeated gets a slightly different colour, with habits like those of a player. Its time, pitch and loudness stay as the composer wrote them. Turn it off if you like the machine to be a machine | `--varied-hits` |
 | Placed echoes | The first echoes from the walls are worked out for the place of each voice, and not once for all of them | `--placed-echoes` |
+| Written echoes | The Amiga had no echo, so composers wrote their own: the same notes again a few rows later, softer. They came from the same spot as the melody and just as clear. With this, the song is looked through first, and those notes stand further back, duller and with more of the room. Notes that are only played softly are left alone, and so are drums | `--written-echoes` |
 | Fixed places | On the Amiga a voice has a place and an instrument has not, so a drum and a melody that take turns in a voice stand on the same spot. With this, the song is looked through first, and each instrument gets a place of its own near where the composer had it: bass nearer to the middle, drums and short notes nearer to you. Chords and echoes that the composer spread between left and right stay there. In Impulse Tracker, FastTracker 2 and Scream Tracker 3 songs only the distance changes, and in songs for the Atari ST and for the AdLib card nothing does. It changes the composer's stereo a little; turn it off if you want that as it was | `--fixed-places` |
 | Clean loops | Takes out the click where the end of a looped sample does not meet its beginning. Few samples have one | `--clean-loops` |
 | New treble | For recordings only; see below | `--treble` |
@@ -64,8 +67,8 @@ hear the difference between Best and Maximum. Maximum is for files only.
 
 | Preset | Sound |
 |---|---|
+| Neutral | Clean and dry, with only a hint of room. The program begins with it |
 | Standard | A little of everything |
-| Neutral | Clean and dry |
 | Warm Tape | Full bass, round peaks |
 | Valve | Soft and close, with body |
 | Power Amp | Tight and forward, for drums and leads |
@@ -87,7 +90,7 @@ If a file holds several tunes, they are listed below it.
 ## Recordings
 
 A WAV, FLAC, MP3 or OGG has no separate voices, so the knobs work on all of it at once. Depth, Body, Strings, Movement,
-Varied hits, Placed echoes, Fixed places and Clean loops are off.
+Varied hits, Placed echoes, Written echoes, Fixed places and Clean loops are off.
 
 - **Original** is the recording as it is. While you listen, all three modes are brought to the same loudness, so a loud
   recording plays softer than elsewhere, and the sample rate follows the sound card. Exported **unchanged**, nothing is

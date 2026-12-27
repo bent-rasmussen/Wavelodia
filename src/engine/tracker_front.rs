@@ -4,7 +4,7 @@
 //! plays, and how. They get samples whose loops are laid out in one direction, and that have been restored.
 use super::cycle::{Cycles, Table};
 use super::front::{Front, Note, Place, Regs, Seat, Sound, Stretch};
-use super::restore::{self, Care, Heard, Kept, Sample, UP};
+use super::restore::{self, Care, Heard, Kept, Sample, Top, UP};
 use super::shelf::CYCLE;
 use super::{Grade, Mode, curve};
 use crate::formats::tracker::{Bank, Loop, Path, Tracker, Voice};
@@ -12,8 +12,8 @@ use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_4;
 use std::sync::Arc;
 
-/// Samples that are ready to play, clean and restored, by the way through them.
-pub type Ready = Kept<(Path, bool)>;
+/// Samples that are ready to play, by the way through them and what they get above their top.
+pub type Ready = Kept<(Path, Option<Top>)>;
 
 /// Samples made at more than this many points per second need not become as much finer as the others.
 const FAST: f64 = 30_000.0;
@@ -34,7 +34,9 @@ pub struct TrackerFront {
     cycles: Cycles<Path>,
     ear: HashMap<usize, Heard>,
     hands: Vec<Option<Hand>>,
-    mode: Mode,
+    top: Option<Top>,
+    /// Whether the tracker makes the sound itself.
+    original: bool,
     clean: bool,
     /// Held for as long as what is restored in the background is wanted.
     _wanted: Option<Arc<()>>,
@@ -53,17 +55,17 @@ fn round(points: &[f32], path: Path) -> Option<Vec<f32>> {
     .filter(|l| !l.is_empty())
 }
 
-fn care(bank: &dyn Bank, sample: usize) -> Care {
-    Care { bits: if bank.fine(sample) { 16 } else { 8 }, up: if bank.rate(sample) > FAST { 2 } else { UP } }
+fn care(bank: &dyn Bank, sample: usize, top: Top) -> Care {
+    Care { bits: if bank.fine(sample) { 16 } else { 8 }, up: if bank.rate(sample) > FAST { 2 } else { UP }, top }
 }
 
-fn make(bank: &dyn Bank, path: Path, better: bool) -> Sample {
+fn make(bank: &dyn Bank, path: Path, top: Option<Top>) -> Sample {
     let points = bank.points(path);
     let around = round(&points, path);
     // The point where a loop turns around is only played if it does.
     let first = if path.around == Loop::PingPong { &points[..] } else { &points[..path.end.min(points.len())] };
-    if better {
-        return restore::restore_with(first, around.as_deref(), care(bank, path.sample));
+    if let Some(top) = top {
+        return restore::restore_with(first, around.as_deref(), care(bank, path.sample, top));
     }
     let start = first.len();
     let mut data = first.to_vec();
@@ -91,11 +93,16 @@ fn place([left, right]: [f32; 2]) -> (f32, f32) {
 impl TrackerFront {
     pub fn new(mut tracker: Box<dyn Tracker>, bank: Arc<dyn Bank>, ready: Arc<Ready>, mode: Mode, grade: &Grade) -> Self {
         tracker.mute(mode != Mode::Original);
-        let wanted = (mode == Mode::Enhanced).then(|| {
-            let (paths, bank) = (bank.paths().into_iter().filter(|p| !is_cycle(*p)), bank.clone());
-            ready.prepare(paths.map(|p| (p, true)).collect(), move |(p, better)| make(&*bank, p, better))
+        let top = grade.top(mode).map(|t| match t {
+            Top::Steps if bank.lines() => Top::Lines,
+            Top::Heard if bank.lines() => Top::Grown,
+            _ => t,
         });
-        Self { tracker, bank, ready, cycles: Cycles::new(grade.top_hz, grade.tables_per_octave), ear: HashMap::new(), hands: Vec::new(), mode, clean: false, _wanted: wanted }
+        let wanted = top.map(|_| {
+            let (paths, bank) = (bank.paths().into_iter().filter(|p| !is_cycle(*p)), bank.clone());
+            ready.prepare(paths.map(|p| (p, top)).collect(), move |(p, top)| make(&*bank, p, top))
+        });
+        Self { tracker, bank, ready, cycles: Cycles::new(grade.top_hz, grade.tables_per_octave), ear: HashMap::new(), hands: Vec::new(), top, original: mode == Mode::Original, clean: false, _wanted: wanted }
     }
 
     fn sound(&mut self, i: usize, v: &Voice) -> (Sound, [f64; 2]) {
@@ -108,15 +115,14 @@ impl TrackerFront {
                 _ => v.path.end,
             };
             let hz = v.hz / len as f64;
-            let to = self.cycles.table(&v.path, hz, || curve::redraw_fine(&round(&bank.points(v.path), v.path).unwrap_or_default(), care(&**bank, v.path.sample).bits));
+            let to = self.cycles.table(&v.path, hz, || curve::redraw_fine(&round(&bank.points(v.path), v.path).unwrap_or_default(), if bank.fine(v.path.sample) { 16 } else { 8 }));
             let from = self.hands[i].take().and_then(|h| h.table).filter(|_| !begins).unwrap_or_else(|| to.clone());
             self.hands[i] = Some(Hand { path: v.path, table: Some(to.clone()) });
             return (Sound::Cycle { hz, from, to, span: [1.0; 2] }, [hz; 2]);
         }
         self.hands[i] = Some(Hand { path: v.path, table: None });
-        let better = self.mode == Mode::Enhanced;
-        let sample = self.ready.get((v.path, better), || make(&*self.bank, v.path, better)).choose(self.clean);
-        let up = if better { care(&*self.bank, v.path.sample).up } else { 1 };
+        let sample = self.ready.get((v.path, self.top), || make(&*self.bank, v.path, self.top)).choose(self.clean);
+        let up = self.top.map_or(1, |top| care(&*self.bank, v.path.sample, top).up);
         let (then, mut part) = (sample.looped.clone(), 0.0);
         let now = begins.then(|| {
             let at = if v.backwards { (v.path.end - 1) as f64 - v.at } else { v.at }.max(0.0) * up as f64;
@@ -162,7 +168,7 @@ impl Front for TrackerFront {
     }
 
     fn hurry(&mut self, on: bool) {
-        self.tracker.mute(on || self.mode != Mode::Original);
+        self.tracker.mute(on || !self.original);
     }
 
     fn clean_loops(&mut self, on: bool) {

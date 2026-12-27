@@ -22,32 +22,34 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
   --subsong N  --loops N
   --seconds S                when a song that goes on fades out, default 3600
   --volume 0..1              for play, default 1
-  --preset NAME              all the settings below at once: standard, neutral, warm-tape, valve,
+  --preset NAME              all the settings below at once: neutral, standard, warm-tape, valve,
                              power-amp, close-up, wide-room, late-night, or one saved in the window;
-                             options after it change it further
+                             default neutral; options after it change it further
   --amiga a1200|a500         which Amiga original sounds like, default a1200
   --width 0..1               0 mono, 0.6 a recording as it is, 1 hard Amiga stereo, default 1 in original and 0.6 in the
                              others; a recording in original is always as it is
-  --room 0..2                reverb in enhanced, default 1
-  --depth 0..1               near and far voices in enhanced, default 0.7; not for recordings
+  --room 0..2                reverb in enhanced, default 0.35
+  --depth 0..1               near and far voices in enhanced, default 0.3; not for recordings
   --stage off|tape|triode|pushpull|transformer
-                             what the sound passes through in enhanced, default tape
+                             what the sound passes through in enhanced, default off
   --warmth 0..1              how hard the stage is driven, default 0.5
-  --bass 0..1                deeper bass in enhanced, default 0.3
-  --body 0..1                resonance of an instrument's body in enhanced, default 0.3; not for recordings
+  --bass 0..1                deeper bass in enhanced, default 0
+  --body 0..1                resonance of an instrument's body in enhanced, default 0; not for recordings
   --strings 0..1             strings tuned to the song that ring along in enhanced, default 0; not for recordings
-  --punch 0..1               sharper beginnings of notes in enhanced, default 0.4
+  --punch 0..1               sharper beginnings of notes in enhanced, default 0
   --movement on|off          long notes that stand still slowly change their colour in enhanced, never their pitch,
                              default on; not for recordings
   --varied-hits on|off       repeated notes and drums differ a little, as played by hand, in enhanced, default on;
                              not for recordings
   --placed-echoes on|off     each voice has the first echoes of its own place in the room, in enhanced, default on;
                              not for recordings
+  --written-echoes on|off    echoes that the composer wrote as softer notes stand further back, in enhanced, default on;
+                             not for recordings
   --fixed-places on|off      each instrument has its own place in the room, whichever voice plays it, in enhanced,
                              default on; not for recordings
   --clean-loops on|off       takes out clicks where the loops of samples are joined, in enhanced, default on;
                              not for recordings
-  --balance on|off           evens out the song's bass and treble in enhanced, default on
+  --balance on|off           evens out the song's tone in enhanced, default on
   --treble on|off            grows a new top on recordings that lost theirs, as MP3 does, in enhanced, default on
   --headphones on|off        sound around the head, clean and enhanced, default off";
 
@@ -63,6 +65,7 @@ struct Args {
     balance: bool,
     treble: bool,
     fixed_places: bool,
+    written_echoes: bool,
     /// Whether a length was asked for.
     limited: bool,
     options: Options,
@@ -72,7 +75,7 @@ fn parse() -> Result<Args, Error> {
     let mut args = std::env::args().skip(1);
     let (Some(command), Some(song)) = (args.next(), args.next()) else { return Err(HELP.into()) };
     let quality = if command == "play" { Quality::Live } else { Quality::Best };
-    let mut a = Args { command, song: song.into(), mode: Mode::Enhanced, out: None, format: "wav".into(), volume: 1.0, balance: true, treble: true, fixed_places: true, limited: false, options: Options { quality, ..Options::default() } };
+    let mut a = Args { command, song: song.into(), mode: Mode::Enhanced, out: None, format: "wav".into(), volume: 1.0, balance: true, treble: true, fixed_places: true, written_echoes: true, limited: false, options: preset::first(Options { quality, ..Options::default() }) };
     while let Some(flag) = args.next() {
         let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
         match flag.as_str() {
@@ -100,6 +103,7 @@ fn parse() -> Result<Args, Error> {
             "--varied-hits" if matches!(value.as_str(), "on" | "off") => a.options.variation = value == "on",
             "--placed-echoes" if matches!(value.as_str(), "on" | "off") => a.options.placed = value == "on",
             "--fixed-places" if matches!(value.as_str(), "on" | "off") => a.fixed_places = value == "on",
+            "--written-echoes" if matches!(value.as_str(), "on" | "off") => a.written_echoes = value == "on",
             "--clean-loops" if matches!(value.as_str(), "on" | "off") => a.options.clean_loops = value == "on",
             "--balance" if matches!(value.as_str(), "on" | "off") => a.balance = value == "on",
             "--treble" if matches!(value.as_str(), "on" | "off") => a.treble = value == "on",
@@ -156,6 +160,9 @@ fn run() -> Result<(), Error> {
     a.options.tuned = analysis.tuned;
     if a.fixed_places {
         a.options.chairs = analysis.chairs;
+    }
+    if a.written_echoes {
+        a.options.written = analysis.written;
     }
     a.options.edge = if a.treble { analysis.edge } else { [0.0; 2] };
     // Recordings may be longer than any song, and are played as long as they are. Several takes at once would be too much.

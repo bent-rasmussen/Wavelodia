@@ -318,13 +318,36 @@ fn clicking() -> Song {
     Song::load(&b).unwrap()
 }
 
+/// A module of one tone and one voice, that plays a tune on every fourth row and its echo three rows later.
+fn echoing() -> Song {
+    let mut b = vec![0u8; 20 + 31 * 30];
+    for (i, w) in [1000u16, 64, 0, 1000].into_iter().enumerate() {
+        b[20 + 22 + 2 * i..][..2].copy_from_slice(&w.to_be_bytes());
+    }
+    b.extend([1, 127]);
+    b.extend([0; 128]);
+    b.extend(b"M.K.");
+    let mut notes = [0u8; 1024];
+    const TUNE: [u16; 5] = [428, 381, 339, 285, 320];
+    for n in 0..16 {
+        let [high, low] = TUNE[n % TUNE.len()].to_be_bytes();
+        notes[n * 4 * 16..][..4].copy_from_slice(&[high, low, 0x1c, 64]);
+        notes[(n * 4 + 3) * 16..][..4].copy_from_slice(&[high, low, 0x1c, 20]);
+    }
+    b.extend(notes);
+    b.extend((0..2000).map(|i| (f64::from(i % 40) / 40.0 * 200.0 - 100.0) as i8 as u8));
+    Song::load(&b).unwrap()
+}
+
 /// The parts of Enhanced that can be chosen one by one do what they say, and nothing at all to the other modes.
 #[test]
 fn what_can_be_turned_off_is_for_enhanced_alone() {
     let none = Options { movement: false, variation: false, placed: false, clean_loops: false, max_seconds: 3.0, ..Options::default() };
-    let songs = [song("demo.s3m"), clicking(), song("demo.mod")];
+    let songs = [song("demo.s3m"), clicking(), song("demo.mod"), echoing()];
     let chairs = super::analyse(&songs[2], 0).chairs;
-    for (s, choices) in [(0, [Options { variation: true, ..none }, Options { placed: true, ..none }]), (1, [Options { clean_loops: true, ..none }, none]), (2, [Options { chairs, ..none }, none])] {
+    let written = super::analyse(&songs[3], 0).written;
+    assert_eq!(super::written::count(&songs[3], 0, written), [32, 16]);
+    for (s, choices) in [(0, [Options { variation: true, ..none }, Options { placed: true, ..none }]), (1, [Options { clean_loops: true, ..none }, none]), (2, [Options { chairs, ..none }, none]), (3, [Options { written, ..none }, none])] {
         for mode in Mode::ALL {
             let plain = super::render(&songs[s], mode, &none);
             for (i, o) in choices.iter().enumerate() {

@@ -108,13 +108,14 @@ pub fn balance(x: &[[f32; 2]], rate: f64) -> [f64; 5] {
     std::array::from_fn(|i| 10.0 * (power[i] / (BANDS[i].1 / BANDS[i].0).log2()).log10())
 }
 
-/// Half the way to the usual balance, and never more than 3 dB.
+/// Half the way to the usual balance, and never more than 3 dB. The top is lifted when it is weak, but never lowered: the
+/// treble of a tracker song is most of what makes it sound open, and half of them have more of it than other music.
 pub fn correction(x: &[[f32; 2]], rate: f64) -> [f32; 5] {
     let now = balance(x, rate);
     let off: [f64; 5] = std::array::from_fn(|i| USUAL[i] - now[i]);
     // The middle bands carry the music; they decide what is loud and what is soft.
     let middle = (off[1] + off[2] + off[3]) / 3.0;
-    off.map(|o| ((o - middle) * 0.5).clamp(-3.0, 3.0) as f32)
+    std::array::from_fn(|i| ((off[i] - middle) * 0.5).clamp(if i == 4 { 0.0 } else { -3.0 }, 3.0) as f32)
 }
 
 /// Five gentle tone controls.
@@ -199,6 +200,23 @@ mod tests {
         assert!(true_peak(&x) < 0.905, "{}", true_peak(&x));
         let d = l.delay();
         assert!((1000..9000).all(|i| (x[i + d][0] - src[i][0]).abs() < 1e-5));
+    }
+
+    /// Balance used to take up to 3 dB off the treble of every other song, which made Enhanced duller than Clean.
+    #[test]
+    fn treble_is_given_but_never_taken() {
+        let song = |treble: f64| {
+            let x: Vec<[f32; 2]> = (0..48_000).map(|i| {
+                let t = i as f64 / 48_000.0 * std::f64::consts::TAU;
+                let s = [(80.0, 0.3), (240.0, 0.25), (700.0, 0.17), (2000.0, 0.1), (5600.0, treble)];
+                [s.iter().map(|(hz, a)| (t * hz).sin() * a).sum::<f64>() as f32; 2]
+            }).collect();
+            correction(&x, 48_000.0)
+        };
+        let (bright, dull) = (song(0.4), song(0.002));
+        println!("bright {bright:.1?}, dull {dull:.1?}");
+        assert!(bright[4] == 0.0 && dull[4] > 2.0, "{bright:?} {dull:?}");
+        assert!(bright.iter().chain(&dull).all(|g| g.abs() <= 3.0));
     }
 
     #[test]

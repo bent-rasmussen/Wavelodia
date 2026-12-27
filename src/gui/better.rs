@@ -1,6 +1,6 @@
 //! The parts of Enhanced that are turned on and off one by one, for not everybody wants all of them.
 use crate::text;
-use wavelodia::engine::{Analysis, Options, chairs::Chairs};
+use wavelodia::engine::{Analysis, Options, chairs::Chairs, written::Written};
 
 pub struct Part {
     /// What it is called where it is written down.
@@ -15,11 +15,12 @@ const fn part(key: &'static str, (name, hint): (&'static str, &'static str), wor
     Part { key, name, hint, works }
 }
 
-pub const PARTS: [Part; 7] = [
+pub const PARTS: [Part; 8] = [
     part("balance", text::BALANCE, [true; 2]),
     part("movement", text::MOVEMENT, [true, false]),
     part("varied hits", text::VARIED_HITS, [true, false]),
     part("placed echoes", text::PLACED_ECHOES, [true, false]),
+    part("written echoes", text::WRITTEN_ECHOES, [true, false]),
     part("fixed places", text::FIXED_PLACES, [true, false]),
     part("clean loops", text::CLEAN_LOOPS, [true, false]),
     part("new treble", text::TREBLE, [false, true]),
@@ -37,9 +38,9 @@ impl Default for Better {
 
 impl Better {
     pub fn on(self, o: Options, a: &Analysis) -> Options {
-        let [balance, movement, variation, placed, places, clean_loops, treble] = self.0;
-        let nothing = Options { tone: [0.0; 5], edge: [0.0; 2], chairs: Chairs::default(), ..o };
-        Options { chairs: if places { a.chairs } else { nothing.chairs }, tone: if balance { a.tone } else { nothing.tone }, edge: if treble { a.edge } else { nothing.edge }, movement, variation, placed, clean_loops, ..o }
+        let [balance, movement, variation, placed, written, places, clean_loops, treble] = self.0;
+        let nothing = Options { tone: [0.0; 5], edge: [0.0; 2], chairs: Chairs::default(), written: Written::default(), ..o };
+        Options { chairs: if places { a.chairs } else { nothing.chairs }, written: if written { a.written } else { nothing.written }, tone: if balance { a.tone } else { nothing.tone }, edge: if treble { a.edge } else { nothing.edge }, movement, variation, placed, clean_loops, ..o }
     }
 
     /// Why one of them does nothing to this kind of song, if so.
@@ -81,17 +82,36 @@ mod tests {
         for text in ["", "movement", "movement = maybe\n\n= off\n", "\u{0}==="] {
             assert_eq!(Better::read(text), Better::default());
         }
-        assert_eq!((Better::default().count(false), Better::default().count(true)), ((6, 6), (2, 2)));
+        assert_eq!((Better::default().count(false), Better::default().count(true)), ((7, 7), (2, 2)));
+    }
+
+    /// A module with one voice, where each note comes again three rows later and softer.
+    fn echoing() -> Vec<u8> {
+        let mut b = vec![0u8; 20 + 31 * 30];
+        b[42..50].copy_from_slice(&[3, 232, 0, 64, 0, 0, 3, 232]);
+        b.extend([1, 127]);
+        b.extend([0; 128]);
+        b.extend(b"M.K.");
+        let mut notes = [0u8; 1024];
+        for n in 0..16 {
+            let [high, low] = [428u16, 381, 339, 285, 320][n % 5].to_be_bytes();
+            for (row, loud) in [(n * 4, 64), (n * 4 + 3, 20)] {
+                notes[row * 16..][..4].copy_from_slice(&[high, low, 0x1c, loud]);
+            }
+        }
+        b.extend(notes);
+        b.extend((0..2000).map(|i| (i % 40 * 5 - 100) as i8 as u8));
+        b
     }
 
     #[test]
     fn each_turns_off_its_own_part_and_no_other() {
-        let song = wavelodia::Song::load(include_bytes!("../../testdata/demo.mod")).map_err(|e| e.to_string()).unwrap();
-        let a = Analysis { tone: [1.0; 5], edge: [2.0; 2], ..wavelodia::engine::analyse(&song, 0) };
-        assert!(!a.chairs.none());
+        let read = |bytes: &[u8]| wavelodia::engine::analyse(&wavelodia::Song::load(bytes).map_err(|e| e.to_string()).unwrap(), 0);
+        let a = Analysis { tone: [1.0; 5], edge: [2.0; 2], written: read(&echoing()).written, ..read(include_bytes!("../../testdata/demo.mod")) };
+        assert!(!a.chairs.none() && !a.written.none());
         let told = |b: Better| {
             let o = b.on(Options::default(), &a);
-            [o.tone == a.tone, o.movement, o.variation, o.placed, o.chairs == a.chairs, o.clean_loops, o.edge == a.edge]
+            [o.tone == a.tone, o.movement, o.variation, o.placed, o.written == a.written, o.chairs == a.chairs, o.clean_loops, o.edge == a.edge]
         };
         assert_eq!(told(Better::default()), Better::default().0);
         for i in 0..PARTS.len() {

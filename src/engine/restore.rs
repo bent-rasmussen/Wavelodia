@@ -7,6 +7,8 @@
 //!   missing top is grown from the octave below it. Its tones and its hiss fall
 //!   off as steeply as each of them does in the sample itself, so that breath and
 //!   bows stay breath and bows. Everything the sample held is kept as it was.
+//!   For `Clean` the sample keeps its hiss as well, and the top is as strong as the one
+//!   the old players gave it by accident; see `Top`.
 use super::cycle::FINE;
 use super::dsp::{fft, windowed_sinc};
 use super::front::Stretch;
@@ -128,17 +130,46 @@ fn mend(x: &[f32], l: &[f32], bits: u32) -> Option<(Vec<f32>, Vec<f32>)> {
     (one || other).then_some((x, l))
 }
 
+/// What a sample gets above its own top.
+///
+/// The old players held each point until the next, or drew lines between them. Both put a mirror image of the sample above
+/// its top. It is out of tune, but it is also the treble that the composer heard, and without it a song sounds shut in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Top {
+    /// As strong as with points that are held, but in tune.
+    Steps,
+    /// As strong as with lines between the points, which is a good deal less, but in tune.
+    Lines,
+    /// As strong as with points that are held, but in tune, and the rounding noise of the sample is taken out as well.
+    Heard,
+    /// What the sample itself seems to be going to, for songs whose players left little above it. The noise is taken out too.
+    Grown,
+}
+
+impl Top {
+    /// How much weaker the image is than what it is an image of, for places between 0 and the top of the sample and
+    /// above it. This is against a sample that lost nothing below its top, while the old players lost a little there too.
+    fn image(self, below: f64, above: f64) -> f64 {
+        match self {
+            Self::Steps | Self::Heard => below / above,
+            Self::Lines => (below / above).powi(2),
+            Self::Grown => 1.0,
+        }
+    }
+}
+
 /// What is known about a sample beforehand.
 #[derive(Debug, Clone, Copy)]
 pub struct Care {
     pub bits: u32,
     /// How much finer it becomes.
     pub up: usize,
+    pub top: Top,
 }
 
 /// Restores 8-bit data, which goes on into `looped` for ever if there is one.
-pub fn restore(x: &[f32], looped: Option<&[f32]>) -> Sample {
-    restore_with(x, looped, Care { bits: 8, up: UP })
+pub fn restore(x: &[f32], looped: Option<&[f32]>, top: Top) -> Sample {
+    restore_with(x, looped, Care { bits: 8, up: UP, top })
 }
 
 pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
@@ -268,7 +299,7 @@ pub fn pitch(x: &[f32]) -> Option<f64> {
     Some(1.0 / period)
 }
 
-fn enhance(x: &[f32], Care { bits, up }: Care) -> Vec<f32> {
+fn enhance(x: &[f32], Care { bits, up, top: kind }: Care) -> Vec<f32> {
     let window: Vec<f64> = (0..N).map(|i| (PI * (i as f64 + 0.5) / N as f64).sin().powi(2)).collect();
     // Rounding noise: a twelfth of a step squared, over the window.
     let noise = (2.0 / f64::from(bits).exp2()).powi(2) / 12.0 * window.iter().map(|w| w * w).sum::<f64>();
@@ -349,6 +380,13 @@ fn enhance(x: &[f32], Care { bits, up }: Care) -> Vec<f32> {
             }
             round += 1;
         }
+        if kind != Top::Grown {
+            as_strong_as_heard(&mut s[..HALF * up], &level, kind);
+        }
+        if matches!(kind, Top::Steps | Top::Lines) {
+            // The sample itself stays as it is.
+            s[..HALF - 2].copy_from_slice(&a[..HALF - 2]);
+        }
         s[0].1 = 0.0;
         for k in 1..HALF * up {
             s[N * up - k] = (s[k].0, -s[k].1);
@@ -361,6 +399,28 @@ fn enhance(x: &[f32], Care { bits, up }: Care) -> Vec<f32> {
         }
     }
     out[N * up..(N + x.len()) * up].iter().map(|&v| v as f32).collect()
+}
+
+/// Turns what has been grown above `HALF` up or down until it is as strong as the image of the sample that was heard there.
+/// `level` is the power of the sample at each frequency.
+fn as_strong_as_heard(s: &mut [(f64, f64)], level: &[f64], kind: Top) {
+    // Sums from the beginning to each place, of what was heard and of what there is.
+    let (mut heard, mut grown) = (vec![0.0; s.len() + 1], vec![0.0; s.len() + 1]);
+    for (k, v) in s.iter().enumerate() {
+        let around = k % N;
+        let below = around.min(N - around);
+        let image = if k < HALF { 1.0 } else { kind.image(below as f64, k as f64) };
+        heard[k + 1] = heard[k] + level[below] * image * image;
+        grown[k + 1] = grown[k] + v.0 * v.0 + v.1 * v.1;
+    }
+    // But never stronger than the treble it is made from, or the image of a bass would be filled with hiss.
+    let most = (heard[HALF - 2] - heard[HALF / 2]) / (HALF - 2 - HALF / 2) as f64;
+    for k in HALF - 2..s.len() {
+        // About a third of an octave, which is as finely as an ear judges how strong a colour is.
+        let (lo, hi) = (k - k / 8, (k + k / 8 + 1).min(s.len()));
+        let gain = ((heard[hi] - heard[lo]).min(most * (hi - lo) as f64) / (grown[hi] - grown[lo] + 1e-12)).sqrt();
+        (s[k].0, s[k].1) = (s[k].0 * gain, s[k].1 * gain);
+    }
 }
 
 /// What a sample is like, in cycles per point.
@@ -406,7 +466,7 @@ mod tests {
             let l = &x[2000..];
             let made = mend(&x, l, 8);
             assert_eq!(made.is_some(), clicks, "{turns}");
-            let s = Arc::new(restore(&x, Some(l)));
+            let s = Arc::new(restore(&x, Some(l), Top::Grown));
             assert_eq!(s.mended.is_some(), clicks);
             assert!(Arc::ptr_eq(&s.choose(false), &s));
             let Some((y, m)) = made else { continue };
@@ -431,7 +491,7 @@ mod tests {
         // A decaying tone, once clean and once rounded to 8 bits.
         let clean: Vec<f32> = (0..8000).map(|i| (0.6 * (-(i as f64) / 1500.0).exp() * (i as f64 * 0.21).sin()) as f32).collect();
         let rough: Vec<f32> = clean.iter().map(|v| (v * 128.0).round() / 128.0).collect();
-        let y = restore(&rough, None);
+        let y = restore(&rough, None, Top::Grown);
         let error = |f: &dyn Fn(usize) -> f32| (600..7400).map(|i| f64::from(f(i) - clean[i]).powi(2)).sum::<f64>().sqrt();
         let (was, is) = (error(&|i| rough[i]), error(&|i| y.data[i * UP]));
         assert!(is < was * 0.75, "{was} {is}");
@@ -466,7 +526,7 @@ mod tests {
                 let tone: f64 = (1..=20).map(|h| (i as f64 * TAU * h as f64 / 40.0 + (h * h) as f64).sin() / h as f64).sum();
                 (((tone * 0.25) as f32 + noise[i]) * 127.0).round() / 128.0
             }).collect();
-            let y = restore(&x, None).data;
+            let y = restore(&x, None, Top::Grown).data;
             let mut a: Vec<(f64, f64)> = (0..LONG).map(|i| (f64::from(y[12_000 + i]) * (PI * i as f64 / LONG as f64).sin().powi(2), 0.0)).collect();
             fft(&mut a, false);
             let mut top: Vec<f64> = a[LONG / 8 + LONG / 64..LONG / 4].iter().map(|v| v.0 * v.0 + v.1 * v.1).collect();
@@ -478,20 +538,92 @@ mod tests {
     }
 
     #[test]
+    fn clean_is_as_open_as_the_old_players_and_in_tune() {
+        const LONG: usize = 8192;
+        const TURNS: f64 = 40.0;
+        let noise = hiss(8000, 0.05);
+        let x: Vec<f32> = (0..8000).map(|i| {
+            let tone: f64 = (1..20).map(|h| (i as f64 * TAU * h as f64 / TURNS + (h * h) as f64).sin() / (h as f64).powf(0.7)).sum();
+            (((tone * 0.2) as f32 + noise[i]) * 127.0).round() / 128.0
+        }).collect();
+        // Each frequency from the same place on; 0.5 is half the rate of the finer sample.
+        let waves = |y: &[f32], up: usize| {
+            let n = LONG / UP * up;
+            let mut a: Vec<(f64, f64)> = (0..n).map(|i| (f64::from(y[3000 * up + i]) * (PI * i as f64 / n as f64).sin().powi(2) / up as f64, 0.0)).collect();
+            fft(&mut a, false);
+            a
+        };
+        let power = |y: &[f32]| waves(y, UP)[..LONG / 2].iter().map(|v| v.0 * v.0 + v.1 * v.1).collect::<Vec<f64>>();
+        let sum = |p: &[f64], from: f64, to: f64| p[(from * LONG as f64) as usize..(to * LONG as f64) as usize].iter().sum::<f64>();
+        // As the Amiga plays it, but without what it loses below the top. Four steps for each point lose hardly more than one long one.
+        let held = power(&(0..x.len() * UP).map(|i| x[i / UP]).collect::<Vec<_>>());
+        let drawn = power(&(0..(x.len() - 1) * UP).map(|i| x[i / UP] + (x[i / UP + 1] - x[i / UP]) * (i % UP) as f32 / UP as f32).collect::<Vec<_>>());
+        for (top, old) in [(Top::Steps, held), (Top::Lines, drawn)] {
+            let y = restore(&x, None, top).data;
+            // The sample itself is still there, to the last bit of its hiss.
+            let (was, is) = (waves(&x, 1), waves(&y, UP));
+            let size = |a: &[(f64, f64)]| a.iter().map(|v| v.0 * v.0 + v.1 * v.1).sum::<f64>();
+            let own = LONG / UP / 2 - 20;
+            let far = 10.0 * (size(&was[..own].iter().zip(&is).map(|(a, b)| (a.0 - b.0, a.1 - b.1)).collect::<Vec<_>>()) / size(&was[..own])).log10();
+            println!("{top:?}: {far:.1} dB of the sample itself was moved");
+            assert!(far < -60.0, "{top:?}: {far}");
+            let new = power(&y);
+            for (from, to) in [(0.13, 0.17), (0.17, 0.21), (0.28, 0.36)] {
+                let apart = 10.0 * (sum(&new, from, to) / sum(&old, from, to)).log10();
+                println!("{top:?} {from}..{to}: {apart:.1} dB from the old one");
+                assert!(apart.abs() < 5.0, "{top:?} {from}..{to}: {apart} dB");
+            }
+            // How much lies near an overtone, in the first octave above the old top.
+            let near = |p: &[f64]| {
+                let (mut on, mut all) = (0.0, 0.0);
+                for (k, v) in p.iter().enumerate().take(LONG / 4).skip(LONG / 8 + LONG / 64) {
+                    let h = k as f64 / LONG as f64 * TURNS * UP as f64;
+                    all += v;
+                    on += if (h - h.round()).abs() < 0.12 { *v } else { 0.0 };
+                }
+                on / all
+            };
+            assert!(near(&new) > 0.8, "{top:?}: {}", near(&new));
+        }
+    }
+
+    /// Enhanced once guessed how strong the treble of an Amiga's sample should be. Hi-hats lost their body in all the hiss they
+    /// got, and other sounds became duller than in Clean.
+    #[test]
+    fn enhanced_keeps_the_balance_that_was_heard() {
+        // One that is nearly all treble, as many hi-hats are, and one that is not.
+        let white = hiss(8000, 0.4);
+        let sharp: Vec<f32> = white.windows(3).map(|w| w[0] * 0.25 - w[1] * 0.5 + w[2] * 0.25).collect();
+        let soft: Vec<f32> = white.windows(3).map(|w| w[0] * 0.25 + w[1] * 0.5 + w[2] * 0.25).collect();
+        for x in [sharp, soft] {
+            let x: Vec<f32> = x.iter().map(|v| (v * 127.0).round() / 128.0).collect();
+            let bands = |top| {
+                let y = restore(&x, None, top).data;
+                let mut a: Vec<(f64, f64)> = y[4096..4096 + 16_384].iter().enumerate().map(|(i, v)| (f64::from(*v) * (PI * i as f64 / 16_384.0).sin().powi(2), 0.0)).collect();
+                fft(&mut a, false);
+                [(256, 1024), (1024, 2048), (2100, 4096), (4096, 8192)].map(|(lo, hi)| 10.0 * a[lo..hi].iter().map(|v| v.0 * v.0 + v.1 * v.1).sum::<f64>().log10())
+            };
+            let (clean, enhanced) = (bands(Top::Steps), bands(Top::Heard));
+            println!("{clean:.1?} in Clean, {enhanced:.1?} in Enhanced");
+            assert!(clean.iter().zip(&enhanced).all(|(a, b)| (a - b).abs() < 1.0), "{clean:?} {enhanced:?}");
+        }
+    }
+
+    #[test]
     fn a_sine_grows_no_treble_and_odd_samples_do_no_harm() {
         let x: Vec<f32> = (0..8000).map(|i| ((0.8 * (i as f64 * TAU / 50.0).sin() * 128.0).round() / 128.0) as f32).collect();
-        let y = restore(&x, None).data;
+        let y = restore(&x, None, Top::Grown).data;
         let mut a: Vec<(f64, f64)> = (0..4096).map(|i| (f64::from(y[12_000 + i]) * (PI * i as f64 / 4096.0).sin().powi(2), 0.0)).collect();
         fft(&mut a, false);
         let power = |from: usize, to: usize| a[from..to].iter().map(|v| v.0 * v.0 + v.1 * v.1).sum::<f64>();
         let top = 10.0 * (power(540, 2048) / power(0, 512)).log10();
         assert!(top < -50.0, "{top}");
         for x in [vec![], vec![0.5], vec![1.0, -1.0], vec![1.0; 5], vec![-1.0; 3000], (0..3000).map(|i| if i % 2 == 0 { 1.0 } else { -1.0 }).collect()] {
-            for (bits, up) in [(8, 4), (16, 2)] {
+            for (bits, up, top) in [(8, 4, Top::Grown), (16, 2, Top::Grown), (8, 4, Top::Steps), (16, 2, Top::Lines)] {
                 for l in [None, Some(&x[..])] {
-                    let y = restore_with(&x, l, Care { bits, up });
+                    let y = restore_with(&x, l, Care { bits, up, top });
                     let most = y.data.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-                    assert!(y.first == x.len() * up && most < 4.0, "{} points, loop {}, {bits} bits: {most}", x.len(), l.is_some());
+                    assert!(y.first == x.len() * up && most < 4.0, "{} points, loop {}, {bits} bits, {top:?}: {most}", x.len(), l.is_some());
                 }
             }
         }
@@ -500,7 +632,7 @@ mod tests {
     #[test]
     fn loops_meet_without_a_click() {
         let x: Vec<f32> = (0..2000).map(|i| (0.7 * (i as f64 * TAU / 50.0).sin()) as f32).collect();
-        let y = restore(&x, Some(&x[..100]));
+        let y = restore(&x, Some(&x[..100]), Top::Grown);
         let l = y.looped.unwrap();
         let (last, first) = (l.data[l.start + l.len - 1], l.data[l.start]);
         assert!((last - first).abs() < 0.05, "{last} {first}");

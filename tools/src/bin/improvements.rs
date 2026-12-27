@@ -1,11 +1,11 @@
 //! What the newer parts of Enhanced do to a song. For notes that are repeated: how many of their beginnings are the same
 //! as one of the last sixteen in that voice, without a colour of their own and with it. For that, for first echoes of
-//! each voice's own, for places of each instrument's own and for clean loops: how much louder or softer the song gets,
+//! each voice's own, for echoes that the composer wrote, for places of each instrument's own and for clean loops: how much louder or softer the song gets,
 //! how far it is from what it was, how wide it is (sides against middle, in dB), and what it costs.
-//! usage: improvements SECONDS [variation|echoes|places|loops|all] SONG...
+//! usage: improvements SECONDS [variation|echoes|written|places|loops|all] SONG...
 use std::time::Instant;
 use wavelodia::Song;
-use wavelodia::engine::{Block, Mode, Options, Player, analyse, dsp::loudness};
+use wavelodia::engine::{Analysis, Block, Mode, Options, Player, analyse, dsp::loudness, written::count};
 
 /// How long the beginning of a note is, and how far it may be off, in samples.
 const LONG: usize = 2880;
@@ -52,21 +52,21 @@ fn alike(x: &[f32], a: usize, b: usize) -> f32 {
 fn main() {
     let mut args = std::env::args().skip(1).peekable();
     let seconds: f64 = args.next().and_then(|s| s.parse().ok()).expect("seconds");
-    let only = args.next_if(|a| ["variation", "echoes", "places", "loops", "all"].contains(&a.as_str()));
+    let only = args.next_if(|a| ["variation", "echoes", "written", "places", "loops", "all"].contains(&a.as_str()));
     let none = Options { variation: false, placed: false, clean_loops: false, ..Options::default() };
     for path in args {
         let song = Song::open(path.as_ref()).unwrap();
         // Once for nothing, so that all samples are ready.
         play(&song, 0.1, &none);
         let (plain, voices, before) = play(&song, seconds, &none);
-        let chairs = analyse(&song, 0).chairs;
+        let Analysis { chairs, written, .. } = analyse(&song, 0);
         let wide = |x: &[[f32; 2]]| {
             let part = |f: fn(&[f32; 2]) -> f32| x.iter().map(|x| f64::from(f(x)).powi(2)).sum::<f64>();
             10.0 * (part(|x| x[0] - x[1]) / part(|x| x[0] + x[1]).max(1e-9)).max(1e-9).log10()
         };
         let lean = |x: &[[f32; 2]]| 10.0 * (x.iter().map(|x| f64::from(x[1] * x[1])).sum::<f64>() / x.iter().map(|x| f64::from(x[0] * x[0])).sum::<f64>()).log10();
         println!("{}", wavelodia::title(path.as_ref()));
-        for (name, o) in [("variation", Options { variation: true, ..none }), ("echoes", Options { placed: true, ..none }), ("places", Options { chairs, ..none }), ("loops", Options { clean_loops: true, ..none }), ("all", Options { chairs, ..Options::default() })] {
+        for (name, o) in [("variation", Options { variation: true, ..none }), ("echoes", Options { placed: true, ..none }), ("written", Options { written, ..none }), ("places", Options { chairs, ..none }), ("loops", Options { clean_loops: true, ..none }), ("all", Options { chairs, written, ..Options::default() })] {
             if only.as_ref().is_some_and(|o| o != name) {
                 continue;
             }
@@ -74,6 +74,10 @@ fn main() {
             let power = |x: &mut dyn Iterator<Item = f32>| x.map(|v| f64::from(v * v)).sum::<f64>();
             let off = power(&mut plain.iter().zip(&new).flat_map(|(a, b)| [a[0] - b[0], a[1] - b[1]])) / power(&mut plain.iter().flatten().copied());
             print!("  {name:12} {:+.2} dB louder, {:4.0} dB away, {:+4.0} % time, width {:.1} -> {:.1}, right against left {:+.1} -> {:+.1}", loudness(&new, 48_000.0) - loudness(&plain, 48_000.0), 10.0 * off.max(1e-20).log10(), 100.0 * (after / before - 1.0), wide(&plain), wide(&new), lean(&plain), lean(&new));
+            if name == "written" {
+                let [notes, echoes] = count(&song, 0, written);
+                print!(", {echoes} of {notes} notes, rows by instrument {:?}", written.all().collect::<Vec<_>>());
+            }
             if name == "variation" {
                 let (mut all, mut same) = (0, [0; 2]);
                 for (v, o) in voices.iter().zip(&others) {

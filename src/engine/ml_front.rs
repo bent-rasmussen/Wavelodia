@@ -7,7 +7,7 @@ use super::curve;
 use super::cycle::{self, Cycles, Table, through};
 use super::front::{Action, Front, Note, Place, Regs, Sound, Stretch};
 use super::mixers::MlMixer;
-use super::restore::{self, Heard, Sample, UP};
+use super::restore::{self, Heard, Sample, Top, UP};
 use super::{Grade, Mode, PAULA_HZ};
 use crate::formats::ml::{Filter, Loop, Mix, OCTAVES, Replayer, Segment, Shape, Song, Trigger, Voice, Warp, Wave, With};
 use std::collections::HashMap;
@@ -271,9 +271,10 @@ impl<'a> MlFront<'a> {
 
     fn restored(&mut self, sample: usize, end: usize, looped: Option<Segment>) -> Arc<Sample> {
         let samples = &self.samples;
+        let top = if self.enhanced { Top::Heard } else { Top::Steps };
         let make = || {
             let l = looped.map(|l| &samples[l.sample][l.start..l.start + l.len]);
-            Arc::new(restore::restore(&samples[sample][..end], l))
+            Arc::new(restore::restore(&samples[sample][..end], l, top))
         };
         self.restored.entry((sample, end, looped)).or_insert_with(make).choose(self.clean)
     }
@@ -392,27 +393,26 @@ impl<'a> MlFront<'a> {
             }
             Playing::Pcm => {
                 let (sample, end) = (self.hands[i].sample, self.hands[i].end);
-                let finer = if self.enhanced { UP } else { 1 };
                 let whole = if v.moving { self.samples[sample].len() } else { end };
-                let part = |data: &Arc<[f32]>, s: Segment| Stretch { data: data.clone(), start: s.start * finer, len: s.len * finer };
+                let part = |data: &Arc<[f32]>, s: Segment| Stretch { data: data.clone(), start: s.start * UP, len: s.len * UP };
                 let (now, then) = match looped {
                     Loop::Shaped { len } => {
-                        let data = if self.enhanced { self.restored(sample, whole, None).data.clone() } else { self.samples[sample].clone() };
-                        (now.map(|s| part(&data, s)), Some(self.as_loop(i, len, finer)))
+                        let data = self.restored(sample, whole, None).data.clone();
+                        (now.map(|s| part(&data, s)), Some(self.as_loop(i, len, UP)))
                     }
-                    Loop::To(r) if self.enhanced && !v.moving => {
+                    Loop::To(r) if !v.moving => {
                         let restored = self.restored(sample, whole, Some(r));
                         (now.map(|s| part(&restored.data, s)), restored.looped.clone())
                     }
                     _ => {
                         let r = if let Loop::To(r) = looped { Some(r) } else { None };
-                        let mut data = |sample: usize, end: usize| if self.enhanced { self.restored(sample, end, None).data.clone() } else { self.samples[sample].clone() };
+                        let mut data = |sample: usize, end: usize| self.restored(sample, end, None).data.clone();
                         // A new instrument without a note gives the old note a loop from another sample.
                         let then = r.map(|r| part(&if r.sample == sample { data(sample, whole.max(r.start + r.len)) } else { data(r.sample, r.start + r.len) }, r));
                         (now.map(|s| part(&data(sample, whole), s)), then)
                     }
                 };
-                (Sound::Pcm { speed: speed * finer as f64, now, then, part: 0.0 }, (self.ear[sample].bright * speed) as f32, (self.ear[sample].tone * speed) as f32)
+                (Sound::Pcm { speed: speed * UP as f64, now, then, part: 0.0 }, (self.ear[sample].bright * speed) as f32, (self.ear[sample].tone * speed) as f32)
             }
         };
         Note { heard, tone, gain, start, sound, seat: None, who: v.instrument, struck: false }

@@ -86,6 +86,10 @@ pub trait Bank: Send + Sync {
     fn rate(&self, sample: usize) -> f64;
     /// Whether it has more than 8 bits.
     fn fine(&self, sample: usize) -> bool;
+    /// Whether the tracker draws lines between the points, or holds each one until the next.
+    fn lines(&self) -> bool {
+        true
+    }
     /// Which instrument a sample belongs to, by any number but nought.
     fn player(&self, sample: usize) -> u32 {
         sample as u32 + 1
