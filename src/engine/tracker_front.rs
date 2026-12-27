@@ -95,7 +95,7 @@ impl TrackerFront {
         tracker.mute(mode != Mode::Original);
         let top = grade.top(mode).map(|t| match t {
             Top::Steps if bank.lines() => Top::Lines,
-            Top::Heard if bank.lines() => Top::Grown,
+            Top::Heard if bank.lines() => Top::Drawn,
             _ => t,
         });
         let wanted = top.map(|_| {

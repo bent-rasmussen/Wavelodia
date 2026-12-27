@@ -12,6 +12,7 @@ Begun on 23 December 2026. This says what has been tried, what was measured, and
 | The likeliest curve behind 8-bit waveforms | 6 dB closer to the right answer, 25 dB less false treble | Kept |
 | Removing noise from samples | 1.5 dB better signal-to-noise on average | Kept |
 | New treble for samples | Error of 6-7 dB from moment to moment, against 12-28 dB without | Kept |
+| The same strength for the new treble in Enhanced, in place of a guess | Sharp bursts that Original does not have from 36 to 6 in five PC songs | Kept |
 | A top for samples in Clean, as strong as the old players' false tones | From up to 60 dB less treble than Original to 5 dB less at most, in ten songs | Kept |
 | Tone and hiss apart in that treble | Pitch and noise 0.5-1.5 dB closer to real sounds, level about 1 dB closer in three of four bands | Kept, needs listening |
 | Strings tuned to the song that ring along | 1-3 % of their sound rubs against the song in most, against 2-8 % with strings for all twelve notes | Kept, off in every preset but one, needs listening |
@@ -165,8 +166,21 @@ The real treble is not in the sample, so it is always an educated guess.
 | Enhanced now | −18.0 | −2.4 | −4.8 | −12.4 | −20.8 |
 
 - **All nine presets** are now within 1.6 dB of Original in every band.
-- **It is not nearer the truth.** Against real sounds the guess is better: 4-6 dB off, against 3-12 dB, in five samples from PC songs. But whoever wrote a song on an Amiga heard the Amiga, and chose the samples by that. In XM, IT and S3M, where little was added, the guess is still used.
+- **It is not nearer the truth.** Against real sounds the guess is better: 4-6 dB off, against 3-12 dB, in five samples from PC songs. But whoever wrote a song on an Amiga heard the Amiga, and chose the samples by that.
 - **A limit for the guess,** so that it could never be stronger than what an Amiga adds, came 0-4 dB further from the real sounds. *Dropped.*
+
+**And in songs for a PC.** The guess stayed for XM, IT and S3M, where the lines between the points add little. When all formats were compared with Original in search of clicks, the hits in Enhanced had sharp edges in many of these songs, and this was most of it. Now they get the strength that lines give. Five songs with everything switched on, 8 seconds of each:
+
+| | Bursts above 5 kHz that Original does not have | 8-16 kHz against Original |
+|---|---|---|
+| Clean | 0 | +3.0 dB |
+| Enhanced before | 36 | +9.6 dB |
+| Enhanced now | 6 | +4.8 dB |
+
+- **It took loudness too.** In `data jack` the peaks of the new treble needed so much room that the whole song was 2.2 dB softer.
+- **What is left** comes from a lift above 9 kHz that Enhanced gives all songs, by 3 dB at most (`AIR` in `src/engine/modern.rs`). Without it Enhanced had 9 bursts in five other songs, against 6 in Clean. *Kept, for it is what makes Enhanced a little more open.*
+- **Further from real recordings,** as on the Amiga: 6-12 dB off on average in the four new bands of 22 sounds, and mostly too weak. That is the price of the balance that was heard.
+- The guess is no longer in the program. The tilts it was made of still decide how much of the new treble is tone and how much is hiss.
 
 **AudioSR (AI).** Tried in two rounds on sounds where the right answer is known. Error from moment to moment in the four new bands:
 
@@ -663,6 +677,7 @@ The first seven were found on 26 December 2026, and all of them are to be tried,
    - **What it gave.** Five clean sounds from a 16-bit song got hiss put on, so that the answer was known. With hiss 12-24 dB below the sound, signal-to-noise got 3-6 dB better. In `overture` the hiss between the tones falls by 7-11 dB, and the tones below 1.5 kHz stay within 0.2 dB.
    - *Risk:* breath, bows and cymbals are hiss too. A sound that is clean already loses a little (it is then 31-46 dB from what it was). So it must be a switch, and only for loops with tones.
 9. **A library of known samples.** The user's idea: many songs used the same sample disks (ST-01 and so on), so one that has been cleaned or found in a better version could be put right wherever it is used. Among 3092 samples in 181 ProTracker songs, 7 % are in another song exactly as they are, and 13 % share a piece with one, in 84 of the songs. A checksum alone would miss nearly half, so they have to be known by how they look inside. *Open:* where a better version comes from. Recordings of the old synths belong to somebody, so we could only ship what is free, or what can be calculated. Whether an AI can tell which synth it was has not been tried; making the same sound again is much harder.
+10. **New treble with a truer colour.** The next one, asked for by a listener on 27 December 2026. How strong the new treble is in each band is settled: as the tracker had it, for that is what the composer heard. What fills the band is still ours to choose. In 22 real sounds the new treble is 2-8 dB too much like tones and too little like hiss, and it follows the sound from moment to moment within 6-8 dB. Both can get better at the same strength. *Risk:* tuning it to a few sounds. It has to be judged on others than it was tuned on, and on the songs in [problem-songs.md](problem-songs.md).
 
 ### Others
 
@@ -687,6 +702,7 @@ The first seven were found on 26 December 2026, and all of them are to be tried,
 |---|---|
 | Waveforms | `cargo run --release -p wavelodia-tools --bin wavetables` |
 | Aliasing | `cargo run --release -p wavelodia-tools --bin aliasing` (add `best` or `max`) |
+| The songs that found mistakes, once more | `tools/compare/compare_known.py PROGRAM FOLDER`; see [problem-songs.md](problem-songs.md) |
 | Restoring samples | `cargo run --release -p wavelodia-tools --bin restoring -- FILES.wav` |
 | New treble in recordings | `tools/research/measure_crown.py PROGRAM FOLDER SONGS` |
 | Loudness of recordings | `cargo run --release -p wavelodia-tools --bin level_recorded -- SONGS` |

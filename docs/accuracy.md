@@ -43,7 +43,7 @@ ordered with their sign; and noise begins at an even address.
 | Short waveforms against the curve they were made from | Error −49 dB, against −43 dB for a plain curve through the points; false treble −79 against −54 dB |
 | Reading of samples, measured as libsamplerate does | 91 dB signal to noise and 91 % bandwidth live, 111 dB and 98 % in the best quality. The best of libsamplerate: 145 dB and 96 %. An 8-bit sample has about 50 dB itself |
 | The tail of the reverb against ideal noise | Varies by 5.9 dB, noise by 5.4; echo density 0.77 after 25 ms, where 1 is ideal |
-| Restored treble of 8-bit samples against real recordings | About 5 to 6 dB off on average. Without it, that treble is missing altogether |
+| Restored treble of 8-bit samples against real recordings | 6 to 12 dB off on average in 22 sounds, for it is made as strong as the old players had it and not as the recording was. Without it, that treble is missing altogether |
 | New treble of MP3, OGG and 22 kHz recordings against what the encoder took away | Typically 4 to 14 dB off from moment to moment, and 15 to 33 dB for MP3 at 64 kbit/s. Without it, 35 to 45 dB is missing |
 | Loudness of the presets against Original | Within 0.3 dB on average over three songs, 0.9 dB at most |
 
