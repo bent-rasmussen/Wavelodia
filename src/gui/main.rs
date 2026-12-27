@@ -5,6 +5,7 @@ mod colour;
 mod ears;
 mod favourites;
 mod keeper;
+mod knobs;
 mod last;
 mod loading;
 mod logo;
@@ -30,13 +31,15 @@ use better::{Better, PARTS};
 use ears::Ears;
 use favourites::{Favourites, Mark};
 use keeper::Keeper;
+use knobs::Knobs;
 use loading::{Loaded, Loading, Outcome};
 use logo::Picture;
 use songs::{Line, Reading, Row, Songs, Watch};
 use widgets::Sign;
 
-/// Where it is written down what played last, and which enhancements are on.
-const KEPT: [&str; 3] = ["last", "enhancements", "headphones"];
+/// Where it is written down what played last, which enhancements are on, for whom the voices are around the head, and how
+/// the knobs stand.
+const KEPT: [&str; 4] = ["last", "enhancements", "headphones", "knobs"];
 
 /// What to do with a chosen file.
 enum Wish {
@@ -118,9 +121,10 @@ struct App {
     large_title: Picture,
     /// Whether the dialog about the program is open.
     about: bool,
-    /// What will be opened next time, unless this window is only here for a picture.
-    /// Write down what plays, and which enhancements are chosen, unless this is only a trial.
-    keepers: Option<[Keeper; 3]>,
+    /// Write down what plays and what is chosen, unless this window is only here for a picture.
+    keepers: Option<[Keeper; 4]>,
+    /// The knobs as they are written down.
+    stood: Option<Knobs>,
     /// The song that is on its way is not to play before someone asks for it.
     quiet: bool,
     /// The scale of the screen that the window's icons were made for.
@@ -166,7 +170,9 @@ struct App {
 /// and the width of the song list, which the name above it shares.
 const TEXT: f32 = 20.0;
 const EDGE: f32 = 14.0;
-const SIDE: f32 = 310.0;
+const SIDE: f32 = 380.0;
+/// How narrow and how wide it may be.
+const SIDES: [f32; 2] = [160.0, 600.0];
 /// The logo and the name beside it.
 const LOGO: f32 = 220.0;
 /// How wide the mark is where there is room for it.
@@ -241,6 +247,7 @@ impl App {
             large_title: Picture::name(),
             about: false,
             keepers: Some(KEPT.map(Keeper::new)),
+            stood: None,
             quiet: false,
             #[cfg(windows)]
             scale: 0.0,
@@ -312,6 +319,10 @@ impl App {
         if app.keepers.is_some() {
             app.better = preset::kept(KEPT[1]).map(|t| Better::read(&t)).unwrap_or_default();
             app.ears = preset::kept(KEPT[2]).map(|t| Ears::read(&t)).unwrap_or_default();
+            if let Ok(t) = preset::kept(KEPT[3]) {
+                app.turn(app.knobs().read(&t));
+            }
+            app.stood = Some(app.knobs());
         }
         app.listen();
         if let Ok(l) = &app.live {
@@ -334,6 +345,30 @@ impl App {
         self.then_play = false;
         self.open(vec![last.song], ctx);
         self.quiet = true;
+    }
+
+    /// How the knobs and switches stand now.
+    fn knobs(&self) -> Knobs {
+        let o = &self.options;
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, list: self.side }
+    }
+
+    fn turn(&mut self, k: Knobs) {
+        self.options = k.on(self.options);
+        self.preset = k.place(&self.presets);
+        (self.mode, self.repeat, self.volume, self.finish, self.side) = (k.mode, k.repeat, k.volume, k.finish, k.list);
+    }
+
+    /// Writes down how the knobs stand, when no hand is on them any more.
+    fn note(&mut self, ctx: &egui::Context) {
+        if self.keepers.is_none() || ctx.input(|i| i.pointer.any_down()) {
+            return;
+        }
+        let now = Some(self.knobs());
+        if let (true, Some(now), Some([.., k])) = (now != self.stood, &now, &mut self.keepers) {
+            k.keep(now.write());
+        }
+        self.stood = now;
     }
 
     /// Writes down what plays, for the next time.
@@ -1068,7 +1103,7 @@ impl App {
                                 if r.clicked() {
                                     self.better.0[i] ^= true;
                                     changed = true;
-                                    if let Some([_, k, _]) = &mut self.keepers {
+                                    if let Some([_, k, ..]) = &mut self.keepers {
                                         k.keep(self.better.write());
                                     }
                                 }
@@ -1088,7 +1123,7 @@ impl App {
         let now = self.options.headphones;
         if let (true, Ok(Live { worn: Some(worn), .. })) = (now != around, &self.live) {
             self.ears.choose(*worn, now);
-            if let Some([.., k]) = &mut self.keepers {
+            if let Some([.., k, _]) = &mut self.keepers {
                 k.keep(self.ears.write());
             }
         }
@@ -1611,9 +1646,9 @@ impl eframe::App for App {
         egui::TopBottomPanel::bottom("transport").exact_height(70.0).show_separator_line(false).frame(plain(colour::panel(), EDGE, 6.0)).show(ctx, |ui| self.transport(ui));
         if self.songs.files.len() > 1 || self.loaded.as_ref().is_some_and(|l| l.tunes.len() > 1) {
             // It gives way when the window gets narrow and comes back after, but how wide it is otherwise is the user's.
-            let most = (ctx.screen_rect().width() - CONTROLS).clamp(160.0, 480.0);
+            let most = (ctx.screen_rect().width() - CONTROLS).clamp(SIDES[0], SIDES[1]);
             let dragged = ctx.read_response(egui::Id::new("songs").with("__resize")).is_some_and(|r| r.dragged());
-            let least = if dragged { 160.0 } else { self.side.min(most) };
+            let least = if dragged { SIDES[0] } else { self.side.min(most) };
             let list = egui::SidePanel::left("songs").default_width(self.side).width_range(least..=most).show_separator_line(false).frame(plain(colour::panel(), TEXT - 8.0, 10.0)).show(ctx, |ui| self.song_list(ui));
             if dragged {
                 self.side = list.response.rect.width();
@@ -1637,6 +1672,7 @@ impl eframe::App for App {
             });
         }
         self.about(ctx);
+        self.note(ctx);
         self.mend(ctx);
         self.dialogs(ctx, frame);
         self.screenshot(ctx);

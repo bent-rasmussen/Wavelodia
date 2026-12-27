@@ -5,6 +5,8 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 ## Next
 
 - **Less hiss, a new enhancement with its own switch.** Many strings and choirs were sampled with hiss in them, and a loop repeats it for as long as the note lasts. Enhanced can now turn down the hiss between the tones. It is off until you turn it on. Drums, cymbals and wind are left alone, and so is treble that is mostly hiss.
+- **The knobs stay as you left them.** The program remembers the mode, the preset and the knobs, the volume, Best live, Repeat, the quality of files and the width of the song list, as it already did with the enhancements.
+- **The song list is wider** from the beginning, and can be drawn out further.
 - **Hits are cleaner in the new treble of samples,** in Clean and Enhanced. Its hits were a little smeared in time, mostly in drum loops and long recordings. They now come and go as they did in the old players. A small change that most songs hardly show.
 
 ## 0.6.0

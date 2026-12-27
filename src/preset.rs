@@ -40,13 +40,13 @@ impl Sound {
         Options { width, depth, room, bass, body, strings, punch, warmth, stage: self.stage, ..o }
     }
 
-    fn write(&self) -> String {
+    pub fn write(&self) -> String {
         let knobs: Vec<String> = NAMES.iter().zip(self.knobs).map(|(n, v)| format!("{n} {v:.2}")).collect();
         format!("{}, stage {}", knobs.join(", "), self.stage.name())
     }
 
     /// Anything missing or unknown stays as in the standard sound.
-    fn read(s: &str) -> Self {
+    pub fn read(s: &str) -> Self {
         let mut sound = Self::of(&Options::default());
         for (name, value) in s.split(',').filter_map(|p| p.trim().split_once(' ')) {
             if let Some(i) = NAMES.iter().position(|n| *n == name) {

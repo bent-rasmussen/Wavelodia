@@ -69,7 +69,7 @@ hear the difference between Best and Maximum. Maximum is for files only.
 
 | Preset | Sound |
 |---|---|
-| Neutral | Clean and dry, with only a hint of room. The program begins with it |
+| Neutral | Clean and dry, with only a hint of room. The program begins with it the first time |
 | Standard | A little of everything |
 | Warm Tape | Full bass, round peaks |
 | Valve | Soft and close, with body |
@@ -83,6 +83,8 @@ hear the difference between Best and Maximum. Maximum is for files only.
 `~/.config/wavelodia/presets.txt` on Linux. Put an empty file named `wavelodia-presets.txt` beside the program, and they
 are kept there instead; good for a memory stick. Headphones, Volume, Best live and the
 enhancements are not part of a preset.
+
+The program remembers how the knobs and switches stood, and begins with that the next time.
 
 ## Songs that go round
 
