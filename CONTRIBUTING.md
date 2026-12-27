@@ -30,6 +30,9 @@ Original must not change by accident: the tests hold a digest of every number it
 change is meant, compare with the original player first ([tools/README.md](tools/README.md)) and write the new digest down
 afterwards. A song may never stop the program, however damaged it is.
 
+After a change to how Clean or Enhanced sound, play the songs in [docs/problem-songs.md](docs/problem-songs.md) again if you have
+them. A script measures them.
+
 [docs/techniques.md](docs/techniques.md) tells what has been tried, what it gave, and what was dropped.
 
 ## The libraries

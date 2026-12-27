@@ -43,6 +43,7 @@ The frame rate is part of the call. 44336.1875 Hz is one frame for 80 clocks, an
 |---|---|
 | `compare/compare_audio.py` | WAV, FLAC, MP3 and OGG against libsndfile |
 | `compare/compare_modes.py` | Clean and Enhanced against Original, voice by voice |
+| `compare/compare_known.py` | The songs in [docs/problem-songs.md](../docs/problem-songs.md) once more: clicks, and the treble of the three modes |
 | `compare/listen.py` | Balance, width, mono and dynamics of finished files |
 | `research/measure_crown.py` | The new treble of recordings against the lost one |
 | `research/wavelets_*.py` | An experiment that was dropped; kept because it says why |
