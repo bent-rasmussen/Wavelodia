@@ -2,6 +2,10 @@
 
 What GitHub shows for a release is the part below its number here. Keep each point on one line, for GitHub keeps the line breaks.
 
+## Next
+
+- **Hits are cleaner in the new treble of samples,** in Clean and Enhanced. Its hits were a little smeared in time, mostly in drum loops and long recordings. They now come and go as they did in the old players. A small change that most songs hardly show.
+
 ## 0.6.0
 
 Clean and Enhanced are closer to the balance of the old players, and several causes of clicks are gone. The song list has folders and favourites.

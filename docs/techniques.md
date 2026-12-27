@@ -182,6 +182,21 @@ The real treble is not in the sample, so it is always an educated guess.
 - **Further from real recordings,** as on the Amiga: 6-12 dB off on average in the four new bands of 22 sounds, and mostly too weak. That is the price of the balance that was heard.
 - The guess is no longer in the program. The tilts it was made of still decide how much of the new treble is tone and how much is hiss.
 
+**In time as well** (`follow` in `src/engine/restore.rs`). The new treble is made in pieces of 512 points, 30-60 ms at the usual rates. What happens within a piece is spread over all of it, so a hit in the middle of a sample was heard a little before it came, and was softer when it did. The treble of the old players came and went with the sample. So the program now works out what they had there, and lets the new treble follow it within about a millisecond. The strength over a whole piece stays. In Clean and Enhanced, for every format with samples.
+
+| | Before | Now |
+|---|---|---|
+| Around a hit of hiss in a test | 22 dB below the hit | 35-41 dB below |
+| Samples from 24 songs: treble just before a hit, against the old player's, in the worst tenth of the hits | 7-9 dB too much | 5-7 dB too much |
+| The same samples: how much is hiss and how much tone, off from the real sound | 3.7 dB | 3.5 dB |
+| Treble in 48 songs | | The same strength, within 0.7 dB in all |
+
+- **Hardly heard in most songs.** The change lies 22 dB below the treble itself in the middle song, for most samples begin with their hit. Loops of drums and long recordings gain most. *Kept, for it is closer to both the tracker and the real sound, and nothing got worse.*
+- **What went wrong first.** A sharp edge at the top of the sample rings before and after a hit by itself, and the shape was taken from the sample after its noise was removed, which had smeared it already. The edge is now soft, from 1.1 to 1.5 times the top, and the shape comes from the sample as it is.
+- **Tried and dropped:** three bands instead of one, a finer and a coarser shape, leaving steady sounds alone, and leaving out the images of the bass. All were as good or worse.
+
+**Tone against hiss: little left to win.** Measured as an ear hears it, so that hiss far below a tone does not count, the new treble was 1 dB too much like tones on average, and 3-4 dB off from moment to moment. Even the best guess that can be made from the sample itself only gets from 3.7 to 3.1 dB, on 280 sounds it had not seen. Steeper tilts gave 0.06 dB. *Not changed.* What is left between the new treble and real recordings is mostly its strength, and that is the tracker's.
+
 **AudioSR (AI).** Tried in two rounds on sounds where the right answer is known. Error from moment to moment in the four new bands:
 
 | | Band 1 | Band 2 | Band 3 | Band 4 |
@@ -677,7 +692,7 @@ The first seven were found on 26 December 2026, and all of them are to be tried,
    - **What it gave.** Five clean sounds from a 16-bit song got hiss put on, so that the answer was known. With hiss 12-24 dB below the sound, signal-to-noise got 3-6 dB better. In `overture` the hiss between the tones falls by 7-11 dB, and the tones below 1.5 kHz stay within 0.2 dB.
    - *Risk:* breath, bows and cymbals are hiss too. A sound that is clean already loses a little (it is then 31-46 dB from what it was). So it must be a switch, and only for loops with tones.
 9. **A library of known samples.** The user's idea: many songs used the same sample disks (ST-01 and so on), so one that has been cleaned or found in a better version could be put right wherever it is used. Among 3092 samples in 181 ProTracker songs, 7 % are in another song exactly as they are, and 13 % share a piece with one, in 84 of the songs. A checksum alone would miss nearly half, so they have to be known by how they look inside. *Open:* where a better version comes from. Recordings of the old synths belong to somebody, so we could only ship what is free, or what can be calculated. Whether an AI can tell which synth it was has not been tried; making the same sound again is much harder.
-10. **New treble with a truer colour.** The next one, asked for by a listener on 27 December 2026. How strong the new treble is in each band is settled: as the tracker had it, for that is what the composer heard. What fills the band is still ours to choose. In 22 real sounds the new treble is 2-8 dB too much like tones and too little like hiss, and it follows the sound from moment to moment within 6-8 dB. Both can get better at the same strength. *Risk:* tuning it to a few sounds. It has to be judged on others than it was tuned on, and on the songs in [problem-songs.md](problem-songs.md).
+10. **New treble with a truer colour.** *Tried on 27 December 2026.* The strength was settled: as the tracker had it. How much is tone and how much hiss was already nearly as good as it can be told from a sample; the first measure had exaggerated the error, by counting hiss that nobody hears. But hits were smeared in time, and that is mended. See "In time as well" and "Tone against hiss" in part 2.
 
 ### Others
 

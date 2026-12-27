@@ -318,7 +318,9 @@ fn enhance(x: &[f32], Care { bits, up, top: kind }: Care) -> Vec<f32> {
     let quarter = (HALF / 2) as f64;
     let shift = pitch(x).map(|p| p * N as f64).map_or(quarter, |f0| if f0 < quarter { (quarter / f0).round() * f0 } else { quarter });
     let whole = shift.round() as usize;
-    let mut out = vec![0.0f64; (x.len() + 2 * N) * up];
+    let mut out = vec![0.0f32; (x.len() + 2 * N) * up];
+    // The new treble by itself, and the one the old player had there.
+    let (mut new, mut old) = (out.clone(), out.clone());
     // What was left of each frequency a moment ago, in units of the noise.
     let mut before = vec![0.0f64; HALF + 1];
     let mut region = vec![0.0f64; HALF + 1];
@@ -353,6 +355,7 @@ fn enhance(x: &[f32], Care { bits, up, top: kind }: Care) -> Vec<f32> {
             before[k] = gain * gain * power[k];
             s[k] = (a[k].0 * gain, a[k].1 * gain);
         }
+        let mut mirror = image(&a, up, kind);
         let level: Vec<f64> = s[..=HALF].iter().map(|v| v.0 * v.0 + v.1 * v.1).collect();
         // Hiss fills the valleys between the tones, and what stands above it is tone. The average of hiss is 1.44
         // times what lies in the middle.
@@ -396,18 +399,93 @@ fn enhance(x: &[f32], Care { bits, up, top: kind }: Care) -> Vec<f32> {
             // The sample itself stays as it is.
             s[..HALF - 2].copy_from_slice(&a[..HALF - 2]);
         }
+        // One transform does for two sounds: what follows the old player goes along as the other half.
         s[0].1 = 0.0;
         for k in 1..HALF * up {
-            s[N * up - k] = (s[k].0, -s[k].1);
+            let (v, part) = (s[k], fade(k));
+            let (stays, follows) = ((v.0 * (1.0 - part), v.1 * (1.0 - part)), (v.0 * part, v.1 * part));
+            s[k] = (stays.0 - follows.1, stays.1 + follows.0);
+            s[N * up - k] = (stays.0 + follows.1, follows.0 - stays.1);
         }
         fft(&mut s, true);
-        for (i, v) in s.iter().enumerate() {
+        fft(&mut mirror, true);
+        for (i, (v, m)) in s.iter().zip(&mirror).enumerate() {
             // Two such windows on top of each other add up to 1.5.
-            let w = (PI * (i as f64 + 0.5 * up as f64) / (N * up) as f64).sin().powi(2);
-            out[at * up + i] += v.0 / N as f64 * w / 1.5;
+            let w = (PI * (i as f64 + 0.5 * up as f64) / (N * up) as f64).sin().powi(2) / (1.5 * N as f64);
+            let i = at * up + i;
+            out[i] += (v.0 * w) as f32;
+            new[i] += (v.1 * w) as f32;
+            old[i] += (m.0 * w) as f32;
         }
     }
-    out[N * up..(N + x.len()) * up].iter().map(|&v| v as f32).collect()
+    follow(&mut new, &old, up);
+    out.iter().zip(&new).skip(N * up).take(x.len() * up).map(|(a, b)| a + b).collect()
+}
+
+/// How much of each frequency is to follow the old player in time: nothing of the sample itself, and all of what lies well
+/// above its top. A sharp edge would ring before and after every hit, and what is close to the top would spill below it.
+fn fade(k: usize) -> f64 {
+    (PI / 2.0 * ((k as f64 / HALF as f64 - 1.1) / 0.4).clamp(0.0, 1.0)).sin().powi(2)
+}
+
+/// What the old player put above the top of the sample, whose spectrum begins `s`: its images, one after another.
+fn image(s: &[(f64, f64)], up: usize, kind: Top) -> Vec<(f64, f64)> {
+    let mut out = vec![(0.0, 0.0); N * up];
+    for k in HALF..HALF * up {
+        let around = k % N;
+        let below = around.min(N - around);
+        let mut gain = kind.image(below as f64, k as f64) * fade(k);
+        // Held points turn every other image upside down.
+        if matches!(kind, Top::Steps | Top::Heard) && k / N % 2 == 1 {
+            gain = -gain;
+        }
+        let v = s[below];
+        let v = (v.0 * gain, if around > HALF { -v.1 } else { v.1 } * gain);
+        (out[k], out[N * up - k]) = (v, (v.0, -v.1));
+    }
+    out
+}
+
+/// How closely the new treble follows the old in time, in points of the sample: about a millisecond.
+const CLOSE: usize = 8;
+
+/// Lets the new treble come and go just when the old one did. It is made of pieces of `N` points, and what happens within
+/// such a piece is spread over all of it: a hit would be heard a little before it comes, and be softer when it does.
+fn follow(new: &mut [f32], old: &[f32], up: usize) {
+    // What happens within a piece, point by point. Its strength as a whole is already right.
+    let shape = |x: &[f32]| {
+        let now = spread(x.chunks_exact(up).map(|x| x.iter().map(|&v| f64::from(v).powi(2)).sum()).collect(), CLOSE);
+        let usual = spread(now.clone(), N);
+        now.into_iter().zip(usual).map(|(a, b)| a / (b + 1e-18) + 1e-3).collect::<Vec<f64>>()
+    };
+    let gains: Vec<f32> = shape(new).into_iter().zip(shape(old)).map(|(is, was)| (was / is).sqrt().min(2.0) as f32).collect();
+    let mut last = gains[0];
+    for (x, &gain) in new.chunks_exact_mut(up).zip(&gains) {
+        for (i, v) in x.iter_mut().enumerate() {
+            *v *= last + (gain - last) * (i as f32 + 0.5) / up as f32;
+        }
+        last = gain;
+    }
+}
+
+/// The average around each place, where what lies closer counts more, and what is `reach` away no longer does.
+fn spread(mut x: Vec<f64>, reach: usize) -> Vec<f64> {
+    for side in 0..2 {
+        // Half of it to one side, then the other half to the other.
+        let mut sum = 0.0;
+        let mut sums = Vec::with_capacity(x.len() + 1);
+        sums.push(0.0);
+        for v in &x {
+            sum += v;
+            sums.push(sum);
+        }
+        let n = x.len();
+        for (i, v) in x.iter_mut().enumerate() {
+            let (lo, hi) = if side == 0 { (i.saturating_sub(reach - 1), i + 1) } else { (i, (i + reach).min(n)) };
+            *v = (sums[hi] - sums[lo]) / reach as f64;
+        }
+    }
+    x
 }
 
 /// Turns what has been grown above `HALF` up or down until it is as strong as the image of the sample that was heard there.
@@ -624,6 +702,27 @@ mod tests {
                 let (clean, enhanced) = (bands(clean), bands(enhanced));
                 println!("{clean:.1?} in Clean, {enhanced:.1?} in Enhanced");
                 assert!(clean.iter().zip(&enhanced).all(|(a, b)| (a - b).abs() < 1.0), "{clean:?} {enhanced:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn hits_begin_and_end_in_the_new_treble_as_they_did() {
+        // Two hits of hiss, 40 points long, over a soft tone.
+        let noise = hiss(6000, 0.8);
+        let x: Vec<f32> = (0..6000).map(|i| (i as f32 * 0.3).sin() * 0.05 + if (2000..2040).contains(&i) || (4000..4040).contains(&i) { noise[i] } else { 0.0 }).map(|v| (v * 128.0).round() / 128.0).collect();
+        for top in [Top::Steps, Top::Lines, Top::Heard, Top::Drawn] {
+            let y = restore(&x, None, top).data;
+            // What there is above the old top, in the 32 points from here.
+            let above = |from: usize| {
+                let mut a: Vec<(f64, f64)> = y[from * UP..][..32 * UP].iter().enumerate().map(|(i, &v)| (f64::from(v) * (PI * (i as f64 + 0.5) / (32 * UP) as f64).sin().powi(2), 0.0)).collect();
+                fft(&mut a, false);
+                10.0 * (a[20..64].iter().map(|v| v.0 * v.0 + v.1 * v.1).sum::<f64>() + 1e-12).log10()
+            };
+            for hit in [2000, 4000] {
+                let [before, during, after] = [hit - 44, hit + 4, hit + 52].map(above);
+                println!("{top:?}: {:.0} dB before the hit and {:.0} after it", before - during, after - during);
+                assert!(before < during - 30.0 && after < during - 30.0, "{top:?}: {before:.0} {during:.0} {after:.0}");
             }
         }
     }

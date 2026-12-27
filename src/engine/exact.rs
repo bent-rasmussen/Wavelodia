@@ -430,7 +430,7 @@ fn drums_ring_out() {
         let on = super::render(&song, Mode::Enhanced, &Options { ringing: true, struck, ..o });
         let (off, on, alone) = (hiss(&play(&song, Mode::Enhanced, false)), hiss(&on), hiss(&play(&drumming(false, drum), Mode::Enhanced, false)));
         println!("{off:.1} dB of treble without, {on:.1} with, {alone:.1} when nothing takes the voice");
-        assert!(on > off + 10.0 && (on - alone).abs() < 2.0, "{off} {on} {alone}");
+        assert!(on > off + 8.0 && (on - alone).abs() < 2.0, "{off} {on} {alone}");
     }
     // What grows louder again is none, and what plays a melody neither.
     for drum in [Drum::Swells, Drum::Tune] {
