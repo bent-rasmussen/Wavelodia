@@ -67,6 +67,8 @@ pub(super) struct Sample {
 
 pub struct Song {
     pub name: String,
+    /// What the samples are called, which is where composers wrote to each other.
+    pub words: Vec<String>,
     pub made_with: Tracker,
     /// Which pattern each position plays.
     pub(super) order: Vec<u8>,
@@ -184,8 +186,9 @@ impl Song {
         }
         let restart = usize::from(data[951]);
         let restart = if made_with == Tracker::StarTrekker && restart < positions { restart } else { 0 };
-        let name = data[..20].iter().take_while(|&&b| b != 0).map(|&b| char::from(b)).filter(|c| !c.is_control()).collect::<String>().trim().to_owned();
-        Ok(Self { name, made_with, order, patterns, restart, samples, synths, waves, memory, restored: Arc::default() })
+        let text = |b: &[u8]| b.iter().take_while(|&&b| b != 0).map(|&b| char::from(b)).filter(|c| !c.is_control()).collect::<String>().trim().to_owned();
+        let (name, words) = (text(&data[..20]), (0..SAMPLES).map(|n| text(&data[20 + 30 * n..42 + 30 * n])).collect());
+        Ok(Self { name, words, made_with, order, patterns, restart, samples, synths, waves, memory, restored: Arc::default() })
     }
 
     pub fn positions(&self) -> usize {

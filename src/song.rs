@@ -261,6 +261,17 @@ impl Song {
         }
     }
 
+    /// What its samples are called, and its message if it has one.
+    pub fn words(&self) -> Vec<&str> {
+        match self {
+            Self::Pt(s) => s.words.iter().map(|w| &**w).collect(),
+            Self::It(s) => s.instruments.iter().map(|i| &*i.name).chain(s.samples.iter().map(|i| &*i.name)).chain([&*s.message]).collect(),
+            Self::Xm(s) => s.instruments.iter().flatten().flat_map(|i| [&*i.name].into_iter().chain(i.samples.iter().map(|s| &*s.name))).collect(),
+            Self::S3m(s) => s.instruments.iter().map(|i| &*i.name).collect(),
+            Self::Ahx(_) | Self::Aon(_) | Self::Ml(_) | Self::Fc(_) | Self::Tfmx(_) | Self::Audio(_) => Vec::new(),
+        }
+    }
+
     /// How many of its samples are ready to be played in the mode that was asked for last, and how many these are.
     pub fn prepared(&self) -> [usize; 2] {
         match self {

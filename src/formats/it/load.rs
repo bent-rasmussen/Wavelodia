@@ -80,6 +80,7 @@ pub struct Envelope {
 
 #[derive(Clone)]
 pub struct Instrument {
+    pub name: String,
     /// What happens to a note when the next one comes, how doubles are found, and what happens to them.
     pub nna: u8,
     pub dct: u8,
@@ -106,7 +107,7 @@ pub struct Instrument {
 impl Default for Instrument {
     fn default() -> Self {
         Self {
-            nna: 0, dct: 0, dca: 0, fade_out: 0, pitch_pan: 0, pitch_pan_centre: 0, volume: 0, pan: 0, random_volume: 0, random_pan: 0, cutoff: 0, resonance: 0,
+            name: String::new(), nna: 0, dct: 0, dca: 0, fade_out: 0, pitch_pan: 0, pitch_pan_centre: 0, volume: 0, pan: 0, random_volume: 0, random_pan: 0, cutoff: 0, resonance: 0,
             midi_channel: 0, midi_program: 0, midi_bank: 0, notes: [(0, 0); 120], volume_env: Envelope::default(), pan_env: Envelope::default(), pitch_env: Envelope::default(),
         }
     }
@@ -311,7 +312,8 @@ fn notes(r: &mut Reader) -> Result<[(u8, u8); 120], LoadError> {
 fn instrument(r: &mut Reader) -> Result<Instrument, LoadError> {
     r.skip(4 + 13);
     let mut i = Instrument { nna: r.byte()?, dct: r.byte()?, dca: r.byte()?, fade_out: r.word()?, pitch_pan: r.byte()? as i8, pitch_pan_centre: r.byte()?, volume: r.byte()?, pan: r.byte()?, random_volume: r.byte()?, random_pan: r.byte()?, ..Instrument::default() };
-    r.skip(4 + 26);
+    r.skip(4);
+    i.name = r.text(26)?;
     (i.cutoff, i.resonance, i.midi_channel, i.midi_program, i.midi_bank) = (r.byte()?, r.byte()?, r.byte()?, r.byte()?, r.word()?);
     i.notes = notes(r)?;
     for e in [&mut i.volume_env, &mut i.pan_env, &mut i.pitch_env] {
@@ -332,7 +334,9 @@ fn old_instrument(r: &mut Reader) -> Result<Instrument, LoadError> {
     (e.flags, e.around, e.sustain) = (r.byte()?, [r.byte()?, r.byte()?], [r.byte()?, r.byte()?]);
     r.skip(2);
     (i.fade_out, i.nna, i.dct) = (r.word()?.wrapping_mul(2), r.byte()?, r.byte()?);
-    r.skip(4 + 26 + 6);
+    r.skip(4);
+    i.name = r.text(26)?;
+    r.skip(6);
     i.notes = notes(r)?;
     r.skip(200);
     for p in &mut i.volume_env.points {

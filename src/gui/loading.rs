@@ -7,6 +7,8 @@ use std::sync::{Arc, mpsc};
 pub struct Loaded {
     pub path: PathBuf,
     pub song: Arc<Song>,
+    /// Who made it, if that can be found.
+    pub artist: Option<String>,
     /// Those one can choose between, and the one this is about.
     pub tunes: Vec<(usize, String)>,
     pub tune: usize,
@@ -52,9 +54,9 @@ impl Loading {
 
     /// Another tune of a song.
     pub fn tune(of: &Loaded, tune: usize, news: impl FnOnce() + Send + 'static) -> Self {
-        let (path, song, tunes) = (of.path.clone(), of.song.clone(), of.tunes.clone());
+        let (path, song, artist, tunes) = (of.path.clone(), of.song.clone(), of.artist.clone(), of.tunes.clone());
         Self::start(path.clone(), news, move |_| match guarded(|| measure(&song, tune)) {
-            Ok((seconds, analysis)) => Outcome { loaded: Some(Loaded { path, song, tunes, tune, seconds, analysis }), trouble: None },
+            Ok((seconds, analysis)) => Outcome { loaded: Some(Loaded { path, song, artist, tunes, tune, seconds, analysis }), trouble: None },
             Err(e) => Outcome { loaded: None, trouble: Some(e) },
         })
     }
@@ -91,7 +93,7 @@ fn read(path: &Path) -> Result<Loaded, String> {
         // The first tune may be no more than a line of text.
         let tune = tunes.first().map_or(0, |t| t.0);
         let (seconds, analysis) = measure(&song, tune);
-        Ok(Loaded { path: path.into(), song: Arc::new(song), tunes, tune, seconds, analysis })
+        Ok(Loaded { path: path.into(), artist: wavelodia::artist(&song, path), song: Arc::new(song), tunes, tune, seconds, analysis })
     })?
 }
 

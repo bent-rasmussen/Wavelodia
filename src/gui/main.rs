@@ -656,7 +656,19 @@ impl App {
         if let Some(l) = &self.loaded {
             let name = l.song.name().trim();
             let name = if name.is_empty() { wavelodia::title(&l.path) } else { name.to_owned() };
-            let end = clip.text(lcd.min + vec2(16.0, 11.0), Align2::LEFT_TOP, name, FontId::proportional(22.0), glow).right();
+            let title = clip.text(lcd.min + vec2(16.0, 11.0), Align2::LEFT_TOP, name, FontId::proportional(22.0), glow);
+            let mut end = title.right();
+            // Beside it if there is room for all of it, and below it if there is not.
+            let mut below = l.artist.as_deref();
+            if let Some(artist) = below {
+                let artist = clip.layout_no_wrap(artist.to_owned(), FontId::proportional(15.0), glow.gamma_multiply(0.65));
+                if end + 12.0 + artist.size().x + 36.0 < lcd.right() - 122.0 {
+                    let at = pos2(end + 12.0, title.bottom() - artist.size().y - 2.5);
+                    end = at.x + artist.size().x;
+                    clip.galley(at, artist, glow);
+                    below = None;
+                }
+            }
             if let Some(i) = now {
                 let loved = self.loved.has(self.songs.files[i].print);
                 let zone = Rect::from_center_size(pos2((end + 18.0).min(lcd.right() - 134.0), lcd.top() + 23.0), vec2(24.0, 24.0));
@@ -667,10 +679,8 @@ impl App {
                     self.mark(i, ui.ctx());
                 }
             }
-            let kind = match l.song.author() {
-                "" => l.song.format(self.options.subsong).to_owned(),
-                author => format!("{}  ·  {author}", l.song.format(self.options.subsong)),
-            };
+            let kind = l.song.format(self.options.subsong);
+            let kind = below.map_or_else(|| kind.to_owned(), |artist| format!("{artist}  ·  {kind}"));
             let kind = match &self.live {
                 Ok(live) if live.state().eased.is_some() => format!("{kind}  ·  {} kHz  ·  {}", f64::from(live.rate) / 1000.0, if self.options.quality == Quality::Best { text::EASED_SHORT } else { text::BUSY_SHORT }),
                 Ok(live) => format!("{kind}  ·  {} kHz", f64::from(live.rate) / 1000.0),

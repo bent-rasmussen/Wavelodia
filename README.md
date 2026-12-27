@@ -59,6 +59,9 @@ with everything below it, and the list shows its folders as a tree. The folder y
 edge can be dragged. Files that come or go while the program is open come and go in the list too; F5 or the round arrow looks
 again at once. Next time the program opens the same folder and song again, and waits until you press Play.
 
+**Who made it** stands beside the title when it can be found: in the file itself, in a file name such as `Artist - Title`, or where
+the composer wrote "composed by" among the names of the samples. If it is not clear, nothing is shown.
+
 **Favourites.** Click the star beside a song, or press F. The program knows the song by what is in the file, so it is still a
 favourite when you move it, rename it or find it in another folder. They are kept in `favourites.txt`, beside your presets.
 
