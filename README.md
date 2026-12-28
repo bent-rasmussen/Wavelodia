@@ -129,7 +129,7 @@ voice has its waveform and its level.
 **Enhancements** opens a list of what Enhanced does besides the knobs. Turn off what you do not care for: *Fixed places*, for one,
 moves the instruments a little from where the composer had them.
 
-The small steps beside each name tell how much it usually changes the sound, as measured in 41 songs. Under it stands whether it has
+The small steps beside each name tell how much it usually changes the sound, as measured in 41 songs. To the right stands whether it has
 anything to do in the song that plays, and in how many of its samples. The button counts them.
 
 <img src="docs/enhancements.png" width="820" alt="The list of enhancements, each with a switch and with steps for how much it changes">
