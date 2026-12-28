@@ -281,6 +281,25 @@ pub fn again(p: &Painter, c: Pos2, size: f32, ink: Color32) {
     p.add(Shape::convex_polygon(vec![at(end, size - head), at(end, size + head), at(end + 0.85, size)], ink, Stroke::NONE));
 }
 
+/// Something more, or with `turn` nothing more of it: a cross that lies on its side.
+pub fn cross(p: &Painter, c: Pos2, size: f32, turn: bool, ink: Color32) {
+    let arms = if turn { [vec2(0.72, 0.72), vec2(0.72, -0.72)] } else { [vec2(1.0, 0.0), vec2(0.0, 1.0)] };
+    for a in arms {
+        p.line_segment([c - a * size, c + a * size], Stroke::new(1.4_f32, ink));
+    }
+}
+
+/// Lines of text and an arrow that puts them down somewhere: a list that is saved.
+pub fn keep(p: &Painter, c: Pos2, size: f32, ink: Color32) {
+    let at = |x: f32, y: f32| c + vec2(x, y) * size;
+    let line = |a, b| p.line_segment([a, b], Stroke::new(1.4_f32, ink));
+    line(at(0.0, -1.1), at(0.0, 0.3));
+    line(at(-1.05, 0.55), at(-1.05, 1.0));
+    line(at(1.05, 0.55), at(1.05, 1.0));
+    line(at(-1.05, 1.0), at(1.05, 1.0));
+    p.add(Shape::convex_polygon(vec![at(-0.55, -0.1), at(0.55, -0.1), at(0.0, 0.55)], ink, Stroke::NONE));
+}
+
 /// A wheel with teeth, for settings.
 pub fn gear(p: &Painter, c: Pos2, size: f32, ink: Color32) {
     const TEETH: usize = 8;

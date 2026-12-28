@@ -1,6 +1,7 @@
 //! Getting a song ready to play, away from the window.
 use wavelodia::engine::{Analysis, measure};
 use wavelodia::{Song, guarded};
+use crate::playlist::Entry;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
@@ -25,23 +26,24 @@ pub struct Outcome {
 
 pub struct Loading {
     /// The song that was asked for.
-    pub first: PathBuf,
+    pub first: Entry,
     outcome: mpsc::Receiver<Outcome>,
     _wanted: Arc<()>,
 }
 
 impl Loading {
-    /// The first of these files that is a song, with the tune that `best` wants if it has several. Dropping this gives it up;
+    /// The first of these files that is a song. If it has several tunes it is the one that is meant, or else the one that
+    /// `best` wants. Dropping this gives it up;
     /// `news` is called when it is ready.
-    pub fn files(paths: Vec<PathBuf>, best: impl Fn(&Path) -> Option<usize> + Send + 'static, news: impl FnOnce() + Send + 'static) -> Self {
-        let first = paths.first().cloned().unwrap_or_default();
+    pub fn files(songs: Vec<Entry>, best: impl Fn(&Path) -> Option<usize> + Send + 'static, news: impl FnOnce() + Send + 'static) -> Self {
+        let first = songs.first().cloned().unwrap_or_default();
         Self::start(first, news, move |wanted| {
             let mut out = Outcome::default();
-            for path in paths {
+            for Entry { path, tune } in songs {
                 if !wanted() {
                     break;
                 }
-                match read(&path, &best) {
+                match read(&path, &|p| tune.or_else(|| best(p))) {
                     Ok(l) => {
                         out.loaded = Some(l);
                         break;
@@ -56,13 +58,13 @@ impl Loading {
     /// Another tune of a song.
     pub fn tune(of: &Loaded, tune: usize, news: impl FnOnce() + Send + 'static) -> Self {
         let (path, song, artist, tunes) = (of.path.clone(), of.song.clone(), of.artist.clone(), of.tunes.clone());
-        Self::start(path.clone(), news, move |_| match guarded(|| measure(&song, tune)) {
+        Self::start(Entry { path: path.clone(), tune: Some(tune) }, news, move |_| match guarded(|| measure(&song, tune)) {
             Ok((seconds, analysis)) => Outcome { loaded: Some(Loaded { path, song, artist, tunes, tune, seconds, analysis }), trouble: None },
             Err(e) => Outcome { loaded: None, trouble: Some(e) },
         })
     }
 
-    fn start(first: PathBuf, news: impl FnOnce() + Send + 'static, work: impl FnOnce(&dyn Fn() -> bool) -> Outcome + Send + 'static) -> Self {
+    fn start(first: Entry, news: impl FnOnce() + Send + 'static, work: impl FnOnce(&dyn Fn() -> bool) -> Outcome + Send + 'static) -> Self {
         let (send, outcome) = mpsc::channel();
         let wanted = Arc::new(());
         let weak = Arc::downgrade(&wanted);
@@ -107,17 +109,21 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join(name)
     }
 
+    fn songs(names: &[&str]) -> Vec<Entry> {
+        names.iter().map(|n| Entry { path: data(n), tune: None }).collect()
+    }
+
     #[test]
     fn passes_over_what_is_not_a_song() {
         let (send, news) = mpsc::channel();
-        let l = Loading::files(vec![data("Cargo.toml"), data("testdata/gone.ahx"), data("testdata/demo4.ml")], |_| None, move || send.send(()).unwrap());
+        let l = Loading::files(songs(&["Cargo.toml", "testdata/gone.ahx", "testdata/demo4.ml"]), |_| None, move || send.send(()).unwrap());
         news.recv().unwrap();
         let o = l.ready().unwrap();
         let song = o.loaded.unwrap();
         assert_eq!((song.path, song.tune), (data("testdata/demo4.ml"), 0));
         assert!(song.seconds > 10.0 && song.analysis.gain > 0.0);
         assert!(o.trouble.unwrap().starts_with("gone.ahx: "));
-        let o = Loading::files(vec![data("Cargo.toml")], |_| None, || {}).wait();
+        let o = Loading::files(songs(&["Cargo.toml"]), |_| None, || {}).wait();
         assert!(o.loaded.is_none() && o.trouble.is_some());
         // Nothing to load is no reason to wait for ever.
         assert!(Loading::files(Vec::new(), |_| None, || {}).wait().loaded.is_none());
@@ -125,10 +131,13 @@ mod tests {
 
     #[test]
     fn another_tune_of_the_same_song() {
-        let first = |best| Loading::files(vec![data("testdata/mixed.ml")], move |_| best, || {}).wait().loaded.unwrap();
+        let first = |best| Loading::files(songs(&["testdata/mixed.ml"]), move |_| best, || {}).wait().loaded.unwrap();
         let song = first(None);
         // It begins with the one that is wanted, if it is there.
         assert_eq!([song.tune, first(Some(7)).tune, first(Some(1)).tune], [0, 0, 1]);
+        // A list knows better.
+        let listed = vec![Entry { path: data("testdata/mixed.ml"), tune: Some(0) }];
+        assert_eq!(Loading::files(listed, |_| Some(1), || {}).wait().loaded.unwrap().tune, 0);
         let other = Loading::tune(&song, 1, || {}).wait().loaded.unwrap();
         assert_eq!((other.tune, other.song.channels(1), other.tunes.len()), (1, 8, 2));
         assert!(Arc::ptr_eq(&song.song, &other.song));

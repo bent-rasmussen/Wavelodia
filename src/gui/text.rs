@@ -95,14 +95,39 @@ pub const EASED_SHORT: &str = "too heavy for Best live";
 pub const BUSY_SHORT: &str = "simpler while the computer is busy";
 pub const REPEAT: &str = "Repeat";
 pub const OPEN: &str = "Open";
-pub const OPEN_SONG: &str = "A song…";
+pub const OPEN_SONG: &str = "A song or a playlist…";
 pub const OPEN_FOLDER: &str = "A folder and all below it…";
+pub const ADD_FOLDER: &str = "One more folder…";
+pub const ADD_FOLDER_TITLE: &str = "Open one more folder with songs, beside those that are open";
 pub const OPEN_TITLE: &str = "Open a song";
 pub const OPEN_FOLDER_TITLE: &str = "Open a folder with songs, also in the folders below it";
 pub const LOOKING: &str = "Looking for songs…";
 pub const NO_SONGS: &str = "There are no songs in";
-pub const NO_FOLDER: &str = "The folder cannot be read";
-pub const REFRESH: &str = "Look for new songs in this folder (F5). The list also does it by itself.";
+pub const NO_FOLDER: &str = "This cannot be read:";
+pub const ALL_HIDDEN: &str = "The filter lets no song through from";
+/// Of a list, before how many they are.
+pub const MISSING: &str = "Songs that are not there:";
+pub const AWAY: &str = "It cannot be read now.";
+pub const REFRESH: &str = "Look for new songs in what is open (F5). The list also does it by itself.";
+pub const ADD: &str = "Open one more folder beside this one. You can also drop folders on the window.";
+pub const KEEP: &str = "Save the songs shown here as a playlist. It holds just these, whatever the filter is later.";
+pub const KEEP_TITLE: &str = "Save the songs that are shown as a playlist";
+/// Before how many songs could not be written.
+pub const NOT_KEPT: &str = "without songs whose names cannot be written:";
+/// Before what was asked for when the program was started.
+pub const NOT_CALLED: &str = "There is no such song in what is open:";
+pub const NO_OPTION: &str = "Unknown option:";
+pub const USAGE: &str = "wavelodia-gui [FOLDER | PLAYLIST | SONG]…\n\n--song NAME or NUMBER   which of the songs in the list to begin with\n--tune NUMBER   which tune of it\n--no-play   opens it and waits\n--play   goes on with what was played last";
+/// Above several folders.
+pub const SEVERAL: &str = "Songs";
+pub const CLOSE_FOLDER: &str = "Close this folder. Nothing on the disk is touched.";
+pub const CLOSE_LIST: &str = "Close this playlist. Nothing on the disk is touched.";
+
+/// How many of both are open.
+pub fn open(folders: usize, lists: usize) -> String {
+    let some = |n: usize, one: &str| (n > 0).then(|| format!("{n} {one}{}", if n == 1 { "" } else { "s" }));
+    some(folders, "folder").into_iter().chain(some(lists, "playlist")).collect::<Vec<_>>().join(", ")
+}
 pub const FIND: &str = "Find";
 pub const OF: &str = "of";
 pub const SONGS: &str = "songs";

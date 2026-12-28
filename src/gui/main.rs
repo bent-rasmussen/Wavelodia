@@ -10,6 +10,7 @@ mod last;
 mod loading;
 mod logo;
 mod oklch;
+mod playlist;
 mod scan;
 mod scope;
 mod songs;
@@ -34,8 +35,9 @@ use favourites::{Change, Favourites, Known, Mark, Scribe};
 use keeper::Keeper;
 use knobs::Knobs;
 use loading::{Loaded, Loading, Outcome};
+use playlist::Entry;
 use logo::Picture;
-use songs::{Line, Reading, Row, Songs, TOPS, Watch};
+use songs::{Line, Reading, Root, Row, Songs, TOPS, Watch};
 use widgets::Sign;
 
 /// Where it is written down what played last, which enhancements are on, for whom the voices are around the head, and how
@@ -48,8 +50,13 @@ type Marking = (Result<Known, String>, Option<usize>, Change, String);
 /// What to do with a chosen file.
 enum Wish {
     Song,
+    /// It takes the place of all that is open.
     Folder,
+    /// It lies beside what is open.
+    More,
     Save(Box<Render>),
+    /// The songs that are shown, as a playlist.
+    Keep,
 }
 
 /// What a click in the list is for.
@@ -57,6 +64,8 @@ enum Wish {
 enum Act {
     /// Opens a folder or closes it.
     Turn(usize),
+    /// One of those that are open is to go from the list.
+    Close(usize),
     Play(usize),
     Tune(usize),
     /// A song is a favourite, or this tune of it, or no longer.
@@ -102,10 +111,15 @@ struct App {
     reading: Option<Reading>,
     /// Finds out what the songs are made of, while somebody looks for that.
     scan: Option<scan::Scan>,
-    /// Whether to play what is found there.
+    /// What was opened last and is being looked through, and whether to play the first song in it.
+    fresh: Vec<PathBuf>,
     then_play: bool,
-    /// Whether to play the first song that is let through, once one is known.
-    then_first: bool,
+    /// What was asked for when the program was started: which song of the list, which tune of it, and whether to play it.
+    called: Option<String>,
+    tune: Option<usize>,
+    go: Option<bool>,
+    /// Where to play the first song that is let through, once one is known.
+    then_first: Option<PathBuf>,
     /// How far down the list is, and whether to go to the song that plays.
     list: f32,
     reveal: bool,
@@ -186,6 +200,8 @@ struct App {
     typed: Option<String>,
     /// Keys to press after the clicks; for testing.
     presses: Vec<Key>,
+    /// Where to save what the list shows before the picture is taken.
+    keep: Option<PathBuf>,
     /// Seconds from the last click to the picture; for testing.
     wait: f64,
     /// The longest the window stood still, in seconds; for testing.
@@ -208,6 +224,8 @@ struct Choice {
 /// Lines that everything in the window keeps to: text on the left, the outer edge,
 /// and the width of the song list, which the name above it shares.
 const TEXT: f32 = 20.0;
+/// How far apart the signs above the list are.
+const SIGN: f32 = 24.0;
 const EDGE: f32 = 14.0;
 /// Beside the lines of the list, whose text begins a little further in.
 const LIST: f32 = TEXT - 8.0;
@@ -309,8 +327,12 @@ impl App {
             watch: None,
             reading: None,
             scan: None,
+            fresh: Vec::new(),
             then_play: false,
-            then_first: false,
+            called: None,
+            tune: None,
+            go: None,
+            then_first: None,
             list: 0.0,
             reveal: false,
             jump: None,
@@ -362,6 +384,7 @@ impl App {
             beat: 0,
             typed: None,
             presses: Vec::new(),
+            keep: None,
             wait: 1.0,
             still: 0.0,
             left: SIDE + EDGE,
@@ -370,12 +393,15 @@ impl App {
         // To try the window without hands: --shot FILE saves a picture of it (PPM) and tells how long it stood still,
         // --click X,Y, --type TEXT and --press KEY do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
         // --wait SECONDS, after --shot and --click, is how long to wait before the picture. --last, after --shot, opens
-        // what was played last and remembers what is played now, as without all these.
+        // what was played last and remembers what is played now, as without all these. --keep FILE saves the songs that
+        // are shown as a playlist before the picture.
+        let mut given = false;
         let mut args = std::env::args_os().skip(1);
         while let Some(a) = args.next() {
             if a == "--shot" {
                 app.shot = args.next().map(|p| (p.into(), 9.0));
                 app.keepers = None;
+                given = true;
             } else if a == "--last" {
                 app.keepers = Some(KEPT.map(Keeper::new));
                 app.recall(&cc.egui_ctx);
@@ -403,11 +429,23 @@ impl App {
                 if let [w, h] = size[..] {
                     cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(w, h)));
                 }
+            } else if a == "--keep" {
+                app.keep = args.next().map(PathBuf::from);
+            } else if a == "--song" {
+                app.called = args.next().map(|s| s.to_string_lossy().into_owned());
+            } else if a == "--tune" {
+                app.tune = args.next().and_then(|s| s.to_str()?.parse::<usize>().ok()?.checked_sub(1));
+            } else if a == "--play" || a == "--no-play" {
+                app.go = Some(a == "--play");
+            } else if a.to_string_lossy().starts_with('-') && !Path::new(&a).exists() {
+                let help = a == "--help" || a == "-h";
+                app.message = Some((if help { text::USAGE.into() } else { format!("{} {}", text::NO_OPTION, a.display()) }, if help { 60.0 } else { 12.0 }));
             } else {
-                app.take(Path::new(&a), &cc.egui_ctx);
+                given = true;
+                app.take(vec![a.into()], &cc.egui_ctx);
             }
         }
-        if std::env::args_os().len() < 2 {
+        if !given {
             app.recall(&cc.egui_ctx);
         }
         if app.keepers.is_some() {
@@ -441,12 +479,16 @@ impl App {
     /// Opens what was played last, and waits, unless it is to go on by itself.
     fn recall(&mut self, ctx: &egui::Context) {
         let Some(last) = last::Last::load() else { return };
-        self.look(&last.folder, last.deep, ctx);
-        self.then_play = false;
+        if !last.roots.is_empty() {
+            self.look(last.roots, false, ctx);
+        }
         self.reveal = true;
-        self.songs.play(&last.song);
-        let (tune, repaint) = (last.tune, ctx.clone());
-        self.loading = Some(Loading::files(vec![last.song], move |_| Some(tune), move || repaint.request_repaint()));
+        if self.called.is_some() {
+            return;
+        }
+        let repaint = ctx.clone();
+        let song = Entry { path: last.song, tune: self.tune.take().or(Some(last.tune)) };
+        self.loading = Some(Loading::files(vec![song], |_| None, move || repaint.request_repaint()));
         (self.quiet, self.last_at) = (true, last.at);
     }
 
@@ -483,8 +525,8 @@ impl App {
     }
 
     fn last(&self) -> Option<String> {
-        let l = self.loaded.as_ref().filter(|_| self.songs.now.is_some())?;
-        last::Last::new(&self.songs.root, self.songs.deep, &l.path, l.tune, self.place())?.write()
+        let l = self.loaded.as_ref()?;
+        last::Last::new(&self.songs.open(), &l.path, l.tune, self.place())?.write()
     }
 
     fn chosen(&self) -> Choice {
@@ -540,14 +582,25 @@ impl App {
     }
 
     /// Plays the first of these files that is a song, as soon as it is ready. What plays now goes on until then.
-    fn open(&mut self, paths: Vec<PathBuf>, ctx: &egui::Context) {
-        let Some(first) = paths.first() else { return };
-        // Shown at once.
-        self.songs.play(first);
-        (self.reveal, self.quiet, self.then_first) = (true, false, false);
+    fn open(&mut self, mut songs: Vec<Entry>, ctx: &egui::Context) {
+        let Some(first) = songs.first_mut() else { return };
+        first.tune = self.tune.take().or(first.tune);
+        (self.reveal, self.quiet, self.then_first) = (true, false, None);
         let next = self.next.take().filter(|n| n.first == *first);
         let ctx = ctx.clone();
-        self.loading = Some(next.unwrap_or_else(|| Loading::files(paths, self.best(), move || ctx.request_repaint())));
+        self.loading = Some(next.unwrap_or_else(|| Loading::files(songs, self.best(), move || ctx.request_repaint())));
+    }
+
+    /// The same for these in the list. The first of them is shown as the one that plays at once.
+    fn open_from(&mut self, songs: Vec<usize>, ctx: &egui::Context) {
+        if let Some(i) = songs.first() {
+            self.songs.set(Some(*i));
+            self.open(self.entries(songs), ctx);
+        }
+    }
+
+    fn entries(&self, songs: Vec<usize>) -> Vec<Entry> {
+        songs.into_iter().map(|i| &self.songs.files[i]).map(|f| Entry { path: f.path.clone(), tune: f.tune }).collect()
     }
 
     /// Another tune of the same song.
@@ -568,28 +621,37 @@ impl App {
         if let Some(l) = o.loaded {
             self.scopes = scope::Scopes::new(l.song.channels(l.tune), self.options.rate, l.song.recorded());
             self.options.subsong = l.tune;
-            if !self.songs.play(&l.path) && !quiet {
-                // Those beside it.
-                self.look(l.path.parent().unwrap_or(Path::new("")), false, ctx);
+            if !self.songs.play(&l.path, l.tune) && !quiet {
+                // Those beside it. They take the place of those beside another one.
+                let beside = Root { path: l.path.parent().unwrap_or(Path::new("")).into(), deep: false };
+                let kept: Vec<Root> = self.roots().into_iter().filter(|r| r.deep).collect();
+                self.look(songs::with(&kept, &[beside]), false, ctx);
             }
             self.reveal = true;
             self.loaded = Some(l);
-            let resume = quiet && self.resume;
+            let go = self.go.take();
+            let resume = quiet && go.unwrap_or(self.resume);
             // There is no point in the last moments of it.
             let at = if resume && self.last_at < self.loaded.as_ref().map_or(0.0, |l| l.seconds) - 5.0 { self.last_at } else { 0.0 };
             self.play(at);
-            if quiet && !resume {
+            if quiet && !resume || go == Some(false) {
                 self.toggle();
             }
             self.remember();
         } else if let Some(l) = &self.loaded {
-            self.songs.play(&l.path);
+            self.songs.play(&l.path, l.tune);
         }
     }
 
     /// Those from here on in the list, in case the first is no song after all.
-    fn from(&self, i: usize, by: isize) -> Vec<PathBuf> {
-        self.songs.from(i, by, &self.loved).take(100).map(|i| self.songs.files[i].path.clone()).collect()
+    fn from(&self, i: usize, by: isize) -> Vec<usize> {
+        self.songs.from(i, by, &self.loved).take(100).collect()
+    }
+
+    /// Those from the first on that is let through in this folder or list.
+    fn first_in(&self, path: &Path) -> Vec<usize> {
+        let Some(within) = self.songs.within(path) else { return Vec::new() };
+        self.songs.from(within.start, 1, &self.loved).take_while(|i| *i < within.end).take(100).collect()
     }
 
     /// How far into the song we are.
@@ -689,52 +751,181 @@ impl App {
 
     fn step(&mut self, by: isize, ctx: &egui::Context) {
         if let Some(i) = self.songs.beside(by) {
-            self.open(self.from(i, by), ctx);
+            self.open_from(self.from(i, by), ctx);
         }
     }
 
-    /// A song, or a folder with everything below it.
-    fn take(&mut self, path: &Path, ctx: &egui::Context) {
-        if path.is_dir() {
-            self.look(path, true, ctx);
-        } else {
-            self.open(vec![path.into()], ctx);
+    /// Songs, folders with everything below them, and playlists. The last two lie beside what is open already.
+    fn take(&mut self, paths: Vec<PathBuf>, ctx: &egui::Context) {
+        let (songs, more): (Vec<_>, Vec<_>) = paths.into_iter().map(|p| std::path::absolute(&p).unwrap_or(p)).partition(|p| !p.is_dir() && !playlist::is(p));
+        let play = songs.is_empty();
+        self.open(songs.into_iter().map(|path| Entry { path, tune: None }).collect(), ctx);
+        if !more.is_empty() {
+            self.add(self.roots(), more, play, ctx);
         }
     }
 
-    /// Looks for songs in a folder: with all below it to play them, or only there to list them.
-    fn look(&mut self, folder: &Path, deep: bool, ctx: &egui::Context) {
+    /// Opens these beside the others, and maybe plays the first song in them.
+    fn add(&mut self, roots: Vec<Root>, more: Vec<PathBuf>, play: bool, ctx: &egui::Context) {
+        let new: Vec<Root> = more.iter().map(|p| Root { path: p.clone(), deep: true }).collect();
+        self.look(songs::with(&roots, &new), play, ctx);
+        self.fresh.extend(more);
+    }
+
+    /// What is open, or will be as soon as it has been looked through.
+    fn roots(&self) -> Vec<Root> {
+        self.reading.as_ref().map_or_else(|| self.songs.open(), |r| r.roots.clone())
+    }
+
+    /// Looks for songs in all of these.
+    fn look(&mut self, roots: Vec<Root>, play: bool, ctx: &egui::Context) {
         let ctx = ctx.clone();
-        self.then_play = deep;
-        self.reading = Some(Songs::look(folder.into(), deep, self.loved.clone(), move || ctx.request_repaint()));
+        (self.then_play, self.watch) = (play, None);
+        self.reading = Some(self.songs.look(roots, self.loved.clone(), move || ctx.request_repaint()));
     }
 
-    /// Looks again at the folder that is open. The list stays as it is until all of the new one is there.
+    /// Takes one of those that are open from the list. The files stay, and a song that plays goes on to its end.
+    fn close(&mut self, root: usize, ctx: &egui::Context) {
+        let path = self.songs.roots[root].root.path.clone();
+        self.songs = self.songs.without(root);
+        // The places in the list are others now.
+        (self.scan, self.next) = (None, None);
+        self.fresh.retain(|p| *p != path);
+        match self.reading.take() {
+            Some(r) => self.look(r.roots.into_iter().filter(|r| r.path != path).collect(), self.then_play, ctx),
+            None => self.keep_watch(ctx),
+        }
+        self.remember();
+    }
+
+    /// Something was read of what is open, or `None` if nothing of it can be.
+    fn found(&mut self, songs: Option<Songs>, ctx: &egui::Context) {
+        let Some(mut songs) = songs else {
+            if self.then_play {
+                let what = self.fresh.first().map(|p| p.display().to_string()).unwrap_or_default();
+                self.say(ctx, format!("{} {what}", text::NO_FOLDER));
+            }
+            (self.then_play, self.fresh) = (false, Vec::new());
+            // It may come back.
+            self.keep_watch(ctx);
+            return;
+        };
+        let fresh = if songs.all { std::mem::take(&mut self.fresh) } else { self.fresh.clone() };
+        if songs.all {
+            for path in &fresh {
+                // One without songs is not opened at all.
+                if let Some(n) = songs.roots.iter().position(|r| r.root.is(path) && r.files.is_empty()) {
+                    let why = if songs.roots[n].gone() { text::NO_FOLDER } else { text::NO_SONGS };
+                    self.say(ctx, format!("{why} {}", path.display()));
+                    songs = songs.without(n);
+                }
+            }
+            if songs.roots.is_empty() {
+                self.then_play = false;
+                self.keep_watch(ctx);
+                return;
+            }
+        }
+        // The first of them is the one to play, but if there is nothing in it, the next.
+        let first = fresh.iter().take(if songs.all { usize::MAX } else { 1 }).find(|p| songs.within(p).is_some()).filter(|_| self.then_play).cloned();
+        let same = songs.open() == self.songs.open() && !self.songs.files.is_empty();
+        if !songs.all && (same || self.then_play && first.is_none() || self.called.is_some()) {
+            return;
+        }
+        if songs.roots.iter().any(|r| self.songs.roots.iter().any(|o| o.root.path == r.root.path)) {
+            songs.follow(&self.songs);
+        } else {
+            songs.choose_like(&self.songs);
+            (self.list, self.reveal) = (0.0, true);
+        }
+        self.songs = songs;
+        // The places in the list are others now.
+        (self.scan, self.next) = (None, None);
+        if let Some(what) = self.called.take() {
+            self.then_play = false;
+            match self.songs.called(&what, &self.loved) {
+                Some(i) => self.open_from(self.from(i, 1), ctx),
+                None => self.say(ctx, format!("{} {what}", text::NOT_CALLED)),
+            }
+        } else if let Some(path) = first {
+            self.then_play = false;
+            let all = self.first_in(&path);
+            if all.is_empty() && !self.songs.filter.asks() {
+                self.say(ctx, format!("{} {}", text::ALL_HIDDEN, path.display()));
+            } else if all.is_empty() {
+                // What they are made of may not be known yet.
+                self.then_first = Some(path);
+            }
+            self.open_from(all, ctx);
+        } else if let Some(l) = &self.loaded {
+            self.songs.play(&l.path, l.tune);
+        }
+        if self.songs.all {
+            self.then_play = false;
+            self.keep_watch(ctx);
+            self.remember();
+        }
+    }
+
+    /// Looks again at all that is open. The list stays as it is until all of the new one is there.
     fn refresh(&mut self, ctx: &egui::Context) {
         if self.reading.is_none() && self.songs.is_open() {
-            let ctx = ctx.clone();
-            (self.then_play, self.watch) = (false, None);
-            self.reading = Some(self.songs.again(self.loved.clone(), move || ctx.request_repaint()));
+            self.look(self.songs.open(), false, ctx);
         }
     }
 
-    /// Notices what happens in the folder from now on.
+    /// Notices what happens in the folders from now on.
     fn keep_watch(&mut self, ctx: &egui::Context) {
         let ctx = ctx.clone();
         self.watch = self.songs.is_open().then(|| Watch::new(&self.songs, move || ctx.request_repaint()));
     }
 
-    fn ask(&mut self, folder: bool) {
-        let dialog = rfd::FileDialog::new().set_title(if folder { text::OPEN_FOLDER_TITLE } else { text::OPEN_TITLE }).set_directory(&self.songs.root);
-        self.wish = Some(if folder {
-            (dialog, Wish::Folder)
+    fn ask(&mut self, wish: Wish) {
+        let title = match wish {
+            Wish::Folder => text::OPEN_FOLDER_TITLE,
+            Wish::More => text::ADD_FOLDER_TITLE,
+            _ => text::OPEN_TITLE,
+        };
+        let dialog = rfd::FileDialog::new().set_title(title).set_directory(self.songs.near());
+        self.wish = Some(if matches!(wish, Wish::Folder | Wish::More) {
+            (dialog, wish)
         } else {
             #[cfg(windows)]
-            let dialog = dialog.add_filter(text::SONG_FILES, &songs::FORMATS).add_filter(text::ALL_FILES, &["*"]);
+            let dialog = dialog.add_filter(text::SONG_FILES, &[&songs::FORMATS[..], &playlist::TYPES].concat()).add_filter(text::ALL_FILES, &["*"]);
             // Elsewhere SONG.MOD is no .mod. And "all files" would be those with a dot in their name, so it is better
             // not to hide any: Amiga songs often have none.
             (dialog, Wish::Song)
         });
+    }
+
+    fn ask_list(&mut self) {
+        let name = if let [one] = &self.songs.roots[..] { one.root.name() } else { text::SEVERAL.to_owned() };
+        let dialog = rfd::FileDialog::new().set_title(text::KEEP_TITLE).set_directory(self.songs.near());
+        self.wish = Some((dialog.add_filter(playlist::TYPES[0].to_uppercase(), &playlist::TYPES).set_file_name(format!("{name}.{}", playlist::TYPES[0])), Wish::Keep));
+    }
+
+    /// Writes a playlist of just the songs that are shown, and tells how it went.
+    fn keep_list(&mut self, mut path: PathBuf, ctx: &egui::Context) {
+        if !playlist::is(&path) {
+            path.as_mut_os_string().push(format!(".{}", playlist::TYPES[0]));
+            if path.exists() {
+                self.say(ctx, format!("{} {}", path.file_name().unwrap_or_default().display(), text::EXISTS));
+                return;
+            }
+        }
+        let songs: Vec<_> = self.songs.shown(&self.loved).into_iter().map(|i| {
+            let f = &self.songs.files[i];
+            // One that is here for the stars of a tune is here for that tune.
+            let best = || Some(()).filter(|_| self.loved.most(f.print) > 0).and_then(|_| self.loved.best(&f.path));
+            playlist::Named { song: Entry { path: f.path.clone(), tune: f.tune.or_else(best) }, title: self.songs.title(i).0 }
+        }).collect();
+        let mut folders: Vec<PathBuf> = self.songs.roots.iter().flat_map(|r| r.folders.clone()).collect();
+        folders.dedup();
+        match playlist::write(&path, &songs, &folders) {
+            Ok(0) => self.say(ctx, format!("{}: {}", text::SAVED, path.display())),
+            Ok(n) => self.say(ctx, format!("{}: {}, {} {n}", text::SAVED, path.display(), text::NOT_KEPT)),
+            Err(e) => self.say(ctx, format!("{}: {e}", path.display())),
+        }
     }
 
     fn start_export(&mut self, kind: &'static str, rate: u32, headphones: bool) {
@@ -751,8 +942,8 @@ impl App {
             let (send, answer) = std::sync::mpsc::channel();
             let how = match wish {
                 Wish::Song => rfd::FileDialog::pick_file,
-                Wish::Folder => rfd::FileDialog::pick_folder,
-                Wish::Save(_) => rfd::FileDialog::save_file,
+                Wish::Folder | Wish::More => rfd::FileDialog::pick_folder,
+                Wish::Save(_) | Wish::Keep => rfd::FileDialog::save_file,
             };
             self.asked = Some(Asked { answer, wish });
             let ctx = ctx.clone();
@@ -771,7 +962,9 @@ impl App {
         let Some(asked) = self.asked.take() else { return };
         match (answer, asked.wish) {
             (Some(Some(path)), Wish::Save(render)) => self.export_to(path, *render, ctx),
-            (Some(Some(path)), _) => self.take(&path, ctx),
+            (Some(Some(path)), Wish::Keep) => self.keep_list(path, ctx),
+            (Some(Some(path)), Wish::Folder) => self.add(Vec::new(), vec![path], true, ctx),
+            (Some(Some(path)), _) => self.take(vec![path], ctx),
             (Some(None), _) => {}
             (None, _) => self.say(ctx, text::NO_DIALOG),
         }
@@ -1410,19 +1603,20 @@ impl App {
             if button.clicked() {
                 ui.memory_mut(|m| m.toggle_popup(menu));
             }
-            let mut folder = None;
+            let mut wish = None;
             let mut anchor = button.clone();
             anchor.rect.min.x = anchor.rect.right() - 230.0;
             egui::popup::popup_above_or_below_widget(ui, menu, &anchor, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClick, |ui| {
                 ui.set_min_width(216.0);
-                for (deep, name) in [(false, text::OPEN_SONG), (true, text::OPEN_FOLDER)] {
+                let more = self.songs.is_open().then_some((Wish::More, text::ADD_FOLDER));
+                for (what, name) in [(Wish::Song, text::OPEN_SONG), (Wish::Folder, text::OPEN_FOLDER)].into_iter().chain(more) {
                     if ui.selectable_label(false, name).clicked() {
-                        folder = Some(deep);
+                        wish = Some(what);
                     }
                 }
             });
-            if let Some(folder) = folder {
-                self.ask(folder);
+            if let Some(wish) = wish {
+                self.ask(wish);
             }
             match self.export.clone() {
                 None => {
@@ -1487,13 +1681,22 @@ impl App {
     fn song_list(&mut self, ui: &mut Ui) {
         const ROW: f32 = 28.0;
         let (head, about) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
-        about.on_hover_text(self.songs.root.display().to_string());
-        let zone = Rect::from_center_size(pos2(head.right() - 14.0, head.top() + 28.0), vec2(22.0, 22.0));
-        let look = ui.interact(zone, ui.id().with("refresh"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-        widgets::again(ui.painter(), zone.center(), 5.0, if look.hovered() { colour::accent() } else { colour::quiet() });
-        if look.on_hover_text(text::REFRESH).clicked() {
+        about.on_hover_text(self.songs.roots.iter().map(|r| r.root.path.display().to_string()).collect::<Vec<_>>().join("\n"));
+        let sign = |ui: &mut Ui, n: usize, hint: &str, draw: &dyn Fn(&egui::Painter, egui::Pos2, Color32)| {
+            let zone = Rect::from_center_size(pos2(head.right() - 14.0 - SIGN * n as f32, head.top() + 28.0), vec2(22.0, 22.0));
+            let r = ui.interact(zone, ui.id().with(("sign", n)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            draw(ui.painter(), zone.center(), if r.hovered() { colour::accent() } else { colour::quiet() });
+            r.on_hover_text(hint).clicked()
+        };
+        if sign(ui, 0, text::REFRESH, &|p, c, ink| widgets::again(p, c, 5.0, ink)) {
             let ctx = ui.ctx().clone();
             self.refresh(&ctx);
+        }
+        if sign(ui, 1, text::ADD, &|p, c, ink| widgets::cross(p, c, 5.0, false, ink)) && self.asked.is_none() {
+            self.ask(Wish::More);
+        }
+        if !self.songs.files.is_empty() && sign(ui, 2, text::KEEP, &|p, c, ink| widgets::keep(p, c, 5.0, ink)) && self.asked.is_none() {
+            self.ask_list();
         }
         let mut wanted = None;
         // What is typed into a field is not for the list, but down leads from the search to what it found.
@@ -1603,7 +1806,8 @@ impl App {
         match wanted {
             Some(Act::Turn(n)) => self.songs.folders[n].open ^= true,
             Some(Act::Tune(n)) => self.choose(n, &ctx),
-            Some(Act::Play(i)) => self.open(vec![self.songs.files[i].path.clone()], &ctx),
+            Some(Act::Close(n)) => self.close(n, &ctx),
+            Some(Act::Play(i)) => self.open_from(vec![i], &ctx),
             Some(Act::Star(i, tune)) => self.mark(i, tune, Change::Turn, &ctx),
             None => {}
         }
@@ -1708,10 +1912,14 @@ impl App {
                 self.songs.files[i].sounds = Some(what);
             }
             let more = s.done < s.of;
-            if self.then_first {
-                let first = self.from(0, 1);
-                self.then_first = first.is_empty() && more;
-                self.open(first, ctx);
+            if let Some(path) = self.then_first.take() {
+                let first = self.first_in(&path);
+                if first.is_empty() && more {
+                    self.then_first = Some(path);
+                } else if first.is_empty() {
+                    self.say(ctx, format!("{} {}", text::ALL_HIDDEN, path.display()));
+                }
+                self.open_from(first, ctx);
             }
             if more {
                 return;
@@ -1722,7 +1930,7 @@ impl App {
         self.scan = (!left.is_empty()).then(|| scan::Scan::start(left, self.keepers.is_some(), move || ctx.request_repaint()));
     }
 
-    /// Which folder it is, and how many songs are shown.
+    /// Which folder it is or how many there are, and how many songs are shown.
     fn list_head(&self, ui: &Ui, r: Rect, rows: &[Line]) {
         let p = ui.painter().with_clip_rect(r);
         let right = r.right() - 8.0;
@@ -1730,16 +1938,22 @@ impl App {
         let shown: usize = rows.iter().filter(|l| l.inside.is_none()).map(|l| match l.row { Row::Folder(_, n) => n, Row::Song(_) => 1, Row::Tune(_) => 0 }).sum();
         let count = if shown < all { format!("{shown} {} {all}", text::OF) } else { all.to_string() };
         let count = p.text(pos2(right, r.top() + 2.0), Align2::RIGHT_TOP, count, FontId::proportional(13.0), colour::quiet());
-        let root = &self.songs.root;
-        let name = root.file_name().unwrap_or(root.as_os_str()).to_string_lossy();
+        let roots = &self.songs.roots;
+        let one = if let [one] = &roots[..] { Some(&one.root) } else { None };
+        let name = one.map_or_else(|| text::SEVERAL.to_owned(), Root::name);
         p.with_clip_rect(Rect::from_min_max(r.min, pos2(count.left() - 6.0, r.bottom()))).text(pos2(TEXT, r.top()), Align2::LEFT_TOP, name, FontId::proportional(15.0), colour::text());
+        let Some(root) = one.map(|r| &r.path) else {
+            let lists = roots.iter().filter(|r| r.root.list()).count();
+            p.text(pos2(TEXT, r.top() + 20.0), Align2::LEFT_TOP, text::open(roots.len() - lists, lists), FontId::proportional(12.0), colour::quiet());
+            return;
+        };
         // Of a long path the end says most.
         let parts: Vec<_> = root.parent().into_iter().flat_map(Path::iter).map(|p| p.to_string_lossy()).filter(|p| !p.chars().all(|c| "\\/".contains(c))).collect();
         let above = (0..=parts.len()).map(|from| {
             let path = parts[from..].join(MAIN_SEPARATOR_STR);
             let start = if from > 0 && !path.is_empty() { "…" } else { "" };
             p.layout_no_wrap(if from > 0 && path.is_empty() || from == 0 && (cfg!(windows) || root.is_relative()) { path } else { format!("{start}{MAIN_SEPARATOR_STR}{path}") }, FontId::proportional(12.0), colour::quiet())
-        }).find(|g| g.size().x <= right - 20.0 - TEXT);
+        }).find(|g| g.size().x <= right - 20.0 - SIGN * 2.0 - TEXT);
         if let Some(g) = above {
             p.galley(pos2(TEXT, r.top() + 20.0), g, colour::quiet());
         }
@@ -1759,10 +1973,12 @@ impl App {
             Row::Song(i) => (self.songs.title(i).0, beside, 14.0, self.songs.now == Some(i)),
             Row::Tune(i) => {
                 let (n, name) = &tunes[i];
-                (if name.is_empty() { format!("{} {}", text::TUNE, i + 1) } else { name.clone() }, beside + 14.0, 13.0, *n == self.options.subsong)
+                (if name.is_empty() { format!("{} {}", text::TUNE, n + 1) } else { name.clone() }, beside + 14.0, 13.0, *n == self.options.subsong)
             }
         };
         let song = matches!(line.row, Row::Song(_));
+        // One that was opened by itself and can be closed again.
+        let top = if let Row::Folder(n, _) = line.row { Some(&self.songs.folders[n]).filter(|f| f.top).map(|f| f.root) } else { None };
         let here = self.keys && self.songs.at == Some(line.row);
         if song && now || here || response.hovered() {
             ui.painter().rect_filled(r, 4.0, if song && now { colour::oklch(0.33, 0.035, 72.0) } else { colour::oklch(0.26, 0.022, 275.0) });
@@ -1773,9 +1989,10 @@ impl App {
         for d in 0..depth {
             ui.painter().vline(TEXT + 3.0 + d as f32 * STEP, r.top() - 1.0..=r.bottom() + 1.0, Stroke::new(1.0_f32, colour::line()));
         }
-        let ink = if now { colour::accent() } else if song { colour::text() } else { colour::quiet() };
+        let ink = if now { colour::accent() } else if song || top.is_some() { colour::text() } else { colour::quiet() };
         let (mut end, mut star) = (inside.right(), None);
-        let aside = |t: String, ink| p.text(pos2(r.right() - 8.0, r.center().y), Align2::RIGHT_CENTER, t, FontId::proportional(11.0), ink).left() - 6.0;
+        let margin = if top.is_some() { 24.0 } else { 8.0 };
+        let aside = |t: String, ink| p.text(pos2(r.right() - margin, r.center().y), Align2::RIGHT_CENTER, t, FontId::proportional(11.0), ink).left() - 6.0;
         match line.row {
             Row::Folder(n, count) => {
                 let c = pos2(left + 3.0, r.center().y - 1.5);
@@ -1811,13 +2028,31 @@ impl App {
         }
         p.set_clip_rect(inside.with_max_x(end));
         let shown = p.text(pos2(left + indent, r.center().y), Align2::LEFT_CENTER, &name, FontId::proportional(size), ink);
+        if let Some(n) = top {
+            let zone = Rect::from_center_size(pos2(r.right() - 13.0, r.center().y), vec2(20.0, r.height()));
+            let at = response.hover_pos().is_some_and(|p| zone.contains(p));
+            widgets::cross(ui.painter(), zone.center(), 5.0, true, if at { colour::accent() } else { colour::quiet() });
+            star = Some((zone, at, Act::Close(n), if self.songs.roots[n].root.list() { text::CLOSE_LIST } else { text::CLOSE_FOLDER }));
+        }
         let mut response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
         if let Some((_, true, _, hint)) = star {
             response = response.on_hover_text(hint);
+        } else if let Some(root) = top.map(|n| &self.songs.roots[n]) {
+            let mut about = root.root.path.display().to_string();
+            if root.gone() {
+                about += &format!("\n{}", text::AWAY);
+            } else if root.missing > 0 {
+                about += &format!("\n{} {}", text::MISSING, root.missing);
+            }
+            response = response.on_hover_text(about);
         } else if shown.right() > end {
             response = response.on_hover_text(name);
         }
         if !response.clicked() {
+            return None;
+        }
+        // The next one lies there as soon as this one is closed, and is not meant by the second click.
+        if top.is_some() && response.double_clicked() {
             return None;
         }
         let star = star.filter(|s| response.interact_pointer_pos().is_some_and(|p| s.0.contains(p)));
@@ -1988,55 +2223,18 @@ impl eframe::App for App {
             self.scale = scale;
             taskbar::icons(frame, scale);
         }
-        let dropped = ctx.input(|i| i.raw.dropped_files.iter().find_map(|f| f.path.clone()));
-        if let Some(p) = dropped {
-            self.take(&p, ctx);
+        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
+        if !dropped.is_empty() {
+            self.take(dropped, ctx);
         }
         if self.watch.as_ref().is_some_and(Watch::changed) {
             self.refresh(ctx);
         }
-        let read = self.reading.as_ref().and_then(|r| r.songs.try_recv().ok());
-        let whole = read.as_ref().is_some_and(|s| s.as_ref().is_none_or(|s| s.all));
-        if whole {
-            self.reading = None;
-        }
-        if let Some(None) = read {
-            if self.then_play {
-                self.say(ctx, text::NO_FOLDER.to_owned());
+        if let Some(read) = self.reading.as_ref().and_then(|r| r.songs.try_recv().ok()) {
+            if read.as_ref().is_none_or(|s| s.all) {
+                self.reading = None;
             }
-            // It may come back.
-            self.keep_watch(ctx);
-        }
-        if let Some(Some(mut songs)) = read {
-            let same = songs.root == self.songs.root && songs.deep == self.songs.deep && !self.songs.files.is_empty();
-            if self.then_play && !songs.files.is_empty() {
-                self.then_play = false;
-                songs.choose_like(&self.songs);
-                (self.songs, self.list, self.reveal) = (songs, 0.0, true);
-                let first = self.from(0, 1);
-                // What they are made of may not be known yet.
-                self.then_first = first.is_empty();
-                self.open(first, ctx);
-            } else if self.then_play && songs.all {
-                self.say(ctx, format!("{} {}", text::NO_SONGS, songs.root.display()));
-            } else if !self.then_play && (songs.all || !same) {
-                if songs.root == self.songs.root {
-                    songs.follow(&self.songs);
-                } else {
-                    songs.choose_like(&self.songs);
-                    (self.list, self.reveal) = (0.0, true);
-                }
-                self.songs = songs;
-                if let Some(l) = &self.loaded {
-                    self.songs.play(&l.path);
-                }
-                self.remember();
-            }
-            if whole {
-                self.keep_watch(ctx);
-            }
-            // The places in the list are others now.
-            self.scan = None;
+            self.found(read, ctx);
         }
         self.look_into(ctx);
         self.marked(ctx);
@@ -2095,15 +2293,15 @@ impl eframe::App for App {
         }
         // Once this song is under way, so that it does not get in the way of its beginning.
         if self.playing && self.loading.is_none() && self.next.is_none() && self.live.as_ref().is_ok_and(|l| l.state().time > 3.0) {
-            if let Some(paths) = self.songs.beside(1).map(|i| self.from(i, 1)).filter(|p| !p.is_empty()) {
-                self.next = Some(Loading::files(paths, self.best(), || {}));
+            if let Some(songs) = self.songs.beside(1).map(|i| self.from(i, 1)).filter(|p| !p.is_empty()) {
+                self.next = Some(Loading::files(self.entries(songs), self.best(), || {}));
             }
         }
 
         let plain = |fill: Color32, x: f32, y: f32| egui::Frame::none().fill(fill).inner_margin(egui::Margin::symmetric(x, y));
         egui::TopBottomPanel::top("header").exact_height(HEADER).show_separator_line(false).frame(plain(colour::panel(), EDGE, 10.0)).show(ctx, |ui| self.header(ui));
         egui::TopBottomPanel::bottom("transport").exact_height(80.0).show_separator_line(false).frame(plain(colour::panel(), EDGE, 8.0)).show(ctx, |ui| self.transport(ui));
-        if self.songs.files.len() > 1 || self.loaded.as_ref().is_some_and(|l| l.tunes.len() > 1) {
+        if self.songs.files.len() > 1 || self.songs.roots.len() > 1 || self.loaded.as_ref().is_some_and(|l| l.tunes.len() > 1) {
             // It gives way when the window gets narrow and comes back after, but how wide it is otherwise is the user's.
             let most = (ctx.screen_rect().width() - CONTROLS).clamp(SIDES[0], SIDES[1]);
             let dragged = ctx.read_response(egui::Id::new("songs").with("__resize")).is_some_and(|r| r.dragged());
@@ -2158,6 +2356,11 @@ impl App {
     }
 
     fn screenshot(&mut self, ctx: &egui::Context) {
+        if self.clicks.is_empty() && self.shot.as_ref().is_some_and(|s| ctx.input(|i| i.time) > s.1 - 1.0) {
+            if let Some(path) = self.keep.take() {
+                self.keep_list(path, ctx);
+            }
+        }
         let Some((path, after)) = &mut self.shot else { return };
         if self.export.is_some() || !self.clicks.is_empty() || !self.presses.is_empty() {
             *after = after.max(ctx.input(|i| i.time) + self.wait);

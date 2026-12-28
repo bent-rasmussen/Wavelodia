@@ -55,10 +55,20 @@ It looks inside the files and does not rely on their names. Songs are best found
 
 **Open something.** Start `wavelodia-gui` and drop a song or a whole folder on the window, or press **Open**. A folder is played
 with everything below it, and the list shows its folders as a tree. The folder you are in stays at the top while you scroll.
+
+**Several folders.** Drop one more, or several at once, and they lie beside each other in the list. The plus sign above the list does
+the same. Click the cross beside a folder to take it off the list; its files stay where they are, and a song that plays goes on to
+its end. **Open** and *A folder* put a new one in the place of all that is open.
+
+**Playlists.** The arrow above the list saves the songs that are shown there, and only those, as a playlist: choose what you want
+with the filter or with **Find**, and save it. Drop a playlist on the window or press **Open** to play it, also beside folders. It is an ordinary M3U8 file,
+so most other players can read it, and Wavelodia reads theirs. Which folders the songs come from and which tune of a song is meant is
+written in lines that other players pass over. Songs below the folder of the playlist are found again when you move all of it.
+
 **Find** above a long list searches it, and **Filter** opens a panel to show only some songs: those with stars, formats, or what they
 are made of. Closed, it shows only the filters that are on; click one to take it off. The list's right edge can be dragged. Files
 that come or go while the program is open come and go in the list too; F5 or the round arrow looks again at once. Next time the
-program opens the same folder and song again, and waits until you press Play. In the settings, behind the wheel beside the logo,
+program opens the same folders and song again, and waits until you press Play. In the settings, behind the wheel beside the logo,
 you can let it go on by itself from where you left it.
 
 **Who made it** stands beside the title when it can be found: in the file itself, in a file name such as `Artist - Title`, or where
@@ -151,6 +161,17 @@ wavelodia compare song.xm  --out folder        all three modes, equally loud
 ```
 
 `wavelodia` alone lists every option.
+
+The window can be told what to begin with too. Without a folder or a playlist it is the ones that were open last.
+
+```
+wavelodia-gui  D:\music  best.m3u8           both, side by side
+wavelodia-gui  best.m3u8  --song 12          the twelfth in the list
+wavelodia-gui  D:\music  --song "space deb"  by its name, or a part of it
+wavelodia-gui  song.ahx  --tune 2            the second tune of a song
+wavelodia-gui  best.m3u8  --no-play          opens it and waits
+wavelodia-gui  --play                        goes on where it was left
+```
 
 ## How exact is Original?
 
