@@ -102,6 +102,10 @@ struct App {
     reveal: bool,
     /// Where it is to be next.
     jump: Option<f32>,
+    /// The keys are used in the list, so where they are has to be seen.
+    keys: bool,
+    /// Space was pressed, which the button shows.
+    tapped: bool,
     loved: Favourites,
     /// Songs whose mark is being written down.
     marks: (Sender<Result<Mark, String>>, Receiver<Result<Mark, String>>),
@@ -156,6 +160,8 @@ struct App {
     beat: u32,
     /// Typed just before the last click; for testing.
     typed: Option<String>,
+    /// Keys to press after the clicks; for testing.
+    presses: Vec<Key>,
     /// Seconds from the last click to the picture; for testing.
     wait: f64,
     /// The longest the window stood still, in seconds; for testing.
@@ -170,6 +176,8 @@ struct App {
 /// and the width of the song list, which the name above it shares.
 const TEXT: f32 = 20.0;
 const EDGE: f32 = 14.0;
+/// Beside the lines of the list, whose text begins a little further in.
+const LIST: f32 = TEXT - 8.0;
 const SIDE: f32 = 380.0;
 /// How narrow and how wide it may be.
 const SIDES: [f32; 2] = [160.0, 600.0];
@@ -233,6 +241,8 @@ impl App {
             list: 0.0,
             reveal: false,
             jump: None,
+            keys: false,
+            tapped: false,
             loved: Favourites::load(),
             marks: std::sync::mpsc::channel(),
             waiting: waiting::Waiting::default(),
@@ -270,13 +280,14 @@ impl App {
             clicks: Vec::new(),
             beat: 0,
             typed: None,
+            presses: Vec::new(),
             wait: 1.0,
             still: 0.0,
             left: SIDE + EDGE,
             side: SIDE,
         };
         // To try the window without hands: --shot FILE saves a picture of it (PPM) and tells how long it stood still,
-        // --click X,Y and --type TEXT do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
+        // --click X,Y, --type TEXT and --press KEY do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
         // --wait SECONDS, after --shot and --click, is how long to wait before the picture. --last, after --shot, opens
         // what was played last and remembers what is played now, as without all these.
         let mut args = std::env::args_os().skip(1);
@@ -304,6 +315,8 @@ impl App {
                 app.shot = app.shot.take().map(|(p, _)| (p, 0.0));
             } else if a == "--type" {
                 app.typed = args.next().and_then(|s| s.into_string().ok());
+            } else if a == "--press" {
+                app.presses.extend(args.next().and_then(|s| Key::from_name(s.to_str()?)));
             } else if a == "--size" {
                 let size: Vec<f32> = args.next().and_then(|s| s.into_string().ok()).unwrap_or_default().split('x').filter_map(|v| v.parse().ok()).collect();
                 if let [w, h] = size[..] {
@@ -1136,26 +1149,40 @@ impl App {
         let ctx = ui.ctx().clone();
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            ui.add_space(TEXT - EDGE);
             let more = |by| self.songs.beside(by).is_some_and(|i| self.songs.from(i, by, &self.loved).next().is_some());
             let (back, on) = (more(-1), more(1));
-            if widgets::round(ui, Sign::Back, 36.0, back).clicked() {
-                self.step(-1, &ctx);
-            }
             let state = self.live.as_ref().map(Live::state).unwrap_or_default();
             let sign = if self.playing && !state.finished { Sign::Pause } else { Sign::Play };
-            if widgets::round(ui, sign, 48.0, self.loaded.is_some()).clicked() {
+            // A plate as wide as the lines of the list above it, or where there is no list, as it needs to be.
+            const SIZES: [f32; 3] = [36.0, 48.0, 36.0];
+            const APART: f32 = 12.0;
+            let all = SIZES.iter().sum::<f32>() + APART * 2.0;
+            let (side, area) = (self.left - EDGE, ui.max_rect());
+            let width = if side > 0.0 { (side - LIST * 2.0).max(all + 4.0) } else { all + 40.0 };
+            let plate = Rect::from_min_size(pos2(LIST, area.top()), vec2(width, area.height()));
+            widgets::raised(ui.painter(), plate);
+            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(plate.center(), vec2(all, SIZES[1]))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            inside.spacing_mut().item_spacing.x = APART;
+            let tapped = std::mem::take(&mut self.tapped);
+            let signs = [(Sign::Back, back), (sign, self.loaded.is_some()), (Sign::Forward, on)];
+            let [back, play, on] = std::array::from_fn(|i| widgets::round(&mut inside, signs[i].0, SIZES[i], signs[i].1, i == 1 && tapped).clicked());
+            if back {
+                self.step(-1, &ctx);
+            }
+            if play {
                 self.toggle();
             }
-            if widgets::round(ui, Sign::Forward, 36.0, on).clicked() {
+            if on {
                 self.step(1, &ctx);
             }
             let seconds = self.loaded.as_ref().map_or(0.0, |l| l.seconds).max(0.1);
             let time = self.place();
-            ui.label(RichText::new(clock(self.held.map_or(time, |h| f64::from(h) * seconds))).monospace().color(colour::text()));
-            // The bar begins where the pictures do and leaves just enough for what follows it.
-            ui.add_space((self.left - ui.cursor().left()).max(0.0));
+            // The time begins where the pictures do. Both times get the same room, so that the bar stays where it is, and
+            // it leaves just enough for what follows it.
             let end = ui.painter().layout_no_wrap(clock(seconds), egui::TextStyle::Monospace.resolve(ui.style()), colour::quiet()).size().x;
+            ui.add_space((self.left.max(plate.right() + EDGE) - ui.cursor().left()).max(0.0));
+            let (r, _) = ui.allocate_exact_size(vec2(end, 20.0), Sense::hover());
+            ui.painter().text(r.right_center(), Align2::RIGHT_CENTER, clock(self.held.map_or(time, |h| f64::from(h) * seconds)), egui::TextStyle::Monospace.resolve(ui.style()), colour::text());
             let width = (ui.available_width() - end - 248.0).max(80.0);
             if let Some(t) = widgets::seek(ui, width, (time / seconds) as f32, &mut self.held) {
                 self.play(f64::from(t) * seconds);
@@ -1255,10 +1282,16 @@ impl App {
             self.refresh(&ctx);
         }
         let mut wanted = None;
+        // What is typed into a field is not for the list, but down leads from the search to what it found.
+        let (typing, mut found) = (ui.ctx().wants_keyboard_input(), false);
         if self.songs.files.len() > 20 {
             let line = ui.add(egui::TextEdit::singleline(&mut self.songs.find).hint_text(RichText::new(text::FIND).color(colour::quiet())).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8.0, 5.0)));
             if line.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                 wanted = self.songs.rows(0, &self.loved).into_iter().find_map(|l| if let Row::Song(i) = l.row { Some(Act::Play(i)) } else { None });
+            }
+            if ui.memory(|m| m.has_focus(line.id)) && ui.input(|i| i.key_pressed(Key::ArrowDown)) {
+                line.surrender_focus();
+                found = true;
             }
             ui.add_space(6.0);
         }
@@ -1285,14 +1318,44 @@ impl App {
         if rows.is_empty() {
             ui.painter().text(pos2(TEXT, ui.cursor().top() + 8.0), Align2::LEFT_TOP, text::NOTHING, FontId::proportional(13.0), colour::quiet());
         }
+        // Only so many folders stay at the top that there is room for songs.
+        let most = |height: f32| ((height * 0.4 / ROW) as usize).min(6);
+        let height = ui.available_height();
+        let mut moved = None;
+        if found && !rows.is_empty() {
+            (self.songs.at, self.keys, moved) = (Some(rows[0].row), true, Some(0));
+        } else if !typing {
+            let (by, enter, open) = ui.input(|i| {
+                let n = |k| i.num_presses(k) as isize;
+                let page = ((height / ROW) as isize - 1).max(1);
+                let ends = (n(Key::End) - n(Key::Home)) * rows.len() as isize;
+                (n(Key::ArrowDown) - n(Key::ArrowUp) + (n(Key::PageDown) - n(Key::PageUp)) * page + ends, n(Key::Enter) > 0, n(Key::ArrowRight) - n(Key::ArrowLeft))
+            });
+            if by != 0 {
+                (moved, self.keys) = (self.songs.go(by, &rows), true);
+            } else if let Some(line) = self.songs.at.filter(|_| self.keys).and_then(|r| self.songs.line(r, &rows)) {
+                // The folder it was in may have been closed.
+                self.songs.at = Some(rows[line].row);
+                match rows[line].row {
+                    Row::Folder(n, _) if open != 0 => self.songs.folders[n].open = open > 0,
+                    row if enter => wanted = self.act(row, tunes),
+                    _ => {}
+                }
+            }
+        }
         let mut area = egui::ScrollArea::vertical().auto_shrink(false);
-        if let Some(to) = self.jump.take() {
+        if let Some(n) = moved {
+            // No further than it takes to see it, and not under the folders that stay at the top.
+            let at = n as f32 * ROW;
+            let to = self.list.min(at - self.songs.depth(&rows[n]).min(most(height)) as f32 * ROW).max(at + ROW - height).max(0.0);
+            area = area.vertical_scroll_offset(to);
+        } else if let Some(to) = self.jump.take() {
             area = area.vertical_scroll_offset(to);
         } else if std::mem::take(&mut self.reveal) {
             if let Some((i, l)) = rows.iter().enumerate().find(|(_, l)| matches!(l.row, Row::Song(i) if self.songs.now == Some(i))) {
                 // Not under the folders that stay at the top.
                 let (at, above) = (i as f32 * ROW, self.songs.depth(l) as f32 * ROW);
-                let (top, height) = (self.list, ui.available_height());
+                let top = self.list;
                 if at < top + above || at + ROW > top + height {
                     area = area.vertical_scroll_offset((at - height * 0.4).max(0.0));
                 }
@@ -1301,6 +1364,7 @@ impl App {
         ui.spacing_mut().item_spacing.y = 2.0;
         // Otherwise the lines would be seen a little above and below their place.
         ui.visuals_mut().clip_rect_margin = 0.0;
+        let pressed = wanted.is_some();
         // Only what is in sight is drawn: there can be thousands.
         let seen = area.show_rows(ui, ROW - 2.0, rows.len(), |ui, range| {
             for line in &rows[range] {
@@ -1311,7 +1375,7 @@ impl App {
         // The folders that the first of them is in stay above it.
         let (view, top) = (seen.inner_rect, seen.state.offset.y);
         self.list = top;
-        let held = self.songs.held(&rows, top / ROW, ((view.height() * 0.4 / ROW) as usize).min(6));
+        let held = self.songs.held(&rows, top / ROW, most(view.height()));
         let mut over = ui.new_child(egui::UiBuilder::new().max_rect(view));
         over.set_clip_rect(view.intersect(ui.clip_rect()));
         for h in held.iter().rev() {
@@ -1330,6 +1394,11 @@ impl App {
             }
         }
         let ctx = ui.ctx().clone();
+        if wanted.is_some() && !pressed {
+            // The mouse shows by itself where it is. The keys go on from there.
+            self.keys = false;
+            self.songs.at = if let Some(Act::Turn(n)) = wanted { Some(Row::Folder(n, 0)) } else { None };
+        }
         match wanted {
             Some(Act::Turn(n)) => self.songs.folders[n].open ^= true,
             Some(Act::Tune(n)) => self.choose(n, &ctx),
@@ -1380,8 +1449,12 @@ impl App {
             }
         };
         let song = matches!(line.row, Row::Song(_));
-        if song && now || response.hovered() {
+        let here = self.keys && self.songs.at == Some(line.row);
+        if song && now || here || response.hovered() {
             ui.painter().rect_filled(r, 4.0, if song && now { colour::oklch(0.33, 0.035, 72.0) } else { colour::oklch(0.26, 0.022, 275.0) });
+        }
+        if here {
+            ui.painter().rect_stroke(r.shrink(0.5), 4.0, Stroke::new(1.0_f32, colour::accent()));
         }
         for d in 0..depth {
             ui.painter().vline(TEXT + 3.0 + d as f32 * STEP, r.top() - 1.0..=r.bottom() + 1.0, Stroke::new(1.0_f32, colour::line()));
@@ -1423,10 +1496,17 @@ impl App {
             return None;
         }
         match line.row {
-            Row::Folder(n, _) => Some(Act::Turn(n)),
             Row::Song(i) if star.is_some_and(|s| response.interact_pointer_pos().is_some_and(|p| s.0.contains(p))) => Some(Act::Mark(i)),
+            row => self.act(row, tunes),
+        }
+    }
+
+    /// What a line of the list is for.
+    fn act(&self, row: Row, tunes: &[(usize, String)]) -> Option<Act> {
+        match row {
+            Row::Folder(n, _) => Some(Act::Turn(n)),
             Row::Song(i) => Some(Act::Play(i)),
-            Row::Tune(i) => (!now).then_some(Act::Tune(tunes[i].0)),
+            Row::Tune(i) => (tunes[i].0 != self.options.subsong).then_some(Act::Tune(tunes[i].0)),
         }
     }
 
@@ -1486,8 +1566,7 @@ impl App {
         }
         let y = y + scopes + gap;
         let plate = Rect::from_min_max(pos2(r.left(), y), r.max);
-        widgets::gradient(&p, plate, colour::oklch(0.265, 0.024, 275.0), colour::oklch(0.215, 0.022, 275.0));
-        p.rect_stroke(plate, 6.0, Stroke::new(1.0_f32, colour::line().gamma_multiply(0.7)));
+        widgets::raised(&p, plate);
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(plate.shrink2(vec2(10.0, 8.0))), |ui| self.controls(ui));
     }
 }
@@ -1516,9 +1595,16 @@ fn style(ctx: &egui::Context) {
 
 impl eframe::App for App {
     fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
-        let Some(at) = self.clicks.first().copied() else { return };
-        // Moves there first, presses a little later and then lets go.
         let t = raw.time.unwrap_or_default() - 2.0;
+        let Some(at) = self.clicks.first().copied() else {
+            if !self.presses.is_empty() && t > f64::from(self.beat) * 0.3 {
+                let key = self.presses.remove(0);
+                raw.events.extend([true, false].map(|pressed| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE }));
+                self.beat += 1;
+            }
+            return;
+        };
+        // Moves there first, presses a little later and then lets go.
         let beat = self.beat;
         let click = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
         let next = match beat % 3 {
@@ -1602,6 +1688,7 @@ impl eframe::App for App {
         let key = |k| !typing && ctx.input(|i| i.key_pressed(k));
         if key(Key::Space) {
             self.toggle();
+            self.tapped = true;
         }
         if ctx.input(|i| i.key_pressed(Key::F5)) {
             self.refresh(ctx);
@@ -1615,7 +1702,9 @@ impl eframe::App for App {
                 self.change();
             }
         }
-        let jump = if key(Key::ArrowRight) { 5.0 } else if key(Key::ArrowLeft) { -5.0 } else { 0.0 };
+        // On a folder they open and close it.
+        let folder = self.keys && matches!(self.songs.at, Some(Row::Folder(..)));
+        let jump = if folder { 0.0 } else if key(Key::ArrowRight) { 5.0 } else if key(Key::ArrowLeft) { -5.0 } else { 0.0 };
         if jump != 0.0 {
             self.play((self.place() + jump).max(0.0));
         }
@@ -1643,13 +1732,13 @@ impl eframe::App for App {
 
         let plain = |fill: Color32, x: f32, y: f32| egui::Frame::none().fill(fill).inner_margin(egui::Margin::symmetric(x, y));
         egui::TopBottomPanel::top("header").exact_height(92.0).show_separator_line(false).frame(plain(colour::panel(), EDGE, 10.0)).show(ctx, |ui| self.header(ui));
-        egui::TopBottomPanel::bottom("transport").exact_height(70.0).show_separator_line(false).frame(plain(colour::panel(), EDGE, 6.0)).show(ctx, |ui| self.transport(ui));
+        egui::TopBottomPanel::bottom("transport").exact_height(80.0).show_separator_line(false).frame(plain(colour::panel(), EDGE, 8.0)).show(ctx, |ui| self.transport(ui));
         if self.songs.files.len() > 1 || self.loaded.as_ref().is_some_and(|l| l.tunes.len() > 1) {
             // It gives way when the window gets narrow and comes back after, but how wide it is otherwise is the user's.
             let most = (ctx.screen_rect().width() - CONTROLS).clamp(SIDES[0], SIDES[1]);
             let dragged = ctx.read_response(egui::Id::new("songs").with("__resize")).is_some_and(|r| r.dragged());
             let least = if dragged { SIDES[0] } else { self.side.min(most) };
-            let list = egui::SidePanel::left("songs").default_width(self.side).width_range(least..=most).show_separator_line(false).frame(plain(colour::panel(), TEXT - 8.0, 10.0)).show(ctx, |ui| self.song_list(ui));
+            let list = egui::SidePanel::left("songs").default_width(self.side).width_range(least..=most).show_separator_line(false).frame(plain(colour::panel(), LIST, 10.0)).show(ctx, |ui| self.song_list(ui));
             if dragged {
                 self.side = list.response.rect.width();
             }
@@ -1667,7 +1756,7 @@ impl eframe::App for App {
         // What has just happened comes before what is always so.
         let message = self.message.as_ref().filter(|m| m.1 > now).map(|m| m.0.clone()).or(looking).or(trouble);
         if let Some(text) = message {
-            egui::Area::new("message".into()).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -84.0)).show(ctx, |ui| {
+            egui::Area::new("message".into()).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -94.0)).show(ctx, |ui| {
                 egui::Frame::none().fill(colour::oklch(0.3, 0.05, 72.0)).rounding(6.0).inner_margin(12.0).show(ui, |ui| ui.label(text));
             });
         }
@@ -1692,7 +1781,7 @@ impl App {
 
     fn screenshot(&mut self, ctx: &egui::Context) {
         let Some((path, after)) = &mut self.shot else { return };
-        if self.export.is_some() || !self.clicks.is_empty() {
+        if self.export.is_some() || !self.clicks.is_empty() || !self.presses.is_empty() {
             *after = after.max(ctx.input(|i| i.time) + self.wait);
         }
         // Not counting how long it takes to appear.

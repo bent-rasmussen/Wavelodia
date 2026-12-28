@@ -112,6 +112,8 @@ fades out.
 |---|---|
 | Space | Play or pause |
 | Left, right | 5 seconds back or forward |
+| Up, down, Page Up, Page Down, Home, End | Move in the song list. Down also leads there from the search |
+| Enter | Play the song you moved to, or open and close the folder. Left and right do that too on a folder |
 | 1, 2, 3 | Original, Clean, Enhanced |
 | F | Favourite, or no longer one |
 | Double-click a knob | Back to the value of the preset |

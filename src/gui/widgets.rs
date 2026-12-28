@@ -37,6 +37,12 @@ pub fn gradient(p: &Painter, r: Rect, top: Color32, bottom: Color32) {
     p.add(m);
 }
 
+/// A plate that things to turn and press are on.
+pub fn raised(p: &Painter, r: Rect) {
+    gradient(p, r, colour::oklch(0.265, 0.024, 275.0), colour::oklch(0.215, 0.022, 275.0));
+    p.rect_stroke(r, 6.0, Stroke::new(1.0_f32, colour::line().gamma_multiply(0.7)));
+}
+
 /// The turning of a knob that something else than the hand has set.
 #[derive(Clone, Copy)]
 struct Glide {
@@ -285,14 +291,31 @@ pub enum Sign {
     Forward,
 }
 
-/// A round button for the transport.
-pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool) -> Response {
+/// How far down a button is a while after it was pressed: all the way for so long that a quick click is seen too, and
+/// then softly up again.
+fn sunk(since: f64) -> f32 {
+    ((0.3 - since) / 0.2).clamp(0.0, 1.0) as f32
+}
+
+/// A round button for the transport. `tapped` is for a key that does the same.
+pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> Response {
     let (r, response) = ui.allocate_exact_size(vec2(size, size), Sense::click());
-    let (p, c) = (ui.painter(), r.center());
-    let hover = if response.hovered() && active { 0.05 } else { 0.0 };
-    disc(p, c, size * 0.5, colour::oklch(0.44, 0.022, 275.0), colour::oklch(0.2, 0.02, 275.0));
-    disc(p, c, size * 0.5 - 2.0, colour::oklch(0.27 + hover, 0.022, 275.0), colour::oklch(0.33 + hover, 0.022, 275.0));
-    let tint = if active { colour::text() } else { colour::line() };
+    let (now, id) = (ui.input(|i| i.time), response.id.with("pressed"));
+    if active && (tapped || response.is_pointer_button_down_on() || response.clicked()) {
+        ui.data_mut(|d| d.insert_temp(id, now));
+    }
+    let down = ui.data(|d| d.get_temp::<f64>(id)).map_or(0.0, |t| sunk(now - t));
+    if down > 0.0 {
+        ui.ctx().request_repaint();
+    }
+    let (p, c) = (ui.painter(), r.center() + vec2(0.0, 1.5 * down));
+    let light = if response.hovered() && active { 0.05 } else { 0.0 } - 0.12 * down;
+    p.circle_filled(r.center() + vec2(0.0, 2.5), size * 0.5, Color32::from_black_alpha(90));
+    disc(p, c, size * 0.5, colour::oklch(0.44 - 0.2 * down, 0.022, 275.0), colour::oklch(0.2, 0.02, 275.0));
+    disc(p, c, size * 0.5 - 2.0, colour::oklch(0.27 + light, 0.022, 275.0), colour::oklch(0.33 + light, 0.022, 275.0));
+    // It lights up like the lamps do.
+    p.circle_stroke(c, size * 0.5 - 1.0, Stroke::new(2.0_f32, colour::accent().gamma_multiply(0.8 * down)));
+    let tint = if active { colour::oklch(0.93 - 0.13 * down, 0.012 + 0.133 * down, 85.0 - 13.0 * down) } else { colour::oklch(0.42, 0.02, 275.0) };
     let s = size * 0.17;
     let triangle = |x: f32, turn: f32| Shape::convex_polygon(vec![pos2(x + s * turn, c.y), pos2(x - s * 0.7 * turn, c.y - s), pos2(x - s * 0.7 * turn, c.y + s)], tint, Stroke::NONE);
     let bar = |x: f32, w: f32| Rect::from_center_size(pos2(x, c.y), vec2(w, s * 2.0));
@@ -334,6 +357,12 @@ pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_quick_click_can_be_seen() {
+        assert_eq!((sunk(0.0), sunk(0.09), sunk(0.31)), (1.0, 1.0, 0.0));
+        assert!((0..30).all(|i| sunk(f64::from(i) / 100.0) >= sunk(f64::from(i + 1) / 100.0)));
+    }
 
     #[test]
     fn a_knob_turns_without_jumps_and_arrives() {

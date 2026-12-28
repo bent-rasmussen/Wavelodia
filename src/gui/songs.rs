@@ -203,6 +203,8 @@ pub struct Songs {
     pub all: bool,
     /// Whether those in the folders below are here too.
     pub deep: bool,
+    /// The line that the keys are at, or a folder that was clicked.
+    pub at: Option<Row>,
     /// Where the song that plays was, if its file is gone: before this one.
     gap: Option<usize>,
     /// All that was looked at, and what the folder was like then.
@@ -291,6 +293,11 @@ impl Songs {
             let at: HashMap<&Path, usize> = self.files.iter().enumerate().map(|(i, f)| (&*f.path, i)).collect();
             self.gap = Some(before.files[i..].iter().find_map(|f| at.get(&*f.path).copied()).unwrap_or(self.files.len()));
         }
+        self.at = before.at.and_then(|row| match row {
+            Row::Song(i) => self.files.iter().position(|f| f.path == before.files[i].path).map(Row::Song),
+            Row::Folder(n, count) => self.folders.iter().position(|f| f.low == before.folders[n].low).map(|n| Row::Folder(n, count)),
+            Row::Tune(_) => Some(row),
+        });
         // Marked while this one was being read.
         let known: HashMap<&Path, Print> = before.files.iter().filter_map(|f| Some((&*f.path, f.print?))).collect();
         self.files.iter_mut().filter(|_| !known.is_empty()).for_each(|f| f.print = f.print.or_else(|| known.get(&*f.path).copied()));
@@ -391,6 +398,30 @@ impl Songs {
                 rows.extend((0..tunes).map(|t| Line { row: Row::Tune(t), inside }));
             }
         }
+    }
+
+    /// Which line this is, or if it is not shown, the folder it is in.
+    pub fn line(&self, row: Row, rows: &[Line]) -> Option<usize> {
+        let find = |row| rows.iter().position(|l| match (l.row, row) {
+            (Row::Folder(a, _), Row::Folder(b, _)) => a == b,
+            (a, b) => a == b,
+        });
+        let around = |i: usize| self.folders.iter().rposition(|f| f.files.contains(&i));
+        let inside = match row {
+            Row::Folder(n, _) => self.folders[n].inside,
+            Row::Song(i) => around(i),
+            Row::Tune(_) => self.now.and_then(around),
+        };
+        let song = self.now.filter(|_| matches!(row, Row::Tune(_))).map(Row::Song);
+        find(row).or_else(|| find(song?)).or_else(|| std::iter::successors(inside, |n| self.folders[*n].inside).find_map(|n| find(Row::Folder(n, 0))))
+    }
+
+    /// Goes this many lines down, or up. The first time it sets off from the song that plays.
+    pub fn go(&mut self, by: isize, rows: &[Line]) -> Option<usize> {
+        let from = self.at.or(self.now.map(Row::Song)).and_then(|r| self.line(r, rows));
+        let to = from.map_or(0, |n| n.saturating_add_signed(by)).min(rows.len().checked_sub(1)?);
+        self.at = Some(rows[to].row);
+        Some(to)
     }
 
     /// How many folders this line is in.
@@ -617,6 +648,48 @@ mod tests {
         other.follow(&s);
         assert_eq!((other.only, other.loved), (vec!["AON"], true));
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn keys_go_from_line_to_line() {
+        let (root, loved) = (folder(), Favourites::default());
+        let mut s = all(&root, true, &loved);
+        let last = s.rows(0, &loved).len() - 1;
+        // Nothing plays yet, so it begins at the top, and stops at both ends.
+        assert_eq!(s.go(1, &s.rows(0, &loved)), Some(0));
+        assert_eq!(s.go(-1, &s.rows(0, &loved)), Some(0));
+        assert_eq!(s.go(isize::MAX, &s.rows(0, &loved)), Some(last));
+        assert_eq!(s.go(isize::MIN, &s.rows(0, &loved)), Some(0));
+        // From the song that plays, through its tunes.
+        let one = s.files.iter().position(|f| f.path.ends_with("beta/One.aon")).unwrap();
+        (s.at, s.now) = (None, Some(one));
+        let rows = s.rows(3, &loved);
+        let line = rows.iter().position(|l| l.row == Row::Song(one)).unwrap();
+        assert_eq!(s.go(2, &rows), Some(line + 2));
+        assert_eq!(s.at, Some(Row::Tune(1)));
+        // Without tunes it is at their song, and when that folder closes, at the folder.
+        let rows = s.rows(0, &loved);
+        assert_eq!(rows[s.line(Row::Tune(1), &rows).unwrap()].row, Row::Song(one));
+        let beta = s.folders.iter().position(|f| f.name == "beta").unwrap();
+        s.folders[beta].open = false;
+        let rows = s.rows(0, &loved);
+        for row in [Row::Song(one), Row::Tune(1)] {
+            assert!(matches!(rows[s.line(row, &rows).unwrap()].row, Row::Folder(n, _) if n == beta));
+        }
+        // Songs that come in before it do not move it, and one that is gone leaves nothing behind.
+        s.at = Some(Row::Song(one));
+        std::fs::write(root.join("Alpha/aon.a"), b"AON4artofnoise").unwrap();
+        let mut next = all(&root, true, &loved);
+        next.follow(&s);
+        assert!(matches!(next.at, Some(Row::Song(i)) if i == one + 1 && next.files[i].path == s.files[one].path));
+        std::fs::remove_file(root.join("beta/One.aon")).unwrap();
+        let mut gone = all(&root, true, &loved);
+        gone.follow(&next);
+        assert_eq!(gone.at, None);
+        // With nothing to show there is nowhere to go.
+        s.find = "no such song".into();
+        assert_eq!(s.go(1, &s.rows(0, &loved)), None);
+        std::fs::remove_dir_all(root).ok();
     }
 
     #[test]
