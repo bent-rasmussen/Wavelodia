@@ -233,11 +233,16 @@ pub fn remark(ui: &mut Ui, text: &str, width: f32) {
 }
 
 /// Something to turn on or off in a list, with a line about what it does and how much of three that is, if that can be said.
-pub fn choice(ui: &mut Ui, text: &str, hint: &str, weight: u8, on: bool, width: f32) -> Response {
+/// `note` tells how it stands with it here, and whether that is anything; if not, all of it is dim.
+pub fn choice(ui: &mut Ui, text: &str, hint: &str, weight: u8, on: bool, width: f32, note: Option<(&str, bool)>) -> Response {
     let (r, response) = ui.allocate_exact_size(vec2(width, 42.0), Sense::click());
-    let p = ui.painter();
+    let p = &mut ui.painter().clone();
     if response.hovered() {
         p.rect_filled(r, 5.0, colour::oklch(0.3, 0.024, 275.0));
+    }
+    if let Some((note, lit)) = note {
+        p.text(pos2(r.right() - 12.0, r.top() + 15.0), Align2::RIGHT_CENTER, note, FontId::proportional(12.0), if on && lit { colour::accent() } else { colour::quiet() });
+        p.multiply_opacity(if lit { 1.0 } else { 0.55 });
     }
     slot(p, pos2(r.left() + 20.0, r.center().y), on);
     let name = p.text(pos2(r.left() + 42.0, r.top() + 14.0), Align2::LEFT_CENTER, text, FontId::proportional(14.0), if on { colour::text() } else { colour::quiet() });

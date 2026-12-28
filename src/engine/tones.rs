@@ -140,13 +140,11 @@ fn left(x: &[f32], period: f64) -> f64 {
     gone / all
 }
 
-/// Takes a sound apart if it has a clear pitch. `x` is its points as they were and `looped` what it goes on with, and `made`
-/// those that it got instead, `up` for each, with room for the loop after them.
-pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) -> Option<Tones> {
+/// How many points there are in a turn of a sound, if its pitch is clear. If it goes on with a loop, that has turns of its own,
+/// for it has to end where it began: as many as this, each so long.
+fn turn(x: &[f32], around_loop: usize) -> Option<(f64, Option<(f64, f64)>)> {
     const SEEN: usize = 8000;
-    let around_loop = looped.map_or(0, <[f32]>::len);
-    let end = x.len() * up;
-    if !LONG.contains(&x.len()) || around_loop > LONG.end || made.len() < end + 2 * around_loop * up {
+    if !LONG.contains(&x.len()) || around_loop > LONG.end {
         return None;
     }
     let about = 1.0 / pitch(x)?;
@@ -167,20 +165,36 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
     if !(left(x, period) < LEFT) {
         return None;
     }
+    if around_loop == 0 {
+        return Some((period, None));
+    }
+    let turns = (around_loop as f64 / period).round();
+    let own = around_loop as f64 / turns.max(1.0);
+    (turns >= 1.0 && (own / period - 1.0).abs() <= 0.03).then_some((period, Some((turns, own))))
+}
+
+/// Whether a sound can be taken apart.
+pub fn clear(x: &[f32], looped: Option<&[f32]>) -> bool {
+    turn(x, looped.map_or(0, <[f32]>::len)).is_some()
+}
+
+/// Takes a sound apart if it has a clear pitch. `x` is its points as they were and `looped` what it goes on with, and `made`
+/// those that it got instead, `up` for each, with room for the loop after them.
+pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) -> Option<Tones> {
+    let around_loop = looped.map_or(0, <[f32]>::len);
+    let end = x.len() * up;
+    if made.len() < end + 2 * around_loop * up {
+        return None;
+    }
+    let (period, around_it) = turn(x, around_loop)?;
     let period = period * up as f64;
     let n = ((period / 2.0 - 0.01) as usize).clamp(1, MOST);
     let made = &made[..end + 2 * around_loop * up];
     let hop = period / 2.0;
     let mut rows: Vec<Row> = (0..(end as f64 / hop) as usize + 2).map(|i| around(made, i as f64 * hop, 2.0, period, n)).map(short).collect();
     let mut turning = None;
-    if around_loop > 0 {
-        // The loop has turns of its own, for it has to end where it began.
-        let len = (around_loop * up) as f64;
-        let turns = (len / period).round();
-        let own = len / turns.max(1.0);
-        if turns < 1.0 || (own / period - 1.0).abs() > 0.03 {
-            return None;
-        }
+    if let Some((turns, own)) = around_it {
+        let (len, own) = ((around_loop * up) as f64, own * up as f64);
         let count = (len / hop).ceil();
         let aside = TAU * (end as f64 / own - end as f64 / period).fract();
         let rows: Vec<Row> = (0..count as usize).map(|j| {

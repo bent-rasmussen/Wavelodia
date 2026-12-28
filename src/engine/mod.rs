@@ -43,6 +43,7 @@ mod tail;
 mod tones;
 mod tracker_front;
 mod variation;
+pub mod work;
 mod walls;
 pub mod struck;
 pub mod written;
@@ -130,11 +131,23 @@ pub struct Grade {
     more: restore::More,
     /// Only the notes are wanted and nobody will hear them, so samples may stay as they are.
     notes_only: bool,
+    /// They have to.
+    held: bool,
 }
 
 impl Grade {
     fn for_notes(self) -> Self {
         Self { notes_only: true, ..self }
+    }
+
+    /// For whoever wants to look at the samples besides.
+    fn for_samples(self) -> Self {
+        Self { held: true, ..self.for_notes() }
+    }
+
+    /// What a player gives its samples that always makes them finer.
+    fn plain(&self) -> Top {
+        if self.held { Top::Held } else { Top::Steps }
     }
 
     /// What `mode` gives samples whose points the old player held.
@@ -156,9 +169,9 @@ impl Quality {
         let rate = f64::from(rate);
         match self {
             Self::Light => Grade { oversample: light, ..Self::Live.grade(rate as u32) },
-            Self::Live => Grade { step_taps: 64, curve_taps: 32, oversample: live, top_hz: (rate * 0.417).min(20_000.0), tables_per_octave: 6.0, care: Care::Usual, more: restore::More::NONE, notes_only: false },
-            Self::Best => Grade { step_taps: 256, curve_taps: 128, oversample: best, top_hz: (rate * 0.45).min(22_000.0), tables_per_octave: 24.0, care: Care::Usual, more: restore::More::NONE, notes_only: false },
-            Self::Utmost => Grade { step_taps: 512, curve_taps: 512, oversample: 2 * best, top_hz: (rate * 0.455).min(22_000.0), tables_per_octave: 24.0, care: Care::Utmost, more: restore::More::NONE, notes_only: false },
+            Self::Live => Grade { step_taps: 64, curve_taps: 32, oversample: live, top_hz: (rate * 0.417).min(20_000.0), tables_per_octave: 6.0, care: Care::Usual, more: restore::More::NONE, notes_only: false, held: false },
+            Self::Best => Grade { step_taps: 256, curve_taps: 128, oversample: best, top_hz: (rate * 0.45).min(22_000.0), tables_per_octave: 24.0, care: Care::Usual, more: restore::More::NONE, notes_only: false, held: false },
+            Self::Utmost => Grade { step_taps: 512, curve_taps: 512, oversample: 2 * best, top_hz: (rate * 0.455).min(22_000.0), tables_per_octave: 24.0, care: Care::Utmost, more: restore::More::NONE, notes_only: false, held: false },
         }
     }
 }
@@ -731,7 +744,7 @@ pub fn measure(song: &Song, subsong: usize) -> (f64, Analysis) {
         }
     }
     let notes = if song.recorded() { Analysis::default() } else { listen(song, subsong, seconds.min(600.0)) };
-    let sounds = if song.recorded() { sounds::sounds(song, 0.0) } else { notes.sounds };
+    let sounds = if song.recorded() { sounds::sounds(song, subsong, 0.0) } else { notes.sounds };
     let edge = match song {
         Song::Audio(s) => crown::edge(&parts, rate).filter(|e| crown::made_by_machine(e[0], s.rate as f32)).unwrap_or_default(),
         _ => [0.0; 2],

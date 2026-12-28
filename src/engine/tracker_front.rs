@@ -186,6 +186,11 @@ impl Front for TrackerFront {
         is_cycle(path).then(|| turn(path))
     }
 
+    fn care(&self, voice: usize) -> Care {
+        let path = self.tracker.voices().get(voice).and_then(|v| Some(v.as_ref()?.path));
+        path.map_or(Care::amiga(Top::Held), |p| care(&*self.bank, p.sample, Top::Held))
+    }
+
     fn clean_loops(&mut self, on: bool) {
         self.clean = on;
     }

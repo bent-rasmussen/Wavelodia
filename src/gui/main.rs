@@ -30,13 +30,13 @@ use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use better::{Better, PARTS};
+use better::{Better, Does, PARTS};
 use ears::Ears;
 use favourites::{Change, Favourites, Known, Mark, Scribe};
 use history::{Historian, History, Listening};
 use keeper::Keeper;
 use knobs::Knobs;
-use loading::{Loaded, Loading, Outcome};
+use loading::{Loaded, Loading, Outcome, Working};
 use playlist::Entry;
 use logo::Picture;
 use songs::{Line, Played, Reading, Root, Row, Songs, TOPS, Watch};
@@ -105,6 +105,8 @@ struct App {
     loaded: Option<Loaded>,
     /// The one that comes when it is ready, and the one after this, made ready in good time.
     loading: Option<Loading>,
+    /// Which enhancements find something to do in the song that plays.
+    work: Option<Working>,
     next: Option<Loading>,
     songs: Songs,
     /// Tells when files come or go there.
@@ -338,6 +340,7 @@ impl App {
             live,
             loaded: None,
             loading: None,
+            work: None,
             next: None,
             songs: Songs::default(),
             watch: None,
@@ -623,7 +626,7 @@ impl App {
     }
 
     fn entries(&self, songs: Vec<usize>) -> Vec<Entry> {
-        songs.into_iter().map(|i| &self.songs.files[i]).map(|f| Entry { path: f.path.clone(), tune: f.tune }).collect()
+        songs.into_iter().map(|i| (i, &self.songs.files[i])).map(|(i, f)| Entry { path: f.path.clone(), tune: f.tune.or_else(|| self.songs.first_tune(i)) }).collect()
     }
 
     /// Another tune of the same song.
@@ -653,6 +656,8 @@ impl App {
             self.reveal = true;
             self.leave();
             self.listening = self.remembers.then(|| Listening::new(&l.path, l.tune, l.seconds));
+            let news = ctx.clone();
+            self.work = Some(Working::begin(&l, move || news.request_repaint()));
             self.loaded = Some(l);
             let go = self.go.take();
             let resume = quiet && go.unwrap_or(self.resume);
@@ -1598,7 +1603,9 @@ impl App {
                 let menu = ui.make_persistent_id("enhancements");
                 ui.add_enabled_ui(enhanced, |ui| {
                     let (on, of) = self.better.count(recorded);
-                    let button = widgets::told(ui, text::ENHANCEMENTS, &text::on_of(on, of), lamps, 40.0);
+                    let does = self.work.as_ref().and_then(Working::found).zip(self.loaded.as_ref()).map(|(w, l)| better::does(&l.analysis, w, o.room));
+                    let busy = does.as_ref().map(|d| self.better.busy(recorded, d));
+                    let button = widgets::told(ui, text::ENHANCEMENTS, &text::on_of(on, of, busy), lamps, 40.0);
                     if button.clicked() {
                         ui.memory_mut(|m| m.toggle_popup(menu));
                     }
@@ -1614,7 +1621,7 @@ impl App {
                         ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
                         let order = better::shown();
                         let before = self.better;
-                        if widgets::choice(ui, text::ALL.0, text::ALL.1, 0, on > 0, WIDE).clicked() {
+                        if widgets::choice(ui, text::ALL.0, text::ALL.1, 0, on > 0, WIDE, None).clicked() {
                             self.better.turn_all(recorded);
                         }
                         ui.add(egui::Separator::default().spacing(7.0));
@@ -1624,7 +1631,14 @@ impl App {
                                     for &i in column {
                                         let (part, idle) = (&PARTS[i], Better::idle(i, recorded));
                                         ui.add_enabled_ui(idle.is_none(), |ui| {
-                                            let r = widgets::choice(ui, part.name, part.hint, part.weight, self.better.0[i] && idle.is_none(), WIDE);
+                                            let does = does.filter(|_| idle.is_none()).map(|d| d[i]);
+                                            let note = does.map(|d| match d {
+                                                Does::Nothing => (text::NOTHING_HERE.to_owned(), false),
+                                                Does::Something => (text::WORKS.to_owned(), true),
+                                                Does::In(some, all) => (text::in_samples(some, all), true),
+                                            });
+                                            let note = note.as_ref().map(|n| (&*n.0, n.1));
+                                            let r = widgets::choice(ui, part.name, part.hint, part.weight, self.better.0[i] && idle.is_none(), WIDE, note);
                                             if r.clicked() {
                                                 self.better.0[i] ^= true;
                                             }
@@ -1644,6 +1658,8 @@ impl App {
                             widgets::meaning(ui, text::WEIGHT, WIDE);
                             if recorded {
                                 widgets::remark(ui, text::GREY_ONES, WIDE);
+                            } else if does.is_some_and(|d| (0..PARTS.len()).any(|i| Better::idle(i, false).is_none() && d[i] == Does::Nothing)) {
+                                widgets::remark(ui, text::DIM_ONES, WIDE);
                             }
                         });
                     });
@@ -1859,7 +1875,7 @@ impl App {
         if self.songs.files.len() > 20 {
             let line = ui.add(egui::TextEdit::singleline(&mut self.songs.find).hint_text(RichText::new(text::FIND).color(colour::quiet())).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8.0, 5.0)));
             if line.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                wanted = self.songs.rows(0, &self.loved).into_iter().find_map(|l| if let Row::Song(i) = l.row { Some(Act::Play(i)) } else { None });
+                wanted = self.songs.rows(&[], &self.loved).into_iter().find_map(|l| if let Row::Song(i) = l.row { Some(Act::Play(i)) } else { None });
             }
             if ui.memory(|m| m.has_focus(line.id)) && ui.input(|i| i.key_pressed(Key::ArrowDown)) {
                 line.surrender_focus();
@@ -1872,7 +1888,7 @@ impl App {
         }
 
         let tunes = self.loaded.as_ref().map_or(&[][..], |l| &l.tunes);
-        let rows = self.songs.rows(tunes.len(), &self.loved);
+        let rows = self.songs.rows(&tunes.iter().map(|t| t.0).collect::<Vec<_>>(), &self.loved);
         self.list_head(ui, head, &rows);
         if rows.is_empty() {
             ui.painter().text(pos2(TEXT, ui.cursor().top() + 8.0), Align2::LEFT_TOP, text::NOTHING, FontId::proportional(13.0), colour::quiet());
@@ -1987,6 +2003,10 @@ impl App {
                 if played.is_some_and(|n| widgets::chip(ui, text::PLAYED[n].1, true).on_hover_text(text::NOT_THIS).clicked()) {
                     songs.filter.played = Played::Any;
                 }
+                for ((_, name, _), on) in text::CHIPS.into_iter().zip(&mut songs.filter.chips).chain(text::SIZES.into_iter().zip(&mut songs.filter.sizes)).filter(|k| *k.1) {
+                    *on = !widgets::chip(ui, name, true).on_hover_text(text::NOT_THIS).clicked();
+                }
+                songs.filter.rebuilt = songs.filter.rebuilt && !widgets::chip(ui, text::REBUILDABLE.0, true).on_hover_text(text::NOT_THIS).clicked();
                 if songs.filter.span() != [None; 2] && widgets::chip(ui, &text::span(songs.filter.span()), true).on_hover_text(text::NOT_THIS).clicked() {
                     songs.filter.tops = songs::Filter::default().tops;
                 }
@@ -2043,10 +2063,13 @@ impl App {
             ui.add_space(4.0);
         }
         let f = &mut songs.filter;
+        // All that stand under each other begin at the same place.
+        let head = |ui: &mut Ui, text: &str| {
+            let (r, _) = ui.allocate_exact_size(vec2(44.0, 22.0), Sense::hover());
+            ui.painter().text(r.left_center() + vec2(1.0, 1.0), Align2::LEFT_CENTER, text, FontId::proportional(12.0), colour::quiet());
+        };
         ui.horizontal_wrapped(|ui| {
-            let word = ui.painter().layout_no_wrap(text::WHEN.into(), FontId::proportional(12.0), colour::quiet());
-            let (r, _) = ui.allocate_exact_size(vec2(word.size().x + 4.0, 22.0), Sense::hover());
-            ui.painter().galley(r.left_center() + vec2(1.0, -word.size().y * 0.5), word, colour::quiet());
+            head(ui, text::WHEN);
             for ((name, _, hint), what) in text::PLAYED.into_iter().zip(PLAYED) {
                 if widgets::chip(ui, name, f.played == what).on_hover_text(hint).clicked() {
                     f.played = if f.played == what { Played::Any } else { what };
@@ -2054,10 +2077,25 @@ impl App {
             }
         });
         ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            head(ui, text::SIZE);
+            for ((name, _, hint), on) in text::SIZES.into_iter().zip(&mut f.sizes) {
+                *on ^= widgets::chip(ui, name, *on).on_hover_text(hint).clicked();
+            }
+        });
+        ui.add_space(4.0);
         ui.horizontal(|ui| {
+            head(ui, text::CHIP);
+            for ((name, _, hint), on) in text::CHIPS.into_iter().zip(&mut f.chips) {
+                *on ^= widgets::chip(ui, name, *on).on_hover_text(hint).clicked();
+            }
+        });
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
             for ((name, hint), on) in text::KINDS.into_iter().zip(&mut f.kinds) {
                 *on ^= widgets::chip(ui, name, *on).on_hover_text(hint).clicked();
             }
+            f.rebuilt ^= widgets::chip(ui, text::REBUILDABLE.0, f.rebuilt).on_hover_text(text::REBUILDABLE.1).clicked();
         });
         ui.add_space(6.0);
         let (words, about) = ui.allocate_exact_size(vec2(ui.available_width(), 15.0), Sense::hover());
@@ -2077,6 +2115,12 @@ impl App {
             self.scan = None;
             return;
         }
+        let rebuilt = self.songs.filter.rebuilt;
+        if self.scan.as_ref().is_some_and(|s| rebuilt && !s.rebuilt) {
+            // It does not look for that yet. What it found until now is known all the same.
+            let news = self.scan.take().map(|mut s| s.news());
+            news.into_iter().flatten().for_each(|(i, what)| self.songs.files[i].sounds = Some(what));
+        }
         if let Some(s) = &mut self.scan {
             for (i, what) in s.news() {
                 self.songs.files[i].sounds = Some(what);
@@ -2095,9 +2139,9 @@ impl App {
                 return;
             }
         }
-        let left: Vec<_> = self.songs.files.iter().enumerate().filter(|(_, f)| f.sounds.is_none()).map(|(i, f)| (i, f.path.clone())).collect();
+        let left: Vec<_> = self.songs.files.iter().enumerate().filter(|(_, f)| f.sounds.as_ref().is_none_or(|t| !scan::enough(t, rebuilt))).map(|(i, f)| (i, f.path.clone())).collect();
         let ctx = ctx.clone();
-        self.scan = (!left.is_empty()).then(|| scan::Scan::start(left, self.keepers.is_some(), move || ctx.request_repaint()));
+        self.scan = (!left.is_empty()).then(|| scan::Scan::start(left, rebuilt, self.keepers.is_some(), move || ctx.request_repaint()));
     }
 
     /// Which folder it is or how many there are, and how many songs are shown.

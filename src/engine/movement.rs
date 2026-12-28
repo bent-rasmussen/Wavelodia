@@ -12,7 +12,7 @@ const LATE: [f64; 6] = [0.0007, 0.0016, 0.0029, 0.0047, 0.0071, 0.0103];
 /// How strong they are together, on average.
 const DEEP: f64 = 0.18;
 /// Seconds that a note has stood still when it begins to move, and when it moves as much as it will.
-const PATIENCE: [f32; 2] = [0.25, 1.0];
+pub const PATIENCE: [f32; 2] = [0.25, 1.0];
 /// Seconds over which loudness is evened out.
 const EVEN: f64 = 0.05;
 /// A loop that comes round fewer times a second than this has movement of its own.

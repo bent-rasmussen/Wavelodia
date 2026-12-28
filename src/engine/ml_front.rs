@@ -206,7 +206,7 @@ impl<'a> MlFront<'a> {
             restored: HashMap::new(),
             clean: false,
             enhanced: mode == Mode::Enhanced,
-            top: grade.top(mode).unwrap_or(Top::Steps),
+            top: grade.top(mode).unwrap_or(grade.plain()),
             mixer: (mode == Mode::Original && song.eight(tune)).then(|| MlMixer::new(8)),
             hurry: false,
             settle: false,

@@ -376,7 +376,7 @@ fn the_rates_of_the_samples_are_told() {
     use super::sounds::{Kind, sounds};
     for (name, kinds) in [("demo.mod", &[Kind::Samples][..]), ("demo.xm", &[Kind::Samples]), ("demo.s3m", &[Kind::Samples, Kind::Both]), ("demo.it", &[Kind::Samples]), ("demo4.aon", &[Kind::Synths, Kind::Both]), ("demo4.ml", &[Kind::Synths, Kind::Both]), ("mixed.ml", &[Kind::Synths, Kind::Both]), ("demo.fc", &[Kind::Synths, Kind::Both]), ("demo.tfx", &[Kind::Both, Kind::Samples]), ("demo.ahx", &[Kind::Synths]), ("atari.tfx", &[Kind::Synths])] {
         let song = song(name);
-        let (now, all) = (super::analyse(&song, 0).sounds, sounds(&song, 600.0));
+        let (now, all) = (super::analyse(&song, 0).sounds, sounds(&song, 0, 600.0));
         println!("{name}: {now:?}, all of it {all:?}");
         for s in [now, all] {
             let rates = s.rates;

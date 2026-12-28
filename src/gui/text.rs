@@ -85,6 +85,8 @@ pub const REBUILT: (&str, &str) = ("Rebuilt synths", "A synthesizer plays the sa
 /// For all of them at once.
 pub const ALL: (&str, &str) = ("All of them", "Turn all off and then one on, to hear what it does");
 pub const TREBLE: (&str, &str) = ("New treble", "Grows a new top on recordings that lost theirs, as MP3 does");
+/// The same for a song in which some of it finds nothing to do.
+pub const DIM_ONES: &str = "The dim ones find nothing to do in this song";
 pub const RECORDINGS_ONLY: &str = "Only for recordings: WAV, FLAC, MP3 and OGG";
 pub const HEADPHONES: &str = "Headphones";
 pub const HEADPHONES_HINT: &str = if cfg!(windows) { "Places the voices around your head. Turns itself on when the sound comes out of headphones" } else { "Places the voices around your head" };
@@ -164,12 +166,30 @@ pub const THIS_TUNE: &str = "Give this tune a star, and the song begins with it.
 pub const NO_TUNE: &str = "Take the stars of this tune away. The keys + and - give 1 to 5";
 pub const TUNE_FAVOURITE: &str = "One of its tunes has stars, and it begins with that";
 pub const FILTER: &str = "Filter";
-pub const FILTER_HINT: &str = "Show only some songs: favourites, formats, and what they are made of";
+pub const FILTER_HINT: &str = "Show only some songs: favourites, formats, sizes, and what they are made of";
 pub const CLEAR: &str = "Clear";
 pub const CLEAR_HINT: &str = "Show all songs again";
 pub const NOT_THIS: &str = "Click to leave this out again";
 /// What a song is made of, and what that means.
-pub const KINDS: [(&str, &str); 3] = [("Synths", "Songs where a synthesizer makes all sounds"), ("Samples", "Songs that only play samples"), ("Both", "Songs that have both synths and samples")];
+pub const KINDS: [(&str, &str); 3] = [("Synths", "Songs where a synthesizer makes all sounds. Of several tunes only those are shown that fit"), ("Samples", "Songs that only play samples"), ("Both", "Songs that have both synths and samples")];
+/// Beside the kinds.
+pub const REBUILDABLE: (&str, &str) = ("For Rebuilt synths", "Songs where that enhancement has much to do: a synthesizer can play at least half of what you hear, for the samples have a clear tone");
+/// How much of a chiptune a song is: what a button says, what it says by itself, and what it does.
+pub const CHIP: &str = "Chip";
+pub const CHIPS: [(&str, &str, &str); 3] = [
+    ("none", "No chip sound", "Songs with long samples or recordings"),
+    ("some", "Some chip sound", "Songs with a few chip voices, or with synths that sound like more than a chip"),
+    ("much", "Chiptunes", "Songs made of the shortest samples or of plain synths, with fast arpeggios"),
+];
+/// The same for its size.
+pub const SIZE: &str = "Size";
+pub const SIZES: [(&str, &str, &str); 5] = [
+    ("<20 KB", "Under 20 KB", "The very smallest"),
+    ("20–100", "20–100 KB", "Between 20 and 100 KB"),
+    ("100–500", "100–500 KB", "Between 100 and 500 KB"),
+    ("0.5–2 MB", "0.5–2 MB", "Between half a megabyte and two"),
+    (">2 MB", "Over 2 MB", "The giants, and most recordings"),
+];
 pub const TOPS_HINT: &str = "Songs where the treble of the samples ends between these two. A song without samples has none";
 pub const GONE_THROUGH: &str = "songs gone through";
 pub const FAVOURITE: &str = "Give it a star (key F for the song that plays). The keys + and - give 1 to 5";
@@ -230,9 +250,21 @@ pub const NOT_SAVED: &str = "Could not save the presets";
 pub const DELETE: &str = "Delete";
 pub const NEW_TREBLE: &str = "Treble rebuilt above";
 
-/// How many enhancements are on.
-pub fn on_of(on: usize, of: usize) -> String {
-    format!("{on} of {of} on")
+/// How many enhancements are on, and how many of them find something to do in this song once that is known.
+pub fn on_of(on: usize, of: usize, busy: Option<usize>) -> String {
+    match busy.filter(|_| on > 0) {
+        Some(n) if n == on => format!("{on} on, all at work"),
+        Some(n) => format!("{on} on, {n} at work"),
+        None => format!("{on} of {of} on"),
+    }
+}
+
+/// What an enhancement finds to do in this song, whether it is on or not.
+pub const WORKS: &str = "works here";
+pub const NOTHING_HERE: &str = "nothing to do here";
+
+pub fn in_samples(some: usize, all: usize) -> String {
+    format!("in {some} of {all} samples")
 }
 
 /// What a song is made of, in short and in whole sentences. `to` is the rate at which it is played now.
@@ -290,10 +322,10 @@ mod tests {
             (0.0, [0.0; 2], true, 48_000, "synths at 48 kHz", made.into()),
             (0.0, [0.0; 2], false, 48_000, "48 kHz", String::new()),
         ] {
-            assert_eq!(super::sounds(&Sounds { top, rates, synths }, false, to), [short.to_owned(), long]);
+            assert_eq!(super::sounds(&Sounds { top, rates, synths, ..Sounds::default() }, false, to), [short.to_owned(), long]);
         }
         for (rate, to, short, long) in [(44_100.0, 48_000, "44.1 kHz", "Recorded at 44.1 kHz and upsampled to 48 kHz."), (11_025.0, 48_000, "11.025 kHz", "Recorded at 11.025 kHz and upsampled to 48 kHz."), (96_000.0, 48_000, "96 kHz", "Recorded at 96 kHz and downsampled to 48 kHz."), (48_000.0, 48_000, "48 kHz", "")] {
-            assert_eq!(super::sounds(&Sounds { top: 9000.0, rates: [rate; 2], synths: false }, true, to), [short, long]);
+            assert_eq!(super::sounds(&Sounds { top: 9000.0, rates: [rate; 2], ..Sounds::default() }, true, to), [short, long]);
         }
     }
 }

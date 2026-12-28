@@ -1,6 +1,6 @@
 //! The parts of Enhanced that are turned on and off one by one, for not everybody wants all of them.
 use crate::text;
-use wavelodia::engine::{Analysis, Options, chairs::Chairs, written::Written};
+use wavelodia::engine::{Analysis, Options, chairs::Chairs, work::Work, written::Written};
 
 pub struct Part {
     /// What it is called where it is written down.
@@ -37,6 +37,22 @@ pub const PARTS: [Part; 12] = [
     part("new treble", text::TREBLE, [false, true], 2),
 ];
 
+/// What one of them finds to do in a song, whether it is on or not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Does {
+    Nothing,
+    Something,
+    /// In so many of all samples.
+    In(usize, usize),
+}
+
+/// The same for all of `PARTS`, with so much room. Less than half a decibel of balance nobody hears.
+pub fn does(a: &Analysis, w: &Work, room: f32) -> [Does; PARTS.len()] {
+    let some = |is: bool| if is { Does::Something } else { Does::Nothing };
+    let of = |n: usize| if n > 0 { Does::In(n, w.sounds) } else { Does::Nothing };
+    [some(a.tone.iter().any(|t| t.abs() >= 0.5)), some(w.movement), some(w.varied), some(room > 0.0), some(!a.written.none()), some(w.ringing), of(w.tails), some(!a.chairs.none()), of(w.loops), of(w.hiss), of(w.rebuilt), some(a.edge[0] > 0.0)]
+}
+
 /// The order they are shown in, column by column: what usually changes most comes first, and otherwise as above.
 pub fn shown() -> [usize; PARTS.len()] {
     let mut order = std::array::from_fn(|i| i);
@@ -70,6 +86,11 @@ impl Better {
     pub fn count(self, recorded: bool) -> (usize, usize) {
         let mut able = (0..PARTS.len()).filter(|&i| Self::idle(i, recorded).is_none()).map(|i| self.0[i]);
         able.try_fold((0, 0), |(on, all), v| Some((on + usize::from(v), all + 1))).unwrap_or_default()
+    }
+
+    /// How many of those that are on find something to do.
+    pub fn busy(self, recorded: bool, does: &[Does; PARTS.len()]) -> usize {
+        (0..PARTS.len()).filter(|&i| self.0[i] && Self::idle(i, recorded).is_none() && does[i] != Does::Nothing).count()
     }
 
     /// Turns off all that do something to this kind of song, or on if none of them is.
@@ -107,6 +128,22 @@ mod tests {
             assert_eq!(Better::read(text), Better::default());
         }
         assert_eq!((Better::default().count(false), Better::default().count(true)), ((8, 11), (2, 2)));
+    }
+
+    #[test]
+    fn those_with_nothing_to_do_are_told_apart() {
+        let a = Analysis { tone: [0.0, 0.4, 0.0, -0.6, 0.0], ..Analysis::default() };
+        let w = Work { movement: true, sounds: 9, loops: 2, rebuilt: 9, ..Work::default() };
+        let now = does(&a, &w, 1.0);
+        let working = |now: [Does; PARTS.len()]| (0..PARTS.len()).filter(|&i| now[i] != Does::Nothing).map(|i| PARTS[i].key).collect::<Vec<_>>();
+        assert_eq!(working(now), ["balance", "movement", "placed echoes", "clean loops", "rebuilt synths"]);
+        assert_eq!((now[8], now[10]), (Does::In(2, 9), Does::In(9, 9)));
+        assert_eq!(working(does(&Analysis::default(), &Work::default(), 0.0)), [""; 0]);
+        // Rebuilt synths are off until somebody turns them on.
+        let mut b = Better::default();
+        assert_eq!((b.busy(false, &now), b.count(false).0, b.busy(true, &now)), (4, 8, 1));
+        b.0[10] = true;
+        assert_eq!(b.busy(false, &now), 5);
     }
 
     #[test]

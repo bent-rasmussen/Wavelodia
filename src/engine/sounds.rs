@@ -15,6 +15,13 @@ pub struct Sounds {
     pub rates: [f32; 2],
     /// Whether a synthesizer makes any of its sounds, be it a chip's or the format's own.
     pub synths: bool,
+    /// How much of it sounds like a sound chip: what a synthesizer makes, and samples so short that they go round as a tone
+    /// does. As a share, with drums and other sounds that are over by themselves counted half.
+    pub chip: f32,
+    /// How much of the tones jumps about faster than one can follow, as chips do for want of voices for a chord. A share too.
+    pub arpeggios: f32,
+    /// Whether a synthesizer makes most of what sounds like a chip.
+    pub made: bool,
 }
 
 /// What most of it is.
@@ -25,7 +32,25 @@ pub enum Kind {
     Both,
 }
 
+/// How much of a chiptune it is. The first is the least.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Chip {
+    None,
+    Some,
+    Much,
+}
+
 impl Sounds {
+    /// Nothing for a recording, and for a song that never makes a sound. Bounds from 600 songs in all formats: nearly all lie
+    /// far from them. A synthesizer can do more than a chip did, so there it takes arpeggios too.
+    pub fn chippy(&self, recorded: bool) -> Option<Chip> {
+        self.kind(recorded).map(|_| match self.chip {
+            c if c < 0.25 => Chip::None,
+            c if c >= 0.5 && (!self.made || self.arpeggios >= 0.1) => Chip::Much,
+            _ => Chip::Some,
+        })
+    }
+
     /// Nothing for a recording, and for a song that never makes a sound.
     pub fn kind(&self, recorded: bool) -> Option<Kind> {
         match (self.synths, self.rates[1] > 0.0) {
@@ -109,13 +134,31 @@ struct Voice {
     now: Option<usize>,
     left: f64,
     then: Option<usize>,
+    /// How often in a second that comes again.
+    turns: f64,
+    /// How high its tone is, and how often it jumped lately.
+    tone: f64,
+    jumps: f64,
 }
+
+/// How long something was heard, louder things for more.
+#[derive(Default)]
+struct Heard {
+    /// Synthesizers, tones made of short samples, longer loops, what comes before a loop, and what has none.
+    parts: [f64; 5],
+    /// Tones, and those that jump about.
+    tones: [f64; 2],
+}
+
+/// Slower than this a loop is no tone.
+const TONE: f64 = 30.0;
 
 /// Listens to the notes of a song.
 #[derive(Default)]
 pub(super) struct Counter {
     found: Sounds,
     all: Vec<f64>,
+    heard: Heard,
     voices: Vec<Voice>,
     looks: Vec<Bands>,
     /// Which look it was. The stretch stays, so that no other can come to lie in the same place.
@@ -154,6 +197,7 @@ impl Counter {
             let Some(n) = n else { continue };
             let filter = n.seat.and_then(|s| s.filter);
             let (heard, power) = (n.gain > 0.0, f64::from(n.gain).powi(2));
+            self.jump(i, n, long, if atari { Some(0) } else { front.points(i).map(|_| 1) });
             let rate = match &n.sound {
                 Sound::Silence => continue,
                 _ if atari => None,
@@ -161,9 +205,15 @@ impl Counter {
                     if let Some(s) = now {
                         (self.voices[i].now, self.voices[i].left) = (self.look(s, false), s.len as f64);
                     }
+                    self.voices[i].turns = then.as_ref().map_or(0.0, |s| speed / s.len.max(1) as f64);
                     self.voices[i].then = then.as_ref().and_then(|s| self.look(s, true));
-                    let Voice { now: first, left, then } = self.voices[i];
+                    let Voice { now: first, left, then, turns, .. } = self.voices[i];
                     let once = (left / speed.max(1.0)).min(long);
+                    if heard && *speed > 0.0 {
+                        let (loud, round) = (f64::from(n.gain), turns > 0.0);
+                        self.heard.parts[if round { 3 } else { 4 }] += loud * once;
+                        self.heard.parts[if turns >= TONE { 1 } else { 2 }] += if round { loud * (long - once) } else { 0.0 };
+                    }
                     self.voices[i].left = (left - speed * long).max(0.0);
                     if heard && *speed > 0.0 {
                         first.filter(|_| once > 0.0).into_iter().for_each(|l| self.add(l, [*speed, front.finer()], power * once, filter));
@@ -198,6 +248,37 @@ impl Counter {
         }
     }
 
+    /// Counts what is no longer sample, and how much tones jump about. `part` tells what it is, if that is known.
+    fn jump(&mut self, i: usize, n: &Note, long: f64, part: Option<usize>) {
+        /// Seconds until a jump is forgotten, more or less, and how many must be remembered.
+        const LATELY: f64 = 0.1;
+        const OFTEN: f64 = 1.5;
+        let loud = f64::from(n.gain.max(0.0)) * long;
+        let hz = match &n.sound {
+            Sound::Cycle { hz, .. } => *hz,
+            Sound::Pcm { speed, .. } => *speed,
+            Sound::Silence | Sound::Noise { .. } | Sound::Synth(_) => 0.0,
+        };
+        let v = &mut self.voices[i];
+        if hz > 0.0 && loud > 0.0 {
+            v.jumps *= (-long / LATELY).exp();
+            // More than a slide makes in a tick. A new note is no jump.
+            if v.tone > 0.0 && !n.start && (hz / v.tone).log2().abs() > 1.5 / 12.0 {
+                v.jumps += 1.0;
+            }
+            v.tone = hz;
+            self.heard.tones[0] += loud;
+            self.heard.tones[1] += if v.jumps > OFTEN { loud } else { 0.0 };
+        }
+        let part = match n.sound {
+            Sound::Silence => None,
+            Sound::Pcm { .. } => part,
+            Sound::Cycle { .. } => part.or(Some(0)),
+            Sound::Noise { .. } | Sound::Synth(_) => Some(0),
+        };
+        part.into_iter().for_each(|p| self.heard.parts[p] += loud);
+    }
+
     /// A whole turn of a waveform has nothing but overtones, so nothing has to be faded.
     fn turn(&mut self, table: &Arc<[f32]>) -> Option<usize> {
         let key = (Arc::as_ptr(table).cast::<f32>() as usize, 1, TABLE, true);
@@ -213,7 +294,11 @@ impl Counter {
 
     pub fn read(&self) -> Sounds {
         let all = self.all.first_chunk().map_or([0.0; ALL], |a| *a);
-        Sounds { top: top(&all), ..self.found }
+        let ([synths, tones, loops, before, once], [any, jumping]) = (self.heard.parts, self.heard.tones);
+        let (chip, share) = (synths + tones, |a: f64, b: f64| if b > 0.0 { a / b } else { 0.0 });
+        // Between the share with drums and the one without, so that neither a beat nor a single chord decides it.
+        let chippy = (share(chip, chip + loops + before + once) * share(chip, chip + loops + before)).sqrt();
+        Sounds { top: top(&all), chip: chippy as f32, arpeggios: share(jumping, any) as f32, made: synths > tones, ..self.found }
     }
 }
 
@@ -241,25 +326,22 @@ fn recorded(song: &Song, rate: u32) -> Sounds {
             }
         }
     }
-    Sounds { top: top(&all).min(rate as f32 / 2.0), rates: [rate as f32; 2], synths: false }
+    Sounds { top: top(&all).min(rate as f32 / 2.0), rates: [rate as f32; 2], ..Sounds::default() }
 }
 
-/// Goes through all tunes of a song without playing them, at most so many seconds of each.
-pub fn sounds(song: &Song, seconds: f64) -> Sounds {
+/// Goes through a tune of a song without playing it, at most so many seconds.
+pub fn sounds(song: &Song, tune: usize, seconds: f64) -> Sounds {
     if let Song::Audio(s) = song {
         return recorded(song, s.rate);
     }
     let mut all = Counter::default();
-    for (tune, _) in song.tunes() {
-        let mut front = front(song, Mode::Clean, &Quality::Live.grade(48_000).for_notes(), tune, 0);
-        front.hurry(true);
-        all.voices.clear();
-        let mut clocks = 0;
-        while (clocks as f64) < seconds * front.clock() && front.loops() == 0 {
-            let Some(c) = front.advance() else { break };
-            clocks += c;
-            all.hear(&front.notes(), &*front, song.atari(), c as f64 / front.clock());
-        }
+    let mut front = front(song, Mode::Clean, &Quality::Live.grade(48_000).for_notes(), tune, 0);
+    front.hurry(true);
+    let mut clocks = 0;
+    while (clocks as f64) < seconds * front.clock() && front.loops() == 0 {
+        let Some(c) = front.advance() else { break };
+        clocks += c;
+        all.hear(&front.notes(), &*front, song.atari(), c as f64 / front.clock());
     }
     all.read()
 }

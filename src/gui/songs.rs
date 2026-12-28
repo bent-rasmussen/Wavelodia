@@ -2,8 +2,9 @@
 use crate::favourites::{Favourites, Print};
 use crate::history::{self, History};
 use crate::playlist;
-use crate::scan::What;
-use wavelodia::{HEAD, Song, typed};
+use crate::scan::{Tunes, What};
+use wavelodia::engine::sounds::Chip;
+use wavelodia::{HEAD, Song, sounds_of, typed};
 use std::io::Read;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -50,10 +51,12 @@ pub struct File {
     pub format: &'static str,
     /// In bytes.
     pub size: u64,
+    /// The same with that of its sounds, if they lie in a file of their own.
+    pub whole: u64,
     /// What is in it, for those that are as long as a favourite.
     pub print: Option<Print>,
-    /// What it is made of, if somebody asked and it has been gone through.
-    pub sounds: Option<What>,
+    /// What its tunes are made of, if somebody asked and it has been gone through.
+    pub sounds: Option<Tunes>,
     /// The days on which it was played, once for each time.
     pub days: Vec<i64>,
     /// The tune that a list means.
@@ -147,7 +150,16 @@ pub struct Filter {
     pub tops: [usize; 2],
     /// When it must have been played.
     pub played: Played,
+    /// Only those as large as these, in the order of `SIZES`, if there are any.
+    pub sizes: [bool; SIZES.len() + 1],
+    /// Only those that are so much of a chiptune, in the order of `Chip`, if there are any.
+    pub chips: [bool; 3],
+    /// Only those of which a synthesizer can play the most.
+    pub rebuilt: bool,
 }
+
+/// Where one size of a song ends and the next begins, in bytes.
+pub const SIZES: [u64; 4] = [20 << 10, 100 << 10, 500 << 10, 2 << 20];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Played {
@@ -170,7 +182,7 @@ impl Played {
 
 impl Default for Filter {
     fn default() -> Self {
-        Self { open: false, kinds: [false; 3], tops: [0, TOPS.len() - 1], played: Played::Any }
+        Self { open: false, kinds: [false; 3], tops: [0, TOPS.len() - 1], played: Played::Any, sizes: [false; 5], chips: [false; 3], rebuilt: false }
     }
 }
 
@@ -180,17 +192,32 @@ impl Filter {
         self.tops.map(|i| Some(TOPS[i]).filter(|r| *r > 0.0 && r.is_finite()))
     }
 
+    /// Whether one has to go through the songs for it.
     pub fn asks(&self) -> bool {
-        self.kinds.contains(&true) || self.span() != [None; 2]
+        self.kinds.contains(&true) || self.chips.contains(&true) || self.rebuilt || self.span() != [None; 2]
     }
 
-    /// One that has not been gone through yet has to wait.
-    fn lets(&self, w: Option<What>) -> bool {
-        let Some(w) = w.filter(|_| self.asks()) else { return !self.asks() };
+    /// Whether it leaves anything out at all.
+    pub fn chooses(&self) -> bool {
+        self.asks() || self.played != Played::Any || self.sizes.contains(&true)
+    }
+
+    fn fits(&self, size: u64) -> bool {
+        !self.sizes.contains(&true) || self.sizes[SIZES.iter().filter(|s| size >= **s).count()]
+    }
+
+    /// One of its tunes is enough. A song that has not been gone through yet has to wait.
+    fn lets(&self, tunes: Option<&Tunes>) -> bool {
+        !self.asks() || tunes.is_some_and(|t| t.iter().any(|t| self.likes(t.1)))
+    }
+
+    fn likes(&self, w: What) -> bool {
         // As the display has it.
         let ([from, to], top) = (self.span(), (w.top / 1000.0).round());
         let kind = !self.kinds.contains(&true) || w.kind.is_some_and(|k| self.kinds[k as usize]);
-        kind && (from.is_none() && to.is_none() || w.top > 0.0 && from.is_none_or(|f| top >= f) && to.is_none_or(|t| top <= t))
+        // A recording has nothing of a chip as far as anybody can tell.
+        let chip = !self.chips.contains(&true) || self.chips[w.chip.unwrap_or(Chip::None) as usize];
+        kind && chip && (!self.rebuilt || w.rebuilt == Some(true)) && (from.is_none() && to.is_none() || w.top > 0.0 && from.is_none_or(|f| top >= f) && to.is_none_or(|t| top <= t))
     }
 }
 
@@ -201,6 +228,8 @@ struct Seen {
     time: Option<SystemTime>,
     format: Option<&'static str>,
     print: Option<Print>,
+    /// How much its other file has, if it needs one.
+    more: u64,
 }
 
 /// The folders on the way to a song.
@@ -329,7 +358,8 @@ fn check(files: &[Entry], loved: &Favourites, known: &Known, wanted: &Weak<()>) 
             let before = known.get(&e.path).filter(|s| s.size == size && s.time == time && time.is_some());
             let format = before.map_or_else(|| format(e), |s| s.format);
             let print = before.and_then(|s| s.print).or_else(|| if format.is_none() || e.away { None } else { loved.look(&e.path, size) });
-            found.push((i, Seen { size, time, format, print }));
+            let beside = || format.filter(|f| *f == "TFMX" && !e.away).and_then(|_| std::fs::metadata(sounds_of(&e.path)?).ok()).map_or(0, |m| m.len());
+            found.push((i, Seen { size, time, format, print, more: before.map_or_else(beside, |s| s.more) }));
         }
         found
     };
@@ -442,7 +472,7 @@ impl Songs {
             seen.iter().filter_map(|(i, s)| {
                 let Entry { root, way, path, tune, place, .. } = &all[*i];
                 let low = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-                Some((*root, File { path: path.clone(), format: s.format?, size: s.size, print: s.print, sounds: None, days: Vec::new(), tune: *tune, low, way: way.clone(), place: *place }))
+                Some((*root, File { path: path.clone(), format: s.format?, size: s.size, whole: s.size + s.more, print: s.print, sounds: None, days: Vec::new(), tune: *tune, low, way: way.clone(), place: *place }))
             }).collect()
         };
         let first = check(&likely, loved, known, wanted);
@@ -605,8 +635,8 @@ impl Songs {
             }
             Row::Tune(_) => Some(row),
         });
-        let heard: HashMap<&Path, (u64, What)> = before.files.iter().filter_map(|f| Some((&*f.path, (f.size, f.sounds?)))).collect();
-        self.files.iter_mut().filter(|_| !heard.is_empty()).for_each(|f| f.sounds = heard.get(&*f.path).filter(|h| h.0 == f.size).map(|h| h.1));
+        let heard: HashMap<&Path, (u64, &Tunes)> = before.files.iter().filter_map(|f| Some((&*f.path, (f.size, f.sounds.as_ref()?)))).collect();
+        self.files.iter_mut().filter(|_| !heard.is_empty()).for_each(|f| f.sounds = heard.get(&*f.path).filter(|h| h.0 == f.size).map(|h| h.1.clone()));
         // Marked while this one was being read.
         let known: HashMap<&Path, Print> = before.files.iter().filter_map(|f| Some((&*f.path, f.print?))).collect();
         self.files.iter_mut().filter(|_| !known.is_empty()).for_each(|f| f.print = f.print.or_else(|| known.get(&*f.path).copied()));
@@ -659,12 +689,25 @@ impl Songs {
     /// Whether this kind of song is wanted now.
     fn wants(&self, i: usize, loved: &Favourites) -> bool {
         let f = &self.files[i];
-        (self.only.is_empty() || self.only.contains(&f.format)) && (self.stars == 0 || loved.most(f.print) >= self.stars) && self.filter.played.lets(&f.days, self.today) && self.filter.lets(f.sounds)
+        (self.only.is_empty() || self.only.contains(&f.format)) && (self.stars == 0 || loved.most(f.print) >= self.stars) && self.filter.played.lets(&f.days, self.today) && self.filter.fits(f.whole) && self.filter.lets(f.sounds.as_ref())
+    }
+
+    /// Whether a tune of this song is wanted now, by its number. If none of them is, the song is there for another reason.
+    fn wants_tune(&self, i: usize, tune: usize) -> bool {
+        let Some(all) = self.files[i].sounds.as_ref().filter(|_| self.filter.asks()) else { return true };
+        !self.filter.lets(Some(all)) || all.iter().any(|t| t.0 == tune && self.filter.likes(t.1))
+    }
+
+    /// The tune with which a song has to begin, if some of its tunes are left out.
+    pub fn first_tune(&self, i: usize) -> Option<usize> {
+        let f = &self.files[i];
+        let all = f.sounds.as_ref().filter(|a| f.tune.is_none() && !a.iter().all(|t| self.wants_tune(i, t.0)))?;
+        all.iter().map(|t| t.0).find(|t| self.wants_tune(i, *t))
     }
 
     /// Whether some of the songs are left out for what they are.
     pub fn filtered(&self) -> bool {
-        self.stars > 0 || !self.only.is_empty() || self.filter.asks() || self.filter.played != Played::Any
+        self.stars > 0 || !self.only.is_empty() || self.filter.chooses()
     }
 
     /// Which of them were played, and what day it is.
@@ -683,7 +726,7 @@ impl Songs {
 
     /// Whether something is looked for. Then it is shown wherever it is, in folders that are closed too.
     pub fn seeks(&self) -> bool {
-        !self.find.trim().is_empty() || self.stars > 0 || self.filter.asks() || self.filter.played != Played::Any
+        !self.find.trim().is_empty() || self.stars > 0 || self.filter.chooses()
     }
 
     /// Those from here on, one way or the other, that are wanted.
@@ -714,15 +757,15 @@ impl Songs {
         self.hits(loved).windows(2).enumerate().filter(|(_, h)| h[1] > h[0]).map(|(i, _)| i).collect()
     }
 
-    /// What the list shows, with the tunes of the song that plays under it.
-    pub fn rows(&self, tunes: usize, loved: &Favourites) -> Vec<Line> {
+    /// What the list shows, with the tunes of the song that plays under it, those that are wanted. `tunes` are their numbers.
+    pub fn rows(&self, tunes: &[usize], loved: &Favourites) -> Vec<Line> {
         let hits = self.hits(loved);
         let mut rows = Vec::new();
         self.fill(None, self.seeks(), tunes, &hits, &mut rows);
         rows
     }
 
-    fn fill(&self, inside: Option<usize>, all: bool, tunes: usize, hits: &[usize], rows: &mut Vec<Line>) {
+    fn fill(&self, inside: Option<usize>, all: bool, tunes: &[usize], hits: &[usize], rows: &mut Vec<Line>) {
         let (mut next, end, own) = inside.map_or((0, self.folders.len(), &self.own), |n| (n + 1, self.folders[n].end, &self.folders[n].own));
         while let Some(f) = self.folders.get(next).filter(|_| next < end) {
             let count = hits[f.files.end] - hits[f.files.start];
@@ -737,8 +780,8 @@ impl Songs {
         }
         for i in own.clone().filter(|i| hits[i + 1] > hits[*i]) {
             rows.push(Line { row: Row::Song(i), inside });
-            if self.now == Some(i) && tunes > 1 {
-                rows.extend((0..tunes).map(|t| Line { row: Row::Tune(t), inside }));
+            if self.now == Some(i) && tunes.len() > 1 {
+                rows.extend((0..tunes.len()).filter(|t| self.wants_tune(i, tunes[*t])).map(|t| Line { row: Row::Tune(t), inside }));
             }
         }
     }
@@ -970,7 +1013,7 @@ mod tests {
     }
 
     fn rows(s: &Songs, tunes: usize) -> Vec<Row> {
-        s.rows(tunes, &Favourites::default()).into_iter().map(|l| l.row).collect()
+        s.rows(&(0..tunes).collect::<Vec<_>>(), &Favourites::default()).into_iter().map(|l| l.row).collect()
     }
 
     #[test]
@@ -1022,14 +1065,14 @@ mod tests {
         let next = |s: &Songs, i, by| s.from(i, by, &loved).collect::<Vec<_>>();
         assert_eq!((next(&s, 6, 1), next(&s, 1, -1)), (vec![6, 7, 8], vec![1, 0]));
         s.only = vec!["ML", "MOD"];
-        assert_eq!(s.rows(1, &loved).iter().map(|l| l.row).collect::<Vec<_>>(), [Folder(2, 3), Folder(4, 1)]);
+        assert_eq!(s.rows(&[0], &loved).iter().map(|l| l.row).collect::<Vec<_>>(), [Folder(2, 3), Folder(4, 1)]);
         assert_eq!((next(&s, 0, 1), next(&s, 8, -1)), (vec![2, 4, 5, 7], vec![7, 5, 4, 2]));
         // The three with the same thing in them are the same song, whatever they are called.
         (s.only, s.stars) = (Vec::new(), 2);
-        assert_eq!(s.rows(1, &loved).iter().map(|l| l.row).collect::<Vec<_>>(), [Folder(2, 3), Folder(3, 1), Song(2), Song(4), Song(5)]);
+        assert_eq!(s.rows(&[0], &loved).iter().map(|l| l.row).collect::<Vec<_>>(), [Folder(2, 3), Folder(3, 1), Song(2), Song(4), Song(5)]);
         assert_eq!(s.like(4).len(), 3);
         s.only = vec!["AHX"];
-        assert_eq!((s.rows(1, &loved), next(&s, 0, 1)), (vec![], vec![]));
+        assert_eq!((s.rows(&[0], &loved), next(&s, 0, 1)), (vec![], vec![]));
         // What is not here cannot be asked for.
         let mut other = all(&root.join("beta"), true, &loved);
         s.only = vec!["AHX", "AON"];
@@ -1040,12 +1083,12 @@ mod tests {
 
     #[test]
     fn what_is_chosen_stays_in_another_folder() {
-        let file = |name: &str, format, sounds| File { path: name.into(), format, size: 1, print: None, sounds, days: Vec::new(), tune: None, low: name.into(), way: Arc::default(), place: 0 };
-        let what = |kind, top| Some(What { kind: Some(kind), top });
+        let file = |name: &str, format, sounds| File { path: name.into(), format, size: 1, whole: 1, print: None, sounds, days: Vec::new(), tune: None, low: name.into(), way: Arc::default(), place: 0 };
+        let what = |kind, top| Some(Tunes::from([(0, What { kind: Some(kind), top, ..What::default() })]));
         let mut old = Songs { files: vec![file("a.mod", "MOD", None)], formats: vec![("MOD", 1), ("ML", 1)], only: vec!["ML"], stars: 3, ..Songs::default() };
-        old.filter = Filter { open: true, kinds: [false, false, true], tops: [8, TOPS.len() - 1], played: Played::Any };
+        old.filter = Filter { open: true, kinds: [false, false, true], tops: [8, TOPS.len() - 1], ..Filter::default() };
         let sounds = [what(Kind::Both, 7600.0), what(Kind::Both, 7400.0), what(Kind::Samples, 9000.0), None, what(Kind::Synths, 0.0)];
-        let mut new = Songs { files: sounds.into_iter().map(|s| file("b.mod", "MOD", s)).collect(), formats: vec![("MOD", 5)], ..Songs::default() };
+        let mut new = Songs { files: sounds.iter().map(|s| file("b.mod", "MOD", s.clone())).collect(), formats: vec![("MOD", 5)], ..Songs::default() };
         new.choose_like(&old);
         // What is asked for and not here is seen, or nobody would know why the list is empty.
         assert!(new.stars == 3 && new.filtered() && new.filter == old.filter && new.formats == [("MOD", 5), ("ML", 0)]);
@@ -1066,34 +1109,64 @@ mod tests {
         assert_eq!(played, [vec![2], vec![1, 2], vec![2], vec![0, 3, 4]]);
         new.show_all();
         assert!(shown(&new).len() == 5 && new.filter.open && !new.filtered());
+        // Small ones and very large ones, and those that are no chiptunes.
+        for (f, (whole, chip)) in new.files.iter_mut().zip([(20_479, Some(Chip::Much)), (20_480, Some(Chip::Some)), (3 << 20, Some(Chip::None)), (2 << 20, None), (99 << 10, Some(Chip::Much))]) {
+            f.whole = whole;
+            f.sounds = Some(Tunes::from([(0, What { kind: Some(Kind::Samples), chip, rebuilt: Some(whole % 2 == 1), ..What::default() })]));
+        }
+        new.filter.sizes = [true, false, false, false, true];
+        assert_eq!((shown(&new), new.filter.asks(), new.filtered()), (vec![0, 2, 3], false, true));
+        new.filter.chips = [true, false, false];
+        assert_eq!((shown(&new), new.filter.asks()), (vec![2, 3], true));
+        (new.filter.sizes, new.filter.chips) = ([false; 5], [false, true, true]);
+        assert_eq!(shown(&new), [0, 1, 4]);
+        new.filter.rebuilt = true;
+        assert_eq!(shown(&new), [0]);
+        new.show_all();
+        new.files.iter_mut().zip(sounds).for_each(|(f, s)| f.sounds = s);
         // Songs without samples have no such end, however low one goes, and all songs are let through if none is asked for.
         new.filter.kinds = [true, false, false];
         assert_eq!(shown(&new), [4]);
+        // One of the tunes is enough, and the others are not shown. It has to be right in every way.
+        let tune = |n, kind, chip| (n, What { kind: Some(kind), chip: Some(chip), ..What::default() });
+        new.files[1].sounds = Some(Tunes::from([tune(0, Kind::Samples, Chip::None), tune(3, Kind::Synths, Chip::Some), tune(4, Kind::Synths, Chip::Much)]));
+        (new.folders, new.own, new.now) = (Vec::new(), 0..5, Some(1));
+        let tunes = |s: &Songs| s.rows(&[0, 3, 4], &Favourites::default()).into_iter().filter_map(|l| if let Row::Tune(t) = l.row { Some(t) } else { None }).collect::<Vec<_>>();
+        assert_eq!((shown(&new), tunes(&new), new.first_tune(1), new.first_tune(4)), (vec![1, 4], vec![1, 2], Some(3), None));
+        new.filter.chips = [false, false, true];
+        assert_eq!((shown(&new), tunes(&new), new.first_tune(1)), (vec![1], vec![2], Some(4)));
+        new.filter.kinds = [false, true, false];
+        assert!(shown(&new).is_empty());
+        // Whoever has named a tune gets that one.
+        (new.files[1].tune, new.filter.kinds) = (Some(3), [false; 3]);
+        assert_eq!(new.first_tune(1), None);
+        new.show_all();
+        assert_eq!((tunes(&new), new.first_tune(1)), (vec![0, 1, 2], None));
     }
 
     #[test]
     fn keys_go_from_line_to_line() {
         let (root, loved) = (folder(), Favourites::default());
         let mut s = all(&root, true, &loved);
-        let last = s.rows(0, &loved).len() - 1;
+        let last = s.rows(&[], &loved).len() - 1;
         // Nothing plays yet, so it begins at the top, and stops at both ends.
-        assert_eq!(s.go(1, &s.rows(0, &loved)), Some(0));
-        assert_eq!(s.go(-1, &s.rows(0, &loved)), Some(0));
-        assert_eq!(s.go(isize::MAX, &s.rows(0, &loved)), Some(last));
-        assert_eq!(s.go(isize::MIN, &s.rows(0, &loved)), Some(0));
+        assert_eq!(s.go(1, &s.rows(&[], &loved)), Some(0));
+        assert_eq!(s.go(-1, &s.rows(&[], &loved)), Some(0));
+        assert_eq!(s.go(isize::MAX, &s.rows(&[], &loved)), Some(last));
+        assert_eq!(s.go(isize::MIN, &s.rows(&[], &loved)), Some(0));
         // From the song that plays, through its tunes.
         let one = s.files.iter().position(|f| f.path.ends_with("beta/One.aon")).unwrap();
         (s.at, s.now) = (None, Some(one));
-        let rows = s.rows(3, &loved);
+        let rows = s.rows(&[0, 1, 2], &loved);
         let line = rows.iter().position(|l| l.row == Row::Song(one)).unwrap();
         assert_eq!(s.go(2, &rows), Some(line + 2));
         assert_eq!(s.at, Some(Row::Tune(1)));
         // Without tunes it is at their song, and when that folder closes, at the folder.
-        let rows = s.rows(0, &loved);
+        let rows = s.rows(&[], &loved);
         assert_eq!(rows[s.line(Row::Tune(1), &rows).unwrap()].row, Row::Song(one));
         let beta = s.folders.iter().position(|f| f.name == "beta").unwrap();
         s.folders[beta].open = false;
-        let rows = s.rows(0, &loved);
+        let rows = s.rows(&[], &loved);
         for row in [Row::Song(one), Row::Tune(1)] {
             assert!(matches!(rows[s.line(row, &rows).unwrap()].row, Row::Folder(n, _) if n == beta));
         }
@@ -1109,7 +1182,7 @@ mod tests {
         assert_eq!(gone.at, None);
         // With nothing to show there is nowhere to go.
         s.find = "no such song".into();
-        assert_eq!(s.go(1, &s.rows(0, &loved)), None);
+        assert_eq!(s.go(1, &s.rows(&[], &loved)), None);
         std::fs::remove_dir_all(root).ok();
     }
 
@@ -1117,7 +1190,7 @@ mod tests {
     fn folders_stay_while_their_songs_go_by() {
         let root = folder();
         let s = all(&root, true, &Favourites::default());
-        let rows = s.rows(1, &Favourites::default());
+        let rows = s.rows(&[0], &Favourites::default());
         assert_eq!(rows.len(), 14);
         let held = |top, most| s.held(&rows, top, most).into_iter().map(|h| (h.line, h.down)).collect::<Vec<_>>();
         assert_eq!(held(0.0, 5), []);
@@ -1146,7 +1219,7 @@ mod tests {
         for find in ["", "a"] {
             s.find = find.into();
             let start = std::time::Instant::now();
-            let rows = s.rows(1, &Favourites::default());
+            let rows = s.rows(&[0], &Favourites::default());
             let made = start.elapsed();
             let held = s.held(&rows, rows.len() as f32 * 0.7, 6).len();
             println!("{} lines, {made:.2?}; {held} folders held, {:.2?}", rows.len(), start.elapsed() - made);

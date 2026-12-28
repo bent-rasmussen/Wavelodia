@@ -2,6 +2,7 @@
 use super::instead::Synth;
 use super::PAULA_HZ;
 use super::cycle::Table;
+use super::restore::{Care, Top};
 use crate::chips::opl::Shot;
 use crate::formats::tracker::Ease;
 use std::sync::Arc;
@@ -108,6 +109,10 @@ pub trait Front: Send {
     /// How many points the waveform of a voice has, if it is a short sample and no synthesizer made it.
     fn points(&self, _voice: usize) -> Option<usize> {
         None
+    }
+    /// What is known about the sample that a voice plays.
+    fn care(&self, _voice: usize) -> Care {
+        Care::amiga(Top::Held)
     }
     /// While this is on, notes need not sound right: they are only passed on the way to somewhere else.
     fn hurry(&mut self, _on: bool) {}

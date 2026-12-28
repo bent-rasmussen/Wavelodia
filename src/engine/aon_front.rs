@@ -58,7 +58,7 @@ impl<'a> AonFront<'a> {
             clean: false,
             voices: vec![(Playing::Nothing, 0, 0); song.channels],
             enhanced: mode == Mode::Enhanced,
-            top: grade.top(mode).unwrap_or(Top::Steps),
+            top: grade.top(mode).unwrap_or(grade.plain()),
             even: mode == Mode::Original,
             mixer: (mode == Mode::Original && song.channels > 4).then(|| AonMixer::new(song)),
         }

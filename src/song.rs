@@ -1,7 +1,7 @@
 //! A song in any of the formats we play.
 use crate::engine::Mode;
 use crate::formats::{ahx, aon, audio, fc, it, ml, pt, s3m, tfmx, xm};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub enum Song {
@@ -19,28 +19,34 @@ pub enum Song {
 
 /// Some songs come as two files, one with the music and one with its sounds. This is the other one, if there is one.
 pub fn companion(song: &Path) -> Option<Vec<u8>> {
+    if let Some(found) = sounds_of(song) {
+        return std::fs::read(found).ok();
+    }
+    // The sounds StarTrekker and Audio Sculpture make themselves: "song.mod" and "song.mod.nt".
+    let more = |kind: &str| std::fs::read(song.with_file_name([song.file_name()?, kind.as_ref()].into_iter().collect::<std::ffi::OsString>())).ok();
+    [".nt", ".NT", ".as", ".AS"].into_iter().filter(|_| typed(&song.file_name().unwrap_or_default().to_string_lossy()).is_some_and(|t| t.1 == "MOD")).find_map(more)
+}
+
+/// Where the sounds of a song lie that has them in a file of their own. Without that it makes no sound at all.
+pub fn sounds_of(song: &Path) -> Option<PathBuf> {
     // Bytes, for names from an Amiga are not always proper text on Linux.
     let name = song.file_name()?.as_encoded_bytes();
     let end = |n: usize| name.len().checked_sub(n);
     let pairs = [("mdat.", "smpl.", Some(0)), (".mdat", ".smpl", end(5)), (".tfx", ".sam", end(4))];
     let fits = |from: &str, at: usize| name[at..].get(..from.len()).is_some_and(|n| n.eq_ignore_ascii_case(from.as_bytes()));
-    let Some((new, at)) = pairs.into_iter().find_map(|(from, to, at)| Some((to, at.filter(|at| fits(from, *at))?))) else {
-        // The sounds StarTrekker and Audio Sculpture make themselves: "song.mod" and "song.mod.nt".
-        let more = |kind: &str| std::fs::read(song.with_file_name([song.file_name()?, kind.as_ref()].into_iter().collect::<std::ffi::OsString>())).ok();
-        return [".nt", ".NT", ".as", ".AS"].into_iter().filter(|_| typed(&song.file_name().unwrap_or_default().to_string_lossy()).is_some_and(|t| t.1 == "MOD")).find_map(more);
-    };
+    let (new, at) = pairs.into_iter().find_map(|(from, to, at)| Some((to, at.filter(|at| fits(from, *at))?)))?;
     let mut wanted = name.to_vec();
     for (b, new) in wanted[at..].iter_mut().zip(new.bytes()) {
         *b = if b.is_ascii_uppercase() { new.to_ascii_uppercase() } else { new };
     }
-    if let Some(found) = std::str::from_utf8(&wanted).ok().and_then(|n| std::fs::read(song.with_file_name(n)).ok()) {
+    if let Some(found) = std::str::from_utf8(&wanted).ok().map(|n| song.with_file_name(n)).filter(|p| p.is_file()) {
         return Some(found);
     }
     // Where capital letters count, the two may not agree about them. The one most like it is the one.
     let folder = song.parent().filter(|f| !f.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let like = |n: &[u8]| n.iter().zip(&wanted).filter(|(a, b)| a == b).count();
     let all = std::fs::read_dir(folder).ok()?.flatten().filter(|e| e.file_name().as_encoded_bytes().eq_ignore_ascii_case(&wanted));
-    std::fs::read(all.max_by_key(|e| like(e.file_name().as_encoded_bytes()))?.path()).ok()
+    all.max_by_key(|e| like(e.file_name().as_encoded_bytes())).map(|e| e.path())
 }
 
 /// So much of a file tells which format it is.

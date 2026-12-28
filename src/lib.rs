@@ -13,7 +13,7 @@ pub mod urgent;
 mod wide;
 
 pub use artist::artist;
-pub use song::{HEAD, Song, companion, title, typed};
+pub use song::{HEAD, Song, companion, sounds_of, title, typed};
 
 /// Runs something that a song could go wrong in. Songs come from anywhere, and one that finds a mistake in
 /// our code must not take the program down with it.

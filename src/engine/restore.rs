@@ -15,7 +15,7 @@ use super::front::Stretch;
 use super::hiss;
 use super::instead::Synth;
 use super::rebuilt;
-use super::tail;
+use super::{tail, tones};
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
 use std::hash::Hash;
@@ -179,13 +179,15 @@ pub enum Top {
     Heard(More),
     /// The same with lines between the points.
     Drawn(More),
+    /// Nothing at all: each point stands there as often as it is asked for. This is for whoever wants to look at them.
+    Held,
 }
 
 impl Top {
     fn more(self) -> More {
         match self {
             Self::Heard(more) | Self::Drawn(more) => more,
-            Self::Steps | Self::Lines => More::default(),
+            Self::Steps | Self::Lines | Self::Held => More::default(),
         }
     }
 
@@ -193,7 +195,7 @@ impl Top {
     /// above it. This is against a sample that lost nothing below its top, while the old players lost a little there too.
     fn image(self, below: f64, above: f64) -> f64 {
         match self {
-            Self::Steps | Self::Heard(_) => below / above,
+            Self::Steps | Self::Heard(_) | Self::Held => below / above,
             Self::Lines | Self::Drawn(_) => (below / above).powi(2),
         }
     }
@@ -210,12 +212,22 @@ pub struct Care {
     pub rate: f64,
 }
 
+impl Care {
+    /// For one of the Amiga's.
+    pub const fn amiga(top: Top) -> Self {
+        Self { bits: 8, up: UP, top, rate: AMIGA }
+    }
+}
+
 /// Restores 8-bit data, which goes on into `looped` for ever if there is one.
 pub fn restore(x: &[f32], looped: Option<&[f32]>, top: Top) -> Sample {
-    restore_with(x, looped, Care { bits: 8, up: UP, top, rate: AMIGA })
+    restore_with(x, looped, Care::amiga(top))
 }
 
 pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
+    if care.top == Top::Held {
+        return held(x, looped, care.up);
+    }
     if !care.top.more().rebuilt {
         return restored(x, looped, care);
     }
@@ -236,6 +248,27 @@ pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
         Some(synth) => Sample { synth: Some(Arc::new(Synth::numbers(synth, care.up))), ..all },
         None => all.played(x, looped, care.up),
     }
+}
+
+fn held(x: &[f32], looped: Option<&[f32]>, up: usize) -> Sample {
+    let data: Arc<[f32]> = x.iter().chain(looped.unwrap_or_default()).flat_map(|v| std::iter::repeat_n(*v, up)).collect();
+    let first = x.len() * up;
+    Sample { looped: looped.map(|l| Stretch { data: data.clone(), start: first, len: l.len() * up }), first, data, mended: None, synth: None }
+}
+
+/// Which of these have something to do on a sample and what it goes on with: clean loops, less hiss and full tails.
+pub fn works(x: &[f32], looped: Option<&[f32]>, care: Care) -> [bool; 3] {
+    let looped = looped.filter(|l| !l.is_empty());
+    [
+        looped.is_some_and(|l| mend(x, l, care.bits).is_some()),
+        looped.is_some_and(|l| hiss::listen(l, care.up).is_some_and(|h| h.bothers())),
+        looped.is_none() && tail::after(x, care.rate).is_some(),
+    ]
+}
+
+/// Whether a synthesizer can play it.
+pub fn playable(x: &[f32], looped: Option<&[f32]>) -> bool {
+    rebuilt::find(x).is_some() || tones::clear(x, looped.filter(|l| !l.is_empty()))
 }
 
 fn restored(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {

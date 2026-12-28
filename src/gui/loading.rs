@@ -1,9 +1,10 @@
 //! Getting a song ready to play, away from the window.
+use wavelodia::engine::work::{Work, work};
 use wavelodia::engine::{Analysis, measure};
-use wavelodia::{Song, guarded};
+use wavelodia::{Song, guarded, urgent};
 use crate::playlist::Entry;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, OnceLock, mpsc};
 
 pub struct Loaded {
     pub path: PathBuf,
@@ -86,6 +87,35 @@ impl Loading {
 
     pub fn wait(self) -> Outcome {
         self.outcome.recv().unwrap_or_default()
+    }
+}
+
+/// Which enhancements find something to do in a song. That takes a second or two, so the song plays meanwhile. Dropping this
+/// gives it up.
+pub struct Working {
+    found: Arc<OnceLock<Work>>,
+    _wanted: Arc<()>,
+}
+
+impl Working {
+    pub fn begin(of: &Loaded, news: impl FnOnce() + Send + 'static) -> Self {
+        const LONG: f64 = 600.0;
+        let (found, wanted) = (Arc::new(OnceLock::new()), Arc::new(()));
+        let (song, tune, struck, to, weak) = (of.song.clone(), of.tune, of.analysis.struck, found.clone(), Arc::downgrade(&wanted));
+        std::thread::spawn(move || {
+            urgent::give_way();
+            let wanted = || weak.strong_count() > 0;
+            if let Ok(w) = guarded(|| work(&song, tune, LONG, &struck, &wanted)) && wanted() {
+                let _ = to.set(w);
+                news();
+            }
+        });
+        Self { found, _wanted: wanted }
+    }
+
+    /// Nothing as long as it is not known.
+    pub fn found(&self) -> Option<&Work> {
+        self.found.get()
     }
 }
 

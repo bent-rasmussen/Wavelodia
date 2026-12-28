@@ -153,28 +153,12 @@ impl Strand {
     /// Whether what is left of it only dies away, as a drum does. `speed` is how many points are heard in a second. Speech
     /// and a beat with several strokes grow louder again, and a loop goes on for ever.
     pub fn dies_away(&self, speed: f64) -> bool {
-        const LONGEST: f64 = 2.0;
-        let part = |s: &Stretch| s.data.get(s.start..s.start + s.len).unwrap_or_default().to_vec();
-        if self.is_over() || self.then.as_ref().is_some_and(|s| part(s).iter().any(|v| v.abs() > 0.01)) {
-            return false;
-        }
-        let Some(left) = self.now.data.get(self.now.start + self.at..self.now.start + self.now.len).filter(|l| l.len() as f64 <= speed * LONGEST) else { return false };
-        // A fiftieth of a second at a time, and hiss may go up and down a little.
-        let mut least = f32::MAX;
-        left.chunks((speed / 50.0) as usize + 8).all(|x| {
-            let loud = (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
-            let falls = loud <= least * 1.6 + 0.004;
-            least = least.min(loud);
-            falls
-        })
+        !self.is_over() && dies_away(&self.now, self.at, self.then.as_ref(), speed)
     }
 
     /// Whether it is 12 dB softer a quarter of a second after it was loudest, as drums are, and chords are not.
     pub fn falls_fast(&self, speed: f64) -> bool {
-        let block = (speed / 50.0) as usize + 8;
-        let loud: Vec<f32> = self.now.data.get(self.now.start..self.now.start + self.now.len).unwrap_or_default().chunks(block).map(|x| x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).collect();
-        let (top, most) = loud.iter().enumerate().fold((0, 0.0), |m, (i, l)| if *l > m.1 { (i, *l) } else { m });
-        loud.iter().skip(top + 1).take(12).any(|l| *l < most / 16.0)
+        falls_fast(&self.now, speed)
     }
 
     /// How many points it repeats, if it has got as far as its loop.
@@ -222,6 +206,32 @@ impl Strand {
             self.pull();
         }
     }
+}
+
+/// See `Strand::dies_away`; `at` is how much of it has been heard.
+pub fn dies_away(now: &Stretch, at: usize, then: Option<&Stretch>, speed: f64) -> bool {
+    const LONGEST: f64 = 2.0;
+    let part = |s: &Stretch| s.data.get(s.start..s.start + s.len).unwrap_or_default().to_vec();
+    if then.is_some_and(|s| part(s).iter().any(|v| v.abs() > 0.01)) {
+        return false;
+    }
+    let Some(left) = now.data.get(now.start + at..now.start + now.len).filter(|l| l.len() as f64 <= speed * LONGEST) else { return false };
+    // A fiftieth of a second at a time, and hiss may go up and down a little.
+    let mut least = f32::MAX;
+    left.chunks((speed / 50.0) as usize + 8).all(|x| {
+        let loud = (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+        let falls = loud <= least * 1.6 + 0.004;
+        least = least.min(loud);
+        falls
+    })
+}
+
+/// See `Strand::falls_fast`.
+pub fn falls_fast(now: &Stretch, speed: f64) -> bool {
+    let block = (speed / 50.0) as usize + 8;
+    let loud: Vec<f32> = now.data.get(now.start..now.start + now.len).unwrap_or_default().chunks(block).map(|x| x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).collect();
+    let (top, most) = loud.iter().enumerate().fold((0, 0.0), |m, (i, l)| if *l > m.1 { (i, *l) } else { m });
+    loud.iter().skip(top + 1).take(12).any(|l| *l < most / 16.0)
 }
 
 #[cfg(test)]
