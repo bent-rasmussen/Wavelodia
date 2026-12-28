@@ -94,6 +94,30 @@ impl Glide {
 }
 
 /// Where to draw a knob whose value is `to`: right there when `held`, else on its way.
+/// Something that can be on or off, with what that means below its name. The whole of it can be pressed.
+pub fn setting(ui: &mut Ui, name: &str, what: &str, on: bool) -> Response {
+    const EDGE: f32 = 16.0;
+    let width = ui.available_width();
+    let p = ui.painter().clone();
+    let name = p.layout_no_wrap(name.into(), FontId::proportional(16.0), colour::text());
+    let what = p.layout(what.into(), FontId::proportional(13.0), colour::quiet(), width - EDGE * 2.0 - 58.0);
+    let (r, response) = ui.allocate_exact_size(vec2(width, name.size().y + what.size().y + 6.0 + EDGE * 2.0), Sense::click());
+    p.rect_filled(r, 8.0, colour::oklch(if response.hovered() { 0.265 } else { 0.245 }, 0.026, 270.0));
+    p.rect_stroke(r.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::line()));
+    let at = r.min + vec2(EDGE, EDGE);
+    let below = at + vec2(0.0, name.size().y + 6.0);
+    p.galley(at, name, colour::text());
+    p.galley(below, what, colour::quiet());
+    let slot = Rect::from_min_size(pos2(r.right() - EDGE - 42.0, r.top() + EDGE - 2.0), vec2(42.0, 23.0));
+    let t = ui.ctx().animate_bool_with_time(response.id, on, 0.12);
+    p.rect_filled(slot, 11.5, colour::well());
+    p.rect_filled(slot, 11.5, colour::accent().gamma_multiply(t));
+    p.rect_stroke(slot.shrink(0.5), 11.0, Stroke::new(1.0_f32, colour::line().gamma_multiply(1.0 - t)));
+    let knob = pos2(slot.left() + 11.5 + t * (slot.width() - 23.0), slot.center().y);
+    p.circle_filled(knob, 8.5, if on { colour::text() } else { colour::quiet() });
+    response.on_hover_cursor(eframe::egui::CursorIcon::PointingHand)
+}
+
 /// A small key with a letter, as on a mixing desk. `tight` is for where there is little room.
 pub fn key(ui: &Ui, c: Pos2, id: (&str, usize), letter: &str, lit: Option<Color32>, tight: bool) -> Response {
     let size = if tight { vec2(15.0, 13.0) } else { vec2(21.0, 17.0) };
@@ -313,15 +337,6 @@ pub fn choice(ui: &mut Ui, text: &str, hint: &str, weight: u8, on: bool, width: 
     }
     p.text(pos2(r.left() + 42.0, r.top() + 31.0), Align2::LEFT_CENTER, hint, FontId::proportional(12.0), colour::quiet());
     response.on_hover_cursor(CursorIcon::PointingHand)
-}
-
-/// Something to turn on or off by itself, whatever stands beside it.
-pub fn toggle(ui: &mut Ui, text: &str, on: bool, width: f32, height: f32) -> Response {
-    let (face, response) = plate(ui, false, width, height);
-    let p = ui.painter();
-    slot(p, pos2(face.left() + 18.0, face.center().y), on);
-    p.text(pos2(face.left() + 35.0, face.center().y + 1.5), Align2::LEFT_CENTER, text, FontId::proportional(14.0), if on { colour::text() } else { colour::quiet() });
-    response
 }
 
 /// The same without a plate of its own.

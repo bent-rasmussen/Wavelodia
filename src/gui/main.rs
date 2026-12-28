@@ -189,6 +189,8 @@ struct App {
     last_at: f64,
     /// Whether it goes on from there by itself.
     resume: bool,
+    /// Whether the old sound plays on until the new one is ready.
+    steady: bool,
     /// Whether the settings are open.
     settings: bool,
     /// The scale of the screen that the window's icons were made for.
@@ -315,6 +317,14 @@ mod failures {
 
 /// Something that lies over everything else, which goes on behind it. Tells whether it is to be closed.
 fn dialog(ctx: &egui::Context, name: &'static str, width: f32, inside: impl FnOnce(&mut Ui)) -> bool {
+    sheet(ctx, name, width, |ui| {
+        inside(ui);
+        widgets::button(ui, text::CLOSE, 110.0, 30.0).clicked()
+    })
+}
+
+/// The same with nothing in it yet. `inside` tells whether it is to be closed.
+fn sheet(ctx: &egui::Context, name: &'static str, width: f32, inside: impl FnOnce(&mut Ui) -> bool) -> bool {
     let screen = ctx.screen_rect();
     let area = egui::Area::new(name.into()).order(egui::Order::Foreground).fixed_pos(screen.min).constrain(false);
     let close = area.show(ctx, |ui| {
@@ -330,8 +340,7 @@ fn dialog(ctx: &egui::Context, name: &'static str, width: f32, inside: impl FnOn
         p.rect_filled(r, 10.0, colour::panel());
         let shown = ui.allocate_new_ui(egui::UiBuilder::new().max_rect(r.shrink2(vec2(30.0, 24.0))).layout(Layout::top_down(Align::Center)), |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            inside(ui);
-            widgets::button(ui, text::CLOSE, 110.0, 30.0).clicked()
+            inside(ui)
         });
         // As tall as it turned out, from the next picture on.
         let needed = shown.response.rect.height();
@@ -405,6 +414,7 @@ impl App {
             quiet: false,
             last_at: 0.0,
             resume: false,
+            steady: false,
             settings: false,
             #[cfg(windows)]
             scale: 0.0,
@@ -545,13 +555,13 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, list: self.side, resume: self.resume, remember: self.remembers, groups: self.groups }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, list: self.side, resume: self.resume, remember: self.remembers, steady: self.steady, groups: self.groups }
     }
 
     fn turn(&mut self, k: Knobs) {
         self.options = k.on(self.options);
         self.preset = k.place(&self.presets);
-        (self.mode, self.repeat, self.volume, self.finish, self.side, self.resume, self.remembers, self.groups) = (k.mode, k.repeat, k.volume, k.finish, k.list, k.resume, k.remember, k.groups);
+        (self.mode, self.repeat, self.volume, self.finish, self.side, self.resume, self.remembers, self.steady, self.groups) = (k.mode, k.repeat, k.volume, k.finish, k.list, k.resume, k.remember, k.steady, k.groups);
     }
 
     /// Writes down how the knobs stand, when no hand is on them any more.
@@ -802,7 +812,11 @@ impl App {
     /// The sound has been changed; go on from here with it.
     fn change(&self) {
         if let (Ok(l), Some(order)) = (&self.live, self.order(self.chosen())) {
-            l.change(order);
+            if self.steady {
+                l.go_over(order);
+            } else {
+                l.change(order);
+            }
         }
     }
 
@@ -1352,24 +1366,34 @@ impl App {
     }
 
     fn settings(&mut self, ctx: &egui::Context) {
-        const WIDTH: f32 = 340.0;
+        const WIDTH: f32 = 440.0;
         if !self.settings {
             return;
         }
-        self.settings = !dialog(ctx, "settings", WIDTH, |ui| {
-            ui.label(RichText::new(text::SETTINGS).size(18.0));
-            ui.add_space(16.0);
-            self.resume ^= widgets::toggle(ui, text::RESUME, self.resume, WIDTH, 32.0).clicked();
-            ui.add_space(8.0);
-            ui.label(RichText::new(text::RESUME_WHAT).size(13.0).color(colour::quiet()));
+        self.settings = !sheet(ctx, "settings", WIDTH, |ui| {
+            // From edge to edge, above and below what can be set.
+            let line = |ui: &Ui| ui.painter().hline(ui.max_rect().x_range().expand(29.0), ui.cursor().top(), Stroke::new(1.0_f32, colour::line()));
+            let (r, _) = ui.allocate_exact_size(vec2(WIDTH, 26.0), Sense::hover());
+            widgets::gear(ui.painter(), r.left_center() + vec2(12.0, 0.0), 11.0, colour::quiet());
+            ui.painter().text(r.left_center() + vec2(34.0, 1.5), Align2::LEFT_CENTER, text::SETTINGS, FontId::proportional(20.0), colour::text());
+            let cross = r.right_center() - vec2(8.0, 0.0);
+            let shut = ui.interact(Rect::from_center_size(cross, vec2(28.0, 28.0)), ui.id().with("cross"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            widgets::cross(ui.painter(), cross, 8.0, true, if shut.hovered() { colour::text() } else { colour::quiet() });
             ui.add_space(20.0);
-            if widgets::toggle(ui, text::REMEMBER, self.remembers, WIDTH, 32.0).clicked() {
+            line(ui);
+            ui.add_space(20.0);
+            self.resume ^= widgets::setting(ui, text::RESUME, text::RESUME_WHAT, self.resume).clicked();
+            ui.add_space(12.0);
+            self.steady ^= widgets::setting(ui, text::STEADY, text::STEADY_WHAT, self.steady).clicked();
+            ui.add_space(12.0);
+            if widgets::setting(ui, text::REMEMBER, text::REMEMBER_WHAT, self.remembers).clicked() {
                 self.remembers ^= true;
                 self.listening = None;
             }
-            ui.add_space(8.0);
-            ui.label(RichText::new(text::REMEMBER_WHAT).size(13.0).color(colour::quiet()));
             ui.add_space(20.0);
+            line(ui);
+            ui.add_space(18.0);
+            widgets::button(ui, text::CLOSE, 120.0, 34.0).clicked() || shut.clicked()
         });
     }
 
