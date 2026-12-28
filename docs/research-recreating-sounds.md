@@ -29,6 +29,31 @@ What that means for us:
 - **D-50 cannot, or only half.** Its attacks are short recordings that belong to Roland. The collector writes the same about sharing them.
 - **[The disk's own text](https://aminet.net/mods/inst/st-01.readme) says nothing about rights,** and only guesses who made it.
 
+### The sounds of ST-01 and our songs
+
+*Counted on 27 December 2026.* All 126 sounds of [the disk](https://aminet.net/mods/inst/st-01.readme) were held against 9431 samples in 502 songs: a piece of 1024 points near the beginning, wherever it fits in a sound of the disk, however loud, and at half and twice the rate as well. Alike by 0.99 or more, 68 samples in 45 songs come from it. Below that the finds are no longer sure, for sounds that are nearly pure tones fit much else. Two of those, FaeryTale and Nice, were left out for that reason.
+
+**Names do not tell.** In the ProTracker songs 17 of the finds have their old name and 35 have another, such as "sawsynth", "by barry leitch" or nothing at all. And of the 24 songs with a sample called "ST-01:" something, 11 have a sound of this disk.
+
+The number is how many of our songs have it:
+
+| What made it | How we know | Sounds |
+|---|---|---|
+| Yamaha with four FM operators | Compared by ear with the synth, [by the collector](https://www.polynominal.com/Commodore-Amiga/soundtracker-st01-original-synthesizer-source.html) | DigDug (2), HeavySynth (2), FunkBass, Heifer, Horns, Koto, MetalKeys, SixTease |
+| The same | Told in [a forum](https://remix64.com/community/viewtopic.php?t=5708), or only the name | MonoBass (1), Alien, DXBass, DxTom, Perco, PopBass, TheEgg |
+| Roland D-50 | Compared by ear with the synth, by the collector | Call (2), TineWave (1), Heaven, JahrMarkt2, Jetes, Mechanic1, NightMare, Pizza |
+| The same | Told in the forum | Outlaw (1), DigiHarp |
+| Casio CZ | The name | SineCZ |
+| Roland Juno | Told in the forum | Chink, Klickorgan, PingBells |
+| Korg, which one is disputed | The name | KorgBass, KorgBeau, KorgBow, KorgFilter, KorgString |
+| Strings, not known | | Strings2 (6), Strings3 (4), Strings8 (4), strings6 (3), Strings1 (1), Strings7 (1), Strings4, Strings5 |
+| Other tones, not known | | FunBass (3), SynBrass (3), Leader (2), Pulse (2), Shamus (2), AnalogString (1), Blast (1), Breath (1), DeepBass (1), Great (1), MonsterBass (1), PanFlute (1), RubberBass (1), SlapBass (1), SoftBass (1), Soundtrack (1), Squares (1), WowBass (1), Aligator, Asia, BigBow, Blubzing, Celeste, Cinema, Dangerous, Detune, DreamBells, EPiano, ExBells, FaeryTale, FilterBass, Gato, HallBrass, Hooman, JahrMarkt1, Licks, Magic, Marimba, Mechanic2, MuteClav, Nice, NoteMan, Organ, PolySynth, RichString, RingPiano, RoomBrass, Stabs, Steinway, Strange, Sweep, SynthPiano, SyntheBass, TechBass, Touch, TuneBass, Voices, WabberString |
+| Drums | | HiHat2 (4), Shaker (4), HiHat1 (2), PopSnare2 (2), BassDrum3 (1), Claps1 (1), Snare5 (1), BassDrum1, BassDrum2, BassDrum4, Claps2, Claves, CloseHiHat, Conga, CowBell, ElecTom, PopSnare1, PopSnare3, Smash1, Smash2, Snare1, Snare2, Snare3, Snare4, SynClaves, WoodBlock |
+
+- **What a synth can be calculated for** (FM and CZ) is in 5 of our songs, and what came from a D-50 in 4.
+- **The strings are used most,** in 17 songs, and nobody knows what made them. For them there is only [the way without a known synth](#d-held-tones-without-a-known-synth).
+- *What it does not say:* how it is in other people's songs. Ours are mostly from 1990 and later, and the disk is from 1987.
+
 ## A. Finding the same sample again
 
 Before anything is made anew: is there a better copy? 13 % of the samples in our songs share a piece with one in another song, and a checksum misses nearly half.

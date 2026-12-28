@@ -674,14 +674,14 @@ Songs in TFMX for the Atari ST were refused, because that machine has another so
 
 ### In which order
 
-On 27 December 2026 the ideas from [the research](research.md) and the list below were weighed together. What decided was how many of the sounds in 507 songs an idea would touch, and whether one could hear it. Nothing in this table is built.
+On 27 December 2026 the ideas from [the research](research.md) and the list below were weighed together. What decided was how many of the sounds in 507 songs an idea would touch, and whether one could hear it. Nothing in this table is in a release.
 
 | | What | Why there | Work | Risk |
 |---|---|---|---|---|
-| 1 | **Let sounds that were cut short ring out**, by [their own modes](research-recreating-sounds.md#b-drums-and-bells-modes) | Of 4188 samples that are struck and die away, 33 % stop before they have fallen 20 dB. Memory was dear | Medium | Some were cut on purpose, as a snare with a gate |
+| 1 | **Let sounds that were cut short ring out**, by [their own modes](research-recreating-sounds.md#b-drums-and-bells-modes) | Of 4188 samples that are struck and die away, 33 % stop before they have fallen 20 dB. Memory was dear. *Tried, see below: only a quarter of those are drums* | Medium | Some were cut on purpose, as a snare with a gate |
 | 2 | **Hiss that never repeats** in loops (point 8 below) | 1406 of 1861 long loops have steady hiss, and it comes round again every 0.7 s in the middle one. Less hiss takes the breath away with it; this would keep it | Medium | Small |
 | 3 | **The last loops that click**, with [Janssen's method](research-clicks-and-gaps.md) | 242 of 1959 long loops click, and 209 are mended today. The other 33 are in 27 songs | Small | Small |
-| 4 | **Make FM sounds again** (point 9 below) | The largest step for a sound if it works. But 66 of 319 MODs have samples named after the old disks, and 24 have one from ST-01. There may be more, for names were often written over | Large; a trial outside the program first | Large |
+| 4 | **Make FM sounds again** (point 9 below) | The largest step for a sound if it works. Of 319 MODs, 66 have samples named after a disk, and 98 have the sound of one, found by what is in it. ST-01 is in 45 of 502 songs, but its sounds from a known synth only in 8 | Large; a trial outside the program first | Large |
 | 5 | **Clipped peaks once more**, with [a method that keeps to what the clipping tells](research-clipping.md) | 14 % of samples, and loud recordings | Medium | The worst cases stopped it last time |
 | 6 | **Recordings taken apart** into drums, bass and the rest | For recordings only. [The first step](research-source-separation.md#a-trial-that-costs-almost-nothing) needs no AI and tells whether it is worth more | Small first step, then large | The licence of the model |
 | 7 | **Holes in MP3 at low rates** | Only at about 64 kbit/s | Medium | Small |
@@ -698,6 +698,19 @@ How 1 and 2 sound cannot be told by numbers. They need a blind test, with the so
 | Mean of three windows and the box | +0.01 | +0.09 | +0.30 |
 
 For sounds a quarter as loud the middle values are 0.05, 0.13 and 0.13 dB. Among 8073 samples of 8 bits in our songs the noise from rounding lies 42 dB below the sound in the middle one, and only 2 % have less than 30 dB. The box could be used for the 62 % that use nearly all numbers. So the longer window should not be built, and the other two only if that code is opened for something else. What makes an old sample sound old is its low rate, the hiss it was recorded with, its short loop and its cut tail, and that is where 1 and 2 are.
+
+**Tails for hits that were cut short** (`src/engine/tail.rs`). *Tried on the same day, off, waits for a blind test.*
+
+- **How.** A model tells how each point at the end of the sample follows from those before it (Burg's method, up to 160 points at 11 kHz). It is left to run by itself, with as much hiss as the model could not foretell. So tones go on as tones without a seam, and hiss as hiss of the same colour. The modes of the research were not needed: this finds them all at once.
+- **How fast it falls is the hard part.** 415 whole hits were cut where a memory might have run out. How fast they fell before the cut says little about how fast they fell after it (correlation 0.23-0.34), and nothing is won by doing it band by band. The best guess is still off by a factor of 2.5 either way. The tail is therefore made a little shorter than the guess.
+- **With a known answer:** the level of the tail, in blocks of 20 ms and four bands, is 9 dB off in the middle hit, against 20 dB for the silence of today. In the worst 5 % it is 17 dB off, against 29.
+- **Which ones.** Only sounds that do nothing but fall, by 12 dB within a quarter of a second, and are 8-35 dB down where they stop. That is 1028 of 3909, and only 303 of them stop above −20 dB. Chords, speech and beats are left alone; they were most of the 33 %.
+- **In songs.** Of 60 songs, 30 do not change. In the middle one of the others the tails are 42 dB below the song, and in a quarter of them louder than −30 dB. No band gets louder by more than 0.1 dB.
+
+**Which songs have the old disks in them.** All samples of 319 MODs were held against 651 that are named after a disk, by the first 1024 points, wherever they begin and however loud they are. Alike by more than 0.98: 824 samples in 98 songs. Of these, 112 in 38 songs are called something else, such as "bass" or "rip it for your".
+
+- A name that begins with "ST-01:" says little. Composers called their own disks so too, and most of the 120 such names are not on the first disk. So the disk itself was held against all songs: its sounds are in 45 of 502, and two of three have another name there. [The list](research-recreating-sounds.md#the-sounds-of-st-01-and-our-songs) says which.
+- [One collector](https://www.polynominal.com/Commodore-Amiga/soundtracker-st01-original-synthesizer-source.html) has recorded 16 sounds of the first disk from the synths themselves: eight from a Roland D-50 and eight from Yamaha's family of the DX21. The maker of the disk has said in an interview that he sampled his DX21. Four of the 16 are in seven of our songs.
 
 ### To be tried
 
