@@ -20,6 +20,8 @@ pub struct Blend {
 pub struct Warp {
     /// How long that part is.
     pub part: f32,
+    /// The same as the Amiga had it, in bytes.
+    pub bytes: u16,
     /// How much of the plain waveform is heard along with it.
     pub plain: f32,
     /// Whether the rest is filled with more of the same, or holds the last value.
@@ -42,6 +44,8 @@ pub struct Mix {
     pub with: With,
     /// How far ahead the other one is, in cycles.
     pub shift: f32,
+    /// The same as the Amiga had it, in bytes.
+    pub bytes: u16,
     pub gain: f32,
     /// How many times each point went over the top and came back in at the bottom.
     pub wraps: Wave,
@@ -103,22 +107,31 @@ pub fn warp(x: &Wave, part: usize, n: usize, kind: u16, fill: bool) -> Wave {
             _ => w,
         }) as i8
     };
+    for (i, &from) in places(part, n, kind % 2 == 1, fill)[..n].iter().enumerate() {
+        out[i] = add(i, x[usize::from(from)]);
+    }
+    out
+}
+
+/// Which of the points each of them becomes, for a `part` that is less than all of them.
+pub fn places(part: usize, n: usize, drift: bool, fill: bool) -> [u8; 256] {
+    let mut out = [0; 256];
     // The Amiga reads its places from a table with a row for every length.
     let (mut row, mut k) = (part, 0);
     let mut last = 0;
-    for i in 0..n {
+    for (i, out) in out[..n].iter_mut().enumerate() {
         if i < part || fill {
-            last = x[((k + 1) * n / row).clamp(1, n) - 1];
+            last = ((k + 1) * n / row).clamp(1, n) - 1;
             k += 1;
             if k == row {
                 (row, k) = (row + 1, 0);
             }
             // Two of its loops go back to the start of the row only once, and then read on into the next.
-            if (i + 1) % part == 0 && (i + 1 == part || kind == 0 || kind == 2) {
+            if (i + 1) % part == 0 && (i + 1 == part || !drift) {
                 (row, k) = (part, 0);
             }
         }
-        out[i] = add(i, last);
+        *out = last as u8;
     }
     out
 }

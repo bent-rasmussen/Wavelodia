@@ -63,11 +63,10 @@ struct Voice {
 }
 
 const FRESH: u8 = 0xff;
-/// Patterns and sounds are always in the same places.
-const SOUNDS: usize = 0x600;
 
 pub(super) struct Player {
     data: Vec<u8>,
+    sounds: usize,
     voices: [Voice; 4],
     tracks: Tracks,
     fade: Fade,
@@ -97,6 +96,7 @@ impl Player {
         };
         let mut p = Self {
             data: song.data.clone(),
+            sounds: song.sounds,
             voices: [Voice { repeat: FRESH, ..Voice::default() }; 4],
             tracks: Tracks::new(song, tune, speed).fresh(FRESH),
             fade: Fade::default(),
@@ -290,7 +290,7 @@ impl Player {
     }
 
     fn sound(&self, number: u8) -> usize {
-        long(&self.data, SOUNDS + 4 * usize::from(number)) as usize
+        long(&self.data, self.sounds + 4 * usize::from(number)) as usize
     }
 
     fn note(&mut self, [a, b, c, d]: [u8; 4]) {

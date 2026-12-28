@@ -721,7 +721,9 @@ fn the_chip_gets_the_same_numbers() {
 #[test]
 fn damaged_songs_never_stop_the_program() {
     std::thread::scope(|t| for name in ["torture2.ahx", "torture1.aon", "torture8.aon", "torture1.ml", "torture8.ml", "torture1.fc", "torture1.smod", "torture1.tfx", "torture4.tfx", "torture7.tfx", "torture9.tfx", "torture1.mod", "torture4.mod", "torture1.it", "torture3.it", "torture4.it", "torture1.xm", "torture3.xm", "eight.mod", "torture1.s3m", "torture3.s3m", "torture4.s3m"] {
-        t.spawn(move || {
+        // The name says which song it was if one stops.
+        let all = std::thread::Builder::new().name(name.into());
+        all.spawn_scoped(t, move || {
             let mut seed = 7u32;
             let mut random = move |below: usize| {
                 seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -750,6 +752,6 @@ fn damaged_songs_never_stop_the_program() {
                 }
             }
             assert!(played > 25, "only {played} of {name} still loaded");
-        });
+        }).unwrap();
     });
 }

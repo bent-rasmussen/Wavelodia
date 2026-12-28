@@ -446,7 +446,7 @@ long enough, does this loop click, was this drum cut short.
 
 - **What a song is made of** (`src/engine/sounds.rs`), for the display and the filter. The notes are gone through without making any sound, each tune by itself.
   - *How high the samples sound* is where 98 % of the sound lies below, when an octave higher counts for twice as much, at the pitch they are played at in this song. Measuring down from the strongest band instead gave 20 kHz for nearly all of 37 songs, for there is always a little hiss. How fast samples are read would be easier to say, but 85 kHz tells a listener nothing.
-  - *How much of a chiptune it is.* The size of the file does not tell: some chiptunes carry long names and many patterns, and many synthesizer songs are tiny and sound like nothing a chip could do. So it is what one hears that counts: how much of the time is filled by waveforms that go round as a tone, whether a synthesizer or a very short sample makes them, with drums and other sounds that are over by themselves counted half. A synthesizer can do more than a chip, so there it takes fast arpeggios too. Of 620 songs 81 were chiptunes, 54 had some of it and the others none; few were near the bounds. *It is a guess about a style, and will be wrong now and then.*
+  - *How much of a chiptune it is.* The size of the file does not tell, for many synthesizer songs are small and sound like nothing a chip could do. So it is what one hears that counts: how much of the time is filled by waveforms that go round as a tone, whether a synthesizer or a very short sample makes them, with drums and other sounds that are over by themselves counted half. A synthesizer can do more than a chip, so there it takes fast arpeggios too. Of 620 songs 81 were chiptunes, 54 had some of it and the others none; few were near the bounds. *It is a guess about a style, and will be wrong now and then.*
 
 ## 7. Recordings
 
@@ -574,7 +574,7 @@ In TFMX every sound is a small program that can wait for the chip, move a loop a
 The line depends on how fast the processor is. The player waits for the beam to change line, and when it begins to wait right around a change, a few clocks decide which line it will be. Measured on whole voices that gives −10 to −30 dB, even though the sound is the same.
 
 - **Where the speed comes from.** A tick is 5 × (the number in the timer + 1) clocks, and the timer can be changed in the middle of the song.
-- **7 voices.** Three voices are the chip's own, and four are mixed together into the chip's last voice at 24 kHz. The mixer also sets the speed: a tick lasts as long as a piece of sound lasts. The four voices are heard two ticks later than the others. Original does the same. Clean and Enhanced play all seven at once and without the mixer.
+- **7 voices.** Three voices are the chip's own, and four are mixed together into the chip's last voice at 24 kHz. The mixer also sets the speed: a tick lasts as long as a piece of sound lasts. The four voices are heard two ticks later than the others, in all modes. Clean and Enhanced play them without the mixer.
 - **Sounds that begin without a pitch.** In "danger freak" one voice was off by a single word. It begins before it has been given a pitch, and the chip then uses the one that was there.
 - **The emulator is not an Amiga.** The chip looks up what to go on with when it fetches the last word of a sound. The emulated one only does so at the next word. In the mixer with 7 voices it therefore loses the race in about 5 % of all pieces and repeats the old one. Original follows the real chip. For the comparison ours can do as the emulated one does, and then they agree.
 
@@ -586,6 +586,7 @@ Found on the way:
 - Clean was slower than the music in one song, `apidya (level 3)`. Its sounds change shape at every tick, and for each shape jumps were looked for at every single place. Shapes that are only there for a moment may now jump in one place: where the end meets the beginning. On a sawtooth with one overtone the result is just as exact, and 20 seconds take 2 seconds instead of 34.
 - `mdat.hanse-ascon` contains no sounds and cannot be played by anybody.
 - TFMX for the Atari ST has a different sound chip and is not included.
+- **Games that had a player of their own.** Such differences are listed by [libtfmxaudiodecoder](https://github.com/mschwendt/libtfmxaudiodecoder), and its list was held against ours on 28 December 2026. Three songs were wrong here, because UADE has only one player for all of them. In `softwaremanager-titel2` three tracks were silent, and in `bifi2-ongame` one: the file says that the composer had turned them off, and the games did not look. In `x-out (loader)` the vibrato was a fifth of what it should be. *Tests:* `tracks_are_silent_only_where_they_were`, `an_old_song_may_have_its_tables_elsewhere`. Not followed, since we cannot check them: Danger Freak leaves out the detuning of 13 notes, and in Turrican II the volume and pitch move before the sounds in each tick and not after.
 
 **ProTracker: the right answer makes mistakes too**
 
@@ -708,6 +709,36 @@ What we learned:
 - **Clicks.** Changes of volume glide over 1.3 ms, and a note that is interrupted by a new one fades out in the same time.
 - **Energy in 24 bands** against Original in a song with both samples and synthesizer: 0.26 dB difference as the median of all measurements.
 
+### Every voice by itself
+
+On 28 December 2026 every voice in Clean was held against the same voice in Original, twelve times a second and in twelve bands from 60 Hz to 15 kHz: 97,000 pieces of 127 songs for the Amiga, 2,539 kinds of voice in all MusicLine songs, and 1,760 samples from MODs one by one. Whatever was more than 3 dB off was either mended or explained.
+
+**What was wrong, and is mended:**
+
+- **The second octave of new treble was too weak.** The new top of a sample is made by moving its own treble up in steps. From the second step on, the pieces were a fraction of a cycle apart, and where they overlapped they took each other away: by 3-5 dB in the middle sample and 11 dB in the worst. Voices in MODs that lacked more than 3 dB at 8 kHz went from 9.6 to 1.1 %, and at 11 kHz from 15.1 to 1.0 %. This was so in 0.6.0 too. *Test:* `every_octave_of_new_treble_is_as_strong_as_the_amiga_had_it`.
+- **Short waveforms lacked 2-4 dB at the top of what their points can hold.** Points cannot tell an overtone just below half their number from its mirror image just above, so the most likely curve shares between the two. Now no overtone is weaker than the held points had it, less what may be rounding. *Test:* `no_overtone_is_weaker_than_held_points_had_it`.
+- **MusicLine's filters, mixing and resonance** were worked out on curves only. Now they are worked out on the points as well, as the Amiga did, but without its rounding, and the curve gets that strength. Kinds of voice that were more than 3 dB off went from 64 to 1. *Test:* `shaped_waves_have_the_overtones_of_the_bytes`.
+- **AHX waves through its own filter** likewise. *Test:* `filtered_waves_are_as_strong_as_their_points`.
+- **Four of the seven voices in TFMX came 32-53 ms too early.** The player adds them up itself and they are heard two ticks later. Original did that, and Clean and Enhanced did not. *Test:* `voices_that_the_player_adds_up_come_when_they_did`.
+- **Short hits in TFMX were cut off.** A drum may be a piece of hiss of 256 points that goes round until the next sound is told, and then goes on to the end of its round. We played it once and moved on, 10 ms too soon. A loop now finishes its round as well. *Tests:* `a_short_sound_goes_round_until_it_is_told_otherwise`, `a_loop_finishes_its_round_before_the_next_sound`.
+
+**What is different and is meant to be:**
+
+- **Tones that are not in tune.** Around the rate of a sample, the Amiga has a mirror image of its bass. For one note it is moved to the nearest overtones. For a chord or a sound between two notes there are none, so it is left out (`422 culture shock`, `242 the real at&t mix`).
+- **Art of Noise with four voices starts its notes a third of a tick late,** 7 ms, and changes loops a third after that. Clean starts them on the tick, all alike.
+- **Samples in PC songs are 5-7 dB brighter near their own top,** and cymbals live there. The lines that the Ultrasound and FastTracker draw between the points take that away, 7.8 dB at the very top. Clean plays the sample as it is.
+- **Steps in volume** once a tick make noise that Clean has not, 3-7 dB at 4-8 kHz in MusicLine songs with straight fades. The same goes for the rounding of mixers with eight voices.
+- **Very loud feedback in MusicLine** goes round past the largest number and becomes a noise generator. There ours is a noise of the same kind, and not the same.
+
+**Each enhancement by itself,** on and off in 54 songs of all formats, 45 seconds of each. Eleven of them make no click. Rebuilt synths did, in five songs for a PC, and four things were wrong with how it plays a note:
+
+- **It let go of the key too late.** Those songs have 32 silent points after each sample. They were taken for a part of the note, so it was cut off and then came back: a step of 0.27 of full scale in `he has no face`. *Test:* `a_synthesizer_lets_go_where_the_sound_ends`.
+- **It rang on with the wrong colour.** Where the sample stops, the stop itself was measured as overtones, and came again with every turn for as long as the note rang (`stars on earth`, 635 clicks in 45 seconds). *Test:* `the_step_at_the_end_does_not_ring_on`.
+- **A soft note began with a step,** 12 times as sudden as the sample does. *Test:* `it_begins_as_the_sample_did`.
+- **Strokes were heard twice.** In a note that goes slower or faster than the sample, the hiss of a stroke stayed where it was, and the tone did not. *Test:* `strokes_come_with_their_tone`.
+
+What is left is meant to be: a strong note is brighter than a soft one, and where a sample has a click of its own (`ssi-intro`), it comes when the note gets there. After that, no enhancement moved the loudness by more than 0.6 dB except Balance, whose job it is, and Rebuilt synths.
+
 **Where we deliberately do not follow the right answer**
 
 - **The volume in Art of Noise.** UADE's player for 4 voices has zeros in two places in a table that is whole in the one for 8. We follow the whole one.
@@ -809,6 +840,15 @@ The first seven were found on 26 December 2026, and all of them are to be tried,
 11. **The old top for rebuilt synths.** The user's idea. A sample has treble above its own top that comes from the old player's steps, and a synthesizer has not, so a rebuilt bass sounds a little less open than the song did. It could be given as much treble as the sample had, without the noise. That is truer to how the song sounded then. *Open:* a choice below the switch, or always so. To be heard both ways.
 12. **Better filters for the synths of MusicLine and AHX.** What did the slow computers make them do without? MusicLine shapes each waveform once a tick, about 50 times in a second, and the filter of AHX is a very simple sum. The 8 bits, the few points and the steps in sweeps are gone in Enhanced already. What is left is how the synths are built: a filter that runs all the time instead of being worked out for each tick, for one. *Risk:* the composer wrote for the sound of the simple one, so this needs a switch of its own.
 13. **Many more sounds for the synthesizer,** and not only from FM. *Built for all that have a clear tone,* see "Every sample with a clear tone" above. What is still open is to find what made them, so that the noise goes too: see [research-recreating-sounds.md](research-recreating-sounds.md#not-the-same-but-freer).
+
+From reading the formats and the players once more, on 28 December 2026. None of them is built:
+
+14. **Soundtracker modules with 15 samples.** The first MODs from 1987-88 have nothing that says what they are, so they must be told by whether everything in them makes sense. Their speed and their slides mean different things from version to version. Not an improvement of the sound, but many well-known songs.
+15. **Drums that never repeat in the synthesizers.** AHX, TFMX and MusicLine make drums of a short piece of hiss that goes round, and one hears it as a pitch. Longer hiss of the same colour would take that away. The same for the hiss in loops (point 8). *Risk:* some use the pitch.
+16. **Sweeps and slides without steps.** The volume glides already. Filters, pulse widths and pitch slides still move 50 times a second in some of the formats, as they did then. Drawn as lines through the same places they would not buzz. Needs one more tick of looking ahead.
+17. **An arpeggio as a chord.** Fast arpeggios stood in for chords in four voices. Each of the three notes could ring on a little when the next one comes. *Risk:* the buzz is what many love, so it must be a switch that is off.
+18. **As soft as the old cards.** Clean plays the samples of PC songs brighter near their top than FastTracker 2 and the Ultrasound did (see part 8). A switch could give the old softness back for those who find the cymbals sharp.
+19. **More formats.** [formats.md](formats.md) has the list. SidMon 2, Sonic Arranger and PreTracker make their sounds themselves and would gain most.
 
 ### Others
 

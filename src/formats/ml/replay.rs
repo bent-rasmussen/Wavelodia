@@ -131,8 +131,8 @@ struct Counter {
     saved: u16,
     /// What the last tick got.
     last: Option<u16>,
-    /// Whether this tick got something else.
-    moves: bool,
+    /// How much more or less this tick got.
+    moves: u16,
     /// How far each note moves it, when it moves by the note.
     rate: i8,
     /// Which instrument set it going.
@@ -209,7 +209,7 @@ impl Counter {
             if one_way { self.round() } else { self.advance() }
         }
         let now = self.saved;
-        self.moves = self.last.replace(now).is_some_and(|l| l != now);
+        self.moves = self.last.replace(now).map_or(0, |l| l.abs_diff(now));
         if step {
             if self.delay != 0 {
                 self.delay -= 1;
@@ -1482,7 +1482,7 @@ impl<'a> Replayer<'a> {
                 if part < n && part > 0 {
                     let plain = [0.0, 0.25, 0.5, 0.75][usize::from(c.phase_kind) % 4];
                     let drift = if c.phase_kind % 2 == 1 { 1.0 / n as f32 } else { 0.0 };
-                    made.warp = Some(Warp { part: glided(v, part, n, c.phase.moves, 0.5), plain, fill, drift });
+                    made.warp = Some(Warp { part: glided(v, part, n, c.phase.moves, 0.5), bytes: part as u16, plain, fill, drift });
                 }
             }
             if c.effects2 & MIX != 0 {
@@ -1499,7 +1499,7 @@ impl<'a> Replayer<'a> {
                 let c = &mut self.channels[i];
                 let wraps = shape::mix(&x, source.as_ref(), &mut c.mixed, shift, n, loud);
                 x = c.mixed;
-                made.mix = Some(Mix { with, shift: glided(v, shift, n, c.mix.moves, -0.5), gain: if loud { 1.0 } else { 0.5 }, wraps });
+                made.mix = Some(Mix { with, shift: glided(v, shift, n, c.mix.moves, -0.5), bytes: shift as u16, gain: if loud { 1.0 } else { 0.5 }, wraps });
             }
             let c = &mut self.channels[i];
             if c.effects2 & RESONANCE != 0 {
@@ -1662,10 +1662,11 @@ fn arp_restart(c: &mut Channel) {
 }
 
 /// Where in the waveform a sweep at `v` of 512 is. The Amiga rounds to whole bytes, always the
-/// same way, by half a byte `off` on average. A sweep that stands still is as the Amiga has it;
-/// one that moves glides, along the middle of the Amiga's steps.
-fn glided(v: u16, byte: usize, n: usize, moves: bool, off: f32) -> f32 {
-    if moves { (f32::from(v) / 512.0 + off / n as f32).clamp(0.0, 1.0) } else { byte as f32 / n as f32 }
+/// same way, by half a byte `off` on average. A sweep that stands still or moves by whole bytes is
+/// as the Amiga has it; any other glides, along the middle of the Amiga's steps.
+fn glided(v: u16, byte: usize, n: usize, moves: u16, off: f32) -> f32 {
+    let whole = usize::from(moves) * n % 512 == 0;
+    if whole { byte as f32 / n as f32 } else { (f32::from(v) / 512.0 + off / n as f32).clamp(0.0, 1.0) }
 }
 
 fn wave_places(c: &mut Channel, words: u16, start: Place) {

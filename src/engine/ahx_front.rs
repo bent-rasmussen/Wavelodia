@@ -2,7 +2,12 @@
 //!
 //! The filter is AHX's own: same recursion, same clipping, same four passes from
 //! rest. It just runs on thousands of points in floating point.
+//!
+//! On so few points as AHX had it does something else, though, the more the higher it is set. And of a pulse AHX took only
+//! every second to thirty-second point after that, so that what was left of an edge became as many times longer. So the
+//! overtones that the points can hold are as strong as they were there.
 use super::cycle::{Cycles, FINE, Table};
+use super::dsp::{from_spectrum, spectrum};
 use super::front::{Action, Front, Note, Place, Regs, Sound, Stretch};
 use super::{Grade, Mode, PAULA_HZ};
 use crate::formats::ahx::waves::{NOISE_LEN, VOICE_LEN, Waves, noise};
@@ -54,7 +59,24 @@ fn draw(w: &WaveSel) -> Vec<f64> {
         })
         .collect();
     // AHX filters pulses at 128 samples and thins them out afterwards.
-    filtered(&x, w.filter, if w.shape == Shape::Square { 128.0 } else { cycle_len(w) })
+    let square = w.shape == Shape::Square;
+    let y = filtered(&x, w.filter, if square { 128.0 } else { cycle_len(w) });
+    if w.filter == 32 || w.shape == Shape::Noise {
+        return y;
+    }
+    let len = 4usize << w.wavelength;
+    let points = if square { 128 } else { len };
+    let own: Vec<f64> = (0..points).map(|n| match w.shape {
+        Shape::Square => if n + 2 * (usize::from(w.duty) + 1) < 128 { -1.0 } else { 1.0 },
+        Shape::Sawtooth => 2.0 * n as f64 / (len - 1) as f64 - 1.0,
+        // From nought, as the points are.
+        _ => 1.0 - 4.0 * ((n as f64 / len as f64 + 0.25).fract() - 0.5).abs(),
+    }).collect();
+    let own = filtered(&own, w.filter, points as f64);
+    let held = spectrum(&(0..FINE).map(|n| own[n * len / FINE * (points / len)]).collect::<Vec<_>>());
+    let mut all = spectrum(&y);
+    all[1..len / 2].copy_from_slice(&held[1..len / 2]);
+    from_spectrum(&all).into_iter().map(|v| v / FINE as f64).collect()
 }
 
 pub fn table(cycles: &mut Cycles<WaveSel>, w: &WaveSel, hz: f64) -> Table {
@@ -166,6 +188,25 @@ mod tests {
         for (phase, want) in [(0.0, 0.0), (0.25, 1.0), (0.5, 0.0), (0.75, -1.0), (0.125, 0.5)] {
             // The tip lies between two of the 128 points, so nobody ever heard all of it.
             assert!((read(&t, phase) - want).abs() < 0.015, "{phase}: {}", read(&t, phase));
+        }
+    }
+
+    /// They were up to 11 dB weaker with the filter set high.
+    #[test]
+    fn filtered_waves_are_as_strong_as_their_points() {
+        let waves = Waves::new();
+        for shape in [Shape::Triangle, Shape::Sawtooth, Shape::Square] {
+            for (wavelength, filter, duty) in (2..6).flat_map(|w| [1, 8, 24, 31, 33, 45, 63].into_iter().flat_map(move |f| [3, 31].map(|d| (w, f, d)))) {
+                let w = WaveSel { shape, wavelength, filter, duty, noise_at: 0 };
+                let (mut played, len) = ([0i8; VOICE_LEN], 4usize << wavelength);
+                waves.fill(&w, &mut played);
+                let held: Vec<f64> = (0..FINE).map(|n| f64::from(played[n * len / FINE]) / 128.0).collect();
+                let strong = |x: &[f64]| 10.0 * spectrum(x)[1..len / 2].iter().map(|v| v.0 * v.0 + v.1 * v.1).sum::<f64>().log10();
+                let (was, is) = (strong(&held), strong(&draw(&w)));
+                // Hardly anything is left of the shortest ones, and that is rounded to whole steps.
+                let loud = 20.0 * f64::from(played[..len].iter().map(|v| v.unsigned_abs()).max().unwrap_or(0)).log10();
+                assert!(loud < 20.0 || (was - is).abs() < 0.8, "{w:?}: {is:.1} for {was:.1} dB");
+            }
         }
     }
 

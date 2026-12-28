@@ -10,7 +10,7 @@ mod tables;
 
 pub use load::{LoadError, OCTAVES, Song};
 pub use replay::{Loop, Replayer, Segment, Trigger, Voice};
-pub use shape::{Blend, Filter, Mix, Shape, Warp, Wave, With};
+pub use shape::{Blend, Filter, Mix, Shape, Warp, Wave, With, places};
 
 #[cfg(test)]
 mod fuzz;

@@ -10,7 +10,7 @@
 //!   The top is as strong as the one the old players gave it by accident; see `Top`.
 //!   For `Clean` the sample keeps its hiss as well.
 use super::cycle::FINE;
-use super::dsp::{fft, windowed_sinc};
+use super::dsp::{fft, from_spectrum, windowed_sinc};
 use super::front::Stretch;
 use super::hiss;
 use super::instead::Synth;
@@ -58,7 +58,7 @@ pub fn redraw(x: &[f32]) -> Vec<f64> {
 }
 
 /// How much finer the restored sample is than the original.
-pub const UP: usize = 4;
+pub const UP: usize = 8;
 /// About how many points per second the samples of the Amiga have.
 const AMIGA: f64 = 11_000.0;
 const N: usize = 512;
@@ -92,9 +92,13 @@ impl Sample {
 
     /// With somebody who can play notes of its own with it, if its pitch is clear. `x` and `looped` are what it was made
     /// from, `up` times finer.
-    fn played(mut self, x: &[f32], looped: Option<&[f32]>, up: usize) -> Self {
+    fn played(mut self, x: &[f32], looped: Option<&[f32]>, Care { bits, up, .. }: Care) -> Self {
+        // The key is let go where the sound ends, and not after the silence that may follow it. Taken for a part of the
+        // note, the silence would cut it off, and then it would come back.
+        let heard = x.iter().rposition(|v| v.abs() > 3.0 / (bits as f32).exp2()).map_or(0, |i| i + 1);
+        let own = if looped.is_none() { &x[..heard] } else { x };
         // A hit that was made longer is no such sound.
-        let who = |s: &Self| Some(s).filter(|s| s.first == x.len() * up).and_then(|s| Synth::of(x, looped, &s.data, up)).map(Arc::new);
+        let who = |s: &Self| Some(s).filter(|s| s.first == x.len() * up).and_then(|s| Synth::of(own, looped, &s.data, up)).map(Arc::new);
         self.synth = who(&self);
         if let Some(m) = self.mended.as_mut().and_then(Arc::get_mut) {
             m.synth = who(m);
@@ -191,13 +195,21 @@ impl Top {
         }
     }
 
-    /// How much weaker the image is than what it is an image of, for places between 0 and the top of the sample and
-    /// above it. This is against a sample that lost nothing below its top, while the old players lost a little there too.
-    fn image(self, below: f64, above: f64) -> f64 {
-        match self {
-            Self::Steps | Self::Heard(_) | Self::Held => below / above,
-            Self::Lines | Self::Drawn(_) => (below / above).powi(2),
-        }
+    /// How much weaker the image is at each of so many places than what it is an image of.
+    ///
+    /// The old players lost a little below the top of the sample as well, and here that is still there. The first image goes
+    /// on from it, or there would be a step between them. All further ones are as strong as they were.
+    fn images(self, places: usize) -> Vec<f64> {
+        (0..places).map(|k| {
+            let around = k % N;
+            let below = around.min(N - around) as f64;
+            let lost = if k > N && below > 0.0 { (PI * below / N as f64).sin() / (PI * below / N as f64) } else { 1.0 };
+            let held = if k < HALF { 1.0 } else { below / k as f64 * lost };
+            match self {
+                Self::Steps | Self::Heard(_) | Self::Held => held,
+                Self::Lines | Self::Drawn(_) => held * held,
+            }
+        }).collect()
     }
 }
 
@@ -232,7 +244,7 @@ pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
         return restored(x, looped, care);
     }
     let Some(found) = rebuilt::find(x) else {
-        return restored(x, looped, care).played(x, looped, care.up);
+        return restored(x, looped, care).played(x, looped, care);
     };
     let (new, turn) = found.instead(x, looped);
     let over = |s: &Sample| {
@@ -246,7 +258,7 @@ pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
     // A loop is the composer's own work, and the numbers know nothing of it.
     match found.synth(x, care.up).filter(|_| looped.is_none()) {
         Some(synth) => Sample { synth: Some(Arc::new(Synth::numbers(synth, care.up))), ..all },
-        None => all.played(x, looped, care.up),
+        None => all.played(x, looped, care),
     }
 }
 
@@ -280,8 +292,9 @@ fn as_it_is(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
     let up = care.up;
     let Some(l) = looped.filter(|l| !l.is_empty()) else {
         let longer = Some(x).filter(|_| care.top.more().tail).and_then(|x| tail::after(x, care.rate)).map(|(n, tail)| [&x[..n], &tail].concat());
-        let x = longer.as_deref().unwrap_or(x);
-        return Sample { data: enhance(x, care).into(), first: x.len() * up, looped: None, mended: None, synth: None };
+        let all = longer.as_deref().unwrap_or(x);
+        // The tone is that of the sample itself, or a tail would change what comes before it.
+        return Sample { data: enhance(all, None, pitch(x), care).into(), first: all.len() * up, looped: None, mended: None, synth: None };
     };
     let calm = Some(l).filter(|_| care.top.more().calm).and_then(|l| hiss::listen(l, up)).filter(|h| h.bothers()).map(|h| h.less(x, l));
     let (x, l) = calm.as_ref().map_or((x, l), |(x, l)| (x, l));
@@ -292,7 +305,7 @@ fn as_it_is(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
     for _ in 0..lead + body + lead {
         long.extend_from_slice(l);
     }
-    let mut y = enhance(&long, care);
+    let mut y = enhance(&long, Some((x.len(), l.len())), pitch(if x.len() < 400 { &long } else { x }), care);
     let start = (x.len() + lead * l.len()) * up;
     let len = body * l.len() * up;
     // The end of the loop runs into what came before its start.
@@ -372,6 +385,11 @@ pub fn smooth(x: &[f32]) -> Vec<f32> {
     (0..x.len() * UP).map(|k| kernels[k % UP].iter().zip(&around[k / UP..]).map(|(a, b)| a * b).sum::<f64>() as f32).collect()
 }
 
+/// What a recording has more of when it is made better than when it is only made `smooth`.
+pub fn above(x: &[f32], top: Top) -> Vec<f32> {
+    enhance(x, None, pitch(x), Care::amiga(top)).iter().zip(smooth(x)).map(|(a, b)| a - b).collect()
+}
+
 /// How often the sample repeats itself, in cycles per point; `None` for noise.
 pub fn pitch(x: &[f32]) -> Option<f64> {
     const M: usize = 4096;
@@ -416,14 +434,29 @@ pub fn pitch(x: &[f32]) -> Option<f64> {
     Some(1.0 / period)
 }
 
-fn enhance(x: &[f32], Care { bits, up, top: kind, .. }: Care) -> Vec<f32> {
+/// How high the tone of a loop is, in cycles per point. However short it is, and whatever is in it, it is a tone once it goes
+/// round, and that has a whole number of turns in each round.
+fn pitch_of_loop(rounds: &[f32], len: usize) -> Option<f64> {
+    let much = &rounds[..rounds.len().min(len.max(2048 + 1000))];
+    let turns = pitch(much)? * len as f64;
+    let whole = turns.round().max(1.0);
+    Some(if (turns - whole).abs() < 0.1 { whole / len as f64 } else { turns / len as f64 })
+}
+
+/// `round` is where a loop begins, and how long it is. It goes round in `x` often enough for this. `tone` is the pitch of
+/// what comes before it, which may be something else than what goes round after that.
+fn enhance(x: &[f32], round: Option<(usize, usize)>, tone: Option<f64>, Care { bits, up, top: kind, .. }: Care) -> Vec<f32> {
     let window: Vec<f64> = (0..N).map(|i| (PI * (i as f64 + 0.5) / N as f64).sin().powi(2)).collect();
     // Rounding noise: a twelfth of a step squared, over the window.
     let noise = (2.0 / f64::from(bits).exp2()).powi(2) / 12.0 * window.iter().map(|w| w * w).sum::<f64>();
     // Grow the top in whole harmonics, or it would clash with the note.
     let quarter = (HALF / 2) as f64;
-    let shift = pitch(x).map(|p| p * N as f64).map_or(quarter, |f0| if f0 < quarter { (quarter / f0).round() * f0 } else { quarter });
-    let whole = shift.round() as usize;
+    let grown = |tone: Option<f64>| {
+        let tone = tone.map(|p| p * N as f64);
+        (tone, tone.map_or(quarter, |f0| if f0 < quarter { (quarter / f0).round() * f0 } else { quarter }))
+    };
+    let first = grown(tone);
+    let later = round.map_or(first, |(at, len)| grown(pitch_of_loop(&x[at..], len)));
     let mut out = vec![0.0f32; (x.len() + 2 * N) * up];
     // The new treble by itself, and the one the old player had there.
     let (mut new, mut old) = (out.clone(), out.clone());
@@ -432,6 +465,11 @@ fn enhance(x: &[f32], Care { bits, up, top: kind, .. }: Care) -> Vec<f32> {
     let mut region = vec![0.0f64; HALF + 1];
     // Of the tones and of the hiss.
     let mut tilts = [0.0f64; 2];
+    // Two such windows on top of each other add up to 1.5.
+    let weights: Vec<f64> = (0..N * up).map(|i| (PI * (i as f64 + 0.5 * up as f64) / (N * up) as f64).sin().powi(2) / (1.5 * N as f64)).collect();
+    let fades: Vec<f64> = (0..HALF * up).map(fade).collect();
+    let images = kind.images(HALF * up);
+    let octaves: Vec<f64> = (0..HALF * up).map(|k| (k.max(1) as f64 / (HALF as f64 * 0.75)).log2()).collect();
     for (frame, at) in (0..x.len() + N).step_by(HOP).enumerate() {
         let mut a: Vec<(f64, f64)> = (0..N).map(|i| {
             let v = (at + i).checked_sub(N).and_then(|k| x.get(k)).copied().unwrap_or(0.0);
@@ -461,7 +499,10 @@ fn enhance(x: &[f32], Care { bits, up, top: kind, .. }: Care) -> Vec<f32> {
             before[k] = gain * gain * power[k];
             s[k] = (a[k].0 * gain, a[k].1 * gain);
         }
-        let mut mirror = image(&a, up, kind);
+        // The middle of this piece.
+        let looping = round.is_some_and(|(start, _)| at + HALF >= start + N);
+        let (tone, shift) = if looping { later } else { first };
+        let mirror = from_spectrum(&image(&a, &fades, &images, kind));
         let level: Vec<f64> = s[..=HALF].iter().map(|v| v.0 * v.0 + v.1 * v.1).collect();
         // Hiss fills the valleys between the tones, and what stands above it is tone. The average of hiss is 1.44
         // times what lies in the middle.
@@ -479,16 +520,18 @@ fn enhance(x: &[f32], Care { bits, up, top: kind, .. }: Care) -> Vec<f32> {
         }
         let source: Vec<(f64, f64)> = s[..HALF - 2].to_vec();
         let mut top = HALF - 2;
-        let mut round = 1;
-        while top < HALF * up - 2 && whole > 0 {
+        let mut far = 0.0;
+        while top < HALF * up - 2 && shift >= 0.5 {
             // The upper half of the band, moved up by whole harmonics once more.
-            let turn = TAU * (shift * (round * HOP * frame) as f64 / N as f64).fract();
+            far = further(far, shift, tone);
+            let turn = TAU * (far * (HOP * frame) as f64 / N as f64).fract();
+            let whole = far.round() as usize;
             let (sin, cos) = turn.sin_cos();
             let from = top;
             while top < HALF * up - 2 {
-                let Some(from) = top.checked_sub(whole * round).filter(|k| *k < source.len()) else { break };
+                let Some(from) = top.checked_sub(whole).filter(|k| *k < source.len()) else { break };
                 let v = source[from];
-                let octaves = (top as f64 / (HALF as f64 * 0.75)).log2();
+                let octaves = octaves[top];
                 let hissing = (hiss[from] / (level[from] + 1e-12)).sqrt();
                 let [tone, hiss] = [0, 1].map(|i| tilts[i].powf(octaves * FALLS[i][0] + FALLS[i][1]));
                 let gain = tone * (1.0 - hissing) + hiss * hissing;
@@ -498,9 +541,11 @@ fn enhance(x: &[f32], Care { bits, up, top: kind, .. }: Care) -> Vec<f32> {
             if top == from {
                 break;
             }
-            round += 1;
         }
-        as_strong_as_heard(&mut s[..HALF * up], &level, kind);
+        as_strong_as_heard(&mut s[..HALF * up], &level, &images);
+        if let Some(f0) = tone {
+            images_in_tune(&mut s[..HALF * up], &level, &images, kind, f0, frame);
+        }
         if matches!(kind, Top::Steps | Top::Lines) {
             // The sample itself stays as it is.
             s[..HALF - 2].copy_from_slice(&a[..HALF - 2]);
@@ -508,24 +553,32 @@ fn enhance(x: &[f32], Care { bits, up, top: kind, .. }: Care) -> Vec<f32> {
         // One transform does for two sounds: what follows the old player goes along as the other half.
         s[0].1 = 0.0;
         for k in 1..HALF * up {
-            let (v, part) = (s[k], fade(k));
+            let (v, part) = (s[k], fades[k]);
             let (stays, follows) = ((v.0 * (1.0 - part), v.1 * (1.0 - part)), (v.0 * part, v.1 * part));
             s[k] = (stays.0 - follows.1, stays.1 + follows.0);
             s[N * up - k] = (stays.0 + follows.1, follows.0 - stays.1);
         }
         fft(&mut s, true);
-        fft(&mut mirror, true);
-        for (i, (v, m)) in s.iter().zip(&mirror).enumerate() {
-            // Two such windows on top of each other add up to 1.5.
-            let w = (PI * (i as f64 + 0.5 * up as f64) / (N * up) as f64).sin().powi(2) / (1.5 * N as f64);
-            let i = at * up + i;
-            out[i] += (v.0 * w) as f32;
-            new[i] += (v.1 * w) as f32;
-            old[i] += (m.0 * w) as f32;
+        let whole = at * up..(at + N) * up;
+        let places = out[whole.clone()].iter_mut().zip(&mut new[whole.clone()]).zip(&mut old[whole]);
+        for ((((out, new), old), w), (v, m)) in places.zip(&weights).zip(s.iter().zip(&mirror)) {
+            *out += (v.0 * w) as f32;
+            *new += (v.1 * w) as f32;
+            *old += (m * w) as f32;
         }
     }
     follow(&mut new, &old, up);
     out.iter().zip(&new).skip(N * up).take(x.len() * up).map(|(a, b)| a + b).collect()
+}
+
+/// How far the sample is moved up for the next round of treble after one that was moved `far`: by whole overtones, and so
+/// that it comes as close as can be to a whole number of places. What lies between two of them turns a little too fast or too
+/// slowly within a piece, and then one piece takes away what the next one brings.
+fn further(far: f64, usual: f64, tone: Option<f64>) -> f64 {
+    let f0 = tone.unwrap_or(usual);
+    let steps = (1..=(usual * 1.02 / f0) as usize).map(|m| m as f64 * f0).filter(|s| *s >= usual * 0.6);
+    let off = |s: f64| (far + s - (far + s).round()).abs();
+    far + steps.min_by(|a, b| off(*a).total_cmp(&off(*b))).unwrap_or(usual)
 }
 
 /// How much of each frequency is to follow the old player in time: nothing of the sample itself, and all of what lies well
@@ -535,19 +588,18 @@ fn fade(k: usize) -> f64 {
 }
 
 /// What the old player put above the top of the sample, whose spectrum begins `s`: its images, one after another.
-fn image(s: &[(f64, f64)], up: usize, kind: Top) -> Vec<(f64, f64)> {
-    let mut out = vec![(0.0, 0.0); N * up];
-    for k in HALF..HALF * up {
+fn image(s: &[(f64, f64)], fades: &[f64], images: &[f64], kind: Top) -> Vec<(f64, f64)> {
+    let mut out = vec![(0.0, 0.0); fades.len()];
+    for k in HALF..fades.len() {
         let around = k % N;
         let below = around.min(N - around);
-        let mut gain = kind.image(below as f64, k as f64) * fade(k);
+        let mut gain = images[k] * fades[k];
         // Held points turn every other image upside down.
         if matches!(kind, Top::Steps | Top::Heard { .. }) && k / N % 2 == 1 {
             gain = -gain;
         }
         let v = s[below];
-        let v = (v.0 * gain, if around > HALF { -v.1 } else { v.1 } * gain);
-        (out[k], out[N * up - k]) = (v, (v.0, -v.1));
+        out[k] = (v.0 * gain, if around > HALF { -v.1 } else { v.1 } * gain);
     }
     out
 }
@@ -595,15 +647,12 @@ fn spread(mut x: Vec<f64>, reach: usize) -> Vec<f64> {
 }
 
 /// Turns what has been grown above `HALF` up or down until it is as strong as the image of the sample that was heard there.
-/// `level` is the power of the sample at each frequency.
-fn as_strong_as_heard(s: &mut [(f64, f64)], level: &[f64], kind: Top) {
+/// `level` is the power of the sample at each frequency, and `images` what became of it above.
+fn as_strong_as_heard(s: &mut [(f64, f64)], level: &[f64], images: &[f64]) {
     // Sums from the beginning to each place, of what was heard and of what there is.
     let (mut heard, mut grown) = (vec![0.0; s.len() + 1], vec![0.0; s.len() + 1]);
     for (k, v) in s.iter().enumerate() {
-        let around = k % N;
-        let below = around.min(N - around);
-        let image = if k < HALF { 1.0 } else { kind.image(below as f64, k as f64) };
-        heard[k + 1] = heard[k] + level[below] * image * image;
+        heard[k + 1] = heard[k] + level[(k % N).min(N - k % N)] * images[k] * images[k];
         grown[k + 1] = grown[k] + v.0 * v.0 + v.1 * v.1;
     }
     // But never stronger than the treble it is made from, or the image of a bass would be filled with hiss.
@@ -613,6 +662,46 @@ fn as_strong_as_heard(s: &mut [(f64, f64)], level: &[f64], kind: Top) {
         let (lo, hi) = (k - k / 8, (k + k / 8 + 1).min(s.len()));
         let gain = ((heard[hi] - heard[lo]).min(most * (hi - lo) as f64) / (grown[hi] - grown[lo] + 1e-12)).sqrt();
         (s[k].0, s[k].1) = (s[k].0 * gain, s[k].1 * gain);
+    }
+}
+
+/// The images of a deep tone are far stronger than what can be made from its own treble, for it has hardly any. They are
+/// what makes a bass of the Amiga rough. All that is still missing is filled up with them, but each is moved to where the
+/// overtones of the tone are, `f0` bins apart. Then they are in tune, and the same distance from each other as before.
+fn images_in_tune(s: &mut [(f64, f64)], level: &[f64], images: &[f64], kind: Top, f0: f64, frame: usize) {
+    let source = s[..HALF].to_vec();
+    let (mut heard, mut there) = (vec![0.0; s.len() + 1], vec![0.0; s.len() + 1]);
+    for (k, v) in s.iter().enumerate() {
+        heard[k + 1] = heard[k] + level[(k % N).min(N - k % N)] * images[k] * images[k];
+        there[k + 1] = there[k] + v.0 * v.0 + v.1 * v.1;
+    }
+    let mut round = 0;
+    while round * N < s.len() + HALF {
+        round += 1;
+        let middle = (round * N) as f64;
+        let moved = (middle / f0).round() * f0 - middle;
+        let (sin, cos) = (TAU * (moved * (HOP * frame) as f64 / N as f64).fract()).sin_cos();
+        for (j, v) in source.iter().enumerate().skip(1) {
+            for above in [false, true] {
+                let at = middle + moved.round() + if above { j as f64 } else { -(j as f64) };
+                if at < HALF as f64 * 1.05 || at as usize >= s.len() {
+                    continue;
+                }
+                let k = at as usize;
+                let (lo, hi) = (k - k / 8, (k + k / 8 + 1).min(s.len()));
+                let missing = 1.0 - (there[hi] - there[lo]) / (heard[hi] - heard[lo] + 1e-12);
+                if missing <= 0.0 {
+                    continue;
+                }
+                // Held points turn every other image upside down.
+                let turned = matches!(kind, Top::Steps | Top::Heard { .. }) && (round % 2 == 1) == above;
+                let was = images[(if above { round * N + j } else { round * N - j }).clamp(HALF, s.len() - 1)];
+                let gain = was * missing.sqrt() * if turned { -1.0 } else { 1.0 };
+                let v = (v.0 * gain, if above { v.1 } else { -v.1 } * gain);
+                s[k].0 += v.0 * cos - v.1 * sin;
+                s[k].1 += v.0 * sin + v.1 * cos;
+            }
+        }
     }
 }
 
@@ -635,6 +724,74 @@ pub fn listen(x: &[f32]) -> Heard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Songs for a PC have silence after each sample, and others may have it too.
+    #[test]
+    fn a_synthesizer_lets_go_where_the_sound_ends() {
+        let string: Vec<f32> = (0..4000).map(|i| (1..6).map(|k| (std::f32::consts::TAU * (k * i) as f32 / 64.0).sin() * 0.4 / k as f32).sum::<f32>() * (0.5 + 0.5 * (-(i as f32) / 2000.0).exp())).map(|v| (v * 128.0).round() / 128.0).collect();
+        let sudden = |y: &[f32]| y.windows(3).map(|w| (w[0] - 2.0 * w[1] + w[2]).abs()).fold(0.0, f32::max);
+        for silence in [0, 32, 900] {
+            let x = [&string[..], &vec![0.0; silence]].concat();
+            let s = restore(&x, None, Top::Heard(More { rebuilt: true, ..Default::default() })).synth.unwrap();
+            // Four half tones lower than usual, and softer.
+            let y = s.usually(8000.0, 0.8, 0.6);
+            let end = y.len() - (0.35 * 8000.0) as usize * UP;
+            let (near, usual) = (sudden(&y[end - 400 * UP..end + 400 * UP]), sudden(&y[1000 * UP..2000 * UP]));
+            println!("{silence}: {:.2}, {} points", near / usual, y.len() / UP);
+            assert!(near < 1.5 * usual, "{silence}: {near} against {usual}");
+        }
+    }
+
+    /// The strength of `data` between two places in units of the rate of the sample it was made from, in dB.
+    fn strength(data: &[f32], from: f64, to: f64) -> f64 {
+        const M: usize = 32_768;
+        let x: Vec<f64> = data[data.len() / 2 - M / 2..][..M].iter().enumerate().map(|(i, &v)| f64::from(v) * (PI * i as f64 / M as f64).sin().powi(2)).collect();
+        let place = |p: f64| (p / UP as f64 * M as f64) as usize;
+        10.0 * super::super::dsp::spectrum(&x)[place(from)..place(to)].iter().map(|v| v.0 * v.0 + v.1 * v.1).sum::<f64>().log10()
+    }
+
+    /// Nothing can be made of the treble of a bass that has none. What the Amiga put there was missing by 20 dB and more.
+    #[test]
+    fn a_deep_tone_gets_its_treble_and_in_tune() {
+        let pitch = 0.0123;
+        let bass: Vec<f32> = (0..12_000).map(|i| (1..7).map(|h| (i as f64 * TAU * pitch * h as f64 + h as f64).sin() * 70.0 / (h * h) as f64).sum::<f64>().round() as f32 / 128.0).collect();
+        let was = held(&bass, None, UP).data;
+        for (what, is) in [("once", restore(&bass, None, Top::Steps).data.to_vec()), ("in a loop", {
+            // It begins with noise, which has no pitch.
+            let noise: Vec<f32> = (0..3000).map(|i| ((i * i * 7919 % 251) as f32 - 125.0) / 256.0).collect();
+            let s = restore(&noise, Some(&bass[..(100.0 / pitch) as usize]), Top::Steps);
+            let l = s.looped.unwrap();
+            (0..2).flat_map(|_| l.data[l.start..][..l.len].to_vec()).collect()
+        })] {
+            // Around the first images of the tone. What is between them is rounding.
+            for (from, to) in [(0.92, 1.08), (1.92, 2.08), (2.92, 3.08)] {
+                let (was, is) = (strength(&was, from, to), strength(&is, from, to));
+                println!("{what}, {from} to {to}: {is:.1} dB, and it was {was:.1}");
+                assert!((is - was).abs() < 4.0);
+            }
+            let near: Vec<f64> = (76..87).map(|h| strength(&is, (h as f64 - 0.2) * pitch, (h as f64 + 0.2) * pitch)).collect();
+            let between: Vec<f64> = (76..87).map(|h| strength(&is, (h as f64 + 0.3) * pitch, (h as f64 + 0.7) * pitch)).collect();
+            let mean = |x: &[f64]| x.iter().sum::<f64>() / x.len() as f64;
+            println!("{what}: overtones stand {:.1} dB above what is between them", mean(&near) - mean(&between));
+            assert!(mean(&near) - mean(&between) > 10.0);
+        }
+    }
+
+    /// Each octave of the new treble is moved from the same place in the sample, but by another number of whole overtones.
+    /// Pieces that do not fit together there took up to 11 dB away. Towards the end `held` has 2 to 3 dB more than a real Amiga,
+    /// for with so few steps it folds back what lies above.
+    #[test]
+    fn every_octave_of_new_treble_is_as_strong_as_the_amiga_had_it() {
+        for pitch in [0.01245, 0.0249, 0.0424] {
+            let saw: Vec<f32> = (0..24_000).map(|i| (1..(0.48 / pitch) as usize).map(|h| (i as f64 * TAU * pitch * h as f64).sin() * 60.0 / h as f64).sum::<f64>().round() as f32 / 128.0).collect();
+            let (was, is) = (held(&saw, None, UP).data, restore(&saw, None, Top::Steps).data);
+            for (from, to) in [(0.63, 0.8), (0.8, 1.25), (1.25, 1.6), (1.6, 2.0), (2.0, 2.5), (2.5, 3.2), (3.2, 3.9)] {
+                let off = strength(&is, from, to) - strength(&was, from, to);
+                println!("pitch {pitch}, {from} to {to}: {off:+.1} dB");
+                assert!(off.abs() < 3.0);
+            }
+        }
+    }
 
     #[test]
     fn redrawing_keeps_edges_and_smooths_slopes() {
@@ -836,8 +993,8 @@ mod tests {
     #[test]
     fn a_sine_grows_no_treble_and_odd_samples_do_no_harm() {
         let x: Vec<f32> = (0..8000).map(|i| ((0.8 * (i as f64 * TAU / 50.0).sin() * 128.0).round() / 128.0) as f32).collect();
-        // The Amiga itself puts -29 dB there.
-        for (top, most) in [(Top::Heard(More::default()), -40.0), (Top::Drawn(More::default()), -50.0)] {
+        // The Amiga itself puts -29 dB there, out of tune.
+        for (top, most) in [(Top::Heard(More::default()), -29.0), (Top::Drawn(More::default()), -50.0)] {
             let y = restore(&x, None, top).data;
             let mut a: Vec<(f64, f64)> = (0..4096).map(|i| (f64::from(y[12_000 + i]) * (PI * i as f64 / 4096.0).sin().powi(2), 0.0)).collect();
             fft(&mut a, false);

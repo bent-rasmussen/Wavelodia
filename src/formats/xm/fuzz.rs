@@ -26,6 +26,19 @@ fn damaged_modules_never_panic() {
     assert!(played > 100, "only {played} damaged modules for the Amiga still loaded");
 }
 
+/// The same module, as other programs would have written it.
+#[test]
+fn modules_from_the_atari_and_taketracker_are_known() {
+    let good = include_bytes!("../../../testdata/eight.mod").to_vec();
+    let notes = |b: &[u8]| Song::load(b).unwrap().patterns.iter().map(|p| p.notes.clone()).collect::<Vec<_>>();
+    let mark = |m: &[u8], more: &[u8]| [&good[..1080], m, more, &good[1084..]].concat();
+    for b in [mark(b"TDZ8", &[]), mark(b"CD81", &[]), mark(b"FA08", &[0, 64, 0, 0])] {
+        assert!(super::is_mod(&b));
+        assert_eq!(notes(&b), notes(&good));
+    }
+    assert!([b"CD61", b"FA04", b"FA06", b"TDZ1"].iter().all(|m| super::is_mod(&mark(*m, &[]))) && !super::is_mod(&mark(b"FA05", &[])));
+}
+
 #[test]
 fn silence_changes_nothing() {
     for good in [&include_bytes!("../../../testdata/demo.xm")[..], include_bytes!("../../../testdata/torture1.xm"), include_bytes!("../../../testdata/torture2.xm"), include_bytes!("../../../testdata/torture3.xm"), include_bytes!("../../../testdata/eight.mod")] {

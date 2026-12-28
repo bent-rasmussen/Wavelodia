@@ -73,6 +73,45 @@ fn bare(patterns: &[&[u32]]) -> Replayer {
     Replayer::new(&Song::load(&d, Some(&[0; 64])).unwrap(), 0)
 }
 
+/// The players in two games did not look at which tracks the composer had turned off, and a third needs it.
+#[test]
+fn tracks_are_silent_only_where_they_were() {
+    let muted = |tracks: &[usize]| {
+        let mut b = include_bytes!("../../../testdata/demo.tfx").to_vec();
+        tracks.iter().for_each(|t| b[18 + 448 + 2 * t + 1] = 0xff);
+        let song = Song::load(&b, None).unwrap();
+        assert_eq!(song.kind, Kind::Pro);
+        (0..8).filter(|t| song.muted[*t]).collect::<Vec<_>>()
+    };
+    assert_eq!(muted(&[7]), [7], "Logical");
+    assert_eq!(muted(&[0, 1, 4]), [0; 0], "Software Manager");
+    assert_eq!(muted(&[2]), [0; 0], "BiFi Adventure 2");
+}
+
+/// The loader of X-Out has its tables in other places than the old songs do, and yet it is one.
+#[test]
+fn an_old_song_may_have_its_tables_elsewhere() {
+    let mut d = vec![0u8; 0x1000];
+    let mut put = |at: usize, bytes: &[u8]| d[at..at + bytes.len()].copy_from_slice(bytes);
+    put(0, b"TFMX-SONG ");
+    put(14, &[8, 0x70]);
+    put(16, b"(Empty)         ");
+    (1..32).for_each(|t| put(0x100 + 2 * t, &[1, 0xff]));
+    [0x200u32, 0x4c8, 0x4dc].iter().enumerate().for_each(|(i, v)| put(464 + 4 * i, &v.to_be_bytes()));
+    (0..8).for_each(|t| put(0x200 + 2 * t, &[if t == 0 { 0 } else { 0xff }, 0]));
+    put(0x4c8, &0x900u32.to_be_bytes());
+    put(0x900, &[0x20, 0, 0xf0, 0, 0xf3, 200, 0, 0]);
+    // A sound that sets its pitch and begins to swing: six ticks up and down, two at a time.
+    put(0x4dc, &0xe00u32.to_be_bytes());
+    put(0xe00, &[0x08, 0, 0, 0, 0x0c, 6, 0, 2, 0x04, 0, 0, 200, 0x07, 0, 0, 0]);
+    let song = Song::load(&d, Some(&[0; 64])).unwrap();
+    assert_eq!(song.kind, Kind::Old);
+    let mut p = Replayer::new(&song, 0);
+    let periods: Vec<u16> = (0..60).map(|_| { p.tick().unwrap(); p.voices()[0].period }).collect();
+    let (low, high) = (periods[20..].iter().min().unwrap(), periods[20..].iter().max().unwrap());
+    assert!((10..=14).contains(&(high - low)), "it swings from {low} to {high}");
+}
+
 /// Seconds until it has been heard once.
 fn once(mut p: Replayer) -> u64 {
     p.mute(true);

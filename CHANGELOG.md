@@ -28,6 +28,10 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **The play buttons have a panel of their own** under the song list, and light up when you press them. So does play when you press Space.
 - **The synthesizer formats have their treble back.** In AHX, Art of Noise, MusicLine and Future Composer, soft waveforms had 10-20 dB less above 8 kHz in Clean and Enhanced than in Original. What the Amiga added there is overtones of the note itself, so it is back, and in tune.
 - **Voices that play the same note no longer weaken each other** in Enhanced. The bass could lose up to 5 dB when several voices of a synthesizer song played together.
+- **Every voice was held against the old player once more,** and what was off is mended, in Clean and Enhanced: samples in MODs and TFMX have 3-5 dB more between about 8 and 14 kHz, where too little was given back, short synthesizer waves have their full top, and MusicLine's filters sound as strong as they did.
+- **TFMX songs with seven voices are in time.** Four of the voices came 32-53 ms too early in Clean and Enhanced, and short drums were cut off.
+- **Three TFMX songs have what was missing:** tracks that were silent in *Software Manager* (title 2) and *BiFi Adventure 2*, and the vibrato in the loader of *X-Out*.
+- **MODs from TakeTracker, Octalyser and Digital Tracker** can be played.
 - **Hits are cleaner in the new treble of samples,** in Clean and Enhanced. Its hits were a little smeared in time, mostly in drum loops and long recordings. They now come and go as they did in the old players. A small change that most songs hardly show.
 
 ## 0.6.0

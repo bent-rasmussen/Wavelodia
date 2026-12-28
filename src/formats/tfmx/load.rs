@@ -54,6 +54,8 @@ pub struct Song {
     pub tunes: Vec<Tune>,
     /// Meant for an Amiga with 60 pictures a second.
     pub(super) sixty: bool,
+    /// Which tracks are not to be heard.
+    pub(super) muted: [bool; 8],
     pub text: String,
     pub restored: Arc<Restored>,
 }
@@ -117,11 +119,13 @@ impl Song {
             sounds,
             tunes: Vec::new(),
             sixty: false,
+            muted: [false; 8],
             restored: Arc::default(),
             text: data[16..256].chunks(40).map(|l| l.iter().map(|&b| char::from(b)).collect::<String>().trim_matches(|c: char| c.is_whitespace() || c.is_control()).to_owned()).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n"),
         };
         song.kind = song.find_kind();
         song.sixty = song.kind != Kind::Old && data[11] & 2 != 0;
+        song.muted = song.find_muted();
         if song.for_atari() {
             song.kind = Kind::Atari;
         }
@@ -149,8 +153,11 @@ impl Song {
             0x0920 => word(d, 3876) == 0x9305,
             _ => false,
         };
+        // The loader of X-Out is laid out in the new way, but it is of a piece with the rest of the game: with the same numbers
+        // for its vibrato, which is five times as deep in the old player.
+        let known_old = word(d, 14) == 0x0870 && [464, 468, 472].map(|at| long(d, at)) == [0x200, 0x4c8, 0x4dc];
         if speaks_old {
-            return if long(d, 464) == 0 && !known_pro { Kind::Old } else { Kind::Pro };
+            return if known_old || long(d, 464) == 0 && !known_pro { Kind::Old } else { Kind::Pro };
         }
         let known_seven = word(d, 0x1d2) == 0x200 && match (word(d, 14), word(d, 0x140)) {
             (0x08b0, 0x000b) => (long(d, 0x200), long(d, 0x204)) == (0xff00_0000, 0x01f4_ff00),
@@ -163,6 +170,17 @@ impl Song {
             last != 0 && (first..last).any(|s| d.get(self.steps + 16 * s..).is_some_and(|s| s.starts_with(&[0xef, 0xfe, 0, 3, 0xff, 0, 0])))
         });
         if known_seven || mixes { Kind::Seven } else { Kind::Pro }
+    }
+
+    /// The composer could turn tracks off while he worked, and the file remembers which.
+    ///
+    /// Logical needs that. Its last track would play over the others. But the players in Software Manager and BiFi Adventure 2
+    /// did not look, and there a song was saved with tracks turned off that belong to the music.
+    fn find_muted(&self) -> [bool; 8] {
+        let off = std::array::from_fn(|t| word(&self.data, 448 + 2 * t) != 0);
+        let at = |tracks: &[usize]| std::array::from_fn(|t| tracks.contains(&t));
+        let forgotten = off == at(&[0, 1, 4]) || off == at(&[2]);
+        if self.kind == Kind::Seven || forgotten { [false; 8] } else { off }
     }
 
     /// Where the programs of the sounds begin and end.

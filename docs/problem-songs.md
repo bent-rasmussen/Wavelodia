@@ -17,12 +17,19 @@ Most mistakes in Clean and Enhanced were found because somebody listened, or bec
 | Purple Motion, `starshine` (S3M) | A jump of up to a few seconds when going to Original and back | A Sound Blaster in stereo is 1.2 % slower than Scream Tracker believes | `all_modes_are_at_the_same_place_at_the_same_time` |
 | Mr. Chaos, `beat it up!`, second tune (MusicLine) | Clean and Enhanced had 10-20 dB less above 8 kHz than Original. *Heard by a listener* | The waveforms of synthesizers were drawn as smooth curves, without the mirror images that the Amiga's held points give. Those are overtones of the note, so they are in tune | `a_waveform_has_the_treble_that_held_points_gave_it` |
 | The same | The bass became up to 5 dB weaker in Enhanced where all four voices play the same | They began at different places of their turns, and deep notes come from the middle, where one can take away the other | `who_joins_in_does_not_take_the_bass_away` |
+| Most MODs | 3-11 dB too little treble in the second octave above the samples' own top | The pieces that the new treble is made of took each other away where they overlap | `every_octave_of_new_treble_is_as_strong_as_the_amiga_had_it` |
+| Krister Fundin, `touchfuture`, and other MusicLine songs | Single voices 2-5 dB too strong or too weak in the treble | Filters and mixing were worked out on curves and not on the points | `shaped_waves_have_the_overtones_of_the_bytes` |
+| Vim!, `true-sky-blue` (Future Composer) | The lead lacked 2-4 dB at 3-4 kHz | Points cannot tell an overtone from its mirror image, and the curve shared between them | `no_overtone_is_weaker_than_held_points_had_it` |
+| `turrican 3 intro`, `turrican 2 level 0-intro` (TFMX) | Four of seven voices came 32-53 ms early in Clean and Enhanced | The player adds those up itself, two ticks later | `voices_that_the_player_adds_up_come_when_they_did` |
+| `turrican 3 level 1` (TFMX) | The drums were 10 ms shorter | A short piece of hiss goes round until the next sound is told, and finishes its round | `a_short_sound_goes_round_until_it_is_told_otherwise` |
+| `softwaremanager-titel2`, `bifi2-ongame` (TFMX) | Three tracks and one were silent, in all modes | They are marked as turned off in the file, and the games did not look | `tracks_are_silent_only_where_they_were` |
+| `x-out (loader)` (TFMX) | Hardly any vibrato, in all modes | The song has the new layout and the old player | `an_old_song_may_have_its_tables_elsewhere` |
+| Skaven, `he has no face` (S3M); Quazar, `stars on earth` (XM) | Clicks at the end of notes with Rebuilt synths | Silence and the stop at the end of a sample were taken for parts of the sound | `a_synthesizer_lets_go_where_the_sound_ends`, `the_step_at_the_end_does_not_ring_on` |
 
-Three things that sound wrong and are not:
+Two things that sound wrong and are not:
 
 - **Jogeir Liljedahl, `overture` (MOD)** hisses in the background in all modes. The hiss is in the looped sample itself. *Since then:* "Less hiss" in Enhanced turns it down when it is switched on; see "Hiss that goes round" in [techniques.md](techniques.md).
 - **Mr. Chaos, `beat it up!` (MusicLine)**, second tune, suddenly gets quiet 27 seconds in. The composer turned all four voices down there, and brings them up again with a roll.
-- **Turrican 2 and Apidya (TFMX):** where the Amiga mixed several voices into one, those come about 30 ms later in Original than in Clean, as they did then.
 
 ## Check them again
 

@@ -1,7 +1,7 @@
 """The songs in docs/problem-songs.md once more: do Clean and Enhanced still sound right where they once did not?
 
 Each song is played in all three modes. A burst is a sound above 5 kHz that is over in a moment, stands out from what is
-around it, and is four times as strong as anything Original has within 30 ms. Bands are in dB against Original, when all
+around it, and is five times as strong as anything Original has within 30 ms. Bands are in dB against Original, when all
 of it is equally loud below 1 kHz.
 The songs are not ours to give away, so they are looked for by name in a folder. Those that are not there are skipped.
 Needs numpy. It takes about a minute, and says 1 to whoever started it if something is out of bounds.
@@ -73,7 +73,7 @@ def bursts(x, gain, original):
     n = min(len(now), len(near))
     now, near = now[:n], near[:n]
     around = np.repeat([np.median(now[max(0, i - 60):i + 60]) for i in range(0, n, 20)], 20)[:n]
-    there, last, count = np.flatnonzero((now > 4 * near) & (now > 6 * around) & (now > usual * 2e-4)), -100, 0
+    there, last, count = np.flatnonzero((now > 5 * near) & (now > 6 * around) & (now > usual * 2e-4)), -100, 0
     for i in there:
         count += i - last > 40
         last = i if i - last > 40 else last

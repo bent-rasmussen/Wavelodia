@@ -27,6 +27,8 @@ pub struct Shelf {
     cycles: Cycles<Part>,
     restored: Arc<Restored>,
     ear: HashMap<Part, Heard>,
+    /// What there is above the points of a stretch of the memory, for loops that move through it.
+    above: HashMap<Part, Vec<f32>>,
     /// Recordings that may also be played from somewhere in the middle.
     whole: Vec<Part>,
     /// `None` if the points are to be played as they are.
@@ -51,6 +53,7 @@ impl Shelf {
             cycles: Cycles::new(grade.top_hz, grade.tables_per_octave),
             restored: Arc::default(),
             ear: HashMap::new(),
+            above: HashMap::new(),
             whole: Vec::new(),
             top,
             clean: false,
@@ -102,22 +105,36 @@ impl Shelf {
     /// One cycle of a waveform, for playing it at `hz`.
     pub fn table(&mut self, p: Part, hz: f64) -> Table {
         let wave = &self.memory[p.start..][..p.len];
-        self.cycles.table(&p, hz, p.len, || curve::redraw(wave))
+        self.cycles.table(&p, hz, p.len, || curve::redraw_held(wave))
     }
 
     /// The same for a waveform that is only there for a moment.
     pub fn passing(&self, wave: &[f32], hz: f64) -> Table {
         // As many points as the highest harmonics need, and no more.
-        self.cycles.once(&curve::sketch(wave, 2048), hz, wave.len())
+        self.cycles.once(&curve::sketch_held(wave, 2048), hz, wave.len())
     }
 
     /// A loop that is only there for a moment, as fine as `sample` gives it.
-    pub fn finer(&self, p: Part) -> (Option<Stretch>, f64) {
-        if self.top.is_none() {
+    pub fn finer(&mut self, p: Part) -> (Option<Stretch>, f64) {
+        /// A loop that moves stays within such a stretch for a while.
+        const ROOM: usize = 4096;
+        /// So much around it that its ends do not matter.
+        const AROUND: usize = 1024;
+        /// In so many points the treble goes out before the loop begins again.
+        const SEAM: usize = 8;
+        let Some(top) = self.top else {
             return (Some(Stretch { data: self.memory.clone(), start: p.start, len: p.len }), 1.0);
+        };
+        let mut data = restore::smooth(self.slice(p));
+        let start = (p.start / ROOM * ROOM).saturating_sub(AROUND);
+        let end = (p.start / ROOM * ROOM + ROOM + p.len.next_power_of_two() + AROUND).min(self.memory.len());
+        let memory = &self.memory;
+        let above = self.above.entry(Part { start, len: end - start }).or_insert_with(|| restore::above(&memory[start..end], top));
+        let (seam, len) = ((SEAM * UP).min(data.len() / 2).max(1), data.len());
+        for (i, (v, more)) in data.iter_mut().zip(&above[(p.start - start) * UP..]).enumerate() {
+            *v += more * (i.min(len - 1 - i) as f32 / seam as f32).min(1.0);
         }
-        let data: Arc<[f32]> = restore::smooth(self.slice(p)).into();
-        (Some(Stretch { len: data.len(), data, start: 0 }), UP as f64)
+        (Some(Stretch { len, data: data.into(), start: 0 }), UP as f64)
     }
 
     pub fn wave(&self, p: Part) -> &[f32] {
@@ -153,5 +170,30 @@ impl Shelf {
         let h = restore::listen(self.slice(p));
         self.ear.insert(p, h);
         h
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::Quality;
+
+    /// Such loops were as dull as their points: a sweep through a sample lost everything above half its rate.
+    #[test]
+    fn a_loop_that_moves_keeps_its_treble_and_does_not_click() {
+        let memory: Vec<i8> = (0..20_000u64).map(|i| (i.wrapping_mul(6_364_136_223_846_793_005) >> 40) as i8 / 2).collect();
+        let mut shelf = Shelf::new(&memory, memory.len(), &Quality::Live.grade(48_000), Some(Top::Steps));
+        for start in [0, 4000, 9000, 19_488] {
+            let part = Part { start, len: 512 };
+            let (s, finer) = shelf.finer(part);
+            let s = s.unwrap();
+            assert_eq!((s.len, finer), (512 * UP, UP as f64));
+            let dull = restore::smooth(shelf.wave(part));
+            let bends = |x: &[f32]| (0..x.len()).map(|i| (x[(i + 1) % x.len()] - x[i]).powi(2)).sum::<f32>();
+            assert!(bends(&s.data) > 1.5 * bends(&dull), "{start}");
+            // Where it goes round, it is as smooth as the points were.
+            let ends = |x: &[f32]| x[0] - x[x.len() - 1];
+            assert!((ends(&s.data) - ends(&dull)).abs() < 0.02, "{start}");
+        }
     }
 }

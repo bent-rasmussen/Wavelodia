@@ -48,6 +48,12 @@ impl Synth {
         tones::take_apart(x, looped, made, up).map(|t| Self { up, from: From::Tones(Box::new(t), Mutex::default()) })
     }
 
+    /// The points of a note.
+    #[cfg(test)]
+    pub fn usually(&self, speed: f64, higher: f64, touch: f32) -> Arc<[f32]> {
+        self.note(speed, higher, touch, 0).0.data
+    }
+
     #[cfg(test)]
     pub fn known(&self) -> bool {
         matches!(self.from, From::Numbers(_))

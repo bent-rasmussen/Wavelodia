@@ -18,6 +18,7 @@ pub(super) struct Sequence {
     pub tracks: Tracks,
     pub fade: Fade,
     seven: bool,
+    muted: [bool; 8],
     count: i16,
     /// How often the tune has ended in this tick.
     ended: u32,
@@ -28,7 +29,7 @@ pub(super) struct Sequence {
 impl Sequence {
     /// Reads the first step of the tune, which may already want something done.
     pub fn new(song: &Song, tune: Tune, speed: u16) -> (Self, Vec<Order>) {
-        let mut s = Self { tracks: Tracks::new(song, tune, speed), fade: Fade::default(), seven: song.kind == Kind::Seven, count: 0, ended: 0, stopped: false, orders: Vec::new() };
+        let mut s = Self { tracks: Tracks::new(song, tune, speed), fade: Fade::default(), seven: song.kind == Kind::Seven, muted: song.muted, count: 0, ended: 0, stopped: false, orders: Vec::new() };
         s.step(&song.data);
         s.count = 0;
         let orders = std::mem::take(&mut s.orders);
@@ -63,7 +64,7 @@ impl Sequence {
 
     /// Returns whether the pattern is over and a new step has begun.
     fn track(&mut self, t: usize, data: &[u8]) -> bool {
-        let muted = !self.seven && word(data, 448 + 2 * t) != 0;
+        let muted = self.muted[t];
         let track = &mut self.tracks.all[t];
         if track.pattern >= 0x90 {
             if track.pattern == 0xfe {

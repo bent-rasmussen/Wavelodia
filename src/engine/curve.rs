@@ -248,6 +248,50 @@ pub fn redraw(x: &[f32]) -> Vec<f64> {
     redraw_fine(x, 8)
 }
 
+/// The same, but no overtone is weaker than it was when each point was held until the next.
+///
+/// Points cannot tell an overtone just below half their number from its mirror image just above. The most likely curve shares
+/// between the two, and then a loud and rough waveform lacked 2-4 dB at the top of what its points can hold.
+pub fn redraw_held(x: &[f32]) -> Vec<f64> {
+    as_held(redraw(x), x)
+}
+
+/// The same for `sketch`.
+pub fn sketch_held(x: &[f32], points: usize) -> Vec<f64> {
+    as_held(sketch(x, points), x)
+}
+
+fn as_held(mut y: Vec<f64>, x: &[f32]) -> Vec<f64> {
+    let (n, fine) = (x.len(), y.len());
+    if n < 4 {
+        return y;
+    }
+    let points = dft(&x.iter().map(|&v| f64::from(v)).collect::<Vec<_>>());
+    let mut s: Vec<C> = y.iter().map(|&v| (v, 0.0)).collect();
+    fft(&mut s, false);
+    let mut changed = false;
+    for (k, p) in points.iter().enumerate().skip(1) {
+        let at = std::f64::consts::PI * k as f64 / n as f64;
+        // What may just as well be rounding is not to come back.
+        let power = p.0 * p.0 + p.1 * p.1 - 4.0 * n as f64 * noise(8);
+        if power <= 0.0 {
+            continue;
+        }
+        let much = (power / (p.0 * p.0 + p.1 * p.1)).sqrt() * at.sin() / at * fine as f64 / n as f64;
+        if s[k].0.hypot(s[k].1) < much * p.0.hypot(p.1) {
+            let (sin, cos) = (std::f64::consts::PI * k as f64 / fine as f64).sin_cos();
+            s[k] = (much * (p.0 * cos - p.1 * sin), much * (p.0 * sin + p.1 * cos));
+            s[fine - k] = (s[k].0, -s[k].1);
+            changed = true;
+        }
+    }
+    if changed {
+        fft(&mut s, true);
+        y = s.iter().map(|v| v.0 / fine as f64).collect();
+    }
+    y
+}
+
 /// The same for points of any number of bits.
 pub fn redraw_fine(x: &[f32], bits: u32) -> Vec<f64> {
     draw(x, FINE, true, bits)
@@ -311,6 +355,42 @@ fn draw(x: &[f32], fine: usize, search: bool, bits: u32) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_overtone_is_weaker_than_held_points_had_it() {
+        // Rough waveforms, as in chip music, and a soft one with its rounding.
+        let mut seed = 7u32;
+        let mut any = || { seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); (seed >> 24) as f32 / 128.0 - 1.0 };
+        let mut waves: Vec<Vec<f32>> = [28, 32, 32, 64].map(|n| (0..n).map(|_| any()).collect()).into();
+        waves.push((0..32).map(|i| ((f64::from(i) * TAU / 32.0).sin() * 100.0).round() as f32 / 128.0).collect());
+        let (mut old, mut new, mut quick) = (0.0f64, 0.0f64, 0.0f64);
+        for (w, x) in waves.iter().enumerate() {
+            let n = x.len();
+            let level = |y: &[f64], k: usize| {
+                let (re, im) = y.iter().enumerate().fold((0.0, 0.0), |a, (i, v)| {
+                    let (s, c) = (TAU * k as f64 * i as f64 / y.len() as f64).sin_cos();
+                    (a.0 + v * c, a.1 + v * s)
+                });
+                re.hypot(im) / y.len() as f64
+            };
+            let held: Vec<f64> = (0..n * 64).map(|i| f64::from(x[i / 64])).collect();
+            let (before, after, sketched) = (redraw(x), redraw_held(x), sketch_held(x, 2048));
+            if w == 4 {
+                assert!(before.iter().zip(&after).all(|(a, b)| (a - b).abs() < 0.004), "the rounding came back");
+                continue;
+            }
+            for k in 1..=n / 2 {
+                let was = level(&held, k);
+                if was > 0.02 {
+                    old = old.min(20.0 * (level(&before, k) / was).log10());
+                    new = new.min(20.0 * (level(&after, k) / was).log10());
+                    quick = quick.min(20.0 * (level(&sketched, k) / was).log10());
+                }
+            }
+        }
+        println!("{old:.1} dB before, {new:.1} dB now, {quick:.1} dB in passing");
+        assert!(old < -1.5 && new > -0.5 && quick > -0.5, "{old} {new} {quick}");
+    }
 
     fn error(n: usize, f: impl Fn(f64) -> f64) -> f64 {
         let x: Vec<f32> = (0..n).map(|i| ((f((i as f64 + 0.5) / n as f64) * 128.0).round() / 128.0) as f32).collect();

@@ -17,6 +17,8 @@ pub type Ready = Kept<(Path, Option<Top>)>;
 
 /// Samples made at more than this many points per second need not become as much finer as the others.
 const FAST: f64 = 30_000.0;
+/// Nor quite as much from here on.
+const BRISK: f64 = 12_000.0;
 
 /// How loud the synthesizer goes into a stage: as loud as it would in a song with samples of the usual volume.
 const DRIVE: f32 = 3.0;
@@ -56,7 +58,9 @@ fn round(points: &[f32], path: Path) -> Option<Vec<f32>> {
 }
 
 fn care(bank: &dyn Bank, sample: usize, top: Top) -> Care {
-    Care { bits: if bank.fine(sample) { 16 } else { 8 }, up: if bank.rate(sample) > FAST { 2 } else { UP }, top, rate: bank.rate(sample) }
+    let rate = bank.rate(sample);
+    let up = if rate > FAST { UP / 4 } else if rate > BRISK { UP / 2 } else { UP };
+    Care { bits: if bank.fine(sample) { 16 } else { 8 }, up, top, rate }
 }
 
 fn make(bank: &dyn Bank, path: Path, top: Option<Top>) -> Sample {

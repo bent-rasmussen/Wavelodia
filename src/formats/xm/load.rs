@@ -152,6 +152,10 @@ fn voices(head: &[u8]) -> Option<usize> {
     let digit = |b: u8| b.is_ascii_digit().then(|| usize::from(b - b'0'));
     let n = match head.get(1080..1084)? {
         b"OCTA" | b"CD81" => 8,
+        // Octalyser and Digital Tracker for the Atari, and TakeTracker for the PC.
+        b"CD61" => 6,
+        [b'F', b'A', b'0', n @ (b'4' | b'6' | b'8')] => usize::from(n - b'0'),
+        [b'T', b'D', b'Z', n @ b'1'..=b'9'] => usize::from(n - b'0'),
         &[a, b'C', b'H', b'N'] => digit(a)?,
         &[a, b, b'C', b'H'] => digit(a)? * 10 + digit(b)?,
         _ => return None,
@@ -371,7 +375,8 @@ impl Song {
         let (length, restart) = (r.byte()?, r.byte()?);
         let mut orders = [0; 256];
         orders[..128].copy_from_slice(r.take(128)?);
-        r.skip(4);
+        // Digital Tracker says how many rows there are, too: always 64.
+        r.skip(if data[1080..].starts_with(b"FA0") { 8 } else { 4 });
         let count = usize::from(orders.iter().copied().max().unwrap_or(0)) + 1;
         let patterns = (0..count).map(|_| {
             let notes: Vec<Note> = r.take(64 * 4 * channels)?.chunks_exact(4).map(|b| {

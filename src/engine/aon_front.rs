@@ -76,7 +76,7 @@ impl<'a> AonFront<'a> {
 
     fn table(&mut self, s: Segment, hz: f64) -> Table {
         let wave = &self.memory[self.starts[s.wave] + s.start..][..s.len];
-        self.cycles.table(&s, hz, s.len, || curve::redraw(wave))
+        self.cycles.table(&s, hz, s.len, || curve::redraw_held(wave))
     }
 
     fn restored(&mut self, wave: usize, end: usize, looped: Option<Segment>) -> Arc<Sample> {
