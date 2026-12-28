@@ -1390,6 +1390,56 @@ mod tests {
         }
     }
 
+    /// The same for the keys of the voices, all enhancements on: SONG=file FROM=seconds BUSY=threads PRESSES=n.
+    #[test]
+    #[ignore]
+    fn how_a_voice_alone_goes() {
+        let get = |name: &str, usual: f64| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(usual);
+        let path = std::env::var("SONG").unwrap();
+        let load = || Arc::new(Song::open(std::path::Path::new(&path)).unwrap());
+        let (busy, presses, from) = (get("BUSY", 0.0) as usize, get("PRESSES", 1.0) as usize, get("FROM", 0.0));
+        let a = crate::engine::analyse(&load(), 0);
+        let on = std::sync::atomic::AtomicBool::new(true);
+        std::thread::scope(|s| {
+            for _ in 0..busy {
+                s.spawn(|| while on.load(std::sync::atomic::Ordering::Relaxed) { std::hint::spin_loop() });
+            }
+            for over in [true, false] {
+                let song = load();
+                let first = Options { loops: 100, max_seconds: f64::MAX, tone: a.tone, chairs: a.chairs, written: a.written, struck: a.struck, usual: a.usual, level: a.level, movement: true, variation: true, placed: true, ringing: true, full_tails: true, clean_loops: true, less_hiss: true, rebuilt: true, ..Options::default() };
+                let order = |heard| Order { song: song.clone(), mode: Mode::Enhanced, options: Options { heard, ..first }, gain: a.gain };
+                let live = quiet_live();
+                let begun = Instant::now();
+                live.play(order(crate::Audible::ALL), from);
+                until(&live, |l| lock(&l.queue).frames as f64 > 1.1 * 48_000.0);
+                println!("over {over}: ready to play after {:.2} s", begun.elapsed().as_secs_f64());
+                let (begun, mut played, mut asked, mut told) = (Instant::now(), 0, 0, 0);
+                while begun.elapsed().as_secs_f64() < 12.0 {
+                    let now = begun.elapsed().as_secs_f64();
+                    if asked < presses && now > 1.0 + asked as f64 * 0.4 {
+                        asked += 1;
+                        let heard = if asked % 2 == 1 { crate::Audible::only(|v| v == 2) } else { crate::Audible::ALL };
+                        if over { live.go_over(order(heard)) } else { live.change(order(heard)) }
+                        live.beside(None);
+                    }
+                    let mut q = lock(&live.queue);
+                    while played < (now * 48_000.0) as usize {
+                        q.next(48_000);
+                        played += 1;
+                    }
+                    if now > f64::from(told) * 0.25 {
+                        told += 1;
+                        println!("  {now:5.2} s: song {:.2}, {:.2} s ready, other {:.2} from {:.2}, over {}, main {}, waiting {:?}, stops {}, gaps {:.2} s, eased {:?}, changes {}", q.heard.time, q.frames as f64 / 48e3, q.other.frames as f64 / 48e3, q.other.begins as f64 / 48e3, q.over.is_some(), q.main, q.heard.waiting, q.heard.stops, q.heard.gaps as f64 / 48e3, q.heard.eased.map(|e| e.to), q.spliced);
+                    }
+                    drop(q);
+                    live.queue.1.notify_all();
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+            on.store(false, std::sync::atomic::Ordering::Relaxed);
+        });
+    }
+
     /// How long a change takes, and whether the sound runs out, by a real clock: SONG=file.
     #[test]
     #[ignore]

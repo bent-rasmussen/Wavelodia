@@ -209,6 +209,7 @@ pub const NO_FAVOURITE: &str = "Take the stars away (key F for the song that pla
 pub const NOT_MARKED: &str = "This could not be written down";
 /// While the sound waits for the computer.
 pub const BUFFERING: &str = "Buffering";
+pub const PREPARING_SOUND: &str = "Preparing the sound";
 pub const PREPARING: &str = "Preparing the sounds";
 #[cfg(windows)]
 pub const SONG_FILES: &str = "Songs and recordings";

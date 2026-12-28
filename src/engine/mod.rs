@@ -566,6 +566,9 @@ impl<'a> Player<'a> {
             }
         }
         self.front.hurry(false);
+        if let Engine::Modern(m) = &mut self.engine {
+            m.arrive();
+        }
     }
 
     /// It has been round as often as it should, or played for as long as it may.

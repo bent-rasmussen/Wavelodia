@@ -179,6 +179,8 @@ pub struct Modern {
     tails: Vec<Tail>,
     /// Plays notes on a synthesizer.
     instead: Instead,
+    /// Nobody is listening.
+    skips: bool,
     /// Makes the voice that takes over from a drum, if they may die away.
     another: Option<Box<dyn Fn(usize) -> Voice + Send>>,
     desk: Arc<Desk>,
@@ -308,6 +310,7 @@ impl Modern {
             voices: (0..sides.len()).map(&make).collect(),
             tails: Vec::new(),
             instead: Instead::new(o.usual),
+            skips: false,
             another: ringing.then(|| Box::new(make) as _),
             desk: Arc::new(Desk {
                 curve: Curve::shared(grade),
@@ -381,7 +384,7 @@ impl Modern {
 
     /// One tick of `n` frames; no notes is silence.
     pub fn tick(&mut self, mut notes: Vec<Option<Note>>, n: usize, out: &mut Vec<[f32; 2]>, scopes: &mut [Vec<f32>]) {
-        self.instead.play(&mut notes);
+        self.instead.play(&mut notes, self.skips);
         let made = n * self.over;
         let desk = self.desk.clone();
         let mut all = Buses::new(made, &desk);
@@ -565,10 +568,15 @@ impl Modern {
 
     /// Goes on by one tick of `n` frames unheard, so that everything is where it would have been.
     pub fn skip(&mut self, notes: Vec<Option<Note>>, n: usize) {
+        self.skips = true;
         self.tick(notes, 0, &mut Vec::new(), &mut []);
+        self.skips = false;
         let desk = &self.desk;
         let made = n * self.over;
         self.time += made as f64 / desk.rate;
+        for (c, v) in self.voices.iter().enumerate() {
+            self.instead.pass(c, v.speed / desk.rate * made as f64);
+        }
         for v in self.voices.iter_mut().chain(self.tails.iter_mut().map(|t| &mut t.voice)) {
             let turns = v.tone.hz / desk.rate * made as f64;
             for (phase, ratio) in v.tone.phases.iter_mut().zip([1.0, desk.detune, 1.0 / desk.detune]) {
@@ -589,6 +597,17 @@ impl Modern {
         }
     }
 
+    /// The end of skipping.
+    pub fn arrive(&mut self) {
+        for (c, v) in self.voices.iter_mut().enumerate() {
+            let Some((note, looped, passed)) = self.instead.arrive(c) else { continue };
+            let Some(old) = &mut v.strand else { continue };
+            let then = looped.or(old.then.take());
+            let mut s = Strand::new(note, then, &self.desk.curve, v.speed / self.desk.rate, 0.0);
+            s.skip(passed);
+            *old = s;
+        }
+    }
 }
 
 impl Voice {

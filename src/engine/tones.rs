@@ -246,13 +246,17 @@ fn level(x: &[f32], at: f64, period: f64) -> Option<f64> {
     Some((sum / f64::max(all, 1e-9)).sqrt())
 }
 
+/// Notes shorter than this many points are made by one alone, longer ones by so many at once.
+const ALONE: usize = 20_000;
+const HANDS: usize = 4;
+
 fn short(row: Vec<(f64, f64)>) -> Row {
     row.into_iter().map(|(a, b)| (a as f32, b as f32)).collect()
 }
 
 /// Plays `n` points of overtones. `own` is the row where each point is, and `turned` how many turns there were before it.
 /// `ahead` is how much further each overtone is to turn from row to row than it does, if it is to at all.
-fn play(rows: &[Row], round: bool, n: usize, gains: &[f32], ahead: &[f64], own: impl Fn(f64) -> f64, turned: impl Fn(f64) -> f64) -> Vec<f32> {
+fn play(rows: &[Row], round: bool, n: usize, gains: &[f32], ahead: &[f64], own: impl Fn(f64) -> f64 + Sync, turned: impl Fn(f64) -> f64 + Sync) -> Vec<f32> {
     let size = (FINE * (gains.len() - 1)).next_power_of_two().max(64);
     let row_at = |row: usize| if round { row % rows.len() } else { row.min(rows.len() - 1) };
     // One turn of a row, with a point before it and two after.
@@ -269,22 +273,41 @@ fn play(rows: &[Row], round: bool, n: usize, gains: &[f32], ahead: &[f64], own: 
         let x = from_spectrum(&half);
         (0..size + 3).map(|i| x[(i + size - 1) % size] as f32).collect()
     };
-    let (mut row, mut now, mut next) = (0, turn(0), turn(1));
-    (0..n).map(|i| {
-        let own = own(i as f64);
-        while row < own as usize {
-            row += 1;
-            now = std::mem::replace(&mut next, turn(row + 1));
+    // A song waits for this. Every point is found by itself, so it does not matter who finds it.
+    let part = |points: std::ops::Range<usize>| {
+        let mut row = own(points.start as f64) as usize;
+        let (mut now, mut next) = (turn(row), turn(row + 1));
+        points.map(|i| {
+            let own = own(i as f64);
+            while row < own as usize {
+                row += 1;
+                now = std::mem::replace(&mut next, turn(row + 1));
+            }
+            let at = turned(i as f64).fract() * size as f64;
+            let (k, t) = ((at as usize).min(size - 1), at.fract() as f32);
+            let read = |x: &[f32]| {
+                let [a, b, c, d] = [x[k], x[k + 1], x[k + 2], x[k + 3]];
+                b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)))
+            };
+            let part = (own - row as f64) as f32;
+            read(&now) * (1.0 - part) + read(&next) * part
+        }).collect::<Vec<f32>>()
+    };
+    if n < ALONE {
+        return part(0..n);
+    }
+    let (part, urgency, share) = (&part, crate::urgent::Urgency::mine(), n.div_ceil(HANDS));
+    std::thread::scope(|s| {
+        let others: Vec<_> = (1..HANDS).map(|h| s.spawn(move || {
+            urgency.take();
+            part((h * share).min(n)..((h + 1) * share).min(n))
+        })).collect();
+        let mut all = part(0..share);
+        for o in others {
+            all.extend(o.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
         }
-        let at = turned(i as f64).fract() * size as f64;
-        let (k, t) = ((at as usize).min(size - 1), at.fract() as f32);
-        let read = |x: &[f32]| {
-            let [a, b, c, d] = [x[k], x[k + 1], x[k + 2], x[k + 3]];
-            b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)))
-        };
-        let part = (own - row as f64) as f32;
-        read(&now) * (1.0 - part) + read(&next) * part
-    }).collect()
+        all
+    })
 }
 
 impl Tones {

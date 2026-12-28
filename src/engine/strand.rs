@@ -199,8 +199,33 @@ impl Strand {
         v
     }
 
+    /// The same as so many `pull`, but for what the filters have read.
+    fn leap(&mut self, mut points: usize) {
+        loop {
+            let left = self.now.len.saturating_sub(self.at);
+            if points <= left {
+                self.at += points;
+                return;
+            }
+            let Some(next) = self.then.clone().filter(|s| s.len > 0) else {
+                self.at = self.at.max(self.now.len);
+                return;
+            };
+            // Rounds of a loop end where they began.
+            points = (points - left - 1) % next.len + 1;
+            (self.now, self.at) = (next, 0);
+        }
+    }
+
     pub fn skip(&mut self, step: f64) {
         self.frac += step;
+        // Far ahead only the last points matter.
+        let window = self.window.len() / 2;
+        if self.frac >= (2 * window) as f64 {
+            let far = (self.frac as usize) - window;
+            self.leap(far);
+            self.frac -= far as f64;
+        }
         while self.frac >= 1.0 {
             self.frac -= 1.0;
             self.pull();
@@ -238,6 +263,25 @@ pub fn falls_fast(now: &Stretch, speed: f64) -> bool {
 mod tests {
     use super::*;
     use std::f64::consts::{PI, TAU};
+
+    #[test]
+    fn a_leap_ends_where_single_steps_do() {
+        let part = |start: usize, len: usize| Stretch { data: (0..9000).map(|i| (i as f32 * 0.37).sin()).collect::<Vec<_>>().into(), start, len };
+        let curve = Curve::new(32, Care::Usual);
+        for (now, then) in [(part(0, 9000), None), (part(5, 700), Some(part(100, 1))), (part(0, 2000), Some(part(1500, 500))), (part(0, 3), Some(part(7, 8000)))] {
+            for step in [40.0, 700.25, 1999.5, 2000.0, 2500.75, 100_000.5] {
+                let mut s = [0; 2].map(|_| Strand::new(now.clone(), then.clone(), &curve, 1.0, 0.25));
+                for _ in 0..3 {
+                    s[0].skip(step);
+                    // Never far enough at once to leap.
+                    (0..(step * 4.0) as usize).for_each(|_| s[1].skip(0.25));
+                    let [a, b] = &mut s;
+                    assert_eq!((a.frac, a.is_over(), a.at % a.now.len, a.now.start), (b.frac, b.is_over(), b.at % b.now.len, b.now.start), "{} {step}", now.len);
+                    assert!((0..200).all(|_| a.next(&curve, 0.5) == b.next(&curve, 0.5)), "{} {step}", now.len);
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_drum_dies_away_and_speech_does_not() {

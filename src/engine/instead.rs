@@ -24,7 +24,7 @@ const REACH: f64 = 24.0;
 const STRONG: f32 = 1.25;
 const STEPS: f32 = 16.0;
 /// Points of all the notes that are kept, more or less.
-const KEPT: usize = 2_000_000;
+const KEPT: usize = 6_000_000;
 
 /// Plays notes of its own with a sound, `up` times as fine as the sample.
 pub struct Synth {
@@ -73,11 +73,11 @@ impl Synth {
         let tone = (12.0 * higher.log2()).round().clamp(-REACH, REACH) as i8;
         let strong = (touch.clamp(0.0, STRONG) * STEPS).round() as u8;
         let turn = turn as usize % CHANCE.len();
-        let mut made = made.lock().unwrap_or_else(|e| e.into_inner());
-        if made.values().map(|n| n.0.len()).sum::<usize>() > KEPT {
-            made.clear();
-        }
-        let (data, first) = made.entry((tone, strong, turn as u8)).or_insert_with(|| {
+        let made = || made.lock().unwrap_or_else(|e| e.into_inner());
+        let key = (tone, strong, turn as u8);
+        let known = made().get(&key).cloned();
+        // Somebody else may want another one meanwhile.
+        let (data, first) = known.unwrap_or_else(|| {
             let octaves = f64::from(tone) / 12.0;
             let how = Freely {
                 hurry: ((FOLLOW - 1.0) * octaves).exp2(),
@@ -85,8 +85,13 @@ impl Synth {
                 ring: RING * speed.clamp(1000.0, 60_000.0) * self.up as f64,
             };
             let (note, first) = tones.note(&how);
-            (note.into(), first)
-        }).clone();
+            let note: (Arc<[f32]>, usize) = (note.into(), first);
+            let mut made = made();
+            if made.values().map(|n| n.0.len()).sum::<usize>() > KEPT {
+                made.clear();
+            }
+            made.entry(key).or_insert(note).clone()
+        });
         let looped = (first < data.len() && tones.loops()).then(|| Stretch { data: data.clone(), start: first, len: data.len() - first });
         (Stretch { start: 0, len: if tones.loops() { first } else { data.len() }, data }, looped)
     }
@@ -149,6 +154,26 @@ struct Hand {
     turn: u32,
     /// The loop of the sample, and that of the note which is played instead.
     looped: Option<(Stretch, Stretch)>,
+    late: Option<Late>,
+}
+
+/// A note that began while the song was being skipped. It takes a while to make one, and most of them are over before
+/// anybody listens again. Until then the sample stands in for it.
+#[derive(Clone)]
+struct Late {
+    synth: Arc<Synth>,
+    speed: f64,
+    higher: f64,
+    touch: f32,
+    turn: u32,
+    /// The loop of the sample, for as long as the song wants no other.
+    then: Option<Stretch>,
+    /// Points that have gone by.
+    passed: f64,
+}
+
+fn same(a: &Stretch, b: &Stretch) -> bool {
+    Arc::ptr_eq(&a.data, &b.data) && (a.start, a.len) == (b.start, b.len)
 }
 
 /// Plays them.
@@ -163,31 +188,57 @@ impl Instead {
         Self { usual, hands: Vec::new() }
     }
 
-    pub fn play(&mut self, notes: &mut [Option<Note>]) {
+    /// `skips` if nobody hears them; then `pass` has to follow, and in the end `arrive`.
+    pub fn play(&mut self, notes: &mut [Option<Note>], skips: bool) {
         self.hands.resize(self.hands.len().max(notes.len()), Hand::default());
         for (hand, note) in self.hands.iter_mut().zip(notes) {
-            let Some(Note { who, gain, sound: Sound::Pcm { speed, now, then, own, .. }, .. }) = note else {
-                hand.looped = None;
+            let Some(Note { who, gain, sound: Sound::Pcm { speed, now, then, own, part }, .. }) = note else {
+                (hand.looped, hand.late) = (None, None);
                 continue;
             };
+            if let Some(l) = &mut hand.late {
+                l.then = l.then.take().filter(|t| then.as_ref().is_some_and(|n| same(n, t)));
+            }
             if now.is_some() {
-                hand.looped = None;
+                (hand.looped, hand.late) = (None, None);
                 let Some(synth) = own else { continue };
                 let speed = *speed / synth.up as f64;
                 let (higher, touch) = self.usual.of(*who, speed, *gain);
-                let (note, looped) = synth.note(speed, higher, touch, hand.turn);
-                hand.turn = hand.turn.wrapping_add(1);
+                let turn = hand.turn;
+                hand.turn = turn.wrapping_add(1);
+                if skips {
+                    hand.late = Some(Late { synth: synth.clone(), speed, higher, touch, turn, then: then.clone(), passed: *part });
+                    continue;
+                }
+                let (note, looped) = synth.note(speed, higher, touch, turn);
                 *now = Some(note);
                 hand.looped = then.clone().zip(looped);
             }
             if let Some((plain, new)) = &hand.looped {
                 // Until the song gives it something else to go on with.
                 match then {
-                    Some(t) if Arc::ptr_eq(&t.data, &plain.data) && (t.start, t.len) == (plain.start, plain.len) => *then = Some(new.clone()),
+                    Some(t) if same(t, plain) => *then = Some(new.clone()),
                     _ => hand.looped = None,
                 }
             }
         }
+    }
+
+    /// So many points of this voice's sample are skipped.
+    pub fn pass(&mut self, voice: usize, points: f64) {
+        if let Some(l) = self.hands.get_mut(voice).and_then(|h| h.late.as_mut()) {
+            l.passed += points;
+        }
+    }
+
+    /// Somebody listens again: the note that this voice should be in the middle of, the loop it goes on with if the song
+    /// gave it no other, and how far it has got.
+    pub fn arrive(&mut self, voice: usize) -> Option<(Stretch, Option<Stretch>, f64)> {
+        let hand = self.hands.get_mut(voice)?;
+        let l = hand.late.take()?;
+        let (note, looped) = l.synth.note(l.speed, l.higher, l.touch, l.turn);
+        hand.looped = l.then.zip(looped);
+        Some((note, hand.looped.as_ref().map(|l| l.1.clone()), l.passed))
     }
 }
 
@@ -229,20 +280,55 @@ mod tests {
         let (all, looped) = (Stretch { data: s.data.clone(), start: 0, len: s.first }, s.looped.clone());
         let mut i = Instead::default();
         let mut n = [note(1, 1.0, 32_000.0, Some(all.clone()), looped.clone(), s.synth.clone())];
-        i.play(&mut n);
+        i.play(&mut n, false);
         let (now, then) = sounds(&n[0]);
         let (now, own) = (now.unwrap().clone(), then.unwrap().clone());
         assert!(!Arc::ptr_eq(&now.data, &all.data) && Arc::ptr_eq(&now.data, &own.data) && now.len == own.start);
         // It goes on, then gets a loop of another kind, and does not come back to the old one.
         let mut play = |then: Option<Stretch>| {
             let mut n = [note(1, 1.0, 32_000.0, None, then, None)];
-            i.play(&mut n);
+            i.play(&mut n, false);
             sounds(&n[0]).1.map(|t| (Arc::as_ptr(&t.data).cast::<f32>(), t.start, t.len))
         };
         let is = |s: &Stretch| Some((Arc::as_ptr(&s.data).cast::<f32>(), s.start, s.len));
         assert_eq!([play(looped.clone()), play(looped.clone())], [is(&own), is(&own)]);
         let other = Stretch { len: 512, ..looped.clone().unwrap() };
         assert_eq!([play(Some(other.clone())), play(looped.clone())], [is(&other), is(looped.as_ref().unwrap())]);
+    }
+
+    #[test]
+    fn who_skips_makes_only_the_note_that_still_sounds() {
+        let x = string(4096);
+        let s = restore(&x, Some(&x[2048..]), Top::Heard(More { rebuilt: true, ..Default::default() }));
+        let (all, looped) = (Stretch { data: s.data.clone(), start: 0, len: s.first }, s.looped.clone());
+        let synth = s.synth.clone().unwrap();
+        let made = || match &synth.from { From::Tones(_, made) => made.lock().unwrap().len(), From::Numbers(_) => panic!() };
+        // The same with somebody listening, and without.
+        let [heard, skipped] = [false, true].map(|skips| {
+            let mut i = Instead::new(Usual(std::array::from_fn(|n| if n == 0 { (1, 8000.0, 1.0) } else { (0, 0.0, 0.0) })));
+            let mut last = None;
+            for k in 0..40 {
+                let mut n = [note(1, 1.0, 32_000.0 * (1.0 + f64::from(k) / 80.0), Some(all.clone()), looped.clone(), Some(synth.clone()))];
+                i.play(&mut n, skips);
+                i.pass(0, 100.0);
+                let mut goes_on = [note(1, 1.0, 32_000.0, None, looped.clone(), None)];
+                i.play(&mut goes_on, skips);
+                i.pass(0, 11.0);
+                last = sounds(&n[0]).0.cloned().zip(sounds(&goes_on[0]).1.cloned());
+            }
+            if skips { i.arrive(0).map(|(note, looped, passed)| (note, looped.unwrap(), passed)) } else { last.map(|(a, b)| (a, b, 111.0)) }.unwrap()
+        });
+        assert!(same(&heard.0, &skipped.0) && same(&heard.1, &skipped.1) && heard.2 == skipped.2);
+        // Once more without anything made before.
+        let before = made();
+        match &synth.from { From::Tones(_, made) => made.lock().unwrap().clear(), From::Numbers(_) => panic!() }
+        let mut i = Instead::default();
+        for _ in 0..40 {
+            i.play(&mut [note(1, 1.0, 32_000.0, Some(all.clone()), looped.clone(), Some(synth.clone()))], true);
+        }
+        assert_eq!((before > 5, made()), (true, 0));
+        assert!(i.arrive(0).is_some() && i.arrive(0).is_none());
+        assert_eq!(made(), 1);
     }
 
     #[test]

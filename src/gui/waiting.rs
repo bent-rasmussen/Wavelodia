@@ -18,6 +18,9 @@ const ROUND: f32 = 1.5;
 /// So many waves are seen at once, and so many seconds pass between two of them.
 const WAVES: f64 = 2.5;
 const BETWEEN: f64 = 1.1;
+/// Seconds the light takes from one end to the other, and how much of the bar its tail covers.
+const ROUND_TRIP: f64 = 1.3;
+const TAIL: f64 = 0.3;
 
 #[derive(Default)]
 pub struct Waiting {
@@ -39,13 +42,15 @@ pub struct Look {
     share: f32,
     strength: f32,
     now: f64,
+    /// Nobody knows yet how long it takes.
+    open: bool,
 }
 
 impl Waiting {
     /// `waits` is how much is ready of what has to be, from 0 to 1, if the sound waits for it, and `stops` how many times it
     /// has run out in this song. `samples` tells how many of these are ready, and how many there are.
     pub fn look(&mut self, waits: Option<f32>, stops: u32, samples: impl FnOnce() -> [usize; 2], now: f64) -> Option<Look> {
-        let mut words = None;
+        let (mut words, mut open) = (None, false);
         if let Some(ready) = waits {
             if self.since.is_none() || self.over.is_some() {
                 *self = Self { since: Some(now), last: now, ..Self::default() };
@@ -58,7 +63,10 @@ impl Waiting {
             let share = if self.fields == 0 { ready } else if ready > 0.0 { 1.0 } else { made as f32 / self.fields as f32 };
             self.share = self.share.max(share.min(1.0));
             self.seen |= stops > 0 || self.since.is_some_and(|s| now - s > SOON);
-            words = Some(if self.fields == 0 {
+            open = self.fields == 0 && ready == 0.0;
+            words = Some(if open {
+                text::PREPARING_SOUND.to_owned()
+            } else if self.fields == 0 {
                 format!("{}  {:.0} %", text::BUFFERING, ready * 100.0)
             } else if ready > 0.0 {
                 text::BUFFERING.to_owned()
@@ -77,7 +85,7 @@ impl Waiting {
         self.drawn += (self.share - self.drawn) * (1.0 - (-(now - self.last).max(0.0) * SPEED).exp()) as f32;
         self.last = now;
         let strength = self.over.map_or(1.0, |o| 1.0 - ((now - o) / FADE) as f32);
-        Some(Look { words, fields: self.fields, share: self.drawn, strength, now })
+        Some(Look { words, fields: self.fields, share: self.drawn, strength, now, open })
     }
 }
 
@@ -102,6 +110,12 @@ impl Look {
 
     /// How much of a field is ready.
     fn lit(&self, k: usize, n: usize) -> f32 {
+        if self.open {
+            // A light runs through them, with a tail behind it, so that it is seen that something is going on.
+            let head = (self.now / ROUND_TRIP).fract() * (1.0 + TAIL) * n as f64;
+            let behind = (head - k as f64) / (TAIL * n as f64);
+            return if (0.0..1.0).contains(&behind) { (1.0 - behind).powi(2) as f32 } else { 0.0 };
+        }
         (self.share * n as f32 - k as f32).clamp(0.0, 1.0)
     }
 
@@ -151,7 +165,8 @@ mod tests {
         let mut w = Waiting::default();
         for (i, ready) in [0.0, 0.25, 0.5].into_iter().enumerate() {
             let look = w.look(Some(ready), 1, || [8, 8], i as f64).unwrap();
-            assert_eq!((look.words, look.fields), (Some(format!("Buffering  {:.0} %", ready * 100.0)), 0));
+            assert_eq!((look.words, look.fields), (Some(if i == 0 { "Preparing the sound".to_owned() } else { format!("Buffering  {:.0} %", ready * 100.0) }), 0));
+            assert_eq!(look.open, i == 0);
             assert!((look.share - ready).abs() < 0.01);
         }
         assert!(w.look(None, 1, || [8, 8], 3.0).is_some());
@@ -162,13 +177,18 @@ mod tests {
 
     #[test]
     fn a_wave_runs_to_the_right_through_what_is_lit() {
-        let look = |share, now| Look { words: None, fields: 40, share, strength: 1.0, now };
+        let look = |share, now| Look { words: None, fields: 40, share, strength: 1.0, now, open: false };
         let brightest = |now| (0..14).max_by(|a, b| look(1.0, now).light(*a, 40).total_cmp(&look(1.0, now).light(*b, 40))).unwrap_or(0);
         assert_eq!([0.0, 0.25, 0.5, 0.75].map(|t| brightest(t * BETWEEN)), [0, 4, 8, 12]);
         for i in 0..200 {
             let look = look(0.5, f64::from(i) * 0.03);
             assert!((0..20).all(|k| look.light(k, 40) > 0.47) && (20..40).all(|k| look.light(k, 40) < 0.45));
         }
+        // As long as there is nothing to count, a light goes all the way through the dark ones, and begins again.
+        let open = |now| Look { open: true, ..look(0.0, now) };
+        let lit = |now: f64| (0..40).filter(|k| open(now).lit(*k, 40) > 0.3).collect::<Vec<_>>();
+        assert!([0.2, 0.5, 0.8].map(|t| lit(t)).windows(2).all(|w| w[0].last() < w[1].last()) && lit(0.8).len() < 9);
+        assert!((0..40).all(|k| (0..130).any(|i| open(f64::from(i) * 0.01).lit(k, 40) > 0.8)));
         // And they are of two colours, whatever the wave does.
         let [r, _, b, _] = ink(1.0).to_array();
         assert!(r > b && ink(0.0).b() > ink(0.0).r());

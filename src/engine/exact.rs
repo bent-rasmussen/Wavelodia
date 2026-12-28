@@ -538,6 +538,73 @@ fn seeking_changes_nothing() {
     }
 }
 
+/// The notes of rebuilt synths that sound on after a jump are the same as if one had listened that far. They are not made
+/// until then, and all others not at all.
+#[test]
+fn seeking_finds_rebuilt_notes_in_the_middle() {
+    let dry = Options { room: 0.0, movement: false, variation: false, ringing: false, ..Options::default() };
+    let mut tried = 0;
+    for name in ["demo.mod", "demo.xm", "demo.it", "demo.s3m", "demo8.aon", "demo8.ml", "eight.mod", "star.mod"] {
+        let song = song(name);
+        let o = Options { rebuilt: true, usual: super::analyse(&song, 0).usual, ..dry };
+        let play = |from: f64, o: &Options| {
+            let (mut p, mut block, mut out) = (Player::new(&song, Mode::Enhanced, o), super::Block::default(), Vec::new());
+            p.seek(from);
+            let start = p.frame();
+            while p.time() < from.max(3.0) + 1.0 && p.next_block(&mut block) {
+                out.extend(block.frames.iter().map(|f| f[0] + f[1]));
+            }
+            (start, out)
+        };
+        let apart = |a: &[f32], b: &[f32]| {
+            let (wrong, all) = a.iter().zip(b).fold((0.0, 1e-9), |(w, s), (a, b)| (w + (a - b).powi(2), s + a * a));
+            10.0 * (wrong / all).log10()
+        };
+        // The first moment settles, and what follows soon begins anew.
+        let part = 9_600..38_400;
+        let mut off = [0.0; 2];
+        for (off, o) in off.iter_mut().zip([&o, &dry]) {
+            let (whole, (start, there)) = (play(0.0, o).1, play(3.0, o));
+            *off = apart(&whole[start..][part.clone()], &there[part.clone()]);
+        }
+        let differs = apart(&play(3.0, &dry).1[part.clone()], &play(3.0, &o).1[part.clone()]);
+        println!("{name}: {:.1} dB apart after a jump, {:.1} without; rebuilt itself changes {differs:.1}", off[0], off[1]);
+        if differs > -40.0 {
+            tried += 1;
+            assert!(off[0] < (off[1] + 3.0).max(-30.0), "{name}: {off:?}");
+        }
+    }
+    assert!(tried > 1, "{tried}");
+}
+
+/// How long it takes to jump, with all enhancements and without one of them: SONG=file FROM=seconds.
+#[test]
+#[ignore]
+fn how_long_a_jump_takes() {
+    let song = Song::open(std::path::Path::new(&std::env::var("SONG").unwrap())).unwrap();
+    let from: f64 = std::env::var("FROM").unwrap().parse().unwrap();
+    let a = super::analyse(&song, 0);
+    let all = Options { tone: a.tone, chairs: a.chairs, written: a.written, struck: a.struck, usual: a.usual, level: a.level, movement: true, variation: true, placed: true, ringing: true, full_tails: true, clean_loops: true, less_hiss: true, rebuilt: true, ..Options::default() };
+    let go = |name: &str, o: Options| {
+        for _ in 0..2 {
+            let begun = std::time::Instant::now();
+            let mut p = Player::new(&song, Mode::Enhanced, &o);
+            let made = begun.elapsed().as_secs_f64();
+            p.seek(from);
+            let there = begun.elapsed().as_secs_f64();
+            let mut block = super::Block::default();
+            while p.time() < from + 1.0 && p.next_block(&mut block) {}
+            println!("{name}: ready {made:.2} s, there {there:.2} s, one more second {:.2} s", begun.elapsed().as_secs_f64() - there);
+        }
+    };
+    go("nothing", Options { variation: false, movement: false, placed: false, ringing: false, full_tails: false, clean_loops: false, less_hiss: false, rebuilt: false, ..Options::default() });
+    go("without rebuilt", Options { rebuilt: false, ..all });
+    go("without varied", Options { variation: false, ..all });
+    go("without ringing", Options { ringing: false, ..all });
+    go("without movement", Options { movement: false, ..all });
+    go("all", all);
+}
+
 /// Nor does it move anybody from the place that the song gave them.
 #[test]
 fn seeking_finds_everybody_in_their_places() {
