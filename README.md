@@ -134,14 +134,14 @@ anything to do in the song that plays, and in how many of its samples. The butto
 
 <img src="docs/enhancements.png" width="820" alt="The list of enhancements, each with a switch and with steps for how much it changes">
 
-**A/B** compares two sounds. Press it, and what you hear now is A. What you change from then on is B, whether that is a knob, an
+**A/B**, beside the modes, compares two sounds. Press it, and what you hear now is A. What you change from then on is B, whether that is a knob, an
 enhancement, the preset or the mode. Then go back and forth with the two buttons or the B key. Both sounds are made at the same
-time, so there is no break between them.
+time, so there is no break between them. The cross ends it, and the sound you hear stays.
 
 **The other switches.** *Headphones* places the voices around your head. On Windows it turns itself on when the sound comes out of
 headphones, and off again when it does not; if you choose otherwise, your choice is kept for each of the two. *Best live* calculates
-more finely while you listen, and asks more of the computer. *Repeat* lets a song that goes round go on for ever; otherwise it
-fades out.
+more finely while you listen, and asks more of the computer. The two arrows beside the play buttons repeat the song: one that goes
+round then goes on for ever; otherwise it fades out.
 
 **Export** saves what you hear as FLAC or WAV with 24 bits, for speakers or for headphones. *Best* is right for nearly everything.
 *Maximum* takes about twice as long. 96 kHz sounds the same, and is meant for further work in a studio.

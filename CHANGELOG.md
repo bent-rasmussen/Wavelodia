@@ -23,6 +23,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **Keep playing while the sound changes,** a new setting. When you turn a knob or a switch, the old sound plays on until enough of the new one is ready. Without it, there can be a second or two of silence when a change takes much to calculate. The change is heard a little later, so it is off until you turn it on.
 - **A change of sound late in a song no longer stops it.** With Rebuilt synths on it could be silent for half a minute, because every note since the beginning was calculated once more. Now it takes a moment, wherever you are in the song. And as long as nobody can say how long a wait lasts, a light runs through the bar, instead of 0 %.
 - **Only voices that play something are shown.** Many songs have more voices than they use. The others keep their numbers.
+- **A/B stands beside the modes,** where the sound is chosen, and **Repeat** beside the play buttons.
 - **A song list that is easier to read:** an edge at the song that plays, lighter folders, and formats as small badges.
 - **The spectrogram and the stereo image say what they show:** the frequencies stand beside the picture, and M, S, L and R at the stereo image.
 - **Settings,** behind the wheel beside the logo. The first one is *Resume playing on start:* the program then goes on with the song where you left it. It is off until you turn it on.

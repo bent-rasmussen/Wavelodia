@@ -94,14 +94,14 @@ The program remembers how the knobs and switches stood, and begins with that the
 
 **A/B** keeps the sound as it is under A and lets you change B: mode, preset, knobs and enhancements. The buttons **A** and **B**, or
 the B key, go from one to the other. Both are calculated all the time, so one turns into the other within 25 thousandths of a
-second, at the same place in the song. What you change belongs to the one that is lit. When you turn A/B off, the one you hear stays.
+second, at the same place in the song. What you change belongs to the one that is lit. The cross ends it, and the one you hear stays.
 
 It takes about twice the computing power while it is on. If the computer has no time for both, the program keeps to the one that is
 heard, and going to the other takes a moment, as when you turn a knob.
 
 ## Songs that go round
 
-Such a song fades out over 5 seconds when it has come all the way round, or after an hour. With **Repeat** it goes on.
+Such a song fades out over 5 seconds when it has come all the way round, or after an hour. With **Repeat**, the two arrows beside the play buttons, it goes on.
 If a file holds several tunes, they are listed below it.
 
 ## Recordings

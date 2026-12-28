@@ -503,6 +503,8 @@ pub enum Sign {
     Forward,
     /// To what was heard before.
     Return,
+    /// The same song over and over, and whether that is on.
+    Repeat(bool),
 }
 
 /// How far down a button is a while after it was pressed: all the way for so long that a quick click is seen too, and
@@ -529,7 +531,7 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
     disc(p, c, size * 0.5 - 2.0, colour::oklch(0.27 + light, 0.022, 275.0), colour::oklch(0.33 + light, 0.022, 275.0));
     // It lights up like the lamps do.
     p.circle_stroke(c, size * 0.5 - 1.0, Stroke::new(2.0_f32, colour::accent().gamma_multiply(0.8 * down)));
-    let tint = if active { colour::oklch(0.93 - 0.13 * down, 0.012 + 0.133 * down, 85.0 - 13.0 * down) } else { colour::oklch(0.42, 0.02, 275.0) };
+    let tint = if matches!(sign, Sign::Repeat(true)) { colour::accent() } else if matches!(sign, Sign::Repeat(false)) { colour::quiet() } else if active { colour::oklch(0.93 - 0.13 * down, 0.012 + 0.133 * down, 85.0 - 13.0 * down) } else { colour::oklch(0.42, 0.02, 275.0) };
     let s = size * 0.17;
     let triangle = |x: f32, turn: f32| Shape::convex_polygon(vec![pos2(x + s * turn, c.y), pos2(x - s * 0.7 * turn, c.y - s), pos2(x - s * 0.7 * turn, c.y + s)], tint, Stroke::NONE);
     let bar = |x: f32, w: f32| Rect::from_center_size(pos2(x, c.y), vec2(w, s * 2.0));
@@ -543,6 +545,19 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
             let turn = if matches!(sign, Sign::Back) { -1.0 } else { 1.0 };
             p.add(triangle(c.x - s * 0.15 * turn, turn));
             p.rect_filled(bar(c.x + s * 1.05 * turn, s * 0.4), 1.0, tint);
+        }
+        Sign::Repeat(on) => {
+            if on {
+                p.circle_filled(c, size * 0.5 + 3.0, colour::accent().gamma_multiply(0.12));
+            }
+            // Two arrows, each around a corner and on to the tail of the other.
+            let (s, line) = (s * 1.35, Stroke::new(size * 0.055, tint));
+            for turn in [1.0, -1.0] {
+                let at = |x: f32, y: f32| c + vec2(x, y) * s * turn;
+                let corner = (0..=6).map(|i| TAU * (0.5 + i as f32 / 24.0)).map(|a| at(-0.6 + 0.5 * a.cos(), -0.2 + 0.5 * a.sin()));
+                p.add(Shape::line([at(-1.1, 0.1)].into_iter().chain(corner).chain([at(1.0, -0.7)]).collect(), line));
+                p.add(Shape::line(vec![at(0.6, -1.15), at(1.05, -0.7), at(0.6, -0.25)], line));
+            }
         }
         Sign::Return => {
             // Around a bend and back to the left.

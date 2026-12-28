@@ -82,6 +82,7 @@ pub const AB: &str = "A/B";
 pub const SIDES: [&str; 2] = ["A", "B"];
 pub const AB_HINT: &str = "Compares two sounds. A is what you hear now, and what you change next is B. Both are made at the same time, so you can go from one to the other without a break (B)";
 pub const AB_SLOW: &str = "This computer has no time for two sounds at once, so there is a short wait between them";
+pub const AB_END: &str = "Stop comparing, and keep the one you hear";
 pub const SIDE_HINT: &str = "Hear this one. What you change belongs to the one that is lit (B)";
 pub const WEIGHT: &str = "How much it usually changes the sound";
 /// Stands in the list while a recording plays, where most of it can not be turned on.
@@ -105,7 +106,7 @@ pub const BEST_HINT: &str = "Best quality while you listen; asks more of the com
 pub const EASED: &str = "This song asks too much of the computer for Best live, so it plays in a simpler quality for now. Export still gives the best.";
 pub const EASED_SHORT: &str = "too heavy for Best live";
 pub const BUSY_SHORT: &str = "simpler while the computer is busy";
-pub const REPEAT: &str = "Repeat";
+pub const REPEAT: [&str; 2] = ["Repeat this song: it goes on for ever", "The song repeats. Click to let it end"];
 pub const OPEN: &str = "Open";
 pub const OPEN_SONG: &str = "A song or a playlist…";
 pub const OPEN_FOLDER: &str = "A folder and all below it…";

@@ -1213,7 +1213,10 @@ impl App {
         self.settings |= open.on_hover_text(text::SETTINGS).clicked();
 
         // The display.
-        let modes = 3.0 * 126.0 + 12.0;
+        // Three of these, and beside them the comparing, which always has the same room.
+        const MODE: f32 = 102.0;
+        const COMPARE: f32 = 108.0;
+        let modes = 3.0 * (MODE + 6.0) + 6.0 + COMPARE;
         let lcd = Rect::from_min_max(pos2(left, r.top() + 2.0), pos2(r.right() - modes - 20.0, r.bottom() - 2.0));
         p.rect_filled(lcd, 7.0, colour::oklch(0.12, 0.03, 72.0));
         p.rect_stroke(lcd, 7.0, Stroke::new(1.0_f32, colour::line()));
@@ -1321,11 +1324,13 @@ impl App {
                     Mode::Clean => text::CLEAN,
                     Mode::Enhanced => text::ENHANCED,
                 };
-                if widgets::lamp(ui, m.title(), self.mode == m, 126.0, 32.0).on_hover_text(hint).clicked() && self.mode != m {
+                if widgets::lamp(ui, m.title(), self.mode == m, MODE, 32.0).on_hover_text(hint).clicked() && self.mode != m {
                     self.mode = m;
                     changed = true;
                 }
             }
+            ui.add_space(6.0);
+            self.comparing(ui, COMPARE);
         });
         let area = Rect::from_min_max(pos2(r.right() - modes, r.top() + 43.0), r.max);
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(area).layout(Layout::left_to_right(Align::Min)), |ui| changed |= self.preset_bar(ui));
@@ -1515,6 +1520,51 @@ impl App {
         }
     }
 
+    /// Two sounds beside each other: a button to begin, and then one for each and a cross to end it, in the same room.
+    fn comparing(&mut self, ui: &mut Ui, width: f32) {
+        const HEIGHT: f32 = 32.0;
+        const END: f32 = 20.0;
+        let slow = self.live.as_ref().is_ok_and(|l| l.state().beside == Beside::TooMuch);
+        let mut clicked = false;
+        if self.beside.is_none() {
+            if widgets::lamp(ui, text::AB, false, width, HEIGHT).on_hover_text(text::AB_HINT).clicked() {
+                self.compare(true);
+                clicked = true;
+            }
+        } else {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for second in [false, true] {
+                let lit = self.second == second;
+                let button = widgets::lamp(ui, text::SIDES[usize::from(second)], lit, (width - END - 8.0) / 2.0, HEIGHT);
+                if button.on_hover_text(if slow { text::AB_SLOW } else { text::SIDE_HINT }).clicked() {
+                    clicked = true;
+                    if !lit {
+                        self.swap();
+                    }
+                }
+            }
+            let (r, end) = ui.allocate_exact_size(vec2(END, HEIGHT), Sense::click());
+            widgets::cross(ui.painter(), r.center(), 5.0, true, if end.hovered() { colour::accent() } else { colour::quiet() });
+            if end.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(text::AB_END).clicked() {
+                self.compare(false);
+                clicked = true;
+            }
+        }
+        // The list of enhancements stays open for this, since that is where one wants to go next.
+        self.listed[1] |= clicked && self.listed[0];
+    }
+
+    /// Whether the song begins again when it is over.
+    fn turn_repeat(&mut self) {
+        self.passes = match (&self.loaded, &self.live) {
+            (Some(l), Ok(live)) if self.repeat && l.song.recorded() => (live.state().time / l.seconds.max(0.1)) as u32,
+            _ => 0,
+        };
+        self.repeat ^= true;
+        self.change();
+        self.prepare_beside();
+    }
+
     /// The name of the preset between two arrows, a list of all behind it, and a button to keep what is set now.
     fn preset_bar(&mut self, ui: &mut Ui) -> bool {
         const HEIGHT: f32 = 26.0;
@@ -1527,7 +1577,7 @@ impl App {
             wanted = Some((self.preset + count - 1) % count);
         }
         let name = format!("{}{}", self.presets[self.preset].name, if edited { text::EDITED } else { "" });
-        let shown = widgets::field(ui, &name, 252.0, HEIGHT, self.mode == Mode::Enhanced);
+        let shown = widgets::field(ui, &name, ui.max_rect().width() - 28.0 * 2.0 - 64.0 - 6.0 * 3.0, HEIGHT, self.mode == Mode::Enhanced);
         if widgets::button(ui, "\u{203a}", 28.0, HEIGHT).on_hover_text(text::PRESET_NEXT).clicked() {
             wanted = Some((self.preset + 1) % count);
         }
@@ -1638,7 +1688,7 @@ impl App {
         widgets::headed(ui.painter(), plate);
         ui.painter().text(head.left_center() + vec2(14.0, 1.0), Align2::LEFT_CENTER, text::PANEL, FontId::proportional(13.0), colour::text());
         let mut changed = ui.allocate_new_ui(egui::UiBuilder::new().max_rect(head), |ui| self.enhancements(ui)).inner;
-        let (around, repeat) = (self.options.headphones, self.repeat);
+        let around = self.options.headphones;
         let body = Rect::from_min_max(head.left_bottom() + vec2(10.0, 9.0), plate.max - vec2(12.0, 5.0));
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(body), |ui| changed |= self.knob_groups(ui));
         if let Ok(l) = &self.live {
@@ -1653,9 +1703,6 @@ impl App {
         }
         if changed {
             self.change();
-            if repeat != self.repeat {
-                self.prepare_beside();
-            }
         }
     }
 
@@ -1798,14 +1845,6 @@ impl App {
                 let eased = self.live.as_ref().is_ok_and(|l| l.state().eased.is_some());
                 switch(ui, true, text::BEST, if eased { text::EASED } else { text::BEST_HINT }, &mut best);
                 o.quality = if best { Quality::Best } else { Quality::Live };
-                let was = self.repeat;
-                switch(ui, true, text::REPEAT, "", &mut self.repeat);
-                if was != self.repeat {
-                    self.passes = match (&self.loaded, &self.live) {
-                        (Some(l), Ok(live)) if was && l.song.recorded() => (live.state().time / l.seconds.max(0.1)) as u32,
-                        _ => 0,
-                    };
-                }
             });
             title(ui, from, text::LISTENING, None);
         });
@@ -1918,6 +1957,11 @@ impl App {
             let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(plate.center(), vec2(all, SIZES[1]))).layout(egui::Layout::left_to_right(egui::Align::Center)));
             inside.spacing_mut().item_spacing.x = APART;
             self.before(ui, plate.center().x - all / 2.0 - APART);
+            let place = Rect::from_center_size(pos2(plate.center().x + all / 2.0 + APART + BEFORE / 2.0, plate.center().y), vec2(BEFORE, BEFORE));
+            let mut place = ui.new_child(egui::UiBuilder::new().max_rect(place));
+            if widgets::round(&mut place, Sign::Repeat(self.repeat), BEFORE, true, false).on_hover_text(text::REPEAT[usize::from(self.repeat)]).clicked() {
+                self.turn_repeat();
+            }
             let tapped = std::mem::take(&mut self.tapped);
             let signs = [(Sign::Back, back), (sign, self.loaded.is_some()), (Sign::Forward, on)];
             let [back, play, on] = std::array::from_fn(|i| widgets::round(&mut inside, signs[i].0, SIZES[i], signs[i].1, i == 1 && tapped).clicked());
@@ -1938,10 +1982,7 @@ impl App {
             ui.add_space((self.left.max(plate.right() + EDGE) - ui.cursor().left()).max(0.0));
             let (r, _) = ui.allocate_exact_size(vec2(end, 20.0), Sense::hover());
             ui.painter().text(r.right_center(), Align2::RIGHT_CENTER, clock(self.held.map_or(time, |h| f64::from(h) * seconds)), egui::TextStyle::Monospace.resolve(ui.style()), colour::text());
-            // What is played beside is chosen here too.
-            const AB: [f32; 2] = [68.0, 46.0];
-            let pair = if self.beside.is_some() { AB[0] + 2.0 * (AB[1] + 4.0) } else { AB[0] };
-            let width = (ui.available_width() - end - 252.0 - pair - ui.spacing().item_spacing.x).max(80.0);
+            let width = (ui.available_width() - end - 248.0).max(80.0);
             let mut warm = self.warm;
             if let Some(l) = &self.listening {
                 history::warmth(&mut warm, &l.parts());
@@ -1951,29 +1992,6 @@ impl App {
             }
             ui.label(RichText::new(clock(seconds)).monospace().color(colour::quiet()));
             ui.add_space(8.0);
-            let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 4.0);
-            let on = self.beside.is_some();
-            let hint = if on && state.beside == Beside::TooMuch { text::AB_SLOW } else { text::AB_HINT };
-            let button = widgets::lamp(ui, text::AB, on, AB[0], 34.0).on_hover_text(hint);
-            let mut clicked = button.clicked();
-            if clicked {
-                self.compare(!on);
-            }
-            if on && !clicked {
-                for second in [false, true] {
-                    let lit = self.second == second;
-                    if widgets::lamp(ui, text::SIDES[usize::from(second)], lit, AB[1], 34.0).on_hover_text(text::SIDE_HINT).clicked() {
-                        clicked = true;
-                        if !lit {
-                            self.swap();
-                        }
-                    }
-                }
-            }
-            // The list of enhancements stays open for this, since that is where one wants to go next.
-            self.listed[1] |= clicked && self.listed[0];
-            ui.spacing_mut().item_spacing.x = gap;
-            ui.add_space(gap - 4.0);
             // One dialog at a time.
             let free = self.asked.is_none();
             let button = ui.add_enabled_ui(free, |ui| widgets::button(ui, text::OPEN, 82.0, 34.0)).inner;
