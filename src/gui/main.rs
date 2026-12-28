@@ -1321,17 +1321,16 @@ impl App {
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(area).layout(Layout::left_to_right(Align::Min)), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let recorded = self.loaded.as_ref().is_some_and(|l| l.song.recorded());
-            for m in Mode::ALL {
-                let hint = match m {
-                    _ if recorded => text::RECORDED[m as usize],
-                    Mode::Original => text::ORIGINAL,
-                    Mode::Clean => text::CLEAN,
-                    Mode::Enhanced => text::ENHANCED,
-                };
-                if widgets::lamp(ui, m.title(), self.mode == m, MODE, 32.0).on_hover_text(hint).clicked() && self.mode != m {
-                    self.mode = m;
-                    changed = true;
-                }
+            let hint = |i: usize| match Mode::ALL[i] {
+                m if recorded => text::RECORDED[m as usize],
+                Mode::Original => text::ORIGINAL,
+                Mode::Clean => text::CLEAN,
+                Mode::Enhanced => text::ENHANCED,
+            };
+            let now = Mode::ALL.iter().position(|m| *m == self.mode).unwrap_or(0);
+            if let Some(i) = widgets::pieces(ui, &Mode::ALL.map(Mode::title), now, 3.0 * MODE + 12.0, 32.0, hint).filter(|i| *i != now) {
+                self.mode = Mode::ALL[i];
+                changed = true;
             }
             ui.add_space(6.0);
             self.comparing(ui, COMPARE);
@@ -1533,20 +1532,17 @@ impl App {
         let slow = self.live.as_ref().is_ok_and(|l| l.state().beside == Beside::TooMuch);
         let mut clicked = false;
         if self.beside.is_none() {
-            if widgets::lamp(ui, text::AB, false, width, HEIGHT).on_hover_text(text::AB_HINT).clicked() {
+            if widgets::button(ui, text::AB, width, HEIGHT).on_hover_text(text::AB_HINT).clicked() {
                 self.compare(true);
                 clicked = true;
             }
         } else {
             ui.spacing_mut().item_spacing.x = 4.0;
-            for second in [false, true] {
-                let lit = self.second == second;
-                let button = widgets::lamp(ui, text::SIDES[usize::from(second)], lit, (width - END - 8.0) / 2.0, HEIGHT);
-                if button.on_hover_text(if slow { text::AB_SLOW } else { text::SIDE_HINT }).clicked() {
-                    clicked = true;
-                    if !lit {
-                        self.swap();
-                    }
+            let hint = |_| if slow { text::AB_SLOW } else { text::SIDE_HINT };
+            if let Some(i) = widgets::pieces(ui, &text::SIDES, usize::from(self.second), width - END - 4.0, HEIGHT, hint) {
+                clicked = true;
+                if i != usize::from(self.second) {
+                    self.swap();
                 }
             }
             let (r, end) = ui.allocate_exact_size(vec2(END, HEIGHT), Sense::click());
@@ -2001,7 +1997,7 @@ impl App {
             ui.add_space(8.0);
             // One dialog at a time.
             let free = self.asked.is_none();
-            let button = ui.add_enabled_ui(free, |ui| widgets::button(ui, text::OPEN, 82.0, 34.0)).inner;
+            let button = ui.add_enabled_ui(free, |ui| widgets::pictured(ui, widgets::folder, text::OPEN, 92.0, 34.0)).inner;
             let menu = ui.make_persistent_id("open");
             if button.clicked() {
                 ui.memory_mut(|m| m.toggle_popup(menu));
@@ -2024,7 +2020,7 @@ impl App {
             match self.export.clone() {
                 None => {
                     ui.add_enabled_ui(free && self.loaded.is_some(), |ui| {
-                        let button = widgets::button(ui, text::EXPORT, 128.0, 34.0);
+                        let button = widgets::pictured(ui, widgets::out, text::EXPORT, 118.0, 34.0);
                         let menu = ui.make_persistent_id("export");
                         if button.clicked() {
                             ui.memory_mut(|m| m.toggle_popup(menu));
@@ -2072,7 +2068,7 @@ impl App {
                 }
                 Some(e) => {
                     let done = e.done.load(Ordering::Relaxed).min(1000) as f32 / 10.0;
-                    if widgets::lamp(ui, &format!("{done:.0} %  {}", text::STOP), true, 128.0, 34.0).clicked() {
+                    if widgets::lamp(ui, &format!("{done:.0} %  {}", text::STOP), true, 118.0, 34.0).clicked() {
                         e.stop.store(true, Ordering::Relaxed);
                     }
                     let result = e.result.lock().unwrap_or_else(|e| e.into_inner()).take();

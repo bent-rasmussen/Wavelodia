@@ -272,18 +272,72 @@ pub fn knob(ui: &mut Ui, (name, lit): (&str, Color32), value: &mut f32, range: s
     (response, settled)
 }
 
-/// The raised plate that buttons are made of, and where it is now.
+/// The flat plate that buttons are made of, and where it is now.
 fn plate(ui: &mut Ui, on: bool, width: f32, height: f32) -> (eframe::egui::Rect, Response) {
     let (r, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     let p = ui.painter();
     let hover = if response.hovered() { 0.03 } else { 0.0 };
     let press = if response.is_pointer_button_down_on() { 1.0 } else { 0.0 };
-    p.rect_filled(r.translate(vec2(0.0, 2.0)), 5.0, Color32::from_black_alpha(90));
     let face = r.translate(vec2(0.0, press));
-    let l = if on { 0.33 } else { 0.27 };
-    p.rect_filled(face, 5.0, colour::oklch(l + hover, 0.024, 275.0));
-    p.hline(face.left() + 4.0..=face.right() - 4.0, face.top() + 1.0, Stroke::new(1.0_f32, colour::oklch(l + 0.13, 0.02, 275.0)));
+    face_of(p, face, if on { 0.33 } else { 0.255 } + hover - 0.03 * press);
     (face, response.on_hover_cursor(CursorIcon::PointingHand))
+}
+
+fn face_of(p: &Painter, r: Rect, light: f32) {
+    p.rect_filled(r, 6.0, colour::oklch(light, 0.025, 275.0));
+    p.rect_stroke(r.shrink(0.5), 6.0, Stroke::new(1.0_f32, colour::oklch(light + 0.09, 0.025, 275.0)));
+}
+
+/// Pieces in one frame, of which one is chosen. Returns the one that was clicked.
+pub fn pieces(ui: &mut Ui, names: &[&str], chosen: usize, width: f32, height: f32, hint: impl Fn(usize) -> &'static str) -> Option<usize> {
+    let (r, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let p = ui.painter().clone();
+    p.rect_filled(r, 7.0, colour::card());
+    p.rect_stroke(r.shrink(0.5), 7.0, Stroke::new(1.0_f32, colour::line()));
+    let id = ui.next_auto_id();
+    ui.skip_ahead_auto_ids(1);
+    let inside = r.shrink(3.0);
+    let wide = inside.width() / names.len() as f32;
+    let mut clicked = None;
+    for (i, name) in names.iter().enumerate() {
+        let piece = Rect::from_min_size(inside.min + vec2(wide * i as f32, 0.0), vec2(wide, inside.height()));
+        let response = ui.interact(piece, id.with(i), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+        if i == chosen {
+            face_of(&p, piece, 0.34);
+        }
+        let ink = if i == chosen || response.hovered() { colour::text() } else { colour::quiet() };
+        p.text(piece.center() + vec2(0.0, 1.5), Align2::CENTER_CENTER, name, FontId::proportional(14.0), ink);
+        if response.on_hover_text(hint(i)).clicked() {
+            clicked = Some(i);
+        }
+    }
+    clicked
+}
+
+/// A push button with a small picture before the words.
+pub fn pictured(ui: &mut Ui, picture: fn(&Painter, Pos2, Color32), text: &str, width: f32, height: f32) -> Response {
+    let (face, response) = plate(ui, false, width, height);
+    let p = ui.painter();
+    let words = p.layout_no_wrap(text.to_owned(), FontId::proportional(14.0), colour::text());
+    let left = face.center().x - (words.size().x + 23.0) / 2.0;
+    picture(p, pos2(left + 8.0, face.center().y), colour::quiet());
+    p.text(pos2(left + 23.0, face.center().y + 1.5), Align2::LEFT_CENTER, text, FontId::proportional(14.0), colour::text());
+    response
+}
+
+/// A folder.
+pub fn folder(p: &Painter, c: Pos2, ink: Color32) {
+    p.rect_filled(Rect::from_min_max(c + vec2(-7.5, -6.0), c + vec2(-0.5, 0.0)), 1.5, ink);
+    p.rect_filled(Rect::from_min_max(c + vec2(-7.5, -4.0), c + vec2(7.5, 6.0)), 1.5, ink);
+    p.hline(c.x - 7.5..=c.x + 7.5, c.y - 1.5, Stroke::new(1.0_f32, colour::oklch(0.255, 0.025, 275.0)));
+}
+
+/// Something that leaves a box.
+pub fn out(p: &Painter, c: Pos2, ink: Color32) {
+    let line = Stroke::new(1.4_f32, ink);
+    p.add(Shape::line([(-3.0, -2.0), (-5.5, -2.0), (-5.5, 6.5), (5.5, 6.5), (5.5, -2.0), (3.0, -2.0)].map(|(x, y)| c + vec2(x, y)).to_vec(), line));
+    p.line_segment([c + vec2(0.0, 2.5), c + vec2(0.0, -7.0)], line);
+    p.add(Shape::line([(-3.0, -4.2), (0.0, -7.2), (3.0, -4.2)].map(|(x, y)| c + vec2(x, y)).to_vec(), line));
 }
 
 /// A push button.
@@ -562,11 +616,21 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
     }
     let (p, c) = (ui.painter(), r.center() + vec2(0.0, 1.5 * down));
     let light = if response.hovered() && active { 0.05 } else { 0.0 } - 0.12 * down;
-    p.circle_filled(r.center() + vec2(0.0, 2.5), size * 0.5, Color32::from_black_alpha(90));
-    disc(p, c, size * 0.5, colour::oklch(0.44 - 0.2 * down, 0.022, 275.0), colour::oklch(0.2, 0.02, 275.0));
-    disc(p, c, size * 0.5 - 2.0, colour::oklch(0.27 + light, 0.022, 275.0), colour::oklch(0.33 + light, 0.022, 275.0));
-    // It lights up like the lamps do.
-    p.circle_stroke(c, size * 0.5 - 1.0, Stroke::new(2.0_f32, colour::accent().gamma_multiply(0.8 * down)));
+    // The one in the middle has a ring, which shines while there is music.
+    let ring: f32 = match sign {
+        Sign::Pause if active => 1.0,
+        Sign::Play if active => 0.7,
+        _ => 0.0,
+    };
+    shade(p, r.center() + vec2(0.0, 2.0), size * 0.5 - 3.0, 6.0, 110);
+    if ring == 1.0 {
+        for (more, much) in [(2.0, 0.16), (4.0, 0.09), (6.5, 0.05)] {
+            p.circle_filled(c, size * 0.5 + more, colour::accent().gamma_multiply(much));
+        }
+    }
+    disc(p, c, size * 0.5, colour::oklch(0.315 + light, 0.025, 275.0), colour::oklch(0.255 + light, 0.025, 275.0));
+    p.circle_stroke(c, size * 0.5 - 0.5, Stroke::new(1.0_f32, colour::oklch(0.38, 0.025, 275.0)));
+    p.circle_stroke(c, size * 0.5 - 1.0, Stroke::new(2.0_f32, colour::accent().gamma_multiply(ring.max(0.8 * down))));
     let tint = if matches!(sign, Sign::Repeat(true)) { colour::accent() } else if matches!(sign, Sign::Repeat(false)) { colour::quiet() } else if active { colour::oklch(0.93 - 0.13 * down, 0.012 + 0.133 * down, 85.0 - 13.0 * down) } else { colour::oklch(0.42, 0.02, 275.0) };
     let s = size * 0.17;
     let triangle = |x: f32, turn: f32| Shape::convex_polygon(vec![pos2(x + s * turn, c.y), pos2(x - s * 0.7 * turn, c.y - s), pos2(x - s * 0.7 * turn, c.y + s)], tint, Stroke::NONE);
