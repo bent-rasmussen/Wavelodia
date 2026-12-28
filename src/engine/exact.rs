@@ -577,6 +577,21 @@ fn seeking_finds_rebuilt_notes_in_the_middle() {
     assert!(tried > 1, "{tried}");
 }
 
+/// Where parts are found: SONGS=file;file;...
+#[test]
+#[ignore]
+fn where_parts_begin() {
+    let names = std::env::var("SONGS").unwrap();
+    std::thread::scope(|s| for path in names.split(';') {
+        s.spawn(move || {
+            let song = Song::open(std::path::Path::new(path)).unwrap();
+            let (seconds, a) = super::measure(&song, 0);
+            let parts: Vec<String> = a.sections.iter().map(|s| format!("{}:{:02}", s as u32 / 60, s as u32 % 60)).collect();
+            println!("{:4.0} s, {:2} parts: {} - {}", seconds, parts.len(), path.rsplit('/').next().unwrap(), parts.join(" "));
+        });
+    });
+}
+
 /// How long it takes to jump, with all enhancements and without one of them: SONG=file FROM=seconds.
 #[test]
 #[ignore]

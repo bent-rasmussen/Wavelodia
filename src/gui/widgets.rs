@@ -572,11 +572,15 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
     if active { response.on_hover_cursor(CursorIcon::PointingHand) } else { response }
 }
 
-/// Returns where to go, 0..=1, when let go or clicked.
-pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>, warm: &[f32], hint: &str) -> Option<f32> {
+/// Returns where to go, 0..=1, when let go or clicked. `marks` are places in it, and `named` tells about one of them. A click
+/// close to one goes there.
+pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>, (warm, hint): (&[f32], &str), marks: &[f32], named: impl Fn(f32) -> String) -> Option<f32> {
+    const NEAR: f32 = 4.0;
     let (r, response) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click_and_drag());
     let track = Rect::from_center_size(r.center(), vec2(width - 12.0, 5.0));
     let pointed = response.interact_pointer_pos().map(|p| ((p.x - track.left()) / track.width()).clamp(0.0, 1.0));
+    let mark = |x: f32| marks.iter().copied().map(|m| (m, (track.left() + track.width() * m - x).abs())).filter(|m| m.1 <= NEAR).min_by(|a, b| a.1.total_cmp(&b.1)).map(|m| m.0);
+    let pointed = if response.dragged() { pointed } else { response.interact_pointer_pos().and_then(|p| mark(p.x)).or(pointed) };
     if response.dragged() || response.is_pointer_button_down_on() {
         *held = pointed.or(*held);
     }
@@ -602,12 +606,19 @@ pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>, warm: &[f
         }
         p.add(Shape::mesh(band));
     }
+    let over = response.hover_pos().and_then(|p| mark(p.x));
+    for m in marks {
+        let at = pos2(track.left() + track.width() * m, track.bottom() + 2.5);
+        p.rect_filled(Rect::from_min_size(at - vec2(0.75, 0.0), vec2(1.5, 5.5)), 0.0, if over == Some(*m) { colour::accent() } else { colour::quiet() });
+    }
     p.rect_filled(Rect::from_min_max(track.min, pos2(x, track.bottom())), 2.5, colour::accent());
     p.circle_filled(pos2(x, track.center().y), 11.0, colour::accent().gamma_multiply(0.15));
     p.circle_filled(pos2(x, track.center().y), 6.5, colour::text());
     let done = response.drag_stopped() || response.clicked();
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
-    if warm.iter().any(|w| *w > 0.0) {
+    if let Some(m) = over {
+        response.on_hover_text(named(m));
+    } else if warm.iter().any(|w| *w > 0.0) {
         response.on_hover_text(hint);
     }
     if done { held.take().or(pointed) } else { None }

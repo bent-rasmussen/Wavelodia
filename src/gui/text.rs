@@ -140,6 +140,8 @@ pub const LATEST: &str = "Heard before";
 pub const ALL_PLAYED: &str = "Day by day…";
 pub const LOST: &str = "This is not there any more:";
 /// Under the time line.
+/// With the time after it.
+pub const PART_HINT: &str = "Other instruments from here:";
 pub const WARM_HINT: &str = "The glow is where you go back to";
 /// Before the first three of these.
 pub const WHEN: &str = "Played";

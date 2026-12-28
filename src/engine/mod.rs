@@ -34,6 +34,7 @@ mod recording;
 pub mod restore;
 mod reverb;
 mod shelf;
+pub mod sections;
 pub mod sounds;
 mod space;
 pub mod stage;
@@ -67,6 +68,7 @@ use dsp::Care;
 use finished::Finished;
 use front::{Front, Regs};
 use instead::Usual;
+use sections::Sections;
 use modern::Modern;
 use paula::{Exact, Paula};
 use recording::Recording;
@@ -704,6 +706,8 @@ pub struct Analysis {
     pub sounds: Sounds,
     /// Which of its voices ever play anything.
     pub used: Audible,
+    /// Where its parts begin.
+    pub sections: Sections,
 }
 
 /// How much of a song is listened to for that, and in how many parts at the same time.
@@ -772,7 +776,7 @@ fn listen(song: &Song, subsong: usize, seconds: f64) -> Analysis {
     let (mut tuner, mut usher, mut reader) = (strings::Tuner::default(), chairs::Usher::default(), written::Reader::default());
     let (mut counter, mut usual, mut sounds) = (struck::Counter::default(), instead::Counter::default(), sounds::Counter::default());
     let (mut clocks, sides) = (0, song.sides(subsong));
-    let mut used = Audible::only(|_| false);
+    let (mut used, mut sections) = (Audible::only(|_| false), sections::Counter::default());
     front.hurry(true);
     while (clocks as f64) < seconds * front.clock() && front.loops() == 0 {
         let Some(c) = front.advance() else { break };
@@ -784,9 +788,10 @@ fn listen(song: &Song, subsong: usize, seconds: f64) -> Analysis {
         reader.hear(&notes, front.place());
         counter.hear(&notes);
         usual.hear(&notes, front.finer());
+        sections.hear(&notes, front.place(), long);
         sounds.hear(&notes, &*front, song.atari(), long);
     }
-    Analysis { tuned: tuner.tune(), chairs: usher.seat(), written: reader.read(), struck: counter.read(), usual: usual.read(), sounds: sounds.read(), used, ..Analysis::default() }
+    Analysis { tuned: tuner.tune(), chairs: usher.seat(), written: reader.read(), struck: counter.read(), usual: usual.read(), sounds: sounds.read(), used, sections: sections.read(), ..Analysis::default() }
 }
 
 /// Seconds until the song is over or starts again, at most `most` for one that might never. A recording knows.

@@ -1987,7 +1987,8 @@ impl App {
             if let Some(l) = &self.listening {
                 history::warmth(&mut warm, &l.parts());
             }
-            if let Some(t) = widgets::seek(ui, width, (time / seconds) as f32, &mut self.held, &warm, text::WARM_HINT) {
+            let marks: Vec<f32> = self.loaded.iter().flat_map(|l| l.analysis.sections.iter()).map(|s| s / seconds as f32).filter(|m| *m < 1.0).collect();
+            if let Some(t) = widgets::seek(ui, width, (time / seconds) as f32, &mut self.held, (&warm, text::WARM_HINT), &marks, |m| format!("{} {}", text::PART_HINT, clock(f64::from(m) * seconds))) {
                 self.play(f64::from(t) * seconds);
             }
             ui.label(RichText::new(clock(seconds)).monospace().color(colour::quiet()));
