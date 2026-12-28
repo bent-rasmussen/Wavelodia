@@ -198,7 +198,9 @@ impl Scopes {
     }
 
     pub fn spectrogram(&self, p: &Painter, r: Rect) {
-        let plot = named(p, r, text::SPECTROGRAM);
+        let inner = named(p, r, text::SPECTROGRAM);
+        // The frequencies stand beside the picture, so that nothing lies on it.
+        let plot = inner.with_min_x(inner.left() + 42.0);
         p.rect_filled(plot, 0.0, colour::heat(0.0));
         if let Some(t) = &self.picture {
             // The texture is a ring; its oldest column comes first.
@@ -212,10 +214,15 @@ impl Scopes {
             part(plot.left()..=x, [split, 1.0]);
             part(x..=plot.right(), [0.0, split]);
         }
-        for hz in [100.0, 1000.0, 10_000.0] {
+        for hz in [50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10_000.0] {
             let y = plot.bottom() - place(hz) * plot.height();
-            p.hline(plot.left()..=plot.left() + 5.0, y, Stroke::new(1.0_f32, colour::quiet()));
-            p.text(pos2(plot.left() + 8.0, y), Align2::LEFT_CENTER, label(hz), FontId::proportional(10.0), colour::quiet());
+            // Where there is little room, only every tenfold has its number.
+            let tenfold = [100.0, 1000.0, 10_000.0].contains(&hz);
+            let numbered = tenfold || plot.height() > 135.0;
+            p.hline(plot.left() - if numbered { 5.0 } else { 3.0 }..=plot.left() - 1.0, y, Stroke::new(1.0_f32, if tenfold { colour::quiet() } else { colour::line() }));
+            if numbered {
+                p.text(pos2(plot.left() - 8.0, y + 0.5), Align2::RIGHT_CENTER, label(hz), FontId::proportional(10.0), colour::quiet().gamma_multiply(if tenfold { 1.0 } else { 0.7 }));
+            }
         }
     }
 
