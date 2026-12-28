@@ -15,6 +15,8 @@ What papers and commercial programs do to repair and improve sound, and what of 
 
 ## What I would do, in order
 
+*Later the same day these were weighed against the songs we have, and the order became another one: see [part 9 of techniques.md](techniques.md#in-which-order). The first point below gave under 0.1 dB in the middle one of 226 real tracker samples.*
+
 1. **The box and a longer window** for 8-bit samples. Measured here on 37 sounds: 0.3 dB in the middle one, 0.15 dB lost in the worst. See [noise](research-noise.md#measured-here) and [rounding](research-dequantization.md#the-box).
 2. **Loop seams with Janssen's method**, where `mend` gives up because the loop starts at the beginning of the sample.
 3. **Holes in MP3 at low rates**, filled before the treble is copied upwards.

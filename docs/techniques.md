@@ -672,6 +672,33 @@ Songs in TFMX for the Atari ST were refused, because that machine has another so
 
 ## 9. Not tried yet
 
+### In which order
+
+On 27 December 2026 the ideas from [the research](research.md) and the list below were weighed together. What decided was how many of the sounds in 507 songs an idea would touch, and whether one could hear it. Nothing in this table is built.
+
+| | What | Why there | Work | Risk |
+|---|---|---|---|---|
+| 1 | **Let sounds that were cut short ring out**, by [their own modes](research-recreating-sounds.md#b-drums-and-bells-modes) | Of 4188 samples that are struck and die away, 33 % stop before they have fallen 20 dB. Memory was dear | Medium | Some were cut on purpose, as a snare with a gate |
+| 2 | **Hiss that never repeats** in loops (point 8 below) | 1406 of 1861 long loops have steady hiss, and it comes round again every 0.7 s in the middle one. Less hiss takes the breath away with it; this would keep it | Medium | Small |
+| 3 | **The last loops that click**, with [Janssen's method](research-clicks-and-gaps.md) | 242 of 1959 long loops click, and 209 are mended today. The other 33 are in 27 songs | Small | Small |
+| 4 | **Make FM sounds again** (point 9 below) | The largest step for a sound if it works. But 66 of 319 MODs have samples named after the old disks, and 24 have one from ST-01. There may be more, for names were often written over | Large; a trial outside the program first | Large |
+| 5 | **Clipped peaks once more**, with [a method that keeps to what the clipping tells](research-clipping.md) | 14 % of samples, and loud recordings | Medium | The worst cases stopped it last time |
+| 6 | **Recordings taken apart** into drums, bass and the rest | For recordings only. [The first step](research-source-separation.md#a-trial-that-costs-almost-nothing) needs no AI and tells whether it is worth more | Small first step, then large | The licence of the model |
+| 7 | **Holes in MP3 at low rates** | Only at about 64 kbit/s | Medium | Small |
+| 8 | **The box and several windows** for 8 bits | Hardly anything, see below | Small | None |
+
+How 1 and 2 sound cannot be told by numbers. They need a blind test, with the sound as it is today among the others.
+
+**8 bits: the rounding is not what one hears.** The research measured the box and longer windows on sounds from Windows. Here the same was done with 226 samples of 16 bits from tracker songs, at about 11 kHz and rounded to 8 bits, so that the answer was known. Signal-to-noise against today, in dB:
+
+| | Worst 5 % | Middle | Best 5 % |
+|---|---|---|---|
+| The box | 0.00 | +0.02 | +0.18 |
+| Window of 1024 and the box | −0.25 | +0.06 | +0.53 |
+| Mean of three windows and the box | +0.01 | +0.09 | +0.30 |
+
+For sounds a quarter as loud the middle values are 0.05, 0.13 and 0.13 dB. Among 8073 samples of 8 bits in our songs the noise from rounding lies 42 dB below the sound in the middle one, and only 2 % have less than 30 dB. The box could be used for the 62 % that use nearly all numbers. So the longer window should not be built, and the other two only if that code is opened for something else. What makes an old sample sound old is its low rate, the hiss it was recorded with, its short loop and its cut tail, and that is where 1 and 2 are.
+
 ### To be tried
 
 The first seven were found on 26 December 2026, and all of them are to be tried, about in this order. The first and the fourth have been, and the second and the third are built. Each gets a switch of its own, Original stays as it is, and those that change the music most (1-3) still need a blind test. The numbers are a rough count in ten ProTracker songs, up to 3 minutes of each, and nobody has listened yet.
