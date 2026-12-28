@@ -39,6 +39,12 @@ pub const VOLUME: &str = "Volume";
 pub const WIDTH: &str = "Width";
 pub const ROOM: &str = "Room";
 pub const DEPTH: &str = "Depth";
+/// The panel with all the knobs.
+pub const PANEL: &str = "DSP & ENHANCEMENTS";
+pub const LISTENING: &str = "LISTENING";
+pub const GROUP_OFF: &str = "Switch this group off. Its settings are kept";
+pub const GROUP_ON: &str = "Switch this group on again, as it was";
+pub const ALL_OFF: &str = "off";
 pub const OUTPUT: &str = "OUTPUT";
 pub const SPACE: &str = "SPACE";
 pub const TONE: &str = "TONE";
@@ -237,6 +243,9 @@ pub const SAVED: &str = "Saved";
 pub const GONE: &str = "it went away";
 pub const NO_SOUND: &str = "No sound";
 pub const TUNE: &str = "Tune";
+/// Before the number of a voice, and the two of a recording.
+pub const CHANNEL: &str = "CH";
+pub const BOTH: [&str; 2] = ["LEFT", "RIGHT"];
 pub const SPECTRUM: &str = "Spectrum";
 pub const SPECTROGRAM: &str = "Spectrogram";
 pub const STEREO: &str = "Stereo image";

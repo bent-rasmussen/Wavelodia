@@ -1,6 +1,6 @@
 //! Knobs, lamps and plates.
 use super::colour;
-use eframe::egui::{Vec2, Align2, Color32, CursorIcon, FontId, Mesh, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, pos2, vec2};
+use eframe::egui::{Vec2, Align2, Color32, CursorIcon, FontId, Mesh, Painter, Pos2, Rect, Response, Rounding, Sense, Shape, Stroke, Ui, pos2, vec2};
 use std::f32::consts::{PI, TAU};
 
 fn arc(c: Pos2, r: f32, from: f32, to: f32) -> Vec<Pos2> {
@@ -41,6 +41,37 @@ pub fn gradient(p: &Painter, r: Rect, top: Color32, bottom: Color32) {
 pub fn raised(p: &Painter, r: Rect) {
     gradient(p, r, colour::oklch(0.265, 0.024, 275.0), colour::oklch(0.215, 0.022, 275.0));
     p.rect_stroke(r, 6.0, Stroke::new(1.0_f32, colour::line().gamma_multiply(0.7)));
+}
+
+/// How high the name of a `headed` plate is.
+pub const HEAD: f32 = 30.0;
+
+/// The same with room for its name above, set apart by a line.
+pub fn headed(p: &Painter, r: Rect) {
+    card(p, r);
+    let round = Rounding { nw: 8.0, ne: 8.0, sw: 0.0, se: 0.0 };
+    p.rect_filled(r.with_max_y(r.top() + HEAD).shrink(1.0), round, colour::oklch(0.26, 0.026, 275.0));
+    p.hline(r.x_range(), r.top() + HEAD - 0.5, Stroke::new(1.0_f32, colour::line()));
+}
+
+/// What a picture or a group of things lies on.
+pub fn card(p: &Painter, r: Rect) {
+    p.rect_filled(r, 8.0, colour::card());
+    p.rect_stroke(r.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::line()));
+}
+
+/// The sign on what is switched on and off, there in the middle of a place to click.
+pub fn power(ui: &mut Ui, c: Pos2, name: &str, on: bool, able: bool) -> Response {
+    let sense = if able { Sense::click() } else { Sense::hover() };
+    let response = ui.interact(Rect::from_center_size(c, vec2(24.0, 22.0)), ui.id().with(("power", name)), sense);
+    let ink = if !able { colour::line() } else if on { colour::accent() } else if response.hovered() { colour::text() } else { colour::quiet() };
+    let p = ui.painter();
+    if on && able {
+        p.circle_filled(c, 10.5, ink.gamma_multiply(if response.hovered() { 0.26 } else { 0.14 }));
+    }
+    p.add(Shape::line(arc(c, 5.5, -0.5 * PI + 0.75, 1.5 * PI - 0.75), Stroke::new(1.6_f32, ink)));
+    p.line_segment([c - vec2(0.0, 7.0), c - vec2(0.0, 1.0)], Stroke::new(1.6_f32, ink));
+    if able { response.on_hover_cursor(CursorIcon::PointingHand) } else { response }
 }
 
 /// The turning of a knob that something else than the hand has set.
@@ -201,13 +232,23 @@ fn slot(p: &Painter, at: Pos2, on: bool) {
     p.circle_filled(knob, 5.0, if on { colour::accent() } else { colour::quiet() });
 }
 
-/// A push button that also tells how things stand.
-pub fn told(ui: &mut Ui, text: &str, state: &str, width: f32, height: f32) -> Response {
-    let (face, response) = plate(ui, false, width, height);
-    let p = ui.painter();
-    p.text(face.center() + vec2(0.0, -6.5), Align2::CENTER_CENTER, text, FontId::proportional(14.0), colour::text());
-    p.text(face.center() + vec2(0.0, 9.5), Align2::CENTER_CENTER, state, FontId::proportional(12.0), colour::accent());
-    response
+/// Words that end at `right`, tell how things stand and open a list when clicked.
+pub fn told(ui: &mut Ui, right: Pos2, text: &str, state: &str, lit: bool) -> Response {
+    let ink = if lit { colour::accent() } else { colour::quiet() };
+    let [name, state] = [(text, colour::text()), (state, ink)].map(|(t, ink)| ui.painter().layout_no_wrap(t.into(), FontId::proportional(13.0), ink));
+    let wide = name.size().x + state.size().x + 40.0;
+    let response = ui.allocate_rect(Rect::from_min_size(right - vec2(wide, 11.0), vec2(wide, 22.0)), Sense::click());
+    let (p, r) = (ui.painter(), response.rect);
+    if response.hovered() {
+        p.rect_filled(r, 5.0, colour::oklch(0.33, 0.026, 275.0));
+    }
+    let y = r.center().y - name.size().y / 2.0 + 1.0;
+    let at = r.left() + 9.0 + name.size().x + 8.0;
+    p.galley(pos2(r.left() + 9.0, y), name, ink);
+    let end = at + state.size().x;
+    p.galley(pos2(at, y), state, ink);
+    arrow(p, pos2(end + 12.0, r.center().y), true);
+    response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// One, two or three of three steps, as those that show how strong a signal is; from their lower left corner.
@@ -260,6 +301,15 @@ pub fn toggle(ui: &mut Ui, text: &str, on: bool, width: f32, height: f32) -> Res
     slot(p, pos2(face.left() + 18.0, face.center().y), on);
     p.text(pos2(face.left() + 35.0, face.center().y + 1.5), Align2::LEFT_CENTER, text, FontId::proportional(14.0), if on { colour::text() } else { colour::quiet() });
     response
+}
+
+/// The same without a plate of its own.
+pub fn small_toggle(ui: &mut Ui, text: &str, on: bool, width: f32, height: f32) -> Response {
+    let (r, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let p = ui.painter();
+    slot(p, pos2(r.left() + 14.0, r.center().y), on);
+    p.text(pos2(r.left() + 33.0, r.center().y + 1.0), Align2::LEFT_CENTER, text, FontId::proportional(13.0), if on || response.hovered() { colour::text() } else { colour::quiet() });
+    response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// One of several buttons of which one is lit.

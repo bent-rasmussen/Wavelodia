@@ -1,5 +1,5 @@
 //! Pictures of the sound.
-use super::{colour, text};
+use super::{colour, text, widgets};
 use eframe::egui::{Align2, Color32, ColorImage, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use wavelodia::engine::dsp::fft;
 use wavelodia::live::Shown;
@@ -116,12 +116,17 @@ impl Scopes {
         let of = self.voices.len();
         let t = &mut self.voices[i];
         let hue = colour::voice(i, of);
-        p.rect_filled(r, 6.0, colour::well());
-        // With many voices there is no room beside the picture for its number.
-        let tight = r.width() < 130.0 || r.height() < 44.0;
-        let (left, right, edge) = if tight { (6.0, 13.0, 4.0) } else { (26.0, 24.0, 8.0) };
-        let picture = Rect::from_min_max(r.min + vec2(left, edge), r.max - vec2(right, edge));
-        p.hline(picture.x_range(), picture.center().y, Stroke::new(1.0_f32, colour::line()));
+        widgets::card(p, r);
+        let tight = r.width() < 130.0 || r.height() < 70.0;
+        let (side, right, edge) = if tight { (7.0, 14.0, 5.0) } else { (12.0, 28.0, 10.0) };
+        // Its name stands above the picture, unless there are so many that there is no room for that.
+        let head = if r.height() < 44.0 { edge } else if tight { 17.0 } else { 27.0 };
+        let picture = Rect::from_min_max(r.min + vec2(side, head), r.max - vec2(right, edge));
+        for (part, strong) in [(0.0, 0.45), (0.25, 0.3), (0.5, 1.0), (0.75, 0.3), (1.0, 0.45)] {
+            if part == 0.5 || picture.height() > 40.0 {
+                p.hline(picture.x_range(), picture.top() + picture.height() * part, Stroke::new(1.0_f32, colour::line().gamma_multiply(strong)));
+            }
+        }
 
         // Start where the picture changes least from the last one: a steady tone stands still.
         let width = POINTS * STRIDE;
@@ -145,8 +150,8 @@ impl Scopes {
         p.add(Shape::line(points.clone(), Stroke::new(4.0_f32, hue.gamma_multiply(0.13))));
         p.add(Shape::line(points, Stroke::new(1.5_f32, hue)));
 
-        let bar = Rect::from_min_max(pos2(picture.right() + right - if tight { 7.0 } else { 14.0 }, picture.top()), pos2(picture.right() + right - if tight { 4.0 } else { 8.0 }, picture.bottom()));
-        p.rect_filled(bar, 2.0, colour::panel());
+        let bar = Rect::from_min_max(pos2(picture.right() + right - if tight { 8.0 } else { 17.0 }, picture.top()), pos2(picture.right() + right - if tight { 5.0 } else { 11.0 }, picture.bottom()));
+        p.rect_filled(bar, 2.0, colour::well());
         // The meter shows the last 48 dB.
         let height = |v: f32| ((20.0 * v.max(1e-5).log10() + 48.0) / 48.0).clamp(0.0, 1.0) * bar.height();
         p.rect_filled(Rect::from_min_max(pos2(bar.left(), bar.bottom() - height(t.level)), bar.max), 2.0, hue);
@@ -154,13 +159,13 @@ impl Scopes {
         if t.peak > 0.005 {
             p.hline(bar.x_range(), top, Stroke::new(1.5_f32, colour::text()));
         }
-        let (at, size) = if tight { (vec2(5.0, 3.0), 9.5) } else { (vec2(10.0, 6.0), 12.0) };
-        p.text(r.min + at, Align2::LEFT_TOP, if self.sides && of == 2 { ["L", "R"][i].to_owned() } else { format!("{}", i + 1) }, FontId::proportional(size), hue.gamma_multiply(0.8));
+        let (at, size) = if tight { (vec2(7.0, 4.0), 10.0) } else { (vec2(12.0, 8.0), 13.0) };
+        let name = if self.sides && of == 2 { text::BOTH[i].to_owned() } else if r.height() < 44.0 { format!("{}", i + 1) } else { format!("{} {}", text::CHANNEL, i + 1) };
+        p.text(r.min + at, Align2::LEFT_TOP, name, FontId::proportional(size), hue);
     }
 
     pub fn spectrum(&self, p: &Painter, r: Rect) {
-        p.rect_filled(r, 6.0, colour::well());
-        let inner = r.shrink2(vec2(10.0, 10.0));
+        let inner = named(p, r, text::SPECTRUM);
         let plot = Rect::from_min_max(inner.min, inner.max - vec2(0.0, 14.0));
         grid(p, plot, true);
         let w = plot.width() / BANDS as f32;
@@ -185,12 +190,11 @@ impl Scopes {
                 p.hline(x + space..=x + w - space, plot.bottom() - height(*peak), Stroke::new(1.0_f32, colour::quiet()));
             }
         }
-        title(p, r, text::SPECTRUM);
     }
 
     pub fn spectrogram(&self, p: &Painter, r: Rect) {
-        p.rect_filled(r, 6.0, colour::well());
-        let plot = r.shrink(6.0);
+        let plot = named(p, r, text::SPECTROGRAM);
+        p.rect_filled(plot, 0.0, colour::heat(0.0));
         if let Some(t) = &self.picture {
             // The texture is a ring; its oldest column comes first.
             let split = self.column as f32 / COLUMNS as f32;
@@ -208,13 +212,12 @@ impl Scopes {
             p.hline(plot.left()..=plot.left() + 5.0, y, Stroke::new(1.0_f32, colour::quiet()));
             p.text(pos2(plot.left() + 8.0, y), Align2::LEFT_CENTER, label(hz), FontId::proportional(10.0), colour::quiet());
         }
-        title(p, r, text::SPECTROGRAM);
     }
 
     /// Left against right, turned so that mono stands upright.
     pub fn stereo(&self, p: &Painter, r: Rect) {
-        p.rect_filled(r, 6.0, colour::well());
-        let plot = Rect::from_min_max(r.min + vec2(8.0, 22.0), r.max - vec2(8.0, 22.0));
+        let plot = named(p, r, text::STEREO);
+        let plot = plot.with_max_y(plot.bottom() - 12.0);
         let size = plot.width().min(plot.height()) * 0.5;
         let c = plot.center();
         let faint = Stroke::new(1.0_f32, colour::line());
@@ -226,15 +229,17 @@ impl Scopes {
         let points: Vec<Pos2> = recent.iter().map(at).collect();
         p.add(Shape::line(points, Stroke::new(1.0_f32, colour::accent().gamma_multiply(0.45))));
         let bar = Rect::from_min_max(pos2(r.left() + 12.0, r.bottom() - 14.0), pos2(r.right() - 12.0, r.bottom() - 9.0));
-        p.rect_filled(bar, 2.0, colour::panel());
+        p.rect_filled(bar, 2.0, colour::well());
         let x = bar.center().x + self.correlation.clamp(-1.0, 1.0) * bar.width() * 0.5;
         p.circle_filled(pos2(x, bar.center().y), 4.5, if self.correlation < 0.0 { colour::oklch(0.68, 0.2, 25.0) } else { colour::accent() });
-        title(p, r, text::STEREO);
     }
 }
 
-fn title(p: &Painter, r: Rect, name: &str) {
-    p.text(pos2(r.right() - 10.0, r.top() + 7.0), Align2::RIGHT_TOP, name, FontId::proportional(11.0), colour::quiet());
+/// Something to draw a picture on, with its name above; and where the picture goes.
+fn named(p: &Painter, r: Rect, name: &str) -> Rect {
+    widgets::card(p, r);
+    p.text(pos2(r.right() - 12.0, r.top() + 8.0), Align2::RIGHT_TOP, name, FontId::proportional(12.0), colour::quiet());
+    Rect::from_min_max(r.min + vec2(11.0, 28.0), r.max - vec2(11.0, 11.0))
 }
 
 fn push<T: Copy>(history: &mut [T], new: &[T]) {

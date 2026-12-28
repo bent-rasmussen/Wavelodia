@@ -9,6 +9,8 @@ pub fn oklch(l: f32, c: f32, h: f32) -> Color32 {
 
 pub fn background() -> Color32 { oklch(0.17, 0.018, 275.0) }
 pub fn panel() -> Color32 { oklch(0.215, 0.022, 275.0) }
+/// What lies on the background, a little nearer.
+pub fn card() -> Color32 { oklch(0.2, 0.021, 275.0) }
 pub fn well() -> Color32 { oklch(0.135, 0.016, 275.0) }
 pub fn line() -> Color32 { oklch(0.31, 0.025, 275.0) }
 pub fn text() -> Color32 { oklch(0.93, 0.012, 85.0) }

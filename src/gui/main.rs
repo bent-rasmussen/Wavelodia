@@ -4,6 +4,7 @@ mod better;
 mod colour;
 mod ears;
 mod favourites;
+mod groups;
 mod history;
 mod keeper;
 mod knobs;
@@ -32,6 +33,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use better::{Better, Does, PARTS};
+use groups::{Group, Groups};
 use ears::Ears;
 use favourites::{Change, Favourites, Known, Mark, Scribe};
 use history::{Historian, History, Listening};
@@ -191,6 +193,8 @@ struct App {
     #[cfg(windows)]
     scale: f32,
     better: Better,
+    /// Which groups of knobs count.
+    groups: Groups,
     /// The sound to compare with, which is not heard, and whether what is heard is B rather than A.
     beside: Option<Choice>,
     second: bool,
@@ -243,6 +247,7 @@ struct Choice {
     mode: Mode,
     options: Options,
     better: Better,
+    groups: Groups,
     preset: usize,
 }
 
@@ -400,6 +405,7 @@ impl App {
             #[cfg(windows)]
             scale: 0.0,
             better: Better::default(),
+            groups: Groups::default(),
             beside: None,
             second: false,
             turn: false,
@@ -534,13 +540,13 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, list: self.side, resume: self.resume, remember: self.remembers }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, list: self.side, resume: self.resume, remember: self.remembers, groups: self.groups }
     }
 
     fn turn(&mut self, k: Knobs) {
         self.options = k.on(self.options);
         self.preset = k.place(&self.presets);
-        (self.mode, self.repeat, self.volume, self.finish, self.side, self.resume, self.remembers) = (k.mode, k.repeat, k.volume, k.finish, k.list, k.resume, k.remember);
+        (self.mode, self.repeat, self.volume, self.finish, self.side, self.resume, self.remembers, self.groups) = (k.mode, k.repeat, k.volume, k.finish, k.list, k.resume, k.remember, k.groups);
     }
 
     /// Writes down how the knobs stand, when no hand is on them any more.
@@ -569,7 +575,12 @@ impl App {
     }
 
     fn chosen(&self) -> Choice {
-        Choice { mode: self.mode, options: self.options, better: self.better, preset: self.preset }
+        Choice { mode: self.mode, options: self.options, better: self.better, groups: self.groups, preset: self.preset }
+    }
+
+    /// The knobs without the groups that are off.
+    fn turned(&self) -> Sound {
+        Sound::of(&self.groups.heard(self.options, self.better).0)
     }
 
     fn order(&self, s: Choice) -> Option<Order> {
@@ -580,8 +591,9 @@ impl App {
 
     fn sound(&self, l: &Loaded, s: Choice) -> Options {
         // What is played, and on what, is the same for all.
-        let o = Options { rate: self.options.rate, subsong: self.options.subsong, level: l.analysis.level, tuned: l.analysis.tuned, max_seconds: if l.song.recorded() { f64::MAX } else { self.options.max_seconds }, ..s.options };
-        s.better.on(o, &l.analysis)
+        let (heard, better) = s.groups.heard(s.options, s.better);
+        let o = Options { rate: self.options.rate, subsong: self.options.subsong, level: l.analysis.level, tuned: l.analysis.tuned, max_seconds: if l.song.recorded() { f64::MAX } else { self.options.max_seconds }, ..heard };
+        better.on(o, &l.analysis)
     }
 
     /// Makes the sound to compare with, from here on.
@@ -609,8 +621,8 @@ impl App {
             done => done.is_some_and(|d| !d.0),
         };
         (self.beside, self.second, self.turn) = (Some(self.chosen()), !self.second, false);
-        let Choice { mode, options, better, preset } = other;
-        (self.mode, self.better, self.preset) = (mode, better, preset.min(self.presets.len() - 1));
+        let Choice { mode, options, better, groups, preset } = other;
+        (self.mode, self.better, self.groups, self.preset) = (mode, better, groups, preset.min(self.presets.len() - 1));
         self.options = Options { rate: self.options.rate, subsong: self.options.subsong, ..options };
         if slow {
             self.change();
@@ -1470,7 +1482,7 @@ impl App {
         const HEIGHT: f32 = 26.0;
         ui.spacing_mut().item_spacing.x = 6.0;
         let own = preset::built_in().len();
-        let edited = Sound::of(&self.options) != self.presets[self.preset].sound;
+        let edited = self.turned() != self.presets[self.preset].sound;
         let count = self.presets.len();
         let mut wanted = None;
         if widgets::button(ui, "\u{2039}", 28.0, HEIGHT).on_hover_text(text::PRESET_BACK).clicked() {
@@ -1541,7 +1553,7 @@ impl App {
         let ctx = ui.ctx().clone();
         let name = preset::tidy(&self.name);
         if save && !name.is_empty() {
-            let new = Preset { name, hint: "", sound: Sound::of(&self.options) };
+            let new = Preset { name, hint: "", sound: self.turned() };
             let same = self.presets.iter().position(|p| p.name.to_lowercase() == new.name.to_lowercase());
             if same.is_some_and(|i| i < own) {
                 self.say(&ctx, text::NAME_TAKEN);
@@ -1569,6 +1581,7 @@ impl App {
         let Some(i) = wanted else { return false };
         self.preset = i;
         self.options = self.presets[i].sound.on(self.options);
+        self.groups = self.groups.for_preset();
         // Presets are about the knobs that only this mode has.
         self.mode = Mode::Enhanced;
         true
@@ -1580,10 +1593,36 @@ impl App {
         }
     }
 
-    /// The front panel: groups of knobs that spread out over the width there is.
-    fn controls(&mut self, ui: &mut Ui) {
-        let mut changed = false;
+    /// The front panel: its name and the enhancements above, and below them groups of knobs that spread out over the width
+    /// there is.
+    fn controls(&mut self, ui: &mut Ui, plate: Rect) {
+        let head = plate.with_max_y(plate.top() + widgets::HEAD);
+        widgets::headed(ui.painter(), plate);
+        ui.painter().text(head.left_center() + vec2(14.0, 1.0), Align2::LEFT_CENTER, text::PANEL, FontId::proportional(13.0), colour::text());
+        let mut changed = ui.allocate_new_ui(egui::UiBuilder::new().max_rect(head), |ui| self.enhancements(ui)).inner;
         let (around, repeat) = (self.options.headphones, self.repeat);
+        let body = Rect::from_min_max(head.left_bottom() + vec2(10.0, 9.0), plate.max - vec2(12.0, 5.0));
+        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(body), |ui| changed |= self.knob_groups(ui));
+        if let Ok(l) = &self.live {
+            l.volume(self.loudness());
+        }
+        let now = self.options.headphones;
+        if let (true, Ok(Live { worn: Some(worn), .. })) = (now != around, &self.live) {
+            self.ears.choose(*worn, now);
+            if let Some([.., k, _]) = &mut self.keepers {
+                k.keep(self.ears.write());
+            }
+        }
+        if changed {
+            self.change();
+            if repeat != self.repeat {
+                self.prepare_beside();
+            }
+        }
+    }
+
+    fn knob_groups(&mut self, ui: &mut Ui) -> bool {
+        let mut changed = false;
         let percent = |v: f32| format!("{:.0} %", v * 100.0);
         // A double click takes a knob back to where the preset has it.
         let usual = self.presets[self.preset].sound.on(Options::default());
@@ -1591,49 +1630,66 @@ impl App {
         // Its music never went through an Amiga.
         let pc = self.loaded.as_ref().is_some_and(|l| l.song.level().is_some() || l.song.recorded());
         let recorded = self.loaded.as_ref().is_some_and(|l| l.song.recorded());
-        let lamps = 115.0;
+        let lamps = 110.0;
         let knobs = widgets::KNOB.x * 10.0 + 18.0;
-        let gap = ((ui.available_width() - knobs - lamps) / 5.0).clamp(2.0, 60.0);
-        let title = |ui: &Ui, from: f32, name: &str| {
-            let to = ui.cursor().left();
-            let y = ui.max_rect().top() + 4.0;
-            let r = ui.painter().text(pos2((from + to) / 2.0, y), Align2::CENTER_CENTER, name, FontId::proportional(10.5), colour::quiet());
-            for side in [from + 6.0..=r.left() - 7.0, r.right() + 7.0..=to - 6.0] {
-                ui.painter().hline(side, y, Stroke::new(1.0_f32, colour::line()));
-            }
+        let gap = ((ui.available_width() - knobs - lamps) / 4.0).max(4.0);
+        let (top, bottom) = (ui.max_rect().top(), ui.max_rect().bottom());
+        // Above the knobs from `from` to here: what they are, and what switches them off together.
+        let title = |ui: &mut Ui, from: f32, name: &str, on: Option<(bool, bool)>| {
+            let (to, y) = (ui.cursor().left(), top + 7.0);
+            ui.painter().text(pos2((from + to) / 2.0, y), Align2::CENTER_CENTER, name, FontId::proportional(11.5), colour::quiet());
+            on.is_some_and(|(on, able)| widgets::power(ui, pos2(to - 13.0, y - 0.5), name, on, able).on_hover_text(if on { text::GROUP_OFF } else { text::GROUP_ON }).clicked())
         };
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            let row = |ui: &mut Ui, enabled: bool, add: &mut dyn FnMut(&mut Ui)| {
+            let row = |ui: &mut Ui, enabled: bool, lit: bool, add: &mut dyn FnMut(&mut Ui)| {
                 ui.add_enabled_ui(enabled, |ui| ui.vertical(|ui| {
-                    ui.add_space(14.0);
+                    if enabled && !lit {
+                        ui.multiply_opacity(0.4);
+                    }
+                    ui.add_space(16.0);
                     ui.horizontal(|ui| add(ui));
                 }));
             };
+            let between = |ui: &mut Ui, wide: f32| {
+                let x = (ui.cursor().left() + wide / 2.0).round() + 0.5;
+                ui.painter().vline(x, top..=bottom, Stroke::new(1.0_f32, colour::line()));
+                ui.add_space(wide);
+            };
             let o = &mut self.options;
+            let has = self.groups;
 
             let from = ui.cursor().left();
-            row(ui, true, &mut |ui| {
+            row(ui, true, true, &mut |ui| {
                 widgets::knob(ui, text::VOLUME, &mut self.volume, 0.0..=1.0, 0.8, percent);
             });
-            title(ui, from, text::OUTPUT);
-            ui.add_space(gap);
+            title(ui, from, text::OUTPUT, None);
+            between(ui, gap);
 
-            let from = ui.cursor().left();
-            row(ui, !(original && recorded), &mut |ui| {
+            let (from, before) = (ui.cursor().left(), *o);
+            let lit = has.has(Group::Space);
+            row(ui, !(original && recorded), lit, &mut |ui| {
                 // The Amiga puts two voices hard left and two hard right.
                 let (width, usual) = if original { (&mut o.amiga_width, usual.amiga_width) } else { (&mut o.width, usual.width) };
                 changed |= widgets::knob(ui, text::WIDTH, width, 0.0..=1.0, usual, percent).1;
             });
-            row(ui, enhanced, &mut |ui| {
+            row(ui, enhanced, lit, &mut |ui| {
                 ui.add_enabled_ui(!recorded, |ui| changed |= widgets::knob(ui, text::DEPTH, &mut o.depth, 0.0..=1.0, usual.depth, percent).1).response.on_disabled_hover_text(text::VOICES_ONLY);
                 changed |= widgets::knob(ui, text::ROOM, &mut o.room, 0.0..=2.0, usual.room, percent).1;
             });
-            title(ui, from, text::SPACE);
-            ui.add_space(gap);
+            // Whoever turns a knob wants to hear it.
+            if [o.width, o.amiga_width, o.depth, o.room] != [before.width, before.amiga_width, before.depth, before.room] {
+                self.groups.set(Group::Space, true);
+            }
+            if title(ui, from, text::SPACE, Some((lit, !(original && recorded)))) {
+                self.groups.set(Group::Space, !lit);
+                changed = true;
+            }
+            between(ui, gap);
 
-            let from = ui.cursor().left();
-            row(ui, enhanced, &mut |ui| {
+            let (from, before) = (ui.cursor().left(), *o);
+            let lit = has.has(Group::Tone);
+            row(ui, enhanced, lit, &mut |ui| {
                 changed |= widgets::knob(ui, text::BASS, &mut o.bass, 0.0..=1.0, usual.bass, percent).1;
                 ui.add_enabled_ui(!recorded, |ui| changed |= widgets::knob(ui, text::BODY, &mut o.body, 0.0..=1.0, usual.body, percent).1).response.on_disabled_hover_text(text::VOICES_ONLY);
                 ui.add_enabled_ui(!recorded, |ui| {
@@ -1643,11 +1699,21 @@ impl App {
                 }).response.on_disabled_hover_text(text::VOICES_ONLY);
                 changed |= widgets::knob(ui, text::PUNCH, &mut o.punch, 0.0..=1.0, usual.punch, percent).1;
             });
-            title(ui, from, text::TONE);
-            ui.add_space(gap);
+            if [o.bass, o.body, o.strings, o.punch] != [before.bass, before.body, before.strings, before.punch] {
+                self.groups.set(Group::Tone, true);
+            }
+            if title(ui, from, text::TONE, Some((lit, enhanced))) {
+                self.groups.set(Group::Tone, !lit);
+                changed = true;
+            }
+            between(ui, gap);
 
-            let from = ui.cursor().left();
-            row(ui, original && !pc || enhanced, &mut |ui| {
+            let (from, before) = (ui.cursor().left(), *o);
+            // Which Amiga it is cannot be switched off.
+            let lit = has.has(Group::Stage) || original;
+            // With the switch at nothing, it is as good as off.
+            let sounds = lit && o.stage != Stage::Off;
+            row(ui, original && !pc || enhanced, lit, &mut |ui| {
                 if original {
                     let mut chosen = Amiga::ALL.iter().position(|a| *a == o.amiga).unwrap_or(0);
                     let (r, turned) = widgets::switch(ui, &Amiga::ALL.map(Amiga::name), &mut chosen);
@@ -1664,14 +1730,25 @@ impl App {
                 changed |= turned;
                 ui.add_enabled_ui(o.stage != Stage::Off, |ui| changed |= widgets::knob(ui, text::WARMTH, &mut o.warmth, 0.0..=1.0, usual.warmth, percent).1);
             });
-            title(ui, from, text::STAGE);
-            ui.add_space(ui.available_width() - lamps);
+            if (o.stage, o.warmth) != (before.stage, before.warmth) {
+                self.groups.set(Group::Stage, true);
+            }
+            if title(ui, from, text::STAGE, enhanced.then_some((sounds, true))) {
+                self.groups.set(Group::Stage, !sounds);
+                if o.stage == Stage::Off {
+                    o.stage = Options::default().stage;
+                }
+                changed = true;
+            }
+            between(ui, ui.available_width() - lamps);
 
+            let from = ui.cursor().left();
             ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.spacing_mut().item_spacing.y = 4.0;
+                ui.add_space(18.0);
                 let mut switch = |ui: &mut Ui, enabled: bool, name: &str, hint: &str, on: &mut bool| {
                     ui.add_enabled_ui(enabled, |ui| {
-                        let r = widgets::toggle(ui, name, *on, lamps, 19.0);
+                        let r = widgets::small_toggle(ui, name, *on, lamps, 20.0);
                         if if hint.is_empty() { r } else { r.on_hover_text(hint) }.clicked() {
                             *on ^= true;
                             changed = true;
@@ -1691,94 +1768,96 @@ impl App {
                         _ => 0,
                     };
                 }
-                let menu = ui.make_persistent_id("enhancements");
-                ui.add_enabled_ui(enhanced, |ui| {
-                    let (on, of) = self.better.count(recorded);
-                    let does = self.work.as_ref().and_then(Working::found).zip(self.loaded.as_ref()).map(|(w, l)| better::does(&l.analysis, w, o.room));
-                    let busy = does.as_ref().map(|d| self.better.busy(recorded, d));
-                    let button = widgets::told(ui, text::ENHANCEMENTS, &text::on_of(on, of, busy), lamps, 40.0);
-                    if button.clicked() {
-                        ui.memory_mut(|m| m.toggle_popup(menu));
-                    }
-                    if !enhanced {
-                        button.on_disabled_hover_text(text::ENHANCED_ONLY);
-                        return;
-                    }
-                    const WIDE: f32 = 392.0;
-                    let mut anchor = button.clone();
-                    anchor.rect.min.x = anchor.rect.right() - 2.0 * WIDE - 22.0;
-                    self.listed[0] = ui.memory(|m| m.is_popup_open(menu));
-                    egui::popup::popup_above_or_below_widget(ui, menu, &anchor, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
-                        ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
-                        let order = better::shown();
-                        let before = self.better;
-                        if widgets::choice(ui, text::ALL.0, text::ALL.1, 0, on > 0, WIDE, None).clicked() {
-                            self.better.turn_all(recorded);
-                        }
-                        ui.add(egui::Separator::default().spacing(7.0));
-                        ui.horizontal_top(|ui| {
-                            for column in order.chunks(order.len().div_ceil(2)) {
-                                ui.vertical(|ui| {
-                                    for &i in column {
-                                        let (part, idle) = (&PARTS[i], Better::idle(i, recorded));
-                                        ui.add_enabled_ui(idle.is_none(), |ui| {
-                                            let does = does.filter(|_| idle.is_none()).map(|d| d[i]);
-                                            let note = does.map(|d| match d {
-                                                Does::Nothing => (text::NOTHING_HERE.to_owned(), false),
-                                                Does::Something => (text::WORKS.to_owned(), true),
-                                                Does::In(some, all) => (text::in_samples(some, all), true),
-                                            });
-                                            let note = note.as_ref().map(|n| (&*n.0, n.1));
-                                            let r = widgets::choice(ui, part.name, part.hint, part.weight, self.better.0[i] && idle.is_none(), WIDE, note);
-                                            if r.clicked() {
-                                                self.better.0[i] ^= true;
-                                            }
-                                            r.on_disabled_hover_text(idle.unwrap_or_default());
-                                        });
+            });
+            title(ui, from, text::LISTENING, None);
+        });
+        changed
+    }
+
+    /// How many of them are on, the list to choose from behind that, and what switches them off together.
+    fn enhancements(&mut self, ui: &mut Ui) -> bool {
+        let mut changed = false;
+        let (r, enhanced) = (ui.max_rect(), self.mode == Mode::Enhanced);
+        let recorded = self.loaded.as_ref().is_some_and(|l| l.song.recorded());
+        let menu = ui.make_persistent_id("enhancements");
+        let lit = self.groups.has(Group::Better);
+        let room = self.groups.heard(self.options, self.better).0.room;
+        ui.add_enabled_ui(enhanced, |ui| {
+            if widgets::power(ui, pos2(r.right() - 20.0, r.center().y), text::ENHANCEMENTS, lit, enhanced).on_hover_text(if lit { text::GROUP_OFF } else { text::GROUP_ON }).clicked() {
+                self.groups.set(Group::Better, !lit);
+                changed = true;
+            }
+            let (on, of) = self.better.count(recorded);
+            let does = self.work.as_ref().and_then(Working::found).zip(self.loaded.as_ref()).map(|(w, l)| better::does(&l.analysis, w, room));
+            let busy = does.as_ref().map(|d| self.better.busy(recorded, d));
+            let state = if lit { text::on_of(on, of, busy) } else { text::ALL_OFF.to_owned() };
+            let button = widgets::told(ui, pos2(r.right() - 38.0, r.center().y), text::ENHANCEMENTS, &state, lit);
+            if button.clicked() {
+                ui.memory_mut(|m| m.toggle_popup(menu));
+            }
+            if !enhanced {
+                button.on_disabled_hover_text(text::ENHANCED_ONLY);
+                return;
+            }
+            const WIDE: f32 = 392.0;
+            let mut anchor = button.clone();
+            anchor.rect.min.x = anchor.rect.right() - 2.0 * WIDE - 22.0;
+            self.listed[0] = ui.memory(|m| m.is_popup_open(menu));
+            egui::popup::popup_above_or_below_widget(ui, menu, &anchor, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+                ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
+                let order = better::shown();
+                let before = self.better;
+                if widgets::choice(ui, text::ALL.0, text::ALL.1, 0, on > 0, WIDE, None).clicked() {
+                    self.better.turn_all(recorded);
+                }
+                ui.add(egui::Separator::default().spacing(7.0));
+                ui.horizontal_top(|ui| {
+                    for column in order.chunks(order.len().div_ceil(2)) {
+                        ui.vertical(|ui| {
+                            for &i in column {
+                                let (part, idle) = (&PARTS[i], Better::idle(i, recorded));
+                                ui.add_enabled_ui(idle.is_none(), |ui| {
+                                    let does = does.filter(|_| idle.is_none()).map(|d| d[i]);
+                                    let note = does.map(|d| match d {
+                                        Does::Nothing => (text::NOTHING_HERE.to_owned(), false),
+                                        Does::Something => (text::WORKS.to_owned(), true),
+                                        Does::In(some, all) => (text::in_samples(some, all), true),
+                                    });
+                                    let note = note.as_ref().map(|n| (&*n.0, n.1));
+                                    let r = widgets::choice(ui, part.name, part.hint, part.weight, self.better.0[i] && idle.is_none(), WIDE, note);
+                                    if r.clicked() {
+                                        self.better.0[i] ^= true;
                                     }
+                                    r.on_disabled_hover_text(idle.unwrap_or_default());
                                 });
                             }
                         });
-                        if before != self.better {
-                            changed = true;
-                            if let Some([_, k, ..]) = &mut self.keepers {
-                                k.keep(self.better.write());
-                            }
-                        }
-                        ui.horizontal(|ui| {
-                            widgets::meaning(ui, text::WEIGHT, WIDE);
-                            if recorded {
-                                widgets::remark(ui, text::GREY_ONES, WIDE);
-                            } else if does.is_some_and(|d| (0..PARTS.len()).any(|i| Better::idle(i, false).is_none() && d[i] == Does::Nothing)) {
-                                widgets::remark(ui, text::DIM_ONES, WIDE);
-                            }
-                        });
-                    });
-                    if std::mem::take(&mut self.listed[1]) {
-                        ui.memory_mut(|m| m.open_popup(menu));
                     }
-                    if !ui.memory(|m| m.is_popup_open(menu)) {
-                        button.on_hover_text(text::ENHANCEMENTS_HINT);
+                });
+                if before != self.better {
+                    changed = true;
+                    self.groups.set(Group::Better, true);
+                    if let Some([_, k, ..]) = &mut self.keepers {
+                        k.keep(self.better.write());
+                    }
+                }
+                ui.horizontal(|ui| {
+                    widgets::meaning(ui, text::WEIGHT, WIDE);
+                    if recorded {
+                        widgets::remark(ui, text::GREY_ONES, WIDE);
+                    } else if does.is_some_and(|d| (0..PARTS.len()).any(|i| Better::idle(i, false).is_none() && d[i] == Does::Nothing)) {
+                        widgets::remark(ui, text::DIM_ONES, WIDE);
                     }
                 });
             });
+            if std::mem::take(&mut self.listed[1]) {
+                ui.memory_mut(|m| m.open_popup(menu));
+            }
+            if !ui.memory(|m| m.is_popup_open(menu)) {
+                button.on_hover_text(text::ENHANCEMENTS_HINT);
+            }
         });
-        if let Ok(l) = &self.live {
-            l.volume(self.loudness());
-        }
-        let now = self.options.headphones;
-        if let (true, Ok(Live { worn: Some(worn), .. })) = (now != around, &self.live) {
-            self.ears.choose(*worn, now);
-            if let Some([.., k, _]) = &mut self.keepers {
-                k.keep(self.ears.write());
-            }
-        }
-        if changed {
-            self.change();
-            if repeat != self.repeat {
-                self.prepare_beside();
-            }
-        }
+        changed
     }
 
     fn transport(&mut self, ui: &mut Ui) {
@@ -2437,33 +2516,31 @@ impl App {
         let gap = 10.0;
         let voices = self.loaded.as_ref().map_or(4, |l| l.song.channels(self.options.subsong));
         // Trackers for the PC have up to 64 of them.
-        let across = match voices {
-            ..=3 => voices.max(1),
-            ..=8 => 4,
-            ..=24 => 8,
-            ..=40 => 10,
-            _ => 12,
+        let rows = match voices {
+            ..=4 => 1,
+            ..=16 => 2,
+            ..=24 => 3,
+            ..=40 => 4,
+            _ => 6,
         };
-        let rows = voices.div_ceil(across);
-        let bottom = 122.0;
+        let across = voices.max(1).div_ceil(rows);
+        let bottom = widgets::HEAD + 118.0;
         let rest = r.height() - bottom - gap * 2.0;
-        let scopes = (rest * if rows > 1 { 0.5 } else { 0.36 }).max(60.0);
+        let scopes = (rest * if rows > 1 { 0.5 } else { 0.38 }).max(60.0);
         let p = ui.painter().clone();
         let top = Rect::from_min_size(r.min, vec2(r.width(), rest - scopes));
-        let square = top.height().min(top.width() * 0.3);
-        // The spectrogram gets what the other two leave.
-        let bars = (top.width() - square) * 0.36;
-        let edge = top.right() - square - gap;
-        let long = Rect::from_min_max(top.min, pos2(edge - bars - gap, top.bottom()));
+        // All three are as wide.
+        let third = (top.width() - gap * 2.0) / 3.0;
+        let [long, bars, square] = [0.0, 1.0, 2.0].map(|i| Rect::from_min_size(top.min + vec2(i * (third + gap), 0.0), vec2(third, top.height())));
         self.scopes.spectrogram(&p, long);
         if self.loaded.is_none() && self.loading.is_none() && self.reading.is_none() {
             // There is nothing else to see yet.
-            self.mark.show(&p, Rect::from_center_size(long.center(), vec2(MARK, MARK / logo::WIDE)));
+            self.mark.show(&p, Rect::from_center_size(long.center(), vec2(1.0, 1.0 / logo::WIDE) * MARK.min(third * 0.8)));
         }
-        self.scopes.spectrum(&p, Rect::from_min_max(pos2(edge - bars, top.top()), pos2(edge, top.bottom())));
-        self.scopes.stereo(&p, Rect::from_min_max(pos2(top.right() - square, top.top()), top.max));
+        self.scopes.spectrum(&p, bars);
+        self.scopes.stereo(&p, square);
         let y = top.bottom() + gap;
-        let close = if across > 4 { 5.0 } else { gap };
+        let close = if across > 4 { 6.0 } else { gap };
         let (w, h) = ((r.width() - close * (across - 1) as f32) / across as f32, (scopes - close * (rows - 1) as f32) / rows as f32);
         for i in 0..voices {
             let at = pos2(r.left() + (i % across) as f32 * (w + close), y + (i / across) as f32 * (h + close));
@@ -2471,8 +2548,7 @@ impl App {
         }
         let y = y + scopes + gap;
         let plate = Rect::from_min_max(pos2(r.left(), y), r.max);
-        widgets::raised(&p, plate);
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(plate.shrink2(vec2(10.0, 8.0))), |ui| self.controls(ui));
+        self.controls(ui, plate);
     }
 }
 

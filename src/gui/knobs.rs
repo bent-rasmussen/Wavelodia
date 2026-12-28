@@ -1,6 +1,7 @@
 //! How the knobs and switches stood, so that the program sounds the next time as it did when it was left. What is told
 //! in files of their own is not here: the enhancements and the headphones.
 use crate::SIDES;
+use crate::groups::Groups;
 use wavelodia::engine::{Amiga, Mode, Options, Quality};
 use wavelodia::preset::{Preset, Sound};
 
@@ -23,6 +24,8 @@ pub struct Knobs {
     pub finish: Quality,
     /// How wide the list of songs is.
     pub list: f32,
+    /// Which groups of knobs are on.
+    pub groups: Groups,
 }
 
 const MODES: [Mode; 3] = [Mode::Original, Mode::Clean, Mode::Enhanced];
@@ -37,9 +40,9 @@ fn called<T: Copy + PartialEq>(all: &[(&'static str, T)], what: T) -> &'static s
 impl Knobs {
     pub fn write(&self) -> String {
         format!(
-            "mode = {}\npreset = {}\nsound = {}\namiga = {}\namiga width = {:.3}\nbest live = {}\nrepeat = {}\nvolume = {:.3}\nfiles = {}\nlist = {:.0}\nplay at start = {}\nremember = {}\n",
+            "mode = {}\npreset = {}\nsound = {}\namiga = {}\namiga width = {:.3}\nbest live = {}\nrepeat = {}\nvolume = {:.3}\nfiles = {}\nlist = {:.0}\nplay at start = {}\nremember = {}\noff = {}\n",
             self.mode.name(), self.preset, self.sound.write(), called(&AMIGAS, self.amiga), self.amiga_width, called(&ANSWERS, self.best),
-            called(&ANSWERS, self.repeat), self.volume, called(&FILES, self.finish), self.list, called(&ANSWERS, self.resume), called(&ANSWERS, self.remember),
+            called(&ANSWERS, self.repeat), self.volume, called(&FILES, self.finish), self.list, called(&ANSWERS, self.resume), called(&ANSWERS, self.remember), self.groups.write(),
         )
     }
 
@@ -62,6 +65,7 @@ impl Knobs {
             remember: one(&ANSWERS, value("remember"), self.remember),
             volume: part("volume", self.volume),
             finish: one(&FILES, value("files"), self.finish),
+            groups: value("off").map_or(self.groups, Groups::read),
             list: number("list", SIDES, self.list),
             preset: value("preset").map_or(self.preset, str::to_owned),
         }
@@ -84,7 +88,7 @@ mod tests {
 
     fn usual() -> Knobs {
         let o = preset::first(Options::default());
-        Knobs { mode: Mode::Enhanced, preset: "Neutral".into(), sound: Sound::of(&o), amiga: o.amiga, amiga_width: 1.0, best: false, resume: false, remember: true, repeat: false, volume: 0.8, finish: Quality::Best, list: 380.0 }
+        Knobs { mode: Mode::Enhanced, preset: "Neutral".into(), sound: Sound::of(&o), amiga: o.amiga, amiga_width: 1.0, best: false, resume: false, remember: true, repeat: false, volume: 0.8, finish: Quality::Best, list: 380.0, groups: Groups::default() }
     }
 
     #[test]
@@ -92,7 +96,7 @@ mod tests {
         let presets = preset::built_in();
         for (i, p) in presets.iter().enumerate() {
             for (n, mode) in MODES.into_iter().enumerate() {
-                let k = Knobs { mode, preset: p.name.clone(), sound: p.sound, amiga: AMIGAS[i % 2].1, amiga_width: 0.25, best: i % 3 == 0, resume: i % 2 == 0, remember: i % 2 == 1, repeat: i % 2 == 1, volume: 0.125 * i as f32, finish: FILES[n].1, list: 200.0 + 40.0 * i as f32 };
+                let k = Knobs { mode, preset: p.name.clone(), sound: p.sound, amiga: AMIGAS[i % 2].1, amiga_width: 0.25, best: i % 3 == 0, resume: i % 2 == 0, remember: i % 2 == 1, repeat: i % 2 == 1, volume: 0.125 * i as f32, finish: FILES[n].1, list: 200.0 + 40.0 * i as f32, groups: Groups::read(["", "tone", "space, stage"][n]) };
                 let again = usual().read(&k.write());
                 assert_eq!((again.place(&presets), &again), (i, &k));
                 let o = again.on(Options::default());
