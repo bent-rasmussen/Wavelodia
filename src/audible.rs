@@ -18,6 +18,16 @@ impl Audible {
         Self((0..64).filter(|&v| is(v)).fold(0, |all, v| all | 1 << v))
     }
 
+    /// Those of both.
+    pub fn or(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    /// This one too.
+    pub fn with(self, voice: usize) -> Self {
+        Self(self.0 | 1u64.checked_shl(voice as u32).unwrap_or(0))
+    }
+
     pub fn has(self, voice: usize) -> bool {
         voice >= 64 || self.0 >> voice & 1 == 1
     }
@@ -39,6 +49,42 @@ mod tests {
             voices.iter_mut().zip(&block.voices).for_each(|(all, v): (&mut Vec<f32>, _)| all.extend_from_slice(v));
         }
         (out, voices)
+    }
+
+    /// A voice that the program does not show must never be heard. PLACE is a folder with more songs to try.
+    #[test]
+    fn what_is_never_used_is_never_heard() {
+        let own = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
+        let more = std::env::var("PLACE").ok();
+        let files: Vec<_> = std::fs::read_dir(more.as_ref().map_or(own, Into::into)).unwrap().map(|f| f.unwrap().path()).collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..6 {
+                s.spawn(|| while let Some(path) = files.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                    let name = path.file_name().unwrap().to_string_lossy();
+                    let Some(song) = Song::open(path).ok().filter(|s| !s.recorded()) else { continue };
+                    let (seconds, analysis) = crate::engine::measure(&song, 0);
+                    let o = Options { max_seconds: seconds.min(600.0), ..Options::default() };
+                    let (mut p, mut block, mut loud) = (Player::new(&song, Mode::Original, &o), Block::default(), vec![0.0f32; song.channels(0)]);
+                    while p.time() < seconds.min(600.0) && p.next_block(&mut block) {
+                        loud.iter_mut().zip(&block.voices).for_each(|(l, v)| *l = l.max(swings(v)));
+                    }
+                    let shown = (0..loud.len()).filter(|v| analysis.used.has(*v)).count();
+                    let heard = loud.iter().filter(|l| **l > 0.0).count();
+                    println!("{name}: {} voices, {shown} used, {heard} heard", loud.len());
+                    for (v, l) in loud.iter().enumerate() {
+                        assert!(*l == 0.0 || analysis.used.has(v), "{name}: voice {} is heard, {l}", v + 1);
+                    }
+                });
+            }
+        });
+    }
+
+    /// How far it swings to and fro. A card goes on holding the last point of a sample, louder or softer, which nobody hears.
+    fn swings(x: &[f32]) -> f32 {
+        let (low, high) = x.iter().fold((f32::MAX, f32::MIN), |(l, h), s| (l.min(*s), h.max(*s)));
+        let turns = x.windows(3).filter(|w| (w[1] - w[0]) * (w[2] - w[1]) < 0.0).count();
+        if turns > 3 { high - low } else { 0.0 }
     }
 
     fn power(x: impl Iterator<Item = f32>) -> f64 {

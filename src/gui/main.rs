@@ -28,7 +28,7 @@ use eframe::egui::{self, Align, Align2, Color32, FontFamily, FontId, Key, Layout
 use wavelodia::preset::{self, Preset, Sound};
 use wavelodia::engine::{Amiga, Mode, Stage, Options, Player, Block, Quality, file_gain};
 use wavelodia::live::{Beside, FULL_RATE, Live, Order};
-use wavelodia::{file, guarded};
+use wavelodia::{Audible, file, guarded};
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
@@ -711,6 +711,10 @@ impl App {
             // There is no point in the last moments of it.
             let at = if resume && self.last_at < self.loaded.as_ref().map_or(0.0, |l| l.seconds) - 5.0 { self.last_at } else { 0.0 };
             self.play(at);
+            if let Ok(l) = &self.live {
+                // The last moments of the song before would be taken for voices of this one.
+                l.take_shown();
+            }
             if quiet && !resume || go == Some(false) {
                 self.toggle();
             }
@@ -1089,7 +1093,7 @@ impl App {
     fn start_export(&mut self, kind: &'static str, rate: u32, headphones: bool) {
         let (Some(l), Some(render)) = (&self.loaded, self.render(kind, rate, headphones)) else { return };
         let stem = wavelodia::title(&l.path);
-        let voices = self.solo.named(l.song.channels(l.tune)).map_or(String::new(), |v| format!(", {v}"));
+        let voices = self.solo.named(&self.scopes.shown(l.analysis.used)).map_or(String::new(), |v| format!(", {v}"));
         let name = format!("{stem} ({}{}{voices}).{kind}", self.mode.title(), if headphones { text::FOR_HEADPHONES } else { "" });
         self.wish = Some((rfd::FileDialog::new().set_title(text::EXPORT_TITLE).add_filter(kind.to_uppercase(), &[kind]).set_file_name(name), Wish::Save(Box::new(render))));
     }
@@ -2007,7 +2011,7 @@ impl App {
                         egui::popup::popup_above_or_below_widget(ui, menu, &anchor, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
                             ui.set_min_width(216.0);
                             let heading = |ui: &mut Ui, title: &str| ui.label(RichText::new(title).size(11.0).color(colour::quiet()));
-                            if let Some(v) = self.loaded.as_ref().and_then(|l| self.solo.named(l.song.channels(l.tune))) {
+                            if let Some(v) = self.loaded.as_ref().and_then(|l| self.solo.named(&self.scopes.shown(l.analysis.used))) {
                                 ui.label(RichText::new(format!("{} {v}", text::ONLY_HEARD)).size(12.0).color(colour::accent()));
                                 ui.add_space(4.0);
                             }
@@ -2592,7 +2596,9 @@ impl App {
     fn pictures(&mut self, ui: &mut Ui) {
         let r = ui.max_rect();
         let gap = 10.0;
-        let voices = self.loaded.as_ref().map_or(4, |l| l.song.channels(self.options.subsong));
+        // Those that the song never uses have nothing to show. The others keep their numbers.
+        let shown = self.scopes.shown(self.loaded.as_ref().map_or(Audible::ALL, |l| l.analysis.used));
+        let voices = shown.len();
         // Trackers for the PC have up to 64 of them.
         let rows = match voices {
             ..=4 => 1,
@@ -2622,11 +2628,11 @@ impl App {
         let close = if across > 4 { 6.0 } else { gap };
         let (w, h) = ((r.width() - close * (across - 1) as f32) / across as f32, (scopes - close * (rows - 1) as f32) / rows as f32);
         let mut pressed = false;
-        for i in 0..voices {
+        for (i, voice) in shown.into_iter().enumerate() {
             let at = pos2(r.left() + (i % across) as f32 * (w + close), y + (i / across) as f32 * (h + close));
             let r = Rect::from_min_size(at, vec2(w, h));
-            self.scopes.voice(&p, r, i, self.solo.has(i));
-            pressed |= self.loaded.is_some() && self.solo_keys(ui, r, i);
+            self.scopes.voice(&p, r, voice, (i, voices), self.solo.has(voice));
+            pressed |= self.loaded.is_some() && self.solo_keys(ui, r, voice);
         }
         if pressed {
             self.change();

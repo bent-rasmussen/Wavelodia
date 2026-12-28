@@ -702,6 +702,8 @@ pub struct Analysis {
     pub usual: Usual,
     /// What it is made of.
     pub sounds: Sounds,
+    /// Which of its voices ever play anything.
+    pub used: Audible,
 }
 
 /// How much of a song is listened to for that, and in how many parts at the same time.
@@ -723,16 +725,17 @@ pub fn measure(song: &Song, subsong: usize) -> (f64, Analysis) {
     let one = &|n: usize| {
         let mut player = Player::new(song, Mode::Original, &Options { rate: RATE, subsong, max_seconds, ..Options::default() });
         player.seek(apart * n as f64);
-        let (mut all, mut block) = (Vec::new(), Block::default());
+        let (mut all, mut block, mut used) = (Vec::new(), Block::default(), Audible::only(|_| false));
         let end = ((apart * n as f64 + part) * f64::from(RATE)) as usize;
         while player.frame() < end && player.next_block(&mut block) {
             all.extend_from_slice(&block.frames);
+            used = (0..block.voices.len()).filter(|v| block.voices[*v].iter().any(|s| *s != 0.0)).fold(used, Audible::with);
         }
-        all
+        (all, used)
     };
-    let parts: Vec<Vec<[f32; 2]>> = std::thread::scope(|s| {
+    let (parts, played): (Vec<Vec<[f32; 2]>>, Vec<Audible>) = std::thread::scope(|s| {
         let parts: Vec<_> = (0..PARTS).map(|n| s.spawn(move || one(n))).collect();
-        parts.into_iter().map(|p| p.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+        parts.into_iter().map(|p| p.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).unzip()
     });
     let x = parts.concat();
     let rate = f64::from(RATE);
@@ -752,12 +755,14 @@ pub fn measure(song: &Song, subsong: usize) -> (f64, Analysis) {
         }
     }
     let notes = if song.recorded() { Analysis::default() } else { listen(song, subsong, seconds.min(600.0)) };
+    // Of a longer one nobody knows what is still to come.
+    let used = if seconds > 600.0 { Audible::ALL } else { played.into_iter().fold(notes.used, Audible::or) };
     let sounds = if song.recorded() { sounds::sounds(song, subsong, 0.0) } else { notes.sounds };
     let edge = match song {
         Song::Audio(s) => crown::edge(&parts, rate).filter(|e| crown::made_by_machine(e[0], s.rate as f32)).unwrap_or_default(),
         _ => [0.0; 2],
     };
-    (seconds, Analysis { gain, level, edge, tone, sounds, ..notes })
+    (seconds, Analysis { gain, level, edge, tone, sounds, used, ..notes })
 }
 
 /// Goes through the notes of a song: which strings suit it, where its instruments should sit, which notes are
@@ -767,11 +772,13 @@ fn listen(song: &Song, subsong: usize, seconds: f64) -> Analysis {
     let (mut tuner, mut usher, mut reader) = (strings::Tuner::default(), chairs::Usher::default(), written::Reader::default());
     let (mut counter, mut usual, mut sounds) = (struck::Counter::default(), instead::Counter::default(), sounds::Counter::default());
     let (mut clocks, sides) = (0, song.sides(subsong));
+    let mut used = Audible::only(|_| false);
     front.hurry(true);
     while (clocks as f64) < seconds * front.clock() && front.loops() == 0 {
         let Some(c) = front.advance() else { break };
         clocks += c;
         let (long, notes) = (c as f64 / front.clock(), front.notes());
+        used = notes.iter().enumerate().filter_map(|(v, n)| Some((v, n.as_ref().filter(|n| n.gain > 0.0)?))).fold(used, |all, (v, n)| all.with(n.seat.map_or(v, |s| s.channel)));
         tuner.hear(&notes, long);
         usher.hear(&notes, long, sides, &modern::DEPTHS);
         reader.hear(&notes, front.place());
@@ -779,7 +786,7 @@ fn listen(song: &Song, subsong: usize, seconds: f64) -> Analysis {
         usual.hear(&notes, front.finer());
         sounds.hear(&notes, &*front, song.atari(), long);
     }
-    Analysis { tuned: tuner.tune(), chairs: usher.seat(), written: reader.read(), struck: counter.read(), usual: usual.read(), sounds: sounds.read(), ..Analysis::default() }
+    Analysis { tuned: tuner.tune(), chairs: usher.seat(), written: reader.read(), struck: counter.read(), usual: usual.read(), sounds: sounds.read(), used, ..Analysis::default() }
 }
 
 /// Seconds until the song is over or starts again, at most `most` for one that might never. A recording knows.

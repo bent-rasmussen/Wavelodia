@@ -46,8 +46,8 @@ impl Solo {
     }
 
     /// Those that are heard, as a file may be called; nothing if that is all of them.
-    pub fn named(self, voices: usize) -> Option<String> {
-        let (on, off): (Vec<usize>, Vec<usize>) = (0..voices).partition(|v| self.has(*v));
+    pub fn named(self, voices: &[usize]) -> Option<String> {
+        let (on, off): (Vec<usize>, Vec<usize>) = voices.iter().partition(|v| self.has(**v));
         let list = |all: Vec<usize>| all.iter().map(|v| (v + 1).to_string()).collect::<Vec<_>>().join("+");
         match (on.len(), off.len()) {
             (_, 0) => None,
@@ -69,13 +69,13 @@ mod tests {
     #[test]
     fn solo_and_mute_go_together() {
         let mut s = Solo::default();
-        assert_eq!((on(s), s.named(4)), (vec![0, 1, 2, 3], None));
+        assert_eq!((on(s), s.named(&[0, 1, 2, 3])), (vec![0, 1, 2, 3], None));
         s.mute(1);
-        assert_eq!((on(s), s.named(4).unwrap().as_str()), (vec![0, 2, 3], "without CH 2"));
+        assert_eq!((on(s), s.named(&[0, 1, 2, 3]).unwrap().as_str()), (vec![0, 2, 3], "without CH 2"));
         s.solo(1, false);
         assert_eq!(on(s), [1], "what is muted is heard when somebody wants it alone");
         s.solo(3, false);
-        assert_eq!((on(s), s.named(4).unwrap().as_str()), (vec![1, 3], "CH 2+4"));
+        assert_eq!((on(s), s.named(&[0, 1, 2, 3]).unwrap().as_str()), (vec![1, 3], "CH 2+4"));
         s.mute(3);
         assert_eq!(on(s), [1]);
         s.solo(1, false);
@@ -84,6 +84,9 @@ mod tests {
         assert_eq!(on(s), [2]);
         s.solo(2, true);
         assert_eq!(s, Solo::default());
+        // One that nobody sees is not counted.
+        s.mute(1);
+        assert_eq!((s.named(&[0, 2]), s.named(&[0, 1]).unwrap().as_str()), (None, "CH 1"));
         s.mute(63);
         assert!(!s.has(63) && s.has(0));
     }

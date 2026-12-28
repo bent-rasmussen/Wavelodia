@@ -2,6 +2,7 @@
 use super::{colour, text, widgets};
 use eframe::egui::{Align2, Color32, ColorImage, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use wavelodia::engine::dsp::fft;
+use wavelodia::Audible;
 use wavelodia::live::Shown;
 
 const HISTORY: usize = 8192;
@@ -22,6 +23,8 @@ struct Trace {
     zoom: f32,
     /// Held level that is not sound; pulled out of the picture.
     dc: f32,
+    /// It has been heard.
+    sounds: bool,
 }
 
 pub struct Scopes {
@@ -50,7 +53,7 @@ impl Scopes {
     /// `sides` when the two are left and right, and not two voices.
     pub fn new(voices: usize, rate: u32, sides: bool) -> Self {
         Self {
-            voices: (0..voices).map(|_| Trace { history: vec![0.0; HISTORY], drawn: vec![0.0; POINTS], level: 0.0, peak: 0.0, zoom: 1.0, dc: 0.0 }).collect(),
+            voices: (0..voices).map(|_| Trace { history: vec![0.0; HISTORY], drawn: vec![0.0; POINTS], level: 0.0, peak: 0.0, zoom: 1.0, dc: 0.0, sounds: false }).collect(),
             mix: vec![[0.0; 2]; HISTORY],
             rate: rate as f32,
             bands: vec![FLOOR; BANDS],
@@ -86,6 +89,7 @@ impl Scopes {
                 push(&mut t.history, &v);
                 let rms = (v.iter().map(|s| s * s).sum::<f32>() / v.len().max(1) as f32).sqrt();
                 t.level = t.level.max(rms);
+                t.sounds |= rms > 1e-4;
                 t.peak = t.peak.max(v.iter().fold(0.0, |m, s| m.max(s.abs()))).min(1.0);
             }
             push(&mut self.mix, &s.frames);
@@ -117,10 +121,17 @@ impl Scopes {
         self.correlation += (lr / (ll * rr).sqrt() - self.correlation) * (dt * 6.0).min(1.0);
     }
 
-    pub fn voice(&mut self, p: &Painter, r: Rect, i: usize, heard: bool) {
+    /// Those that are shown: the ones that the song uses, and any that is heard all the same. Of a silent song all are.
+    pub fn shown(&self, used: Audible) -> Vec<usize> {
+        let shown: Vec<usize> = (0..self.voices.len()).filter(|v| used.has(*v) || self.voices[*v].sounds).collect();
+        if shown.is_empty() { (0..self.voices.len()).collect() } else { shown }
+    }
+
+    /// `at` is its place among those that are shown, and how many there are.
+    pub fn voice(&mut self, p: &Painter, r: Rect, i: usize, at: (usize, usize), heard: bool) {
         let of = self.voices.len();
         let t = &mut self.voices[i];
-        let hue = colour::voice(i, of).gamma_multiply(if heard { 1.0 } else { 0.28 });
+        let hue = colour::voice(at.0, at.1).gamma_multiply(if heard { 1.0 } else { 0.28 });
         widgets::card(p, r);
         let tight = tight(r);
         let (side, right, edge) = if tight { (7.0, 14.0, 5.0) } else { (12.0, 28.0, 10.0) };
