@@ -1264,17 +1264,21 @@ impl Lower {
     /// At 44100 Hz they are so long that every voice cannot have its own.
     fn of(rate: f64, inside: f64) -> Arc<Self> {
         static KNOWN: Mutex<Vec<(f64, Arc<Lower>)>> = Mutex::new(Vec::new());
-        let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((_, l)) = known.iter().find(|l| l.0 == rate) {
-            return l.clone();
+        let find = |known: &[(f64, Arc<Lower>)]| known.iter().find(|l| l.0 == rate).map(|l| l.1.clone());
+        if let Some(l) = find(&KNOWN.lock().unwrap_or_else(PoisonError::into_inner)) {
+            return l;
         }
+        // Made while nobody is locked out: the sound must not wait for a thread that has all the time in the world.
         let gap = (rate.min(inside) - 40_000.0).max(3000.0) / inside;
         let taps = ((6.2 / gap).ceil() as usize).next_multiple_of(8);
         // What comes out is this far behind the sample before the middle.
         let row = |far: f64| to_one((0..taps).map(|i| windowed(i as f64 + 1.0 - (taps / 2) as f64 - far, (taps / 2) as f64, rate.min(inside) / 2.0 / inside)).collect());
         let lower = Arc::new(Self { taps, rows: (0..=PHASES).flat_map(|p| row(p as f64 / PHASES as f64)).collect() });
-        known.push((rate, lower.clone()));
-        lower
+        let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+        find(&known).unwrap_or_else(|| {
+            known.push((rate, lower.clone()));
+            lower
+        })
     }
 
     fn read(&self, from: &[f32], at: f64) -> f32 {

@@ -15,6 +15,16 @@ impl Keeper {
         Self { name, kept: None, waiting: Arc::default(), writing: Arc::default() }
     }
 
+    /// At once, for there may be no later.
+    pub fn keep_now(&mut self, text: String) {
+        if let Ok(mut w) = self.waiting.lock() {
+            *w = None;
+        }
+        let _turn = self.writing.lock();
+        preset::keep(self.name, &text).ok();
+        self.kept = Some(text);
+    }
+
     pub fn keep(&mut self, text: String) {
         if self.kept.as_ref() == Some(&text) {
             return;

@@ -57,6 +57,8 @@ pub struct ChipFront {
     hands: Vec<Hand>,
     mode: Mode,
     hurry: bool,
+    /// Whether there is nothing but samples, as in ProTracker. TFMX makes sounds of the shortest of them.
+    plain: bool,
 }
 
 fn part(s: Segment) -> Part {
@@ -84,6 +86,7 @@ impl ChipFront {
             hands: (0..voices).map(|_| Hand { playing: Playing::Nothing, table: cycle::silence(), restless: 0, who: 0 }).collect(),
             mode,
             hurry: false,
+            plain: false,
         }
     }
 
@@ -100,6 +103,7 @@ impl ChipFront {
         let whole: Vec<_> = song.sounds().map(|(start, len)| Part { start, len }).collect();
         let mut f = Self::new(pt::replay(song.clone()), 4, song.memory.clone(), whole.clone(), mode, grade);
         f.shelf = f.shelf.with_restored(song.restored.clone());
+        f.plain = true;
         // Here it is known beforehand what each sample goes on with.
         let loops = song.loops().map(|(start, len)| Part { start, len });
         let all = whole.into_iter().zip(loops).filter_map(|(first, l)| Some((f.shelf.trim(first)?, f.shelf.trim(l)))).collect();
@@ -182,7 +186,8 @@ impl ChipFront {
                     Wave::Made(m) => m.len(),
                 } as f64;
                 let to = match w {
-                    _ if self.hurry => hand.table.clone(),
+                    // Those of a tracker come again, and tell how much treble it has.
+                    _ if self.hurry && !(self.plain && hand.restless == 0) => hand.table.clone(),
                     // It will not come again.
                     Wave::Made(m) => self.shelf.passing(m, hz),
                     Wave::At(p) if hand.restless > 0 => self.shelf.passing(self.shelf.wave(*p), hz),
@@ -238,6 +243,13 @@ impl Front for ChipFront {
 
     fn filter(&self) -> Option<bool> {
         self.now.as_ref().map_or_else(|| self.replayer.filter(), |t| t.filter)
+    }
+
+    fn points(&self, voice: usize) -> Option<usize> {
+        match self.hands.get(voice).filter(|_| self.plain)?.playing {
+            Playing::Cycle(Wave::At(p)) => Some(p.len),
+            _ => None,
+        }
     }
 
     fn regs(&mut self) -> Vec<Regs> {

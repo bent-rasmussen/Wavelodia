@@ -36,11 +36,33 @@ struct Reel {
     rest: Vec<f32>,
 }
 
+/// How far each overtone turns by itself from one row to the next, in radians. The overtones of a stiff string lie a little
+/// too high, and the notes of a chord are only nearly overtones of the turn that they have in common.
+fn drift(rows: &[Row]) -> Vec<f64> {
+    /// Less steady than this it is hiss, or one tone after another. And no more than this, for it might be the other way round.
+    const STEADY: f64 = 0.9;
+    const FAR: f64 = 1.5;
+    let of = |k: usize| {
+        let (mut re, mut im, mut all) = (0.0, 0.0, 1e-30);
+        for (a, b) in rows.iter().zip(&rows[1..]).map(|(a, b)| (a[k], b[k])) {
+            let [a, b] = [a, b].map(|c| (f64::from(c.0), f64::from(c.1)));
+            re += a.0 * b.0 + a.1 * b.1;
+            im += a.0 * b.1 - a.1 * b.0;
+            all += a.0.hypot(a.1) * b.0.hypot(b.1);
+        }
+        let turn = im.atan2(re);
+        if k > 0 && re.hypot(im) > STEADY * all && turn.abs() < FAR { turn } else { 0.0 }
+    };
+    (0..rows[0].len()).map(of).collect()
+}
+
 pub struct Tones {
     /// Points in a turn.
     period: f64,
     /// Rows half a turn apart.
     first: Reel,
+    /// How far each overtone of those turns by itself between two rows.
+    drift: Vec<f64>,
     /// The loop and how many turns it has. Its rows lie evenly, and after the last comes the first.
     looped: Option<(Reel, usize)>,
 }
@@ -175,7 +197,7 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
     let last = (1..=n).rev().find(|&k| share(k) > WEAK * all).unwrap_or(1);
     rows.iter_mut().chain(turning.iter_mut().flat_map(|t| &mut t.0)).for_each(|r| r.truncate(last + 1));
     let reel = |rows: Vec<Row>| Reel { loud: rows.iter().map(|r| r[1..].iter().map(|c| c.0 * c.0 + c.1 * c.1).sum::<f32>().sqrt()).collect(), rows, rest: Vec::new() };
-    let mut t = Tones { period, first: reel(rows), looped: turning.map(|(rows, turns)| (reel(rows), turns)) };
+    let mut t = Tones { period, drift: drift(&rows), first: reel(rows), looped: turning.map(|(rows, turns)| (reel(rows), turns)) };
     // Whatever that did not catch.
     let gains = vec![1.0; last + 1];
     let same = t.beginning(end, 1.0, 0.0, &gains);
@@ -194,7 +216,8 @@ fn short(row: Vec<(f64, f64)>) -> Row {
 }
 
 /// Plays `n` points of overtones. `own` is the row where each point is, and `turned` how many turns there were before it.
-fn play(rows: &[Row], round: bool, n: usize, gains: &[f32], own: impl Fn(f64) -> f64, turned: impl Fn(f64) -> f64) -> Vec<f32> {
+/// `ahead` is how much further each overtone is to turn from row to row than it does, if it is to at all.
+fn play(rows: &[Row], round: bool, n: usize, gains: &[f32], ahead: &[f64], own: impl Fn(f64) -> f64, turned: impl Fn(f64) -> f64) -> Vec<f32> {
     let size = (FINE * (gains.len() - 1)).next_power_of_two().max(64);
     let row_at = |row: usize| if round { row % rows.len() } else { row.min(rows.len() - 1) };
     // One turn of a row, with a point before it and two after.
@@ -202,7 +225,11 @@ fn play(rows: &[Row], round: bool, n: usize, gains: &[f32], own: impl Fn(f64) ->
         let mut half = vec![(0.0, 0.0); size / 2];
         for (k, ((h, c), g)) in half.iter_mut().zip(&rows[row_at(row)]).zip(gains).enumerate() {
             let g = f64::from(*g) * if k == 0 { 1.0 } else { 0.5 };
-            *h = (f64::from(c.0) * g, f64::from(c.1) * g);
+            let (a, b) = (f64::from(c.0) * g, f64::from(c.1) * g);
+            *h = match ahead.get(k).filter(|a| **a != 0.0) {
+                Some(by) => { let (s, c) = (by * row as f64).sin_cos(); (a * c - b * s, a * s + b * c) }
+                None => (a, b),
+            };
         }
         let x = from_spectrum(&half);
         (0..size + 3).map(|i| x[(i + size - 1) % size] as f32).collect()
@@ -235,14 +262,21 @@ impl Tones {
         let last = (self.first.rows.len() - 1) as f64;
         // `more` whole turns than it had, spread over all of it.
         let turn = 1.0 / self.period + more / n.max(1) as f64;
-        play(&self.first.rows, false, n, gains, |i| (i * hurry / hop).min(last), |i| i * turn)
+        // Rows that lie closer together or further apart must not make any overtone higher or lower.
+        let ahead: Vec<f64> = if hurry == 1.0 { Vec::new() } else {
+            let rows = n as f64 * hurry / hop;
+            // The loop goes on where the sample leaves it, so before that each has whole turns more or less.
+            let whole = |all: f64| if self.looped.is_some() { TAU * (all / TAU).round() } else { all };
+            self.drift.iter().map(|d| whole(d * (1.0 / hurry - 1.0) * rows) / rows).collect()
+        };
+        play(&self.first.rows, false, n, gains, &ahead, |i| (i * hurry / hop).min(last), |i| i * turn)
     }
 
     /// Its loop, after `end` points of the sample.
     fn turning(&self, n: usize, end: usize, gains: &[f32]) -> Vec<f32> {
         let Some((r, turns)) = &self.looped else { return Vec::new() };
         let before = (end as f64 / self.period).fract();
-        play(&r.rows, true, n, gains, |i| i * r.rows.len() as f64 / n as f64, |i| before + i * *turns as f64 / n as f64)
+        play(&r.rows, true, n, gains, &[], |i| i * r.rows.len() as f64 / n as f64, |i| before + i * *turns as f64 / n as f64)
     }
 
     /// How strong the overtones are at a point of the first part.
@@ -426,7 +460,7 @@ mod tests {
                 };
                 let best = (-40..=40).map(f64::from).max_by(|a, b| strong(*a).total_cmp(&strong(*b))).unwrap();
                 println!("{l} points, {hurry}: {best} cents off, {:.2} strong", strong(best));
-                assert!(best.abs() <= 12.0 && (0.24..0.36).contains(&strong(best)));
+                assert!(best.abs() <= 4.0 && (0.24..0.36).contains(&strong(best)));
             }
         }
     }

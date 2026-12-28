@@ -55,17 +55,28 @@ It looks inside the files and does not rely on their names. Songs are best found
 
 **Open something.** Start `wavelodia-gui` and drop a song or a whole folder on the window, or press **Open**. A folder is played
 with everything below it, and the list shows its folders as a tree. The folder you are in stays at the top while you scroll.
-**Find** above a long list searches it, and the buttons below show only some formats, or only your favourites. The list's right
-edge can be dragged. Files that come or go while the program is open come and go in the list too; F5 or the round arrow looks
-again at once. Next time the program opens the same folder and song again, and waits until you press Play.
+**Find** above a long list searches it, and **Filter** opens a panel to show only some songs: those with stars, formats, or what they
+are made of. Closed, it shows only the filters that are on; click one to take it off. The list's right edge can be dragged. Files
+that come or go while the program is open come and go in the list too; F5 or the round arrow looks again at once. Next time the
+program opens the same folder and song again, and waits until you press Play. In the settings, behind the wheel beside the logo,
+you can let it go on by itself from where you left it.
 
 **Who made it** stands beside the title when it can be found: in the file itself, in a file name such as `Artist - Title`, or where
 the composer wrote "composed by" among the names of the samples. If it is not clear, nothing is shown.
 
-**Favourites.** Click the star beside a song, or press F. The program knows the song by what is in the file, so it is still a
-favourite when you move it, rename it or find it in another folder. They are kept in `favourites.txt`, beside your presets.
+**What it is made of** stands in the last line of the display: samples and how high their treble goes, synths, or both. Point at it
+to read how fast the samples are read and what becomes of them. The filter panel finds songs by the same: by synths and samples,
+and by where the treble ends. The first time it has to go through the songs, which it does in the background, and then it remembers them.
 
-**Buffering.** If the computer needs time to get the sound ready, a bar in the display shows how far it is.
+**Stars.** Click the star beside a song, or press F, and it is a favourite. The keys + and - give it more stars or fewer, up to
+five; with none left it is a favourite no longer. They are for the song that you have gone to with the arrow keys, or else for the
+one that plays. The filter panel can show only songs with so many stars or more. The program knows a song by what is in the file,
+so it keeps its stars when you move it, rename it or find it in another folder. They are kept in `favourites.txt`, beside your
+presets. A song with several tunes shows them below it while it plays. Each can have stars of its own, and the song then begins
+with the one that has the most.
+
+**Buffering.** If the computer needs time to get the sound ready, a bar in the display shows how far it is: amber is
+ready, violet is still to come.
 
 **Look.** At the top is the spectrogram, with treble above and bass below, then the spectrum of this moment and the stereo image.
 The dot under that one is to the right when left and right agree, and turns red when they work against each other. Below, each
@@ -123,6 +134,7 @@ fades out.
 | 1, 2, 3 | Original, Clean, Enhanced |
 | B | Begin to compare two sounds, and then go from one to the other |
 | F | Favourite, or no longer one |
+| + and - | One star more or fewer |
 | Double-click a knob | Back to the value of the preset |
 | Shift while turning | Finer steps |
 

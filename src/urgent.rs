@@ -38,6 +38,9 @@ impl Urgency {
     #[cfg(feature = "play")]
     pub const NOW: Self = Self(15);
 
+    /// For what nobody waits for: behind ordinary work, such as drawing the window. On Linux see `give_way`.
+    pub const LATER: Self = Self(-1);
+
     /// That of this thread, for others that help it. On Linux they have it by themselves.
     pub fn mine() -> Self {
         #[cfg(windows)]
@@ -71,6 +74,8 @@ mod tests {
             std::thread::spawn(move || {
                 mine.take();
                 assert_eq!(Urgency::mine(), mine);
+                Urgency::LATER.take();
+                assert_eq!(Urgency::mine() == Urgency::LATER, cfg!(windows));
             }).join().unwrap();
         }).join().unwrap();
     }

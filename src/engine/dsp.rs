@@ -91,10 +91,11 @@ fn step_kernel(taps: usize, cutoff: f64, care: Care) -> Arc<Vec<f64>> {
     type Made = ((usize, u64, Care), Arc<Vec<f64>>);
     static MADE: Mutex<Vec<Made>> = Mutex::new(Vec::new());
     let key = (taps, cutoff.to_bits(), care);
-    let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((_, k)) = made.iter().find(|k| k.0 == key) {
-        return k.clone();
+    let known = |made: &[Made]| made.iter().find(|k| k.0 == key).map(|k| k.1.clone());
+    if let Some(k) = known(&MADE.lock().unwrap_or_else(|e| e.into_inner())) {
+        return k;
     }
+    // Made while nobody is locked out: the sound must not wait for a thread that has all the time in the world.
     let phases = PHASES * care.finer();
     let mut all = Vec::with_capacity((phases + 1) * taps);
     for p in 0..=phases {
@@ -103,9 +104,12 @@ fn step_kernel(taps: usize, cutoff: f64, care: Care) -> Arc<Vec<f64>> {
         let sum: f64 = k.iter().sum();
         all.extend(k.iter().map(|v| v / sum));
     }
-    let k = Arc::new(all);
-    made.push((key, k.clone()));
-    k
+    let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
+    known(&made).unwrap_or_else(|| {
+        let k = Arc::new(all);
+        made.push((key, k.clone()));
+        k
+    })
 }
 
 impl StepSynth {

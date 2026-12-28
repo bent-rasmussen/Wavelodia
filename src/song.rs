@@ -210,7 +210,9 @@ impl Song {
             }
             Self::Aon(_) | Self::Fc(_) | Self::Pt(_) | Self::It(_) | Self::Xm(_) | Self::S3m(_) | Self::Audio(_) => vec![(0, String::new())],
             Self::Tfmx(s) => (0..s.tunes.len()).map(|n| (n, String::new())).collect(),
-            Self::Ml(s) => s.tunes.iter().enumerate().filter(|(_, t)| !t.tracks.is_empty()).map(|(i, t)| (i, t.name.trim().to_owned())).collect(),
+            Self::Ml(s) => s.tunes.iter().enumerate().filter(|(_, t)| !t.tracks.is_empty()).map(|(i, t)| (i, t.name.trim()))
+                // What the editor calls a tune that nobody gave a name.
+                .map(|(i, n)| (i, if n.eq_ignore_ascii_case("untitled") { "" } else { n }.to_owned())).collect(),
         }
     }
 

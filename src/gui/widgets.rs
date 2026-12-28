@@ -281,6 +281,15 @@ pub fn again(p: &Painter, c: Pos2, size: f32, ink: Color32) {
     p.add(Shape::convex_polygon(vec![at(end, size - head), at(end, size + head), at(end + 0.85, size)], ink, Stroke::NONE));
 }
 
+/// A wheel with teeth, for settings.
+pub fn gear(p: &Painter, c: Pos2, size: f32, ink: Color32) {
+    const TEETH: usize = 8;
+    let at = |a: f32, r: f32| c + vec2(a.sin(), -a.cos()) * r * size;
+    let points = (0..TEETH).flat_map(|i| [(-0.29, 0.76), (-0.2, 1.0), (0.2, 1.0), (0.29, 0.76)].map(|(a, r)| at(TAU * (i as f32 + a) / TEETH as f32, r))).collect();
+    p.add(Shape::closed_line(points, Stroke::new(1.3_f32, ink)));
+    p.circle_stroke(c, size * 0.34, Stroke::new(1.3_f32, ink));
+}
+
 /// The sign of a favourite, or its outline.
 pub fn star(p: &Painter, c: Pos2, size: f32, ink: Color32, full: bool) {
     let points: Vec<Pos2> = (0..10).map(|i| (TAU * i as f32 / 10.0, if i % 2 == 0 { size } else { size * 0.45 })).map(|(a, r)| c + vec2(a.sin(), -a.cos()) * r).collect();
@@ -294,18 +303,80 @@ pub fn star(p: &Painter, c: Pos2, size: f32, ink: Color32, full: bool) {
     p.add(Shape::closed_line(points, Stroke::new(1.0_f32, ink)));
 }
 
-/// A small one of several that may each be on or off. Without a text it is for favourites.
-pub fn chip(ui: &mut Ui, text: Option<&str>, on: bool) -> Response {
+/// A small one of several that may each be on or off.
+pub fn chip(ui: &mut Ui, text: &str, on: bool) -> Response {
     let ink = if on { colour::accent() } else { colour::quiet() };
-    let words = text.map(|t| ui.painter().layout_no_wrap(t.into(), FontId::proportional(12.0), ink));
-    let (r, response) = ui.allocate_exact_size(vec2(words.as_ref().map_or(12.0, |w| w.size().x) + 14.0, 22.0), Sense::click());
+    let words = ui.painter().layout_no_wrap(text.into(), FontId::proportional(12.0), ink);
+    let (r, response) = pill(ui, words.size().x, on);
+    ui.painter().galley(r.center() - words.size() / 2.0 + vec2(0.0, 1.0), words, ink);
+    response
+}
+
+/// The same with a star before the text, if there is any.
+pub fn stars(ui: &mut Ui, text: &str, on: bool) -> Response {
+    let ink = if on { colour::accent() } else { colour::quiet() };
+    let words = ui.painter().layout_no_wrap(text.into(), FontId::proportional(12.0), ink);
+    let beside = if text.is_empty() { 0.0 } else { words.size().x + 4.0 };
+    let (r, response) = pill(ui, 12.0 + beside, on);
+    star(ui.painter(), pos2(r.left() + 13.0, r.center().y + 0.5), 5.5, ink, on);
+    ui.painter().galley(pos2(r.left() + 23.0, r.center().y - words.size().y / 2.0 + 1.0), words, ink);
+    response
+}
+
+fn pill(ui: &mut Ui, wide: f32, on: bool) -> (Rect, Response) {
+    let (r, response) = ui.allocate_exact_size(vec2(wide + 14.0, 22.0), Sense::click());
+    ui.painter().rect_filled(r, 4.0, if on { colour::oklch(0.33, 0.035, 72.0) } else { colour::oklch(if response.hovered() { 0.31 } else { 0.265 }, 0.024, 275.0) });
+    (r, response.on_hover_cursor(CursorIcon::PointingHand))
+}
+
+/// A small one that opens something below it and closes it again.
+pub fn fold(ui: &mut Ui, text: &str, open: bool) -> Response {
+    let ink = colour::text();
+    let words = ui.painter().layout_no_wrap(text.into(), FontId::proportional(12.0), ink);
+    let (r, response) = pill(ui, words.size().x + 13.0, false);
+    let (p, c) = (ui.painter(), pos2(r.left() + 11.0, r.center().y));
+    arrow(p, c, open);
+    p.galley(pos2(c.x + 9.0, r.center().y - words.size().y / 2.0 + 1.0), words, ink);
+    response
+}
+
+/// Down for what is open, and to the right for what is not.
+pub fn arrow(p: &Painter, c: Pos2, open: bool) {
+    let points = if open { [vec2(-4.0, -2.5), vec2(4.0, -2.5), vec2(0.0, 3.0)] } else { [vec2(-2.5, -4.0), vec2(3.0, 0.0), vec2(-2.5, 4.0)] };
+    p.add(Shape::convex_polygon(points.map(|a| c + a).to_vec(), colour::quiet(), Stroke::NONE));
+}
+
+/// Two handles on one line, for what lies between them. They stand on one of so many places each.
+pub fn span(ui: &mut Ui, width: f32, places: usize, ends: &mut [usize; 2]) -> Response {
+    let (r, response) = ui.allocate_exact_size(vec2(width, 20.0), Sense::click_and_drag());
+    let track = Rect::from_center_size(r.center(), vec2(width - 14.0, 4.0));
+    let last = places.saturating_sub(1).max(1) as f32;
+    let x = |i: usize| track.left() + track.width() * i as f32 / last;
+    let id = response.id.with("held");
+    let down = response.is_pointer_button_down_on() || response.dragged() || response.clicked();
+    if let Some(at) = response.interact_pointer_pos().filter(|_| down) {
+        // The nearer one, until it is let go.
+        let held = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or_else(|| nearer([x(ends[0]), x(ends[1])], at.x));
+        ui.data_mut(|d| d.insert_temp(id, held));
+        let place = ((at.x - track.left()) / track.width() * last).round().clamp(0.0, last) as usize;
+        ends[held] = if held == 0 { place.min(ends[1]) } else { place.max(ends[0]) };
+    }
+    if !response.is_pointer_button_down_on() && !response.dragged() {
+        ui.data_mut(|d| d.remove::<usize>(id));
+    }
     let p = ui.painter();
-    p.rect_filled(r, 4.0, if on { colour::oklch(0.33, 0.035, 72.0) } else { colour::oklch(if response.hovered() { 0.31 } else { 0.265 }, 0.024, 275.0) });
-    match words {
-        Some(w) => drop(p.galley(r.center() - w.size() / 2.0 + vec2(0.0, 1.0), w, ink)),
-        None => star(p, r.center() + vec2(0.0, 0.5), 5.5, ink, on),
+    p.rect_filled(track, 2.0, colour::well());
+    p.rect_filled(Rect::from_x_y_ranges(x(ends[0])..=x(ends[1]), track.y_range()), 2.0, colour::accent());
+    for e in *ends {
+        p.circle_filled(pos2(x(e), track.center().y), 6.0, colour::text());
     }
     response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+/// Which of two handles a click is for. Where both stand on one spot, it is the one that can go there.
+fn nearer(ends: [f32; 2], at: f32) -> usize {
+    let [a, b] = ends.map(|e| (e - at).abs());
+    usize::from(if a == b { at > ends[0] } else { b < a })
 }
 
 #[derive(Clone, Copy)]
@@ -382,6 +453,12 @@ pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_click_takes_the_handle_that_can_go_there() {
+        assert_eq!([10.0, 40.0, 60.0, 95.0].map(|at| nearer([20.0, 90.0], at)), [0, 0, 1, 1]);
+        assert_eq!([10.0, 40.0].map(|at| nearer([20.0; 2], at)), [0, 1]);
+    }
 
     #[test]
     fn a_quick_click_can_be_seen() {

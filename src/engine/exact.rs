@@ -369,14 +369,22 @@ fn echoing() -> Song {
 #[test]
 fn the_rates_of_the_samples_are_told() {
     // One note at period 428, and a tune.
-    let (one, tune) = (super::analyse(&famous(), 0).rates, super::analyse(&echoing(), 0).rates);
+    let (one, tune) = (super::analyse(&famous(), 0).sounds.rates, super::analyse(&echoing(), 0).sounds.rates);
     let hz = |period: f32| super::PAULA_HZ as f32 / period;
     println!("{one:?} {tune:?}");
     assert!(one.iter().all(|r| (r / hz(428.0) - 1.0).abs() < 1e-3) && (tune[0] / hz(428.0) - 1.0).abs() < 1e-3 && (tune[1] / hz(285.0) - 1.0).abs() < 1e-3);
-    for name in ["demo.mod", "demo.xm", "demo.s3m", "demo.it", "demo4.aon", "demo4.ml", "mixed.ml", "demo.fc", "demo.tfx", "demo.ahx", "atari.tfx"] {
-        let rates = super::analyse(&song(name), 0).rates;
-        println!("{name}: {rates:?}");
-        assert!(rates == [0.0; 2] || rates[0] > 1000.0 && rates[0] <= rates[1] && rates[1] < 100_000.0, "{name}: {rates:?}");
+    use super::sounds::{Kind, sounds};
+    for (name, kinds) in [("demo.mod", &[Kind::Samples][..]), ("demo.xm", &[Kind::Samples]), ("demo.s3m", &[Kind::Samples, Kind::Both]), ("demo.it", &[Kind::Samples]), ("demo4.aon", &[Kind::Synths, Kind::Both]), ("demo4.ml", &[Kind::Synths, Kind::Both]), ("mixed.ml", &[Kind::Synths, Kind::Both]), ("demo.fc", &[Kind::Synths, Kind::Both]), ("demo.tfx", &[Kind::Both, Kind::Samples]), ("demo.ahx", &[Kind::Synths]), ("atari.tfx", &[Kind::Synths])] {
+        let song = song(name);
+        let (now, all) = (super::analyse(&song, 0).sounds, sounds(&song, 600.0));
+        println!("{name}: {now:?}, all of it {all:?}");
+        for s in [now, all] {
+            let rates = s.rates;
+            // Nothing in a sample is higher than half the rate at which it is read, give or take the width of a band.
+            assert!((s.top > 100.0) == (rates[1] > 0.0) && s.top <= rates[1] * 0.56, "{name}: {}", s.top);
+            assert!(kinds.contains(&s.kind(false).unwrap()) && (rates == [0.0; 2] || rates[0] > 1000.0 && rates[0] <= rates[1] && rates[1] < 100_000.0), "{name}");
+        }
+        assert!(all.rates[1] >= now.rates[1] && (all.synths || !now.synths));
     }
 }
 

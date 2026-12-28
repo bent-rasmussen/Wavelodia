@@ -31,8 +31,9 @@ pub struct Loading {
 }
 
 impl Loading {
-    /// The first of these files that is a song. Dropping this gives it up; `news` is called when it is ready.
-    pub fn files(paths: Vec<PathBuf>, news: impl FnOnce() + Send + 'static) -> Self {
+    /// The first of these files that is a song, with the tune that `best` wants if it has several. Dropping this gives it up;
+    /// `news` is called when it is ready.
+    pub fn files(paths: Vec<PathBuf>, best: impl Fn(&Path) -> Option<usize> + Send + 'static, news: impl FnOnce() + Send + 'static) -> Self {
         let first = paths.first().cloned().unwrap_or_default();
         Self::start(first, news, move |wanted| {
             let mut out = Outcome::default();
@@ -40,7 +41,7 @@ impl Loading {
                 if !wanted() {
                     break;
                 }
-                match read(&path) {
+                match read(&path, &best) {
                     Ok(l) => {
                         out.loaded = Some(l);
                         break;
@@ -86,12 +87,13 @@ impl Loading {
     }
 }
 
-fn read(path: &Path) -> Result<Loaded, String> {
+fn read(path: &Path, best: &dyn Fn(&Path) -> Option<usize>) -> Result<Loaded, String> {
     guarded(|| {
         let song = Song::open(path).map_err(|e| e.to_string())?;
         let tunes = song.tunes();
         // The first tune may be no more than a line of text.
-        let tune = tunes.first().map_or(0, |t| t.0);
+        let best = if tunes.len() > 1 { best(path) } else { None };
+        let tune = best.filter(|b| tunes.iter().any(|t| t.0 == *b)).or(tunes.first().map(|t| t.0)).unwrap_or(0);
         let (seconds, analysis) = measure(&song, tune);
         Ok(Loaded { path: path.into(), artist: wavelodia::artist(&song, path), song: Arc::new(song), tunes, tune, seconds, analysis })
     })?
@@ -108,22 +110,25 @@ mod tests {
     #[test]
     fn passes_over_what_is_not_a_song() {
         let (send, news) = mpsc::channel();
-        let l = Loading::files(vec![data("Cargo.toml"), data("testdata/gone.ahx"), data("testdata/demo4.ml")], move || send.send(()).unwrap());
+        let l = Loading::files(vec![data("Cargo.toml"), data("testdata/gone.ahx"), data("testdata/demo4.ml")], |_| None, move || send.send(()).unwrap());
         news.recv().unwrap();
         let o = l.ready().unwrap();
         let song = o.loaded.unwrap();
         assert_eq!((song.path, song.tune), (data("testdata/demo4.ml"), 0));
         assert!(song.seconds > 10.0 && song.analysis.gain > 0.0);
         assert!(o.trouble.unwrap().starts_with("gone.ahx: "));
-        let o = Loading::files(vec![data("Cargo.toml")], || {}).wait();
+        let o = Loading::files(vec![data("Cargo.toml")], |_| None, || {}).wait();
         assert!(o.loaded.is_none() && o.trouble.is_some());
         // Nothing to load is no reason to wait for ever.
-        assert!(Loading::files(Vec::new(), || {}).wait().loaded.is_none());
+        assert!(Loading::files(Vec::new(), |_| None, || {}).wait().loaded.is_none());
     }
 
     #[test]
     fn another_tune_of_the_same_song() {
-        let song = Loading::files(vec![data("testdata/mixed.ml")], || {}).wait().loaded.unwrap();
+        let first = |best| Loading::files(vec![data("testdata/mixed.ml")], move |_| best, || {}).wait().loaded.unwrap();
+        let song = first(None);
+        // It begins with the one that is wanted, if it is there.
+        assert_eq!([song.tune, first(Some(7)).tune, first(Some(1)).tune], [0, 0, 1]);
         let other = Loading::tune(&song, 1, || {}).wait().loaded.unwrap();
         assert_eq!((other.tune, other.song.channels(1), other.tunes.len()), (1, 8, 2));
         assert!(Arc::ptr_eq(&song.song, &other.song));

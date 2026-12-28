@@ -105,6 +105,10 @@ pub trait Front: Send {
     fn finer(&self) -> f64 {
         1.0
     }
+    /// How many points the waveform of a voice has, if it is a short sample and no synthesizer made it.
+    fn points(&self, _voice: usize) -> Option<usize> {
+        None
+    }
     /// While this is on, notes need not sound right: they are only passed on the way to somewhere else.
     fn hurry(&mut self, _on: bool) {}
     /// Whether clicks where the loops of samples are joined are to be taken out.

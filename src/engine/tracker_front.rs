@@ -75,6 +75,15 @@ fn make(bank: &dyn Bank, path: Path, top: Option<Top>) -> Sample {
     Sample { looped: len.map(|len| Stretch { data: data.clone(), start, len }), first: start, data, mended: None, synth: None }
 }
 
+/// How many points a waveform has once around.
+fn turn(p: Path) -> usize {
+    match p.around {
+        Loop::Mirror => 2 * p.end,
+        Loop::PingPong => 2 * p.end - 1,
+        _ => p.end,
+    }
+}
+
 /// A short loop from the very beginning is a waveform and not a recording.
 fn is_cycle(p: Path) -> bool {
     p.begin == 0 && p.end > 1 && match p.around {
@@ -109,11 +118,7 @@ impl TrackerFront {
         let begins = v.start || self.hands[i].as_ref().is_none_or(|h| h.path != v.path);
         if is_cycle(v.path) {
             let bank = &self.bank;
-            let len = match v.path.around {
-                Loop::Mirror => 2 * v.path.end,
-                Loop::PingPong => 2 * v.path.end - 1,
-                _ => v.path.end,
-            };
+            let len = turn(v.path);
             let hz = v.hz / len as f64;
             let to = self.cycles.table(&v.path, hz, 0, || {
                 let drawn = curve::redraw_fine(&round(&bank.points(v.path), v.path).unwrap_or_default(), if bank.fine(v.path.sample) { 16 } else { 8 });
@@ -174,6 +179,11 @@ impl Front for TrackerFront {
 
     fn hurry(&mut self, on: bool) {
         self.tracker.mute(on || !self.original);
+    }
+
+    fn points(&self, voice: usize) -> Option<usize> {
+        let path = self.tracker.voices().get(voice)?.as_ref()?.path;
+        is_cycle(path).then(|| turn(path))
     }
 
     fn clean_loops(&mut self, on: bool) {

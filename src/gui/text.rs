@@ -1,7 +1,12 @@
 //! Every word in the window, so that another language is one more of these.
+use wavelodia::engine::Sounds;
+
 pub const TAGLINE: &str = "Tracker music player";
 pub const ABOUT: &str = "About Wavelodia";
 pub const ABOUT_WHAT: &str = "Plays Amiga and PC tracker music\nas the original programs did, or takes it further.";
+pub const SETTINGS: &str = "Settings";
+pub const RESUME: &str = "Resume playing on start";
+pub const RESUME_WHAT: &str = "When the program opens, it goes on with the song where you left it. Otherwise it waits until you press play.";
 pub const VERSION: &str = "Version";
 pub const RIGHTS: &str = "© 2026 Bent Rasmussen  ·  MIT licence  ·  vibe-coded with Claude";
 pub const THANKS: &str = "WITH THANKS TO";
@@ -102,9 +107,22 @@ pub const FIND: &str = "Find";
 pub const OF: &str = "of";
 pub const SONGS: &str = "songs";
 pub const NOTHING: &str = "No songs like that here";
-pub const ONLY_FAVOURITES: &str = "Only favourites";
-pub const FAVOURITE: &str = "Make it a favourite (key F for the song that plays)";
-pub const NO_FAVOURITE: &str = "No longer a favourite (key F for the song that plays)";
+/// Those with so many stars or more, and what that means.
+pub const STARS: [(&str, &str); 5] = [("", "Only songs with a star"), ("2+", "Songs with 2 stars or more"), ("3+", "Songs with 3 stars or more"), ("4+", "Songs with 4 stars or more"), ("5", "Songs with 5 stars")];
+pub const THIS_TUNE: &str = "Give this tune a star, and the song begins with it. The keys + and - give 1 to 5";
+pub const NO_TUNE: &str = "Take the stars of this tune away. The keys + and - give 1 to 5";
+pub const TUNE_FAVOURITE: &str = "One of its tunes has stars, and it begins with that";
+pub const FILTER: &str = "Filter";
+pub const FILTER_HINT: &str = "Show only some songs: favourites, formats, and what they are made of";
+pub const CLEAR: &str = "Clear";
+pub const CLEAR_HINT: &str = "Show all songs again";
+pub const NOT_THIS: &str = "Click to leave this out again";
+/// What a song is made of, and what that means.
+pub const KINDS: [(&str, &str); 3] = [("Synths", "Songs where a synthesizer makes all sounds"), ("Samples", "Songs that only play samples"), ("Both", "Songs that have both synths and samples")];
+pub const TOPS_HINT: &str = "Songs where the treble of the samples ends between these two. A song without samples has none";
+pub const GONE_THROUGH: &str = "songs gone through";
+pub const FAVOURITE: &str = "Give it a star (key F for the song that plays). The keys + and - give 1 to 5";
+pub const NO_FAVOURITE: &str = "Take the stars away (key F for the song that plays). The keys + and - give 1 to 5";
 pub const NOT_MARKED: &str = "This could not be written down";
 /// While the sound waits for the computer.
 pub const BUFFERING: &str = "Buffering";
@@ -166,15 +184,18 @@ pub fn on_of(on: usize, of: usize) -> String {
     format!("{on} of {of} on")
 }
 
-/// How fast the song's own samples are played, or a recording was made, and what becomes of that. `rates` is the lowest
-/// and the highest of them, and nought if there are none.
-pub fn rate(rates: [f32; 2], to: u32) -> String {
+/// What a song is made of, in short and in whole sentences. `to` is the rate at which it is played now.
+///
+/// The short one says how high the samples sound. It said how fast they are read, but who hears of 85 kHz looks for as much
+/// treble, and there is none: a dark sample that is played far above its own pitch is read very fast and is still dark.
+pub fn sounds(s: &Sounds, recorded: bool, to: u32) -> [String; 2] {
     let khz = |hz: f64, digits: i32| (hz / 1000.0 * 10f64.powi(digits)).round() / 10f64.powi(digits);
     let out = khz(f64::from(to), 3);
-    let [low, high] = rates.map(f64::from);
+    let [low, high] = s.rates.map(f64::from);
     let to = f64::from(to);
-    if high <= 0.0 || low == to && high == to {
-        return format!("{out} kHz");
+    let made = format!("Its synthesizer sounds are made at {out} kHz from the start.");
+    if high <= 0.0 {
+        return if s.synths { [format!("synths at {out} kHz"), made] } else { [format!("{out} kHz"), String::new()] };
     }
     // That of a recording is a whole number. A song has many that are not, and there one digit is enough.
     let from = match [low, high].map(|r| khz(r, 1)) {
@@ -183,24 +204,45 @@ pub fn rate(rates: [f32; 2], to: u32) -> String {
         [a, b] => format!("{a:.1}–{b:.1}"),
     };
     let becomes = if high <= to { "upsampled" } else if low >= to { "downsampled" } else { "resampled" };
-    format!("{from} kHz {becomes} to {out} kHz")
+    if recorded {
+        return if low == to { [format!("{out} kHz"), String::new()] } else { [format!("{from} kHz"), format!("Recorded at {from} kHz and {becomes} to {out} kHz.")] };
+    }
+    let top = khz(f64::from(s.top), 0).max(1.0);
+    let samples = format!("Nearly all that is in its samples sounds below {top} kHz.\nThey are read at {from} kHz, faster the higher a note is, and {becomes} to {out} kHz.");
+    if s.synths { [format!("synths + samples  ·  treble to {top} kHz"), format!("{samples}\n{made}")] } else { [format!("samples  ·  treble to {top} kHz"), samples] }
+}
+
+/// Where the treble of the songs that are looked for ends, in kHz.
+pub fn span([from, to]: [Option<f32>; 2]) -> String {
+    match (from, to) {
+        (None, None) => "Any treble".into(),
+        (Some(a), None) => format!("Treble to {a} kHz or higher"),
+        (None, Some(b)) => format!("Treble to {b} kHz at most"),
+        (Some(a), Some(b)) if a == b => format!("Treble to {a} kHz"),
+        (Some(a), Some(b)) => format!("Treble to {a}–{b} kHz"),
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::Sounds;
+
     #[test]
-    fn the_rate_is_told_by_its_right_name() {
-        for (rates, to, says) in [
-            ([4143.0, 16574.3], 48_000, "4.1–16.6 kHz upsampled to 48 kHz"),
-            ([8287.1, 8287.1], 44_100, "8.3 kHz upsampled to 44.1 kHz"),
-            ([44_100.0; 2], 48_000, "44.1 kHz upsampled to 48 kHz"),
-            ([11_025.0; 2], 48_000, "11.025 kHz upsampled to 48 kHz"),
-            ([96_000.0; 2], 48_000, "96 kHz downsampled to 48 kHz"),
-            ([48_000.0; 2], 48_000, "48 kHz"),
-            ([0.0; 2], 48_000, "48 kHz"),
-            ([22_050.0, 61_000.0], 48_000, "22.1–61.0 kHz resampled to 48 kHz"),
+    fn the_sounds_are_told_by_their_right_names() {
+        let made = "Its synthesizer sounds are made at 48 kHz from the start.";
+        let read = |top, from, becomes| format!("Nearly all that is in its samples sounds below {top} kHz.\nThey are read at {from} kHz, faster the higher a note is, and {becomes} kHz.");
+        for (top, rates, synths, to, short, long) in [
+            (6420.0, [4143.0, 16574.3], false, 48_000, "samples  ·  treble to 6 kHz", read(6, "4.1–16.6", "upsampled to 48")),
+            (3600.0, [8287.1, 8287.1], false, 44_100, "samples  ·  treble to 4 kHz", read(4, "8.3", "upsampled to 44.1")),
+            (10_600.0, [2_500.0, 85_200.0], false, 48_000, "samples  ·  treble to 11 kHz", read(11, "2.5–85.2", "resampled to 48")),
+            (200.0, [15_800.0, 16_700.0], true, 48_000, "synths + samples  ·  treble to 1 kHz", read(1, "15.8–16.7", "upsampled to 48") + "\n" + made),
+            (0.0, [0.0; 2], true, 48_000, "synths at 48 kHz", made.into()),
+            (0.0, [0.0; 2], false, 48_000, "48 kHz", String::new()),
         ] {
-            assert_eq!(super::rate(rates, to), says);
+            assert_eq!(super::sounds(&Sounds { top, rates, synths }, false, to), [short.to_owned(), long]);
+        }
+        for (rate, to, short, long) in [(44_100.0, 48_000, "44.1 kHz", "Recorded at 44.1 kHz and upsampled to 48 kHz."), (11_025.0, 48_000, "11.025 kHz", "Recorded at 11.025 kHz and upsampled to 48 kHz."), (96_000.0, 48_000, "96 kHz", "Recorded at 96 kHz and downsampled to 48 kHz."), (48_000.0, 48_000, "48 kHz", "")] {
+            assert_eq!(super::sounds(&Sounds { top: 9000.0, rates: [rate; 2], synths: false }, true, to), [short, long]);
         }
     }
 }

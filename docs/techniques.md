@@ -367,7 +367,8 @@ It finds none in `stardust memories`, `testlast`, `solar wind`, `jesus stole my 
 - **The end:** without a loop it dies away in 0.35 s. With one, the loop goes on in the right place of its turn.
 - **Four that differ a little,** one after the other.
 - **What is usual is the sample itself.** The song is looked through first. At the pitch and strength that an instrument has most often, the note is the sample, to −110 dB or better. So nothing is lost where the composer chose it with care.
-- **What stays a sample:** where more than 4 % of the power is left without the overtones (drums, noise, speech, sounds that slide), and what is shorter than 10 turns. A chord counts as one tone with a long turn, and stays in tune.
+- **What stays a sample:** where more than 4 % of the power is left without the overtones (drums, noise, speech, sounds that slide), and what is shorter than 10 turns. A chord counts as one tone with a long turn.
+- **Overtones that are not quite in place.** The notes of a chord are only nearly overtones of the turn they have in common, and those of a stiff string lie a little too high. They drift slowly from row to row, and when the rows lay further apart in a lower note, the drift got slower too: a note of a chord could end 25 cents flat. Now the steady part of the drift is measured for each overtone and keeps its speed (`drift`). The same test gives 1 cent at most.
 - **Of the 126 sounds** on the first sample disk, 88 can be taken apart. That takes 20-190 ms each, in the background, and a note 1-8 ms.
 - **In 18 songs** picked over seven folders it had something to do in 13, and the loudness changed by 0.15 dB at most.
 
@@ -396,7 +397,7 @@ in that moment does not count.
 | Full tails | 0.02 dB | 0.26 dB | 4 % | 1 |
 | Movement | 0.00 dB | 0.05 dB | 0 % | 1 |
 | Clean loops | 0.00 dB | 0.02 dB | 0 % | 1 |
-| Rebuilt synths | 0.01 dB | 2 dB, in the three songs that have such a sound | 1 % | 1 |
+| Rebuilt synths (23 other songs) | 0.8 dB | 3 dB | 70 % | 3 |
 
 Three steps are for more than 0.5 dB on average, two for more than 0.2.
 New treble is for recordings alone. Three songs were cut off at 11 and at 16 kHz as MP3 does, and measured with 26 bands up to 20 kHz:

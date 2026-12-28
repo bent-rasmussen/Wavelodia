@@ -81,9 +81,10 @@ impl Waiting {
     }
 }
 
-/// From violet over red to the amber of the display, as in the logo.
-fn ink(at: f32) -> Color32 {
-    colour::oklch(0.56 + 0.24 * at, 0.19 - 0.045 * at, 300.0 + 132.0 * at)
+/// The two colours at the ends of the logo: violet for what is still to come, and the amber of the display for what is
+/// ready. A field that is on its way goes over red, as the logo does.
+fn ink(lit: f32) -> Color32 {
+    colour::oklch(0.58 + 0.22 * lit, 0.19 - 0.045 * lit, 296.0 + 136.0 * lit)
 }
 
 impl Look {
@@ -94,17 +95,22 @@ impl Look {
         for k in 0..n {
             let from = r.left() + k as f32 * (wide + gap);
             let field = Rect::from_min_max(pos2(from, r.top()), pos2(from + wide, r.bottom()));
-            let c = ink((k as f32 + 0.5) / n as f32).gamma_multiply(self.light(k, n) * self.strength);
+            let c = ink(self.lit(k, n)).gamma_multiply(self.light(k, n) * self.strength);
             p.rect_filled(field, ROUND.min(wide / 2.0), c);
         }
     }
 
+    /// How much of a field is ready.
+    fn lit(&self, k: usize, n: usize) -> f32 {
+        (self.share * n as f32 - k as f32).clamp(0.0, 1.0)
+    }
+
     /// How bright a field is. A wave runs from left to right through all of them, for as long as it takes: strongly
-    /// through those that are lit, and as a shimmer through the others.
+    /// through those that are ready, and as a shimmer through the others.
     fn light(&self, k: usize, n: usize) -> f32 {
-        let lit = (self.share * n as f32 - k as f32).clamp(0.0, 1.0);
+        let lit = self.lit(k, n);
         let wave = 0.5 + 0.5 * ((self.now / BETWEEN - k as f64 / n as f64 * WAVES) * TAU).cos() as f32;
-        let (dark, bright) = (0.17 + 0.15 * wave, 0.48 + 0.52 * wave);
+        let (dark, bright) = (0.22 + 0.22 * wave, 0.5 + 0.5 * wave);
         dark + (bright - dark) * lit * lit
     }
 }
@@ -161,7 +167,10 @@ mod tests {
         assert_eq!([0.0, 0.25, 0.5, 0.75].map(|t| brightest(t * BETWEEN)), [0, 4, 8, 12]);
         for i in 0..200 {
             let look = look(0.5, f64::from(i) * 0.03);
-            assert!((0..20).all(|k| look.light(k, 40) > 0.47) && (20..40).all(|k| look.light(k, 40) < 0.33));
+            assert!((0..20).all(|k| look.light(k, 40) > 0.47) && (20..40).all(|k| look.light(k, 40) < 0.45));
         }
+        // And they are of two colours, whatever the wave does.
+        let [r, _, b, _] = ink(1.0).to_array();
+        assert!(r > b && ink(0.0).b() > ink(0.0).r());
     }
 }

@@ -1,5 +1,6 @@
 //! The songs to choose from: those in a folder, and maybe in all folders below it.
 use crate::favourites::{Favourites, Print};
+use crate::scan::What;
 use wavelodia::{HEAD, Song, typed};
 use std::io::Read;
 use std::ops::Range;
@@ -29,15 +30,19 @@ fn format(e: &std::fs::DirEntry) -> Option<&'static str> {
 }
 
 /// Whether only the name is here and reading would fetch the file from a cloud drive.
-#[cfg(windows)]
 fn elsewhere(e: &std::fs::DirEntry) -> bool {
+    e.metadata().is_ok_and(|m| away(&m))
+}
+
+#[cfg(windows)]
+pub fn away(m: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
     const OFFLINE: u32 = 0x1000 | 0x4_0000 | 0x40_0000;
-    e.metadata().is_ok_and(|m| m.file_attributes() & OFFLINE != 0)
+    m.file_attributes() & OFFLINE != 0
 }
 
 #[cfg(not(windows))]
-fn elsewhere(_: &std::fs::DirEntry) -> bool {
+pub fn away(_: &std::fs::Metadata) -> bool {
     false
 }
 
@@ -49,8 +54,50 @@ pub struct File {
     pub size: u64,
     /// What is in it, for those that are as long as a favourite.
     pub print: Option<Print>,
+    /// What it is made of, if somebody asked and it has been gone through.
+    pub sounds: Option<What>,
     /// Its name in small letters.
     low: String,
+}
+
+/// Where one can say that the treble is to end, in kHz. The first and the last leave it open.
+pub const TOPS: [f32; 21] = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, f32::INFINITY];
+
+/// Songs with a certain kind of sound.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Filter {
+    /// Whether all that one can choose is seen.
+    pub open: bool,
+    /// Only these, in the order of `Kind`, if there are any.
+    pub kinds: [bool; 3],
+    /// Between which of `TOPS` the treble of its samples must end.
+    pub tops: [usize; 2],
+}
+
+impl Default for Filter {
+    fn default() -> Self {
+        Self { open: false, kinds: [false; 3], tops: [0, TOPS.len() - 1] }
+    }
+}
+
+impl Filter {
+    /// What is asked for the treble, if anything is.
+    pub fn span(&self) -> [Option<f32>; 2] {
+        self.tops.map(|i| Some(TOPS[i]).filter(|r| *r > 0.0 && r.is_finite()))
+    }
+
+    pub fn asks(&self) -> bool {
+        self.kinds.contains(&true) || self.span() != [None; 2]
+    }
+
+    /// One that has not been gone through yet has to wait.
+    fn lets(&self, w: Option<What>) -> bool {
+        let Some(w) = w.filter(|_| self.asks()) else { return !self.asks() };
+        // As the display has it.
+        let ([from, to], top) = (self.span(), (w.top / 1000.0).round());
+        let kind = !self.kinds.contains(&true) || w.kind.is_some_and(|k| self.kinds[k as usize]);
+        kind && (from.is_none() && to.is_none() || w.top > 0.0 && from.is_none_or(|f| top >= f) && to.is_none_or(|t| top <= t))
+    }
 }
 
 /// What was found out about a file, and what it was like then. It is only read again when it has changed.
@@ -196,9 +243,11 @@ pub struct Songs {
     pub now: Option<usize>,
     /// Only songs and folders with this in their name are shown.
     pub find: String,
-    /// Only these formats, if there are any here, and only favourites.
+    /// Only these formats, if there are any here.
     pub only: Vec<&'static str>,
-    pub loved: bool,
+    /// Only those with so many stars or more.
+    pub stars: u8,
+    pub filter: Filter,
     /// False while there may be more, with names that do not say what they are.
     pub all: bool,
     /// Whether those in the folders below are here too.
@@ -222,7 +271,7 @@ impl Songs {
         let songs = |all: &[(PathBuf, Seen, Way)]| -> Vec<Found> {
             all.iter().filter_map(|(path, s, way)| {
                 let low = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-                Some((way.clone(), File { path: path.clone(), format: s.format?, size: s.size, print: s.print, low }))
+                Some((way.clone(), File { path: path.clone(), format: s.format?, size: s.size, print: s.print, sounds: None, low }))
             }).collect()
         };
         let mut all = check(&likely, loved, known, wanted);
@@ -279,10 +328,20 @@ impl Songs {
     }
 
     /// Goes on looking the way the list before did.
+    pub fn choose_like(&mut self, before: &Self) {
+        (self.stars, self.filter) = (before.stars, before.filter);
+        self.only.clone_from(&before.only);
+        // One that is asked for but not here can be seen, and be left out again.
+        for format in &self.only {
+            if !self.formats.iter().any(|f| f.0 == *format) {
+                self.formats.push((format, 0));
+            }
+        }
+    }
+
     pub fn follow(&mut self, before: &Self) {
         self.find.clone_from(&before.find);
-        self.loved = before.loved;
-        self.only = before.only.iter().copied().filter(|k| self.formats.iter().any(|f| f.0 == *k)).collect();
+        self.choose_like(before);
         let was: HashMap<&str, bool> = before.folders.iter().map(|f| (&*f.low, f.open)).collect();
         for f in &mut self.folders {
             f.open = was.get(&*f.low).copied().unwrap_or(f.open);
@@ -298,6 +357,8 @@ impl Songs {
             Row::Folder(n, count) => self.folders.iter().position(|f| f.low == before.folders[n].low).map(|n| Row::Folder(n, count)),
             Row::Tune(_) => Some(row),
         });
+        let heard: HashMap<&Path, (u64, What)> = before.files.iter().filter_map(|f| Some((&*f.path, (f.size, f.sounds?)))).collect();
+        self.files.iter_mut().filter(|_| !heard.is_empty()).for_each(|f| f.sounds = heard.get(&*f.path).filter(|h| h.0 == f.size).map(|h| h.1));
         // Marked while this one was being read.
         let known: HashMap<&Path, Print> = before.files.iter().filter_map(|f| Some((&*f.path, f.print?))).collect();
         self.files.iter_mut().filter(|_| !known.is_empty()).for_each(|f| f.print = f.print.or_else(|| known.get(&*f.path).copied()));
@@ -351,7 +412,23 @@ impl Songs {
     /// Whether this kind of song is wanted now.
     fn wants(&self, i: usize, loved: &Favourites) -> bool {
         let f = &self.files[i];
-        (self.only.is_empty() || self.only.contains(&f.format)) && (!self.loved || loved.has(f.print))
+        (self.only.is_empty() || self.only.contains(&f.format)) && (self.stars == 0 || loved.most(f.print) >= self.stars) && self.filter.lets(f.sounds)
+    }
+
+    /// Whether some of the songs are left out for what they are.
+    pub fn filtered(&self) -> bool {
+        self.stars > 0 || !self.only.is_empty() || self.filter.asks()
+    }
+
+    /// No more of that.
+    pub fn show_all(&mut self) {
+        self.only.clear();
+        (self.stars, self.filter) = (0, Filter { open: self.filter.open, ..Filter::default() });
+    }
+
+    /// Whether something is looked for. Then it is shown wherever it is, in folders that are closed too.
+    pub fn seeks(&self) -> bool {
+        !self.find.trim().is_empty() || self.stars > 0 || self.filter.asks()
     }
 
     /// Those from here on, one way or the other, that are wanted.
@@ -375,8 +452,7 @@ impl Songs {
             hits.push(sum);
         }
         let mut rows = Vec::new();
-        // What was looked for is shown, wherever it is.
-        self.fill(None, !find.is_empty() || self.loved, tunes, &hits, &mut rows);
+        self.fill(None, self.seeks(), tunes, &hits, &mut rows);
         rows
     }
 
@@ -559,6 +635,7 @@ impl Watch {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wavelodia::engine::sounds::Kind;
 
     fn folder() -> PathBuf {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -628,7 +705,7 @@ mod tests {
         use Row::{Folder, Song};
         let root = folder();
         let mut loved = Favourites::default();
-        loved.mark(Print::of(&root.join("beta/two.ml")).unwrap(), true);
+        loved.mark(Print::of(&root.join("beta/two.ml")).unwrap(), None, 2);
         let mut s = all(&root, true, &loved);
         s.folders.iter_mut().for_each(|f| f.open = false);
         let next = |s: &Songs, i, by| s.from(i, by, &loved).collect::<Vec<_>>();
@@ -637,7 +714,7 @@ mod tests {
         assert_eq!(s.rows(1, &loved).iter().map(|l| l.row).collect::<Vec<_>>(), [Folder(2, 3), Folder(4, 1)]);
         assert_eq!((next(&s, 0, 1), next(&s, 8, -1)), (vec![2, 4, 5, 7], vec![7, 5, 4, 2]));
         // The three with the same thing in them are the same song, whatever they are called.
-        (s.only, s.loved) = (Vec::new(), true);
+        (s.only, s.stars) = (Vec::new(), 2);
         assert_eq!(s.rows(1, &loved).iter().map(|l| l.row).collect::<Vec<_>>(), [Folder(2, 3), Folder(3, 1), Song(2), Song(4), Song(5)]);
         assert_eq!(s.like(4).len(), 3);
         s.only = vec!["AHX"];
@@ -646,8 +723,32 @@ mod tests {
         let mut other = all(&root.join("beta"), true, &loved);
         s.only = vec!["AHX", "AON"];
         other.follow(&s);
-        assert_eq!((other.only, other.loved), (vec!["AON"], true));
+        assert_eq!((other.only, other.stars), (vec!["AHX", "AON"], 2));
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn what_is_chosen_stays_in_another_folder() {
+        let file = |name: &str, format, sounds| File { path: name.into(), format, size: 1, print: None, sounds, low: name.into() };
+        let what = |kind, top| Some(What { kind: Some(kind), top });
+        let mut old = Songs { files: vec![file("a.mod", "MOD", None)], formats: vec![("MOD", 1), ("ML", 1)], only: vec!["ML"], stars: 3, ..Songs::default() };
+        old.filter = Filter { open: true, kinds: [false, false, true], tops: [8, TOPS.len() - 1] };
+        let sounds = [what(Kind::Both, 7600.0), what(Kind::Both, 7400.0), what(Kind::Samples, 9000.0), None, what(Kind::Synths, 0.0)];
+        let mut new = Songs { files: sounds.into_iter().map(|s| file("b.mod", "MOD", s)).collect(), formats: vec![("MOD", 5)], ..Songs::default() };
+        new.choose_like(&old);
+        // What is asked for and not here is seen, or nobody would know why the list is empty.
+        assert!(new.stars == 3 && new.filtered() && new.filter == old.filter && new.formats == [("MOD", 5), ("ML", 0)]);
+        let shown = |s: &Songs| (0..5).filter(|i| s.wants(*i, &Favourites::default())).collect::<Vec<_>>();
+        assert!(shown(&new).is_empty());
+        (new.stars, new.only) = (0, vec![]);
+        assert_eq!(shown(&new), [0]);
+        new.filter.kinds = [false; 3];
+        assert_eq!(shown(&new), [0, 2]);
+        new.show_all();
+        assert!(shown(&new).len() == 5 && new.filter.open && !new.filtered());
+        // Songs without samples have no such end, however low one goes, and all songs are let through if none is asked for.
+        new.filter.kinds = [true, false, false];
+        assert_eq!(shown(&new), [4]);
     }
 
     #[test]
