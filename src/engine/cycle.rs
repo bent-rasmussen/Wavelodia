@@ -14,7 +14,7 @@ type Spectrum = Arc<Vec<(f64, f64)>>;
 /// Tables by waveform and pitch, made when first needed.
 pub struct Cycles<K> {
     spectra: HashMap<K, Spectrum>,
-    tables: HashMap<(K, usize), Table>,
+    tables: HashMap<(K, usize, usize), Table>,
     top_hz: f64,
     per_octave: f64,
 }
@@ -24,13 +24,31 @@ pub fn silence() -> Table {
 }
 
 /// A table from the spectrum of so many points.
-fn build(spectrum: &[(f64, f64)], points: usize, limit: usize) -> Table {
+///
+/// The Amiga had only `held` points for a turn, and held each of them until the next. That puts a mirror image of the
+/// waveform above its top. In something that goes round all of it is overtones, so it is in tune, and it is the treble
+/// that the composer heard: a soft waveform has hardly anything else up there. It is given here too where it is stronger
+/// than what the curve has itself, as `restore::Top::Steps` does with samples. Nought is for points that nobody held.
+fn build(spectrum: &[(f64, f64)], points: usize, limit: usize, held: usize) -> Table {
     let mut a = vec![(0.0, 0.0); TABLE / 2];
-    for k in 1..=limit.min(spectrum.len() - 1) {
-        // Undo the half-point offset of the drawing grid.
+    // Undo the half-point offset of the drawing grid.
+    let own = |k: usize| {
         let (s, c) = (-std::f64::consts::PI * k as f64 / points as f64).sin_cos();
-        let (re, im) = spectrum[k];
-        a[k] = (re * c - im * s, re * s + im * c);
+        let (re, im) = spectrum.get(k).copied().unwrap_or_default();
+        (re * c - im * s, re * s + im * c)
+    };
+    for k in 1..=limit.min(TABLE / 2 - 1) {
+        a[k] = own(k);
+        if held > 0 && 2 * k > held {
+            let (above, below) = (k % held, held - k % held);
+            let (near, sign) = if above <= below { (above, 1.0) } else { (below, -1.0) };
+            let weaker = near as f64 / k as f64;
+            let (re, im) = own(near);
+            let image = (sign * re * weaker, im * weaker);
+            if near > 0 && image.0.hypot(image.1) > a[k].0.hypot(a[k].1) {
+                a[k] = image;
+            }
+        }
     }
     let x = from_spectrum(&a);
     // One point before and two after, for interpolation.
@@ -77,20 +95,21 @@ impl<K: Hash + Eq + Clone> Cycles<K> {
     }
 
     /// The same as `table` for a curve that will not come again.
-    pub fn once(&self, points: &[f64], hz: f64) -> Table {
-        build(&spectrum(points), points.len(), self.limit(hz))
+    pub fn once(&self, points: &[f64], hz: f64, held: usize) -> Table {
+        build(&spectrum(points), points.len(), self.limit(hz), held)
     }
 
     /// One cycle holding every harmonic below the limit at `hz`, and nothing above. No DC.
-    /// `draw` gives `FINE` points, each in the middle of its slot.
-    pub fn table(&mut self, key: &K, hz: f64, draw: impl FnOnce() -> Vec<f64>) -> Table {
+    /// `draw` gives `FINE` points, each in the middle of its slot. The Amiga had `held` of them, and held each until the
+    /// next; nought if nobody did.
+    pub fn table(&mut self, key: &K, hz: f64, held: usize, draw: impl FnOnce() -> Vec<f64>) -> Table {
         let limit = self.limit(hz);
-        if let Some(t) = self.tables.get(&(key.clone(), limit)) {
+        if let Some(t) = self.tables.get(&(key.clone(), limit, held)) {
             return t.clone();
         }
         let spectrum = self.spectra.entry(key.clone()).or_insert_with(|| Arc::new(spectrum(&draw())));
-        let table = build(spectrum, FINE, limit);
-        self.tables.insert((key.clone(), limit), table.clone());
+        let table = build(spectrum, FINE, limit, held);
+        self.tables.insert((key.clone(), limit, held), table.clone());
         table
     }
 }
@@ -122,6 +141,7 @@ pub fn read(table: &[f32], phase: f64) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::TAU;
 
     /// Against the lines themselves, drawn between the points of a square and of a sawtooth.
     #[test]
@@ -141,6 +161,35 @@ mod tests {
                     let [l, a, b] = [&lines, &sharp, &soft].map(|s| level(s, [from, to]));
                     assert!((b - l).abs() < 1.5 && (from < n || a - l > 8.0), "{n} points, {from}-{to}: {b:.1} and sharp {a:.1} against {l:.1}");
                 }
+            }
+        }
+    }
+
+    /// Against the steps themselves. A soft waveform has no other treble than theirs, and a sharp one has enough of its own.
+    #[test]
+    fn a_waveform_has_the_treble_that_held_points_gave_it() {
+        for n in [8, 32, 128, 256] {
+            for (soft, sound) in [(true, (|p: f64| (TAU * p).sin() + 0.4 * (TAU * 3.0 * p + 1.0).cos()) as fn(f64) -> f64), (false, |p| 1.0 - 2.0 * p)] {
+                let steps: Vec<f64> = (0..TABLE).map(|i| sound(((i * n / TABLE) as f64 + 0.5) / n as f64)).collect();
+                let smooth: Vec<f64> = (0..FINE).map(|i| sound((i as f64 + 0.5) / FINE as f64)).collect();
+                let limit = (6 * n).min(TABLE / 4);
+                let [with, without] = [n, 0].map(|held| build(&spectrum(&smooth), FINE, limit, held));
+                // Only what lies above the points' own top.
+                let above = |x: &[f64]| {
+                    let mut s = spectrum(x);
+                    s.iter_mut().enumerate().filter(|(k, _)| *k <= n / 2 || *k > limit).for_each(|(_, v)| *v = (0.0, 0.0));
+                    from_spectrum(&s)
+                };
+                let table = |t: &[f32]| above(&t[1..=TABLE].iter().map(|v| f64::from(*v)).collect::<Vec<_>>());
+                // The points of the table lie at the beginning of their slots.
+                let half: Vec<f64> = (0..TABLE).map(|i| steps[(i + TABLE - 1) % TABLE] * 0.5 + steps[i] * 0.5).collect();
+                let (was, is, bare) = (above(&half), table(&with), table(&without));
+                let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f64>();
+                let (alike, louder) = (dot(&was, &is) / (dot(&was, &was) * dot(&is, &is)).sqrt(), 10.0 * (dot(&is, &is) / dot(&was, &was)).log10());
+                let before = 10.0 * (dot(&bare, &bare).max(1e-9) / dot(&was, &was)).log10();
+                println!("{n} points, soft {soft}: {alike:.4} alike, {louder:+.1} dB, and {before:+.1} without");
+                assert!(alike > if soft { 0.97 } else { 0.9 } && (-0.5..3.0).contains(&louder), "{n} {soft} {alike} {louder}");
+                assert!((before < -40.0) == soft && (soft || (louder - before).abs() < 0.5));
             }
         }
     }

@@ -13,7 +13,8 @@ use super::cycle::FINE;
 use super::dsp::{fft, windowed_sinc};
 use super::front::Stretch;
 use super::hiss;
-use super::rebuilt::{self, Synth};
+use super::instead::Synth;
+use super::rebuilt;
 use super::tail;
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
@@ -80,7 +81,7 @@ pub struct Sample {
     /// The same without the click where its loop is joined, if there is one.
     pub mended: Option<Arc<Sample>>,
     /// Who can play notes of its own with it, instead of the sample at another speed.
-    pub synth: Option<Synth>,
+    pub synth: Option<Arc<Synth>>,
 }
 
 impl Sample {
@@ -89,12 +90,16 @@ impl Sample {
         self.mended.as_ref().filter(|_| clean).unwrap_or(self).clone()
     }
 
-    /// The note that a synthesizer plays in its place, if one can, at `speed` points of the sample per second. `touch`
-    /// is how strong it is against others with this sound, and `turn` counts those that the voice has played.
-    pub fn strike(&self, speed: f64, touch: f32, turn: &mut u32) -> Option<Stretch> {
-        let note = self.synth.as_ref()?.note(speed, touch, *turn);
-        *turn = turn.wrapping_add(1);
-        Some(note)
+    /// With somebody who can play notes of its own with it, if its pitch is clear. `x` and `looped` are what it was made
+    /// from, `up` times finer.
+    fn played(mut self, x: &[f32], looped: Option<&[f32]>, up: usize) -> Self {
+        // A hit that was made longer is no such sound.
+        let who = |s: &Self| Some(s).filter(|s| s.first == x.len() * up).and_then(|s| Synth::of(x, looped, &s.data, up)).map(Arc::new);
+        self.synth = who(&self);
+        if let Some(m) = self.mended.as_mut().and_then(Arc::get_mut) {
+            m.synth = who(m);
+        }
+        self
     }
 }
 
@@ -211,8 +216,11 @@ pub fn restore(x: &[f32], looped: Option<&[f32]>, top: Top) -> Sample {
 }
 
 pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
-    let Some(found) = Some(x).filter(|_| care.top.more().rebuilt).and_then(rebuilt::find) else {
+    if !care.top.more().rebuilt {
         return restored(x, looped, care);
+    }
+    let Some(found) = rebuilt::find(x) else {
+        return restored(x, looped, care).played(x, looped, care.up);
     };
     let (new, turn) = found.instead(x, looped);
     let over = |s: &Sample| {
@@ -222,9 +230,12 @@ pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
         Sample { looped: s.looped.as_ref().map(|l| Stretch { data: data.clone(), ..*l }), first: s.first, data, mended: None, synth: None }
     };
     let s = restored(&new, turn.as_deref(), care);
-    // A loop is the composer's own work, and no synthesizer knows of it.
-    let synth = found.synth(x, care.up).filter(|_| looped.is_none());
-    Sample { mended: s.mended.as_ref().map(|m| Arc::new(over(m))), synth, ..over(&s) }
+    let all = Sample { mended: s.mended.as_ref().map(|m| Arc::new(over(m))), ..over(&s) };
+    // A loop is the composer's own work, and the numbers know nothing of it.
+    match found.synth(x, care.up).filter(|_| looped.is_none()) {
+        Some(synth) => Sample { synth: Some(Arc::new(Synth::numbers(synth, care.up))), ..all },
+        None => all.played(x, looped, care.up),
+    }
 }
 
 fn restored(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {

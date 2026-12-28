@@ -10,6 +10,9 @@ Begun on 23 December 2026. This says what has been tried, what was measured, and
 |---|---|---|
 | Waveforms without aliasing | −89 to −111 dB, against −11 to −27 dB in a simple player | Kept |
 | The likeliest curve behind 8-bit waveforms | 6 dB closer to the right answer, 25 dB less false treble | Kept |
+| The treble that held points gave a waveform | From 10-20 dB too little above 8 kHz to within about 3 dB of Original, and in tune | Kept |
+| Voices that play the same begin in step | +5.4 dB when a second one joins in, against anything from −17 to +5 by chance | Kept |
+| Samples with a clear tone played by a synthesizer | At the usual pitch the sample itself, to −110 dB or better; elsewhere freer | Kept as a switch, off, needs listening |
 | Removing noise from samples | 1.5 dB better signal-to-noise on average | Kept |
 | New treble for samples | Error of 6-7 dB from moment to moment, against 12-28 dB without | Kept |
 | The same strength for the new treble in Enhanced, in place of a guess | Sharp bursts that Original does not have from 36 to 6 in five PC songs | Kept |
@@ -91,6 +94,8 @@ What we learned:
 - The calculation takes about 4 ms per waveform.
 
 **As soft as the tracker's lines.** A waveform of 42 points played at 40 Hz has only 1,660 points per second. FastTracker 2, Impulse Tracker and the Ultrasound draw lines between them, so the edge of a square takes 0.6 ms. Ours were as sharp as they could be, and clicked at every turn. Each overtone now gets the strength that lines would leave of it: sin(x)/x up to three quarters of the points' own rate, and the middle of what follows above it. It is within 1.5 dB of real lines in every band, but without their false tones. Where the old player holds each point until the next, as the Amiga does, a sharp edge is right and stays. In `a tribute to kootie` the bursts above 5 kHz that Original does not have went from 32 to 2 in 30 s, in `inspiration` from more than 60 to 2, and 8-16 kHz came 1-2 dB closer to Original. *Kept.*
+
+**The treble that held points gave.** (`build` in `src/engine/cycle.rs`). *Heard by a listener* in MusicLine's `beat it up!`: much treble was gone after leaving Original. The Amiga holds each point of a waveform until the next, and that puts a mirror image of the waveform above its top. For a waveform of 32 points those images are overtones number 31, 33, 63, 65 and so on, so they are in tune with the note, whatever it is. A soft waveform has hardly any other treble. Ours were drawn as smooth curves and lacked it: 10-20 dB between 8 and 20 kHz. Now each overtone above the points' own top gets the image where that is stronger than what the curve has itself. After that the song is within about 3 dB of Original in every band up to 20 kHz. *Kept, in Clean and Enhanced, for AHX, Art of Noise, MusicLine, Future Composer and TFMX.* Trackers for the PC draw lines between the points and are left as they are.
 
 **Smooth changes.** When a waveform changes in the middle of a note, the old one glides into the new one. *Kept.*
 
@@ -352,6 +357,21 @@ It finds none in `stardust memories`, `testlast`, `solar wind`, `jesus stole my 
 - **Tried on the way:** to let the new sound use a spare voice. It then stood and moved as another voice did, and the whole song was 12 dB off. The new sound now gets a fresh voice with its own channel's place and movement.
 
 *Kept as a switch, on. Whether it sounds right has to be judged by ear.*
+
+**Voices that play the same** (`fall_in` in `src/engine/modern.rs`). In MusicLine and other synthesizer formats two or four voices often play the same note at once to make it stronger. On the Amiga one was on the left and the other on the right. In Enhanced deep notes come from the middle, so two waves half a turn apart are silence there. In `beat it up!` the bass lost 3-5 dB that way, for the voices began at different places of their turns. One that begins to play what another plays already, with the same instrument and at the same pitch, now begins where that one is. *Kept.*
+
+**Every sample with a clear tone, played by a synthesizer** (`src/engine/tones.rs`, `src/engine/instead.rs`, the switch "Rebuilt synths"). A sample that is played lower gets slower and duller, as a tape does. This one takes the sample apart: how strong each overtone is, from moment to moment (rows half a turn apart, a soft window over two turns), and what is left without them. Then each note is put together anew:
+
+- **Time** follows the pitch only a quarter of the way.
+- **Colour:** 1.2 dB more for each octave of overtones and each octave that the note is lower, up to 3 dB less from the usual strength to the softest. The whole is as loud as it was.
+- **The end:** without a loop it dies away in 0.35 s. With one, the loop goes on in the right place of its turn.
+- **Four that differ a little,** one after the other.
+- **What is usual is the sample itself.** The song is looked through first. At the pitch and strength that an instrument has most often, the note is the sample, to −110 dB or better. So nothing is lost where the composer chose it with care.
+- **What stays a sample:** where more than 4 % of the power is left without the overtones (drums, noise, speech, sounds that slide), and what is shorter than 10 turns. A chord counts as one tone with a long turn, and stays in tune.
+- **Of the 126 sounds** on the first sample disk, 88 can be taken apart. That takes 20-190 ms each, in the background, and a note 1-8 ms.
+- **In 18 songs** picked over seven folders it had something to do in 13, and the loudness changed by 0.15 dB at most.
+
+*Kept as a switch, off, because it changes what the composer heard. Needs listening.* Its numbers are chosen, not measured from instruments.
 
 **Clicks where loops are joined** (`src/engine/restore.rs`). In 10 ProTracker songs, 6 of 48 loops of more than 1000 points had a jump of more than 4 times what is usual in that sample. The last 64 points of such a loop now turn into what comes before its beginning, as loud on the way as at both ends. Loops without a click are not touched, and neither are short ones, where what is sharp belongs to the tone. *Kept as a switch. A small gain, in few songs.*
 
@@ -773,7 +793,7 @@ The first seven were found on 26 December 2026, and all of them are to be tried,
 10. **New treble with a truer colour.** *Tried on 27 December 2026.* The strength was settled: as the tracker had it. How much is tone and how much hiss was already nearly as good as it can be told from a sample; the first measure had exaggerated the error, by counting hiss that nobody hears. But hits were smeared in time, and that is mended. See "In time as well" and "Tone against hiss" in part 2.
 11. **The old top for rebuilt synths.** The user's idea. A sample has treble above its own top that comes from the old player's steps, and a synthesizer has not, so a rebuilt bass sounds a little less open than the song did. It could be given as much treble as the sample had, without the noise. That is truer to how the song sounded then. *Open:* a choice below the switch, or always so. To be heard both ways.
 12. **Better filters for the synths of MusicLine and AHX.** What did the slow computers make them do without? MusicLine shapes each waveform once a tick, about 50 times in a second, and the filter of AHX is a very simple sum. The 8 bits, the few points and the steps in sweeps are gone in Enhanced already. What is left is how the synths are built: a filter that runs all the time instead of being worked out for each tick, for one. *Risk:* the composer wrote for the sound of the simple one, so this needs a switch of its own.
-13. **Many more sounds for the synthesizer,** and not only from FM: see [research-recreating-sounds.md](research-recreating-sounds.md#not-the-same-but-freer).
+13. **Many more sounds for the synthesizer,** and not only from FM. *Built for all that have a clear tone,* see "Every sample with a clear tone" above. What is still open is to find what made them, so that the noise goes too: see [research-recreating-sounds.md](research-recreating-sounds.md#not-the-same-but-freer).
 
 ### Others
 

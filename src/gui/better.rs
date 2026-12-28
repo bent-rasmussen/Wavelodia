@@ -33,7 +33,7 @@ pub const PARTS: [Part; 12] = [
     // It takes some of the breath with it, so it has to be asked for.
     Part { usual: false, ..part("less hiss", text::LESS_HISS, [true, false], 1) },
     // Only a few songs have any of them.
-    Part { usual: false, ..part("rebuilt synths", text::REBUILT, [true, false], 1) },
+    Part { usual: false, ..part("rebuilt synths", text::REBUILT, [true, false], 3) },
     part("new treble", text::TREBLE, [false, true], 2),
 ];
 
@@ -58,7 +58,7 @@ impl Better {
     pub fn on(self, o: Options, a: &Analysis) -> Options {
         let [balance, movement, variation, placed, written, ringing, full_tails, places, clean_loops, less_hiss, rebuilt, treble] = self.0;
         let nothing = Options { tone: [0.0; 5], edge: [0.0; 2], chairs: Chairs::default(), written: Written::default(), ..o };
-        Options { chairs: if places { a.chairs } else { nothing.chairs }, written: if written { a.written } else { nothing.written }, tone: if balance { a.tone } else { nothing.tone }, edge: if treble { a.edge } else { nothing.edge }, struck: a.struck, movement, variation, placed, ringing, full_tails, clean_loops, less_hiss, rebuilt, ..o }
+        Options { chairs: if places { a.chairs } else { nothing.chairs }, written: if written { a.written } else { nothing.written }, tone: if balance { a.tone } else { nothing.tone }, edge: if treble { a.edge } else { nothing.edge }, struck: a.struck, usual: a.usual, movement, variation, placed, ringing, full_tails, clean_loops, less_hiss, rebuilt, ..o }
     }
 
     /// Why one of them does nothing to this kind of song, if so.

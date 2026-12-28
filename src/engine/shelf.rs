@@ -1,6 +1,7 @@
 //! Sounds of a song that lie in one long row, by where they start and how long they are.
 use super::cycle::{Cycles, Table};
 use super::front::Stretch;
+use super::instead::Synth;
 use super::restore::{self, Heard, Kept, Top, UP};
 use super::{Grade, curve};
 use std::collections::HashMap;
@@ -101,13 +102,13 @@ impl Shelf {
     /// One cycle of a waveform, for playing it at `hz`.
     pub fn table(&mut self, p: Part, hz: f64) -> Table {
         let wave = &self.memory[p.start..][..p.len];
-        self.cycles.table(&p, hz, || curve::redraw(wave))
+        self.cycles.table(&p, hz, p.len, || curve::redraw(wave))
     }
 
     /// The same for a waveform that is only there for a moment.
     pub fn passing(&self, wave: &[f32], hz: f64) -> Table {
         // As many points as the highest harmonics need, and no more.
-        self.cycles.once(&curve::sketch(wave, 2048), hz)
+        self.cycles.once(&curve::sketch(wave, 2048), hz, wave.len())
     }
 
     /// A loop that is only there for a moment, as fine as `sample` gives it.
@@ -138,10 +139,10 @@ impl Shelf {
         (Stretch { data: sample.data.clone(), start, len }, sample.looped.clone(), UP as f64)
     }
 
-    /// The note that a synthesizer plays instead of a recording, if one can; see `restore::Sample::strike`.
-    pub fn strike(&self, all: Part, speed: f64, touch: f32, turn: &mut u32) -> Option<Stretch> {
+    /// Who can play notes of its own instead of all of a recording.
+    pub fn synth(&self, all: Part, looped: Option<Part>) -> Option<Arc<Synth>> {
         let top = self.top.filter(|_| self.whole(all) == all)?;
-        self.restored.get((all, None, top), || restored_part(&self.memory, all, None, top)).strike(speed, touch, turn)
+        self.restored.get((all, looped, top), || restored_part(&self.memory, all, looped, top)).choose(self.clean).synth.clone()
     }
 
     pub fn listen(&mut self, p: Part) -> Heard {

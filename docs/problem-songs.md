@@ -15,10 +15,13 @@ Most mistakes in Clean and Enhanced were found because somebody listened, or bec
 | Travolta, `testlast` (MOD) | Clean was more shut in than Original. *Heard by a listener* | Nothing was put above the top of the samples, where the Amiga has false tones | `clean_is_as_open_as_the_old_players_and_in_tune` |
 | Merge, `checknobankh` (MOD) | Enhanced was duller than Clean. *Heard by a listener* | Balance took treble away | `treble_is_given_but_never_taken` |
 | Purple Motion, `starshine` (S3M) | A jump of up to a few seconds when going to Original and back | A Sound Blaster in stereo is 1.2 % slower than Scream Tracker believes | `all_modes_are_at_the_same_place_at_the_same_time` |
+| Mr. Chaos, `beat it up!`, second tune (MusicLine) | Clean and Enhanced had 10-20 dB less above 8 kHz than Original. *Heard by a listener* | The waveforms of synthesizers were drawn as smooth curves, without the mirror images that the Amiga's held points give. Those are overtones of the note, so they are in tune | `a_waveform_has_the_treble_that_held_points_gave_it` |
+| The same | The bass became up to 5 dB weaker in Enhanced where all four voices play the same | They began at different places of their turns, and deep notes come from the middle, where one can take away the other | `who_joins_in_does_not_take_the_bass_away` |
 
-Two things that sound wrong and are not:
+Three things that sound wrong and are not:
 
 - **Jogeir Liljedahl, `overture` (MOD)** hisses in the background in all modes. The hiss is in the looped sample itself. *Since then:* "Less hiss" in Enhanced turns it down when it is switched on; see "Hiss that goes round" in [techniques.md](techniques.md).
+- **Mr. Chaos, `beat it up!` (MusicLine)**, second tune, suddenly gets quiet 27 seconds in. The composer turned all four voices down there, and brings them up again with a roll.
 - **Turrican 2 and Apidya (TFMX):** where the Amiga mixed several voices into one, those come about 30 ms later in Original than in Clean, as they did then.
 
 ## Check them again

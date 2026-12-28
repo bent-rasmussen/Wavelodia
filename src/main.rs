@@ -53,8 +53,8 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
                              not for recordings
   --full-tails on|off        drums that were cut short to save memory die away, in enhanced, default off;
                              not for recordings
-  --rebuilt-synths on|off    a synthesizer plays two FM basses from the first sample disk instead of their samples,
-                             in enhanced, default off; not for recordings
+  --rebuilt-synths on|off    a synthesizer plays the samples that have a clear tone, note by note, in enhanced,
+                             default off; not for recordings
   --less-hiss on|off         turns down the hiss that goes round in the loops of sampled strings, choirs and the like,
                              in enhanced, default off; not for recordings
   --balance on|off           evens out the song's tone in enhanced, default on
@@ -171,6 +171,7 @@ fn run() -> Result<(), Error> {
     a.options.level = analysis.level;
     a.options.tuned = analysis.tuned;
     a.options.struck = analysis.struck;
+    a.options.usual = analysis.usual;
     if a.fixed_places {
         a.options.chairs = analysis.chairs;
     }

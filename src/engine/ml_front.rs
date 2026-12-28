@@ -48,8 +48,6 @@ struct Hand {
     filter_last: f64,
     /// Whether `Loop::Shaped` was playing already.
     shaped: usize,
-    /// Notes that a synthesizer has played.
-    struck: u32,
 }
 
 pub struct MlFront<'a> {
@@ -194,7 +192,6 @@ impl<'a> MlFront<'a> {
             resonance_last: 0.0,
             filter_last: 0.0,
             shaped: 0,
-            struck: 0,
         };
         Self {
             hands: (0..replayer.voices()).map(hand).collect(),
@@ -266,13 +263,14 @@ impl<'a> MlFront<'a> {
     }
 
     fn table(&mut self, s: Segment, hz: f64, moving: bool) -> Table {
+        let held = s.len;
         if moving {
             let c = self.curve(s);
-            return self.cycles.once(&c, hz);
+            return self.cycles.once(&c, hz, held);
         }
         let s = self.source(s);
         let points = &self.samples[s.sample][s.start..s.start + s.len];
-        self.cycles.table(&s, hz, || curve::redraw(points))
+        self.cycles.table(&s, hz, held, || curve::redraw(points))
     }
 
     fn restored(&mut self, sample: usize, end: usize, looped: Option<Segment>) -> Arc<Sample> {
@@ -387,7 +385,7 @@ impl<'a> MlFront<'a> {
                 let to = match looped {
                     _ if self.hurry => from.clone(),
                     Loop::To(s) => self.table(s, hz, v.moving),
-                    Loop::Shaped { .. } if self.pitch_changed(i, speed, length) || fresh || start || self.settle => self.cycles.once(&self.hands[i].made, hz),
+                    Loop::Shaped { .. } if self.pitch_changed(i, speed, length) || fresh || start || self.settle => self.cycles.once(&self.hands[i].made, hz, length),
                     _ => from.clone(),
                 };
                 let h = &mut self.hands[i];
@@ -401,26 +399,27 @@ impl<'a> MlFront<'a> {
                 let (sample, end) = (self.hands[i].sample, self.hands[i].end);
                 let whole = if v.moving { self.samples[sample].len() } else { end };
                 let part = |data: &Arc<[f32]>, s: Segment| Stretch { data: data.clone(), start: s.start * UP, len: s.len * UP };
-                let (now, then) = match looped {
+                let all = now.is_some_and(|s| s.start == 0 && s.len == whole);
+                let (now, then, own) = match looped {
                     Loop::Shaped { len } => {
                         let data = self.restored(sample, whole, None).data.clone();
-                        (now.map(|s| part(&data, s)), Some(self.as_loop(i, len, UP)))
+                        (now.map(|s| part(&data, s)), Some(self.as_loop(i, len, UP)), None)
                     }
                     Loop::To(r) if !v.moving => {
                         let restored = self.restored(sample, whole, Some(r));
-                        (now.map(|s| part(&restored.data, s)), restored.looped.clone())
+                        (now.map(|s| part(&restored.data, s)), restored.looped.clone(), restored.synth.clone().filter(|_| all))
                     }
                     _ => {
                         let r = if let Loop::To(r) = looped { Some(r) } else { None };
                         let mut data = |sample: usize, end: usize| self.restored(sample, end, None).data.clone();
                         // A new instrument without a note gives the old note a loop from another sample.
                         let then = r.map(|r| part(&if r.sample == sample { data(sample, whole.max(r.start + r.len)) } else { data(r.sample, r.start + r.len) }, r));
-                        let all = now.is_some_and(|s| s.start == 0 && s.len == whole) && then.is_none();
-                        let own = if all { self.restored(sample, whole, None).strike(speed, 1.0, &mut self.hands[i].struck) } else { None };
-                        (own.or_else(|| now.map(|s| part(&self.restored(sample, whole, None).data, s))), then)
+                        let restored = self.restored(sample, whole, None);
+                        let own = restored.synth.clone().filter(|_| all && then.is_none());
+                        (now.map(|s| part(&restored.data, s)), then, own)
                     }
                 };
-                (Sound::Pcm { speed: speed * UP as f64, now, then, part: 0.0 }, (self.ear[sample].bright * speed) as f32, (self.ear[sample].tone * speed) as f32)
+                (Sound::Pcm { speed: speed * UP as f64, now, then, part: 0.0, own }, (self.ear[sample].bright * speed) as f32, (self.ear[sample].tone * speed) as f32)
             }
         };
         Note { heard, tone, gain, start, sound, seat: None, who: v.instrument, struck: false }

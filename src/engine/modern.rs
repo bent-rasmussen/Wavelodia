@@ -15,6 +15,7 @@ use super::space::Spot;
 use super::stage::{self, Iron};
 use super::strand::{Curve, Strand};
 use super::strings::Strings;
+use super::instead::Instead;
 use super::struck::Struck;
 use super::variation::{Hits, Stroke, Variation, beginning};
 use super::walls::{Walls, reach};
@@ -74,6 +75,8 @@ struct Voice {
     tone: Tone,
     /// How far from `from` to `to` the last tick ended.
     morph: f32,
+    /// Where in their turns the copies are to begin, if somebody else plays the same already.
+    along: Option<[f64; 3]>,
     strand: Option<Strand>,
     speed: f64,
     synth: Option<Box<Fm>>,
@@ -172,6 +175,8 @@ impl Buses {
 pub struct Modern {
     voices: Vec<Voice>,
     tails: Vec<Tail>,
+    /// Plays notes on a synthesizer.
+    instead: Instead,
     /// Makes the voice that takes over from a drum, if they may die away.
     another: Option<Box<dyn Fn(usize) -> Voice + Send>>,
     desk: Arc<Desk>,
@@ -210,6 +215,18 @@ fn ramp(from: f32, to: f32, i: usize, len: f32) -> f32 {
 
 /// Where a sound begins whose volume counts in octaves, which never come to nothing.
 const SOFT: f32 = 1.0 / 64.0;
+
+/// Finds those that begin to play what somebody else is playing already, so that they can do it together. On the Amiga
+/// one of them was on the left and the other on the right. Here deep notes come from the middle, and there two waves that
+/// are half a turn apart are silence.
+fn fall_in(voices: &mut [Voice], notes: &[Option<Note>]) {
+    let tone = |n: &Option<Note>| n.as_ref().and_then(|n| if let Sound::Cycle { hz, .. } = n.sound { Some((n.who, hz, n.start)) } else { None });
+    for c in 0..voices.len().min(notes.len()) {
+        let Some((who, hz, true)) = tone(&notes[c]).filter(|t| t.0 != 0) else { continue };
+        let same = |o: usize| tone(&notes[o]).is_some_and(|t| !t.2 && t.0 == who && (t.1 / hz - 1.0).abs() < 1e-4) && voices[o].gain > 0.0;
+        voices[c].along = (0..voices.len().min(notes.len())).find(|&o| o != c && same(o)).map(|o| voices[o].tone.phases);
+    }
+}
 
 /// How the volume moves in one tick. At the end of it, it is there.
 struct Glide {
@@ -262,6 +279,7 @@ impl Modern {
             Voice {
                 tone: Tone { from: quiet.clone(), to: quiet.clone(), phases: [0.0, 0.33, 0.67], hz: 0.0 },
                 morph: 1.0,
+                along: None,
                 strand: None,
                 speed: 0.0,
                 synth: None,
@@ -287,6 +305,7 @@ impl Modern {
         Self {
             voices: (0..sides.len()).map(&make).collect(),
             tails: Vec::new(),
+            instead: Instead::new(o.usual),
             another: ringing.then(|| Box::new(make) as _),
             desk: Arc::new(Desk {
                 curve: Curve::shared(grade),
@@ -358,7 +377,8 @@ impl Modern {
     }
 
     /// One tick of `n` frames; no notes is silence.
-    pub fn tick(&mut self, notes: Vec<Option<Note>>, n: usize, out: &mut Vec<[f32; 2]>, scopes: &mut [Vec<f32>]) {
+    pub fn tick(&mut self, mut notes: Vec<Option<Note>>, n: usize, out: &mut Vec<[f32; 2]>, scopes: &mut [Vec<f32>]) {
+        self.instead.play(&mut notes);
         let made = n * self.over;
         let desk = self.desk.clone();
         let mut all = Buses::new(made, &desk);
@@ -390,6 +410,9 @@ impl Modern {
             for (v, note) in voices.iter_mut().zip(&notes) {
                 v.hit = note.as_ref().and_then(|n| hits.of(n, self.place, self.time));
             }
+        }
+        if desk.enhanced {
+            fall_in(&mut voices, &notes);
         }
         let played: Vec<f32> = notes.iter().flatten().filter(|n| n.gain > 0.05 && n.tone > 0.0).map(|n| n.tone).collect();
         // Who plays each voice that has something to play.
@@ -636,7 +659,7 @@ impl Desk {
                 (v.tone.from, v.tone.to, span, hz) = (from.clone(), to.clone(), *s, *new);
                 v.morph = s[1];
                 if note.start {
-                    v.tone.phases = [0.0, 0.33, 0.67];
+                    v.tone.phases = v.along.take().unwrap_or([0.0, 0.33, 0.67]);
                 }
                 let bend = self.enhanced && !note.start && from_hz > 0.0 && (hz / from_hz).log2().abs() < 0.9 / 12.0;
                 if !bend {
@@ -655,7 +678,7 @@ impl Desk {
                     }
                 }
             }
-            Sound::Pcm { speed: new, now, then, part } => {
+            Sound::Pcm { speed: new, now, then, part, .. } => {
                 (v.tone.from, v.tone.to) = (self.silence.clone(), self.silence.clone());
                 speed = *new;
                 fresh = now.is_some();
@@ -902,6 +925,31 @@ mod tests {
         let quiet = most(700..950);
         let worst = ends[1..59].iter().map(|e| most(e - 20..e + 200)).fold(0.0, f32::max);
         assert!(quiet > 0.0 && worst < 4.0 * quiet, "{worst} against {quiet}");
+    }
+
+    /// Deep notes come from the middle, where one could take away the other.
+    #[test]
+    fn who_joins_in_does_not_take_the_bass_away() {
+        let table: Table = (0..silence().len()).map(|i| (std::f64::consts::TAU * i as f64 / TABLE as f64).sin() as f32).collect();
+        let grade = super::super::Quality::Live.grade(48_000);
+        for hz in [81.3, 83.9, 85.3, 88.1] {
+            let level = |who: u32| {
+                let o = Options { room: 0.0, variation: false, placed: false, movement: false, ..Options::default() };
+                let mut m = Modern::new(Mode::Enhanced, &grade, &o, &[-1.0, 1.0], None);
+                let mut out = Vec::new();
+                let mut begins = 0;
+                for i in 0..40 {
+                    let note = |who, start, gain| Some(Note { heard: hz as f32, tone: hz as f32, gain, start, sound: Sound::Cycle { hz, from: table.clone(), to: table.clone(), span: [1.0; 2] }, seat: None, who, struck: false });
+                    begins = if i == 20 { out.len() } else { begins };
+                    m.tick(vec![note(1, i == 0, 0.5), if i < 20 { note(5, i == 0, 0.0) } else { note(who, i == 20, 0.5) }], 960, &mut out, &mut []);
+                }
+                let power = |x: &[[f32; 2]]| x.iter().map(|x| f64::from((x[0] + x[1]).powi(2))).sum::<f64>() / x.len() as f64;
+                10.0 * (power(&out[begins + 4800..]) / power(&out[4800..begins])).log10()
+            };
+            let (same, other) = (level(1), level(2));
+            println!("{hz} Hz: {same:+.1} dB when another joins in, {other:+.1} by chance");
+            assert!((5.0..6.5).contains(&same) && (hz != 81.3 || other < -3.0));
+        }
     }
 
     #[test]

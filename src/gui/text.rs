@@ -74,7 +74,7 @@ pub const GREY_ONES: &str = "The grey ones need separate voices, as in a MOD or 
 pub const FIXED_PLACES: (&str, &str) = ("Fixed places", "Each instrument has its own place in the room");
 pub const CLEAN_LOOPS: (&str, &str) = ("Clean loops", "Takes out clicks where the loops of samples are joined");
 pub const LESS_HISS: (&str, &str) = ("Less hiss", "Turns down the hiss in sampled strings and choirs");
-pub const REBUILT: (&str, &str) = ("Rebuilt synths", "A synthesizer plays famous sounds instead of their samples");
+pub const REBUILT: (&str, &str) = ("Rebuilt synths", "A synthesizer plays the samples that have a clear tone");
 /// For all of them at once.
 pub const ALL: (&str, &str) = ("All of them", "Turn all off and then one on, to hear what it does");
 pub const TREBLE: (&str, &str) = ("New treble", "Grows a new top on recordings that lost theirs, as MP3 does");

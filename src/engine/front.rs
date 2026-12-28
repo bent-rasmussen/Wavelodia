@@ -1,4 +1,5 @@
 //! What a replayer tells the engines, whatever the format.
+use super::instead::Synth;
 use super::PAULA_HZ;
 use super::cycle::Table;
 use crate::chips::opl::Shot;
@@ -75,8 +76,8 @@ pub enum Sound {
     /// Two different stretches of it, for left and right. `None` keeps the last.
     Noise { period: u16, buffers: Option<[Stretch; 2]> },
     /// `speed` is samples per second. `now` starts it, `part` of a sample after its first, and `then` follows
-    /// when it runs out.
-    Pcm { speed: f64, now: Option<Stretch>, then: Option<Stretch>, part: f64 },
+    /// when it runs out. `own` can play a note of its own instead of all this.
+    Pcm { speed: f64, now: Option<Stretch>, then: Option<Stretch>, part: f64, own: Option<Arc<Synth>> },
     /// A channel of the synthesizer, as it is at the beginning of the tick.
     Synth(Box<Shot>),
 }

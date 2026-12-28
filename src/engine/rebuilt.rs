@@ -582,7 +582,7 @@ pub mod tests {
         let sound = famous();
         let has = |x: &[f32], looped: Option<&[f32]>, rebuilt| {
             let top = crate::engine::restore::Top::Heard(crate::engine::restore::More { rebuilt, ..Default::default() });
-            crate::engine::restore::restore(x, looped, top).synth.is_some()
+            crate::engine::restore::restore(x, looped, top).synth.is_some_and(|s| s.known())
         };
         assert!(has(&sound, None, true) && has(&[&sound[..], &[0.0; 5000]].concat(), None, true) && has(&sound[..2000], None, true));
         assert!(!has(&sound, None, false) && !has(&sound, Some(&sound[1000..]), true) && !has(&[&sound[..], &other(3000, 0.5)].concat(), None, true));

@@ -68,7 +68,7 @@ mod tests {
         let mut play = |who: u32, speeds: &[f64]| {
             for &speed in speeds {
                 let now = Some(Stretch { data: data.clone(), start: 0, len: 100 });
-                c.hear(&[None, Some(Note { heard: 0.0, tone: 500.0, gain: 1.0, start: true, sound: Sound::Pcm { speed, now, then: None, part: 0.0 }, seat: None, who, struck: false })]);
+                c.hear(&[None, Some(Note { heard: 0.0, tone: 500.0, gain: 1.0, start: true, sound: Sound::Pcm { speed, now, then: None, part: 0.0, own: None }, seat: None, who, struck: false })]);
             }
         };
         play(3, &[8000.0; 20]);

@@ -360,7 +360,7 @@ mod tests {
         (0..97).filter_map(|n| {
             h.next();
             let now = super::super::front::Stretch { data: data.clone(), start: 0, len: 100 };
-            let note = Note { heard: 0.0, tone, gain: gain(n), start: true, sound: Sound::Pcm { speed: 8000.0, now: Some(now), then: None, part: 0.0 }, seat: None, who: 0, struck: false };
+            let note = Note { heard: 0.0, tone, gain: gain(n), start: true, sound: Sound::Pcm { speed: 8000.0, now: Some(now), then: None, part: 0.0, own: None }, seat: None, who: 0, struck: false };
             h.of(&note, Place { position: n / 16, row: n % 16 * 2 }, n as f64 * gap)
         }).collect()
     }
@@ -495,7 +495,7 @@ mod tests {
         let data: Arc<[f32]> = vec![0.5; 100].into();
         let note = |speed: f64, start: bool| {
             let now = super::super::front::Stretch { data: data.clone(), start: 0, len: 100 };
-            Note { heard: 0.0, tone: 0.0, gain: 1.0, start, sound: Sound::Pcm { speed, now: Some(now), then: None, part: 0.0 }, seat: None, who: 0, struck: false }
+            Note { heard: 0.0, tone: 0.0, gain: 1.0, start, sound: Sound::Pcm { speed, now: Some(now), then: None, part: 0.0, own: None }, seat: None, who: 0, struck: false }
         };
         let (mut h, mut time) = (Hits::default(), 0.0);
         let mut tick = |notes: &[Note]| {

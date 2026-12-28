@@ -134,7 +134,7 @@ impl YmFront {
     fn speech(&mut self, (from, speed, fresh, _): (usize, f64, bool, f32)) -> Option<Sound> {
         let part = *self.speeches.iter().find(|p| p.start == from)?;
         let (now, _, finer) = self.shelf.sample(part, None);
-        Some(Sound::Pcm { speed: speed * finer, now: fresh.then_some(now), then: None, part: 0.0 })
+        Some(Sound::Pcm { speed: speed * finer, now: fresh.then_some(now), then: None, part: 0.0, own: None })
     }
 }
 
@@ -207,13 +207,13 @@ impl Front for YmFront {
                 continue;
             }
             notes[v] = p.tone.map(|(hz, gain)| {
-                let t = self.cycles.table(&(), hz, || (0..FINE).map(|i| if i < FINE / 2 { 1.0 } else { -1.0 }).collect());
+                let t = self.cycles.table(&(), hz, 0, || (0..FINE).map(|i| if i < FINE / 2 { 1.0 } else { -1.0 }).collect());
                 Note { heard: hz as f32, tone: hz as f32, gain, start, sound: Sound::Cycle { hz, from: t.clone(), to: t, span: [1.0; 2] }, seat, who: 0, struck: false }
             });
             notes[3 + v] = p.noise.map(|(period, gain)| {
                 let stretch = self.noise(period, v);
                 let now = (old.noise != Some(period)).then(|| stretch.clone());
-                Note { heard: 1000.0, tone: 0.0, gain, start: old.noise.is_none(), sound: Sound::Pcm { speed: STEPS / NOISE as f64, now, then: Some(stretch), part: 0.0 }, seat, who: 0, struck: false }
+                Note { heard: 1000.0, tone: 0.0, gain, start: old.noise.is_none(), sound: Sound::Pcm { speed: STEPS / NOISE as f64, now, then: Some(stretch), part: 0.0, own: None }, seat, who: 0, struck: false }
             });
             notes[6 + v] = p.whole.map(|hz| {
                 let next = self.next.as_ref().map_or_else(|| p.made.clone(), |t| t.voices[v].made.clone());
@@ -223,7 +223,7 @@ impl Front for YmFront {
                     let all = whole(&p.made, &next, 0);
                     (Some(all.clone()), Stretch { start: half, len: all.len - half, data: all.data })
                 };
-                Note { heard: hz as f32, tone: hz as f32, gain: 1.0, start: !old.whole, sound: Sound::Pcm { speed: STEPS, now, then: Some(then), part: 0.0 }, seat, who: 0, struck: false }
+                Note { heard: hz as f32, tone: hz as f32, gain: 1.0, start: !old.whole, sound: Sound::Pcm { speed: STEPS, now, then: Some(then), part: 0.0, own: None }, seat, who: 0, struck: false }
             });
         }
         notes

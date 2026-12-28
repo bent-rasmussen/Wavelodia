@@ -186,6 +186,8 @@ A listener said it best: if the new sound is 99.99 % the same, how should one he
 - **A note takes about 30 ms to make,** and is kept.
 - *The bite, the width and the time it takes to die away are chosen by measuring.* One listener has heard the trial, in two songs and alone, and wanted it built.
 
+**Then for all.** Two basses are few. The same freedom is now given to every sample with a clear tone, without knowing what made it: it is taken apart into its overtones, see [techniques.md](techniques.md). The noise stays there, since nobody knows what it hides.
+
 **In other people's songs.** The disk was held against another collection, 27 265 files in many formats, byte for byte (`modland`): 899 have at least one of its sounds. The drums and the strings are used most (HiHat2 in 189 files, PopSnare2 121, Strings2 71), but MonoBass is in 44 and DigDug in 23. Only 126 of these files are in a format that Wavelodia plays. In the TFMX songs with DigDug that were looked at, the composer had shortened it and made a loop, so there it stays a sample.
 
 ## Sources

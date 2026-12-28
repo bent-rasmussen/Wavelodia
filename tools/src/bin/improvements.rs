@@ -59,14 +59,14 @@ fn main() {
         // Once for nothing, so that all samples are ready.
         play(&song, 0.1, &none);
         let (plain, voices, before) = play(&song, seconds, &none);
-        let Analysis { chairs, written, struck, .. } = analyse(&song, 0);
+        let Analysis { chairs, written, struck, usual, .. } = analyse(&song, 0);
         let wide = |x: &[[f32; 2]]| {
             let part = |f: fn(&[f32; 2]) -> f32| x.iter().map(|x| f64::from(f(x)).powi(2)).sum::<f64>();
             10.0 * (part(|x| x[0] - x[1]) / part(|x| x[0] + x[1]).max(1e-9)).max(1e-9).log10()
         };
         let lean = |x: &[[f32; 2]]| 10.0 * (x.iter().map(|x| f64::from(x[1] * x[1])).sum::<f64>() / x.iter().map(|x| f64::from(x[0] * x[0])).sum::<f64>()).log10();
         println!("{}", wavelodia::title(path.as_ref()));
-        for (name, o) in [("variation", Options { variation: true, ..none }), ("echoes", Options { placed: true, ..none }), ("written", Options { written, ..none }), ("ringing", Options { ringing: true, struck, ..none }), ("places", Options { chairs, ..none }), ("loops", Options { clean_loops: true, ..none }), ("hiss", Options { less_hiss: true, ..none }), ("tails", Options { full_tails: true, ..none }), ("rebuilt", Options { rebuilt: true, ..none }), ("all", Options { chairs, written, struck, less_hiss: true, full_tails: true, rebuilt: true, ..Options::default() })] {
+        for (name, o) in [("variation", Options { variation: true, ..none }), ("echoes", Options { placed: true, ..none }), ("written", Options { written, ..none }), ("ringing", Options { ringing: true, struck, ..none }), ("places", Options { chairs, ..none }), ("loops", Options { clean_loops: true, ..none }), ("hiss", Options { less_hiss: true, ..none }), ("tails", Options { full_tails: true, ..none }), ("rebuilt", Options { rebuilt: true, usual, ..none }), ("all", Options { chairs, written, struck, less_hiss: true, full_tails: true, rebuilt: true, usual, ..Options::default() })] {
             if only.as_ref().is_some_and(|o| o != name) {
                 continue;
             }

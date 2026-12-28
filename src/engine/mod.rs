@@ -21,6 +21,7 @@ mod finished;
 mod front;
 mod hands;
 pub mod hiss;
+pub mod instead;
 pub mod master;
 pub mod mixers;
 mod ml_front;
@@ -38,6 +39,7 @@ pub mod stage;
 mod strand;
 mod strings;
 mod tail;
+mod tones;
 mod tracker_front;
 mod variation;
 mod walls;
@@ -61,6 +63,7 @@ use amiga::{Circuit, Led, Stream};
 use dsp::Care;
 use finished::Finished;
 use front::{Front, Regs};
+use instead::Usual;
 use modern::Modern;
 use paula::{Exact, Paula};
 use recording::Recording;
@@ -205,8 +208,11 @@ pub struct Options {
     pub less_hiss: bool,
     /// Whether hits that were cut short go on dying away in `Enhanced`.
     pub full_tails: bool,
-    /// Whether sounds from the first sample disk that are known by their numbers are made from them in `Enhanced`.
+    /// Whether a synthesizer plays the sounds that it can in `Enhanced`, instead of their samples.
     pub rebuilt: bool,
+    /// How high and how loud each instrument usually is, as `analyse` found. That synthesizer plays such a note as the
+    /// sample has it.
+    pub usual: Usual,
     /// Correction of the song's balance in `Enhanced`, in dB from bass to treble; see `analyse`.
     pub tone: [f32; master::BANDS.len()],
     /// What brings a recording to the usual loudness, so that the stage and the rest know how loud it is; see `analyse`.
@@ -223,7 +229,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), ringing: true, struck: Struck::default(), clean_loops: true, less_hiss: false, full_tails: false, rebuilt: false, tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false }
+        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), ringing: true, struck: Struck::default(), clean_loops: true, less_hiss: false, full_tails: false, rebuilt: false, usual: Usual::default(), tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false }
     }
 }
 
@@ -669,6 +675,8 @@ pub struct Analysis {
     pub written: Written,
     /// For `Options::struck`.
     pub struck: Struck,
+    /// For `Options::usual`.
+    pub usual: Usual,
     /// The lowest and the highest rate at which its samples begin to play, or that of a recording. Nought if it has none.
     pub rates: [f32; 2],
 }
@@ -734,7 +742,7 @@ pub fn measure(song: &Song, subsong: usize) -> (f64, Analysis) {
 fn listen(song: &Song, subsong: usize, seconds: f64) -> Analysis {
     let mut front = front(song, Mode::Clean, &Quality::Live.grade(48_000).for_notes(), subsong, 0);
     let (mut tuner, mut usher, mut reader) = (strings::Tuner::default(), chairs::Usher::default(), written::Reader::default());
-    let (mut counter, mut rates) = (struck::Counter::default(), None);
+    let (mut counter, mut usual, mut rates) = (struck::Counter::default(), instead::Counter::default(), None);
     let (mut clocks, sides) = (0, song.sides(subsong));
     front.hurry(true);
     while (clocks as f64) < seconds * front.clock() && front.loops() == 0 {
@@ -745,6 +753,7 @@ fn listen(song: &Song, subsong: usize, seconds: f64) -> Analysis {
         usher.hear(&notes, long, sides, &modern::DEPTHS);
         reader.hear(&notes, front.place());
         counter.hear(&notes);
+        usual.hear(&notes, front.finer());
         // What the sound chip of the Atari plays is made of steps, and those are not samples.
         for n in notes.iter().flatten().filter(|n| n.gain > 0.0 && !song.atari()) {
             if let front::Sound::Pcm { speed, now: Some(_), .. } = n.sound {
@@ -754,7 +763,7 @@ fn listen(song: &Song, subsong: usize, seconds: f64) -> Analysis {
             }
         }
     }
-    Analysis { tuned: tuner.tune(), chairs: usher.seat(), written: reader.read(), struck: counter.read(), rates: rates.unwrap_or_default(), ..Analysis::default() }
+    Analysis { tuned: tuner.tune(), chairs: usher.seat(), written: reader.read(), struck: counter.read(), usual: usual.read(), rates: rates.unwrap_or_default(), ..Analysis::default() }
 }
 
 /// Seconds until the song is over or starts again, at most `most` for one that might never. A recording knows.

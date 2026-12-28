@@ -245,7 +245,7 @@ mod tests {
         let data: Arc<[f32]> = vec![0.5; 8].into();
         row.iter().map(|v| v.map(|(who, speed, gain)| {
             let now = Some(Stretch { data: data.clone(), start: 0, len: 8 });
-            Note { heard: 400.0, tone, gain, start: true, sound: Sound::Pcm { speed, now, then: None, part: 0.0 }, seat: None, who, struck: false }
+            Note { heard: 400.0, tone, gain, start: true, sound: Sound::Pcm { speed, now, then: None, part: 0.0, own: None }, seat: None, who, struck: false }
         })).collect()
     }
 
