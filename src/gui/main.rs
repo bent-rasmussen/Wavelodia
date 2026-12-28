@@ -2404,8 +2404,15 @@ impl App {
         // One that was opened by itself and can be closed again.
         let top = if let Row::Folder(n, _) = line.row { Some(&self.songs.folders[n]).filter(|f| f.top).map(|f| f.root) } else { None };
         let here = self.keys && self.songs.at == Some(line.row);
-        if song && now || here || response.hovered() {
-            ui.painter().rect_filled(r, 4.0, if song && now { colour::oklch(0.33, 0.035, 72.0) } else { colour::oklch(0.26, 0.022, 275.0) });
+        let folder = matches!(line.row, Row::Folder(..));
+        if song && now || here || folder || response.hovered() {
+            // Folders are a little lighter than what is in them.
+            let light = if folder { 0.245 } else { 0.225 } + if response.hovered() || here { 0.035 } else { 0.0 };
+            ui.painter().rect_filled(r, 4.0, if song && now { colour::oklch(0.31, 0.04, 72.0) } else { colour::oklch(light, 0.024, 275.0) });
+        }
+        if song && now {
+            // What plays has an edge, to be found at a glance.
+            ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(3.5, r.height())), egui::Rounding { nw: 2.0, sw: 2.0, ne: 0.0, se: 0.0 }, colour::accent());
         }
         if here {
             ui.painter().rect_stroke(r.shrink(0.5), 4.0, Stroke::new(1.0_f32, colour::accent()));
@@ -2416,15 +2423,24 @@ impl App {
         let ink = if now { colour::accent() } else if song || top.is_some() { colour::text() } else { colour::quiet() };
         let (mut end, mut star) = (inside.right(), None);
         let margin = if top.is_some() { 24.0 } else { 8.0 };
-        let aside = |t: String, ink| p.text(pos2(r.right() - margin, r.center().y), Align2::RIGHT_CENTER, t, FontId::proportional(11.0), ink).left() - 6.0;
+        let aside = |t: String, ink| p.text(pos2(r.right() - margin, r.center().y + 1.0), Align2::RIGHT_CENTER, t, FontId::proportional(11.0), ink).left() - 6.0;
         match line.row {
             Row::Folder(n, count) => {
-                let c = pos2(left + 3.0, r.center().y - 1.5);
+                let c = pos2(left + 3.0, r.center().y);
                 let open = self.songs.folders[n].open || self.songs.seeks();
                 widgets::arrow(&p, c, open);
                 end = aside(count.to_string(), colour::quiet());
             }
-            Row::Song(i) => end = aside(self.songs.title(i).1.to_owned(), if now { ink } else { colour::quiet() }),
+            Row::Song(i) => {
+                // All as wide, so that they stand in a column.
+                let badge = Rect::from_center_size(pos2(r.right() - 25.0, r.center().y), vec2(36.0, 16.0));
+                p.rect_filled(badge, 3.0, colour::oklch(0.265, 0.024, 275.0));
+                if now {
+                    p.rect_stroke(badge.shrink(0.5), 3.0, Stroke::new(1.0_f32, ink.gamma_multiply(0.5)));
+                }
+                p.text(badge.center() + vec2(0.0, 0.8), Align2::CENTER_CENTER, self.songs.title(i).1, FontId::proportional(10.0), if now { ink } else { colour::quiet() });
+                end = badge.left() - 6.0;
+            }
             Row::Tune(_) => {}
         }
         let whose = match line.row {
@@ -2439,11 +2455,11 @@ impl App {
             let part = tune.is_none() && !loved && self.loved.most(self.songs.files[i].print) > 0;
             if loved || part || response.hovered() {
                 // All of them in one column, whatever the format.
-                let zone = Rect::from_center_size(pos2(r.right() - 54.0, r.center().y), vec2(20.0, r.height()));
+                let zone = Rect::from_center_size(pos2(r.right() - 62.0, r.center().y), vec2(20.0, r.height()));
                 let at = response.hover_pos().is_some_and(|p| zone.contains(p));
                 widgets::star(&p, zone.center(), if tune.is_some() { 5.5 } else { 6.0 }, if loved || part { colour::accent() } else if at { colour::text() } else { colour::quiet() }, loved);
                 if stars > 1 {
-                    p.text(pos2(zone.right() - 1.0, r.center().y), Align2::LEFT_CENTER, stars, FontId::proportional(12.0), colour::accent());
+                    p.text(pos2(zone.right() - 1.0, r.center().y + 1.0), Align2::LEFT_CENTER, stars, FontId::proportional(12.0), colour::accent());
                 }
                 end = zone.left();
                 let hint = if loved { text::NO_FAVOURITE } else if part { text::TUNE_FAVOURITE } else { text::FAVOURITE };
@@ -2451,7 +2467,7 @@ impl App {
             }
         }
         p.set_clip_rect(inside.with_max_x(end));
-        let shown = p.text(pos2(left + indent, r.center().y), Align2::LEFT_CENTER, &name, FontId::proportional(size), ink);
+        let shown = p.text(pos2(left + indent, r.center().y + 1.5), Align2::LEFT_CENTER, &name, FontId::proportional(size), ink);
         if let Some(n) = top {
             let zone = Rect::from_center_size(pos2(r.right() - 13.0, r.center().y), vec2(20.0, r.height()));
             let at = response.hover_pos().is_some_and(|p| zone.contains(p));
