@@ -230,11 +230,23 @@ impl Scopes {
     pub fn stereo(&self, p: &Painter, r: Rect) {
         let plot = named(p, r, text::STEREO);
         let plot = plot.with_max_y(plot.bottom() - 12.0);
+        // Room above for the M.
+        let plot = plot.with_min_y(plot.top() + 4.0);
         let size = plot.width().min(plot.height()) * 0.5;
         let c = plot.center();
         let faint = Stroke::new(1.0_f32, colour::line());
         p.add(Shape::closed_line(vec![c + vec2(0.0, -size), c + vec2(size, 0.0), c + vec2(0.0, size), c + vec2(-size, 0.0)], faint));
         p.line_segment([c - vec2(0.0, size), c + vec2(0.0, size)], faint);
+        // What is the same on both sides stands upright and what is opposite lies down. One side alone is halfway.
+        let fainter = Stroke::new(1.0_f32, colour::line().gamma_multiply(0.5));
+        let half = size * 0.5;
+        for (from, to) in [(vec2(-size, 0.0), vec2(size, 0.0)), (vec2(-half, -half), vec2(half, half)), (vec2(half, -half), vec2(-half, half))] {
+            p.line_segment([c + from, c + to], fainter);
+        }
+        let away = half + 8.0;
+        for (name, at) in [("M", vec2(0.0, -size - 8.0)), ("L", vec2(-away, -away)), ("R", vec2(away, -away)), ("S", vec2(-size - 9.0, 0.0)), ("S", vec2(size + 9.0, 0.0))] {
+            p.text(c + at + vec2(0.0, 0.8), Align2::CENTER_CENTER, name, FontId::proportional(11.0), colour::quiet());
+        }
         let recent = &self.mix[HISTORY - 1536..];
         let peak = recent.iter().flatten().fold(0.25f32, |m, s| m.max(s.abs()));
         let at = |f: &[f32; 2]| c + vec2((f[1] - f[0]) * 0.5, -(f[0] + f[1]) * 0.5) / peak * size;

@@ -254,6 +254,7 @@ pub const BOTH: [&str; 2] = ["LEFT", "RIGHT"];
 pub const SPECTRUM: &str = "Spectrum";
 pub const SPECTROGRAM: &str = "Spectrogram";
 pub const STEREO: &str = "Stereo image";
+pub const STEREO_WHAT: &str = "How the sound is spread. M is the middle: the same on both sides. S is the sides: what is different left and right. L and R are one side alone.\n\nThe dot below stands to the right when both sides go together. To the left of the middle it turns red, and some of the sound would be lost on a single speaker.";
 pub const LOW_RATE: &str = "Your sound output runs below 44.1 kHz, so the treble is missing. A headset does this while its microphone is in use.";
 pub const PRESET_BACK: &str = "Previous preset";
 pub const PRESET_NEXT: &str = "Next preset";

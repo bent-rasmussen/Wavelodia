@@ -2617,6 +2617,7 @@ impl App {
         }
         self.scopes.spectrum(&p, bars);
         self.scopes.stereo(&p, square);
+        ui.interact(square, ui.id().with("stereo"), Sense::hover()).on_hover_text(text::STEREO_WHAT);
         let y = top.bottom() + gap;
         let close = if across > 4 { 6.0 } else { gap };
         let (w, h) = ((r.width() - close * (across - 1) as f32) / across as f32, (scopes - close * (rows - 1) as f32) / rows as f32);
