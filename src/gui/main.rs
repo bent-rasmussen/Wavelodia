@@ -498,8 +498,12 @@ impl App {
             } else if a == "--play" || a == "--no-play" {
                 app.go = Some(a == "--play");
             } else if a.to_string_lossy().starts_with('-') && !Path::new(&a).exists() {
-                let help = a == "--help" || a == "-h";
-                app.message = Some((if help { text::USAGE.into() } else { format!("{} {}", text::NO_OPTION, a.display()) }, if help { 60.0 } else { 12.0 }));
+                // What can be asked for is told where the program comes from, and the way there is in the dialog about it.
+                if a == "--help" || a == "-h" {
+                    app.about = true;
+                } else {
+                    app.message = Some((format!("{} {}", text::NO_OPTION, a.display()), 12.0));
+                }
             } else {
                 given = true;
                 app.take(vec![a.into()], &cc.egui_ctx);
@@ -1359,6 +1363,8 @@ impl App {
             ui.label(RichText::new(text::ABOUT_WHAT).size(14.0));
             ui.add_space(8.0);
             ui.label(quiet(text::RIGHTS));
+            ui.add_space(8.0);
+            ui.hyperlink_to(RichText::new(text::HOME.trim_start_matches("https://")).size(14.0).color(colour::accent()), text::HOME).on_hover_text(text::HOME_WHAT);
             ui.add_space(18.0);
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 ui.label(RichText::new(text::THANKS).size(10.5).color(colour::quiet()));
@@ -1746,7 +1752,7 @@ impl App {
 
             let from = ui.cursor().left();
             row(ui, true, true, &mut |ui| {
-                widgets::knob(ui, text::VOLUME, &mut self.volume, 0.0..=1.0, 0.8, percent);
+                widgets::knob(ui, (text::VOLUME, colour::accent()), &mut self.volume, 0.0..=1.0, 0.8, percent);
             });
             title(ui, from, text::OUTPUT, None);
             between(ui, gap);
@@ -1756,11 +1762,11 @@ impl App {
             row(ui, !(original && recorded), lit, &mut |ui| {
                 // The Amiga puts two voices hard left and two hard right.
                 let (width, usual) = if original { (&mut o.amiga_width, usual.amiga_width) } else { (&mut o.width, usual.width) };
-                changed |= widgets::knob(ui, text::WIDTH, width, 0.0..=1.0, usual, percent).1;
+                changed |= widgets::knob(ui, (text::WIDTH, colour::accent()), width, 0.0..=1.0, usual, percent).1;
             });
             row(ui, enhanced, lit, &mut |ui| {
-                ui.add_enabled_ui(!recorded, |ui| changed |= widgets::knob(ui, text::DEPTH, &mut o.depth, 0.0..=1.0, usual.depth, percent).1).response.on_disabled_hover_text(text::VOICES_ONLY);
-                changed |= widgets::knob(ui, text::ROOM, &mut o.room, 0.0..=2.0, usual.room, percent).1;
+                ui.add_enabled_ui(!recorded, |ui| changed |= widgets::knob(ui, (text::DEPTH, colour::accent()), &mut o.depth, 0.0..=1.0, usual.depth, percent).1).response.on_disabled_hover_text(text::VOICES_ONLY);
+                changed |= widgets::knob(ui, (text::ROOM, colour::accent()), &mut o.room, 0.0..=2.0, usual.room, percent).1;
             });
             // Whoever turns a knob wants to hear it.
             if [o.width, o.amiga_width, o.depth, o.room] != [before.width, before.amiga_width, before.depth, before.room] {
@@ -1775,14 +1781,14 @@ impl App {
             let (from, before) = (ui.cursor().left(), *o);
             let lit = has.has(Group::Tone);
             row(ui, enhanced, lit, &mut |ui| {
-                changed |= widgets::knob(ui, text::BASS, &mut o.bass, 0.0..=1.0, usual.bass, percent).1;
-                ui.add_enabled_ui(!recorded, |ui| changed |= widgets::knob(ui, text::BODY, &mut o.body, 0.0..=1.0, usual.body, percent).1).response.on_disabled_hover_text(text::VOICES_ONLY);
+                changed |= widgets::knob(ui, (text::BASS, colour::accent()), &mut o.bass, 0.0..=1.0, usual.bass, percent).1;
+                ui.add_enabled_ui(!recorded, |ui| changed |= widgets::knob(ui, (text::BODY, colour::accent()), &mut o.body, 0.0..=1.0, usual.body, percent).1).response.on_disabled_hover_text(text::VOICES_ONLY);
                 ui.add_enabled_ui(!recorded, |ui| {
-                    let (r, turned) = widgets::knob(ui, text::STRINGS, &mut o.strings, 0.0..=1.0, usual.strings, percent);
+                    let (r, turned) = widgets::knob(ui, (text::STRINGS, colour::soft()), &mut o.strings, 0.0..=1.0, usual.strings, percent);
                     r.on_hover_text(text::STRINGS_HINT);
                     changed |= turned;
                 }).response.on_disabled_hover_text(text::VOICES_ONLY);
-                changed |= widgets::knob(ui, text::PUNCH, &mut o.punch, 0.0..=1.0, usual.punch, percent).1;
+                changed |= widgets::knob(ui, (text::PUNCH, colour::force()), &mut o.punch, 0.0..=1.0, usual.punch, percent).1;
             });
             if [o.bass, o.body, o.strings, o.punch] != [before.bass, before.body, before.strings, before.punch] {
                 self.groups.set(Group::Tone, true);
@@ -1805,7 +1811,7 @@ impl App {
                     r.on_hover_text(text::AMIGA_HINTS[chosen]);
                     o.amiga = Amiga::ALL[chosen];
                     changed |= turned;
-                    ui.add_enabled_ui(false, |ui| widgets::knob(ui, text::WARMTH, &mut o.warmth, 0.0..=1.0, usual.warmth, percent));
+                    ui.add_enabled_ui(false, |ui| widgets::knob(ui, (text::WARMTH, colour::force()), &mut o.warmth, 0.0..=1.0, usual.warmth, percent));
                     return;
                 }
                 let mut chosen = Stage::ALL.iter().position(|s| *s == o.stage).unwrap_or(0);
@@ -1813,7 +1819,7 @@ impl App {
                 r.on_hover_text(text::STAGE_HINTS[chosen]);
                 o.stage = Stage::ALL[chosen];
                 changed |= turned;
-                ui.add_enabled_ui(o.stage != Stage::Off, |ui| changed |= widgets::knob(ui, text::WARMTH, &mut o.warmth, 0.0..=1.0, usual.warmth, percent).1);
+                ui.add_enabled_ui(o.stage != Stage::Off, |ui| changed |= widgets::knob(ui, (text::WARMTH, colour::force()), &mut o.warmth, 0.0..=1.0, usual.warmth, percent).1);
             });
             if (o.stage, o.warmth) != (before.stage, before.warmth) {
                 self.groups.set(Group::Stage, true);

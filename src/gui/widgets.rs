@@ -158,13 +158,37 @@ fn turning(ui: &Ui, response: &Response, to: f32, held: bool) -> f32 {
 /// Room for one knob with its name.
 pub const KNOB: Vec2 = vec2(62.0, 88.0);
 
-fn cap(p: &Painter, c: Pos2, at: f32, hot: bool) {
-    p.circle_filled(c + vec2(0.0, 3.0), 23.0, Color32::from_black_alpha(90));
-    disc(p, c, 22.5, colour::oklch(0.46, 0.022, 275.0), colour::oklch(0.2, 0.02, 275.0));
-    let hover = if hot { 0.04 } else { 0.0 };
-    disc(p, c, 19.5, colour::oklch(0.3 + hover, 0.022, 275.0), colour::oklch(0.36 + hover, 0.022, 275.0));
+/// The ring around a knob, how thick it is, and the part one takes hold of.
+const RING: f32 = 24.5;
+const THICK: f32 = 4.0;
+const CAP: f32 = 18.0;
+
+/// A soft shadow of something round.
+fn shade(p: &Painter, c: Pos2, r: f32, soft: f32, dark: u8) {
+    const N: u32 = 48;
+    let mut m = Mesh::default();
+    m.colored_vertex(c, Color32::from_black_alpha(dark));
+    for i in 0..N {
+        let a = TAU * i as f32 / N as f32;
+        let d = vec2(a.cos(), a.sin());
+        m.colored_vertex(c + d * r, Color32::from_black_alpha(dark));
+        m.colored_vertex(c + d * (r + soft), Color32::TRANSPARENT);
+        let [a, b] = [1 + 2 * i, 1 + 2 * ((i + 1) % N)];
+        m.add_triangle(0, a, b);
+        m.add_triangle(a, b, a + 1);
+        m.add_triangle(b, a + 1, b + 1);
+    }
+    p.add(m);
+}
+
+fn cap(p: &Painter, c: Pos2, at: f32, hot: bool, ink: Color32) {
+    shade(p, c + vec2(0.0, 3.0), CAP - 3.0, 7.0, 130);
+    let hover = if hot { 0.035 } else { 0.0 };
+    disc(p, c, CAP, colour::oklch(0.37 + hover, 0.026, 275.0), colour::oklch(0.285 + hover, 0.026, 275.0));
+    // A thin edge that takes the light.
+    p.circle_stroke(c, CAP - 0.5, Stroke::new(1.0_f32, colour::oklch(0.42 + hover, 0.026, 275.0)));
     let d = vec2(at.cos(), at.sin());
-    p.line_segment([c + d * 9.0, c + d * 18.0], Stroke::new(2.5_f32, colour::text()));
+    p.line_segment([c + d * CAP * 0.42, c + d * CAP * 0.84], Stroke::new(3.0_f32, ink));
 }
 
 /// A switch that turns from one position to the next. Click for the next, right-click for
@@ -188,17 +212,18 @@ pub fn switch(ui: &mut Ui, names: &[&str], chosen: &mut usize) -> (Response, boo
     for i in 0..names.len() {
         let d = vec2(place(i).cos(), place(i).sin());
         if i == *chosen {
-            p.circle_filled(c + d * 29.0, 6.0, colour::accent().gamma_multiply(0.18));
+            p.circle_filled(c + d * (RING + 1.5), 6.0, colour::accent().gamma_multiply(0.18));
         }
-        p.circle_filled(c + d * 29.0, 2.6, if i == *chosen { colour::accent() } else { colour::oklch(0.42, 0.02, 275.0) });
+        p.circle_filled(c + d * (RING + 1.5), 2.6, if i == *chosen { colour::accent() } else { colour::oklch(0.42, 0.02, 275.0) });
     }
-    cap(p, c, 1.1 * PI + 0.8 * PI * turning(ui, &response, *chosen as f32, false) / (names.len() - 1).max(1) as f32, response.hovered());
+    cap(p, c, 1.1 * PI + 0.8 * PI * turning(ui, &response, *chosen as f32, false) / (names.len() - 1).max(1) as f32, response.hovered(), colour::accent());
     p.text(pos2(c.x, r.bottom() - 6.0), Align2::CENTER_BOTTOM, names[*chosen], FontId::proportional(13.0), colour::text());
     (response.on_hover_cursor(CursorIcon::PointingHand), *chosen != before)
 }
 
-/// Drag up and down, scroll, or double-click for the default. True when the value has settled.
-pub fn knob(ui: &mut Ui, name: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>, default: f32, show: impl Fn(f32) -> String) -> (Response, bool) {
+/// Drag up and down, scroll, or double-click for the default. True when the value has settled. A dot tells where the
+/// default is once the knob is somewhere else.
+pub fn knob(ui: &mut Ui, (name, lit): (&str, Color32), value: &mut f32, range: std::ops::RangeInclusive<f32>, default: f32, show: impl Fn(f32) -> String) -> (Response, bool) {
     let (r, mut response) = ui.allocate_exact_size(KNOB, Sense::click_and_drag());
     let (lo, hi) = (*range.start(), *range.end());
     let before = *value;
@@ -223,16 +248,27 @@ pub fn knob(ui: &mut Ui, name: &str, value: &mut f32, range: std::ops::RangeIncl
     // Under the hand it follows at once; presets and double clicks turn it.
     let t = turning(ui, &response, (*value - lo) / (hi - lo), response.dragged());
     let at = from + (to - from) * t;
-    let lit = colour::accent();
-    p.add(Shape::line(arc(c, 29.0, from, to), Stroke::new(3.0_f32, colour::well())));
-    if t > 0.002 {
-        p.add(Shape::line(arc(c, 29.0, from, at), Stroke::new(7.0_f32, lit.gamma_multiply(0.12))));
-        p.add(Shape::line(arc(c, 29.0, from, at), Stroke::new(3.0_f32, lit)));
-    }
-    cap(p, c, at, response.hovered() || response.dragged());
     let active = response.hovered() || response.dragged();
-    let (label, tint) = if active { (show(*value), colour::text()) } else { (name.to_owned(), colour::quiet()) };
-    p.text(pos2(c.x, r.bottom() - 6.0), Align2::CENTER_BOTTOM, label, FontId::proportional(13.0), tint);
+    p.add(Shape::line(arc(c, RING, from, to), Stroke::new(THICK, colour::oklch(0.295, 0.026, 275.0))));
+    let on = t > 0.002;
+    if on {
+        p.add(Shape::line(arc(c, RING, from, at), Stroke::new(THICK * 2.2, lit.gamma_multiply(0.1))));
+        p.add(Shape::line(arc(c, RING, from, at), Stroke::new(THICK, lit)));
+    }
+    if (*value - default).abs() > (hi - lo) * 0.004 {
+        let usual = from + (to - from) * (default - lo) / (hi - lo);
+        p.circle_filled(c + vec2(usual.cos(), usual.sin()) * (RING + THICK + 2.0), 1.8, lit);
+    }
+    cap(p, c, at, active, if on { lit } else { colour::quiet() });
+    let below = pos2(c.x, r.bottom() - 6.0);
+    if active {
+        let g = p.layout_no_wrap(show(*value), FontId::proportional(13.0), lit);
+        let words = Align2::CENTER_BOTTOM.anchor_size(below, g.size());
+        p.rect_filled(words.expand2(vec2(6.0, 1.0)), 4.0, lit.gamma_multiply(0.16));
+        p.galley(words.min, g, lit);
+    } else {
+        p.text(below, Align2::CENTER_BOTTOM, name, FontId::proportional(13.0), colour::quiet());
+    }
     (response, settled)
 }
 

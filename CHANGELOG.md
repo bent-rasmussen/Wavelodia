@@ -25,6 +25,8 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **Only voices that play something are shown.** Many songs have more voices than they use. The others keep their numbers.
 - **A/B stands beside the modes,** where the sound is chosen, and **Repeat** beside the play buttons.
 - **Where the parts of a song begin.** Small marks under the time line show where other instruments come in or go out. Click close to one to start there. A recording has none.
+- **Knobs** with a lighter ring, a colour of their own and a dot where the preset has them.
+- **The dialog about the program links to its page on GitHub.** `--help` opens it.
 - **A song list that is easier to read:** an edge at the song that plays, lighter folders, and formats as small badges.
 - **The spectrogram and the stereo image say what they show:** the frequencies stand beside the picture, and M, S, L and R at the stereo image.
 - **Settings,** behind the wheel beside the logo. The first one is *Resume playing on start:* the program then goes on with the song where you left it. It is off until you turn it on.

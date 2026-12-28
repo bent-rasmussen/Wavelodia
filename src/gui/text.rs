@@ -13,6 +13,8 @@ pub const REMEMBER_WHAT: &str = "Log played songs, times and the parts you go ba
 pub const RESUME_WHAT: &str = "When the program opens, continue playback from where you left off. Otherwise, wait until play is pressed.";
 pub const VERSION: &str = "Version";
 pub const RIGHTS: &str = "© 2026 Bent Rasmussen  ·  MIT licence  ·  vibe-coded with Claude";
+pub const HOME: &str = "https://github.com/bent-rasmussen/Wavelodia";
+pub const HOME_WHAT: &str = "Guide, source code and new versions";
 pub const THANKS: &str = "WITH THANKS TO";
 /// Whose work the program builds on, and what it is.
 pub const THANKED: [(&str, &str); 4] = [
@@ -130,7 +132,6 @@ pub const NOT_KEPT: &str = "without songs whose names cannot be written:";
 /// Before what was asked for when the program was started.
 pub const NOT_CALLED: &str = "There is no such song in what is open:";
 pub const NO_OPTION: &str = "Unknown option:";
-pub const USAGE: &str = "wavelodia-gui [FOLDER | PLAYLIST | SONG]…\n\n--song NAME or NUMBER   which of the songs in the list to begin with\n--tune NUMBER   which tune of it\n--no-play   opens it and waits\n--play   goes on with what was played last";
 pub const HISTORY: &str = "What was played";
 pub const HISTORY_HINT: &str = "What was played, day by day";
 pub const NO_HISTORY: &str = "Nothing yet. A song counts when half of it was heard, or four minutes.";

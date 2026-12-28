@@ -16,6 +16,9 @@ pub fn line() -> Color32 { oklch(0.31, 0.025, 275.0) }
 pub fn text() -> Color32 { oklch(0.93, 0.012, 85.0) }
 pub fn quiet() -> Color32 { oklch(0.68, 0.02, 275.0) }
 pub fn accent() -> Color32 { oklch(0.8, 0.145, 72.0) }
+/// Knobs for what makes a sound softer and wider, and for what gives it force.
+pub fn soft() -> Color32 { oklch(0.7, 0.125, 285.0) }
+pub fn force() -> Color32 { oklch(0.7, 0.14, 2.0) }
 /// Where one goes back to in a song.
 pub fn warm() -> Color32 { oklch(0.7, 0.19, 8.0) }
 
