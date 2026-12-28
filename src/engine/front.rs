@@ -100,6 +100,10 @@ pub trait Front: Send {
     fn regs(&mut self) -> Vec<Regs>;
     /// Voices that do not sound may be left out.
     fn notes(&mut self) -> Vec<Option<Note>>;
+    /// How many points of what it plays stand for one of the song's own samples, if it plays those as they are elsewhere.
+    fn finer(&self) -> f64 {
+        1.0
+    }
     /// While this is on, notes need not sound right: they are only passed on the way to somewhere else.
     fn hurry(&mut self, _on: bool) {}
     /// Whether clicks where the loops of samples are joined are to be taken out.

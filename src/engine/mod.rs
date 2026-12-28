@@ -669,6 +669,8 @@ pub struct Analysis {
     pub written: Written,
     /// For `Options::struck`.
     pub struck: Struck,
+    /// The lowest and the highest rate at which its samples begin to play, or that of a recording. Nought if it has none.
+    pub rates: [f32; 2],
 }
 
 /// How much of a song is listened to for that, and in how many parts at the same time.
@@ -718,20 +720,21 @@ pub fn measure(song: &Song, subsong: usize) -> (f64, Analysis) {
             gain = gain.min(0.9 / peak).max(1.0);
         }
     }
-    let (tuned, chairs, written, struck) = if song.recorded() { ([0.0; STRINGS], Chairs::default(), Written::default(), Struck::default()) } else { listen(song, subsong, seconds.min(600.0)) };
+    let notes = if song.recorded() { Analysis::default() } else { listen(song, subsong, seconds.min(600.0)) };
+    let rates = if let Song::Audio(s) = song { [s.rate as f32; 2] } else { notes.rates };
     let edge = match song {
         Song::Audio(s) => crown::edge(&parts, rate).filter(|e| crown::made_by_machine(e[0], s.rate as f32)).unwrap_or_default(),
         _ => [0.0; 2],
     };
-    (seconds, Analysis { gain, level, edge, tone, tuned, chairs, written, struck })
+    (seconds, Analysis { gain, level, edge, tone, rates, ..notes })
 }
 
 /// Goes through the notes of a song: which strings suit it, where its instruments should sit, which notes are
-/// echoes, and who is a drum.
-fn listen(song: &Song, subsong: usize, seconds: f64) -> ([f32; STRINGS], Chairs, Written, Struck) {
+/// echoes, who is a drum, and how fast its samples are played.
+fn listen(song: &Song, subsong: usize, seconds: f64) -> Analysis {
     let mut front = front(song, Mode::Clean, &Quality::Live.grade(48_000).for_notes(), subsong, 0);
     let (mut tuner, mut usher, mut reader) = (strings::Tuner::default(), chairs::Usher::default(), written::Reader::default());
-    let mut counter = struck::Counter::default();
+    let (mut counter, mut rates) = (struck::Counter::default(), None);
     let (mut clocks, sides) = (0, song.sides(subsong));
     front.hurry(true);
     while (clocks as f64) < seconds * front.clock() && front.loops() == 0 {
@@ -742,8 +745,16 @@ fn listen(song: &Song, subsong: usize, seconds: f64) -> ([f32; STRINGS], Chairs,
         usher.hear(&notes, long, sides, &modern::DEPTHS);
         reader.hear(&notes, front.place());
         counter.hear(&notes);
+        // What the sound chip of the Atari plays is made of steps, and those are not samples.
+        for n in notes.iter().flatten().filter(|n| n.gain > 0.0 && !song.atari()) {
+            if let front::Sound::Pcm { speed, now: Some(_), .. } = n.sound {
+                let rate = (speed / front.finer()) as f32;
+                let [low, high] = rates.unwrap_or([rate; 2]);
+                rates = Some([low.min(rate), high.max(rate)]);
+            }
+        }
     }
-    (tuner.tune(), usher.seat(), reader.read(), counter.read())
+    Analysis { tuned: tuner.tune(), chairs: usher.seat(), written: reader.read(), struck: counter.read(), rates: rates.unwrap_or_default(), ..Analysis::default() }
 }
 
 /// Seconds until the song is over or starts again, at most `most` for one that might never. A recording knows.

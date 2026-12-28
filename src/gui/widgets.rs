@@ -232,7 +232,7 @@ pub fn remark(ui: &mut Ui, text: &str, width: f32) {
     ui.painter().text(pos2(r.left() + 42.0, r.center().y), Align2::LEFT_CENTER, text, FontId::proportional(12.0), colour::text());
 }
 
-/// Something to turn on or off in a list, with a line about what it does and how much of three that is.
+/// Something to turn on or off in a list, with a line about what it does and how much of three that is, if that can be said.
 pub fn choice(ui: &mut Ui, text: &str, hint: &str, weight: u8, on: bool, width: f32) -> Response {
     let (r, response) = ui.allocate_exact_size(vec2(width, 42.0), Sense::click());
     let p = ui.painter();
@@ -241,7 +241,9 @@ pub fn choice(ui: &mut Ui, text: &str, hint: &str, weight: u8, on: bool, width: 
     }
     slot(p, pos2(r.left() + 20.0, r.center().y), on);
     let name = p.text(pos2(r.left() + 42.0, r.top() + 14.0), Align2::LEFT_CENTER, text, FontId::proportional(14.0), if on { colour::text() } else { colour::quiet() });
-    steps(p, pos2(name.right() + 10.0, r.top() + 18.0), weight, on);
+    if weight > 0 {
+        steps(p, pos2(name.right() + 10.0, r.top() + 18.0), weight, on);
+    }
     p.text(pos2(r.left() + 42.0, r.top() + 31.0), Align2::LEFT_CENTER, hint, FontId::proportional(12.0), colour::quiet());
     response.on_hover_cursor(CursorIcon::PointingHand)
 }

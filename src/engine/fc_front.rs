@@ -19,6 +19,8 @@ pub struct FcFront<'a> {
     tick: [Voice; 4],
     shelf: Shelf,
     voices: [Playing; 4],
+    /// Notes of each voice that a synthesizer has played.
+    struck: [u32; 4],
     enhanced: bool,
     old: bool,
 }
@@ -33,7 +35,7 @@ impl<'a> FcFront<'a> {
         let mut replayer = Replayer::new(song);
         // Nothing is asked for before the first `advance`; this only fills the space.
         let tick = replayer.tick();
-        Self { replayer: Replayer::new(song), tick, shelf: Shelf::new(&song.memory, song.end, grade, grade.top(mode)), voices: Default::default(), enhanced, old: song.old }
+        Self { replayer: Replayer::new(song), tick, shelf: Shelf::new(&song.memory, song.end, grade, grade.top(mode)), voices: Default::default(), struck: [0; 4], enhanced, old: song.old }
     }
 }
 
@@ -107,6 +109,8 @@ impl Front for FcFront<'_> {
                 Playing::Pcm { first, looped } => {
                     let ear = self.shelf.listen(first);
                     let (now, then, finer) = self.shelf.sample(first, looped);
+                    let own = if start && looped.is_none() { self.shelf.strike(first, speed, 1.0, &mut self.struck[c]) } else { None };
+                    let now = own.unwrap_or(now);
                     (Sound::Pcm { speed: speed * finer, now: start.then_some(now), then, part: 0.0 }, (ear.bright * speed) as f32, (ear.tone * speed) as f32)
                 }
             };

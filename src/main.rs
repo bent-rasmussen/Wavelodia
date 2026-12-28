@@ -53,7 +53,7 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
                              not for recordings
   --full-tails on|off        drums that were cut short to save memory die away, in enhanced, default off;
                              not for recordings
-  --rebuilt-synths on|off    two FM basses from the first sample disk are played by a model of the chip they came from,
+  --rebuilt-synths on|off    a synthesizer plays two FM basses from the first sample disk instead of their samples,
                              in enhanced, default off; not for recordings
   --less-hiss on|off         turns down the hiss that goes round in the loops of sampled strings, choirs and the like,
                              in enhanced, default off; not for recordings

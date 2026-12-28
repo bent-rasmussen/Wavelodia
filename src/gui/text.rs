@@ -74,7 +74,9 @@ pub const GREY_ONES: &str = "The grey ones need separate voices, as in a MOD or 
 pub const FIXED_PLACES: (&str, &str) = ("Fixed places", "Each instrument has its own place in the room");
 pub const CLEAN_LOOPS: (&str, &str) = ("Clean loops", "Takes out clicks where the loops of samples are joined");
 pub const LESS_HISS: (&str, &str) = ("Less hiss", "Turns down the hiss in sampled strings and choirs");
-pub const REBUILT: (&str, &str) = ("Rebuilt synths", "Two FM basses from the first sample disk, made anew");
+pub const REBUILT: (&str, &str) = ("Rebuilt synths", "A synthesizer plays famous sounds instead of their samples");
+/// For all of them at once.
+pub const ALL: (&str, &str) = ("All of them", "Turn all off and then one on, to hear what it does");
 pub const TREBLE: (&str, &str) = ("New treble", "Grows a new top on recordings that lost theirs, as MP3 does");
 pub const RECORDINGS_ONLY: &str = "Only for recordings: WAV, FLAC, MP3 and OGG";
 pub const HEADPHONES: &str = "Headphones";
@@ -162,4 +164,43 @@ pub const NEW_TREBLE: &str = "Treble rebuilt above";
 /// How many enhancements are on.
 pub fn on_of(on: usize, of: usize) -> String {
     format!("{on} of {of} on")
+}
+
+/// How fast the song's own samples are played, or a recording was made, and what becomes of that. `rates` is the lowest
+/// and the highest of them, and nought if there are none.
+pub fn rate(rates: [f32; 2], to: u32) -> String {
+    let khz = |hz: f64, digits: i32| (hz / 1000.0 * 10f64.powi(digits)).round() / 10f64.powi(digits);
+    let out = khz(f64::from(to), 3);
+    let [low, high] = rates.map(f64::from);
+    let to = f64::from(to);
+    if high <= 0.0 || low == to && high == to {
+        return format!("{out} kHz");
+    }
+    // That of a recording is a whole number. A song has many that are not, and there one digit is enough.
+    let from = match [low, high].map(|r| khz(r, 1)) {
+        _ if low == high && low.fract() == 0.0 => format!("{}", khz(low, 3)),
+        [a, b] if a == b => format!("{a:.1}"),
+        [a, b] => format!("{a:.1}–{b:.1}"),
+    };
+    let becomes = if high <= to { "upsampled" } else if low >= to { "downsampled" } else { "resampled" };
+    format!("{from} kHz {becomes} to {out} kHz")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_rate_is_told_by_its_right_name() {
+        for (rates, to, says) in [
+            ([4143.0, 16574.3], 48_000, "4.1–16.6 kHz upsampled to 48 kHz"),
+            ([8287.1, 8287.1], 44_100, "8.3 kHz upsampled to 44.1 kHz"),
+            ([44_100.0; 2], 48_000, "44.1 kHz upsampled to 48 kHz"),
+            ([11_025.0; 2], 48_000, "11.025 kHz upsampled to 48 kHz"),
+            ([96_000.0; 2], 48_000, "96 kHz downsampled to 48 kHz"),
+            ([48_000.0; 2], 48_000, "48 kHz"),
+            ([0.0; 2], 48_000, "48 kHz"),
+            ([22_050.0, 61_000.0], 48_000, "22.1–61.0 kHz resampled to 48 kHz"),
+        ] {
+            assert_eq!(super::rate(rates, to), says);
+        }
+    }
 }

@@ -13,7 +13,7 @@ use super::cycle::FINE;
 use super::dsp::{fft, windowed_sinc};
 use super::front::Stretch;
 use super::hiss;
-use super::rebuilt;
+use super::rebuilt::{self, Synth};
 use super::tail;
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
@@ -79,12 +79,22 @@ pub struct Sample {
     pub looped: Option<Stretch>,
     /// The same without the click where its loop is joined, if there is one.
     pub mended: Option<Arc<Sample>>,
+    /// Who can play notes of its own with it, instead of the sample at another speed.
+    pub synth: Option<Synth>,
 }
 
 impl Sample {
     /// With clean loops or without.
     pub fn choose(self: &Arc<Self>, clean: bool) -> Arc<Self> {
         self.mended.as_ref().filter(|_| clean).unwrap_or(self).clone()
+    }
+
+    /// The note that a synthesizer plays in its place, if one can, at `speed` points of the sample per second. `touch`
+    /// is how strong it is against others with this sound, and `turn` counts those that the voice has played.
+    pub fn strike(&self, speed: f64, touch: f32, turn: &mut u32) -> Option<Stretch> {
+        let note = self.synth.as_ref()?.note(speed, touch, *turn);
+        *turn = turn.wrapping_add(1);
+        Some(note)
     }
 }
 
@@ -209,10 +219,12 @@ pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
         let mut data = s.data.to_vec();
         found.over(&mut data, care.up, x.len(), looped.is_some());
         let data: Arc<[f32]> = data.into();
-        Sample { looped: s.looped.as_ref().map(|l| Stretch { data: data.clone(), ..*l }), first: s.first, data, mended: None }
+        Sample { looped: s.looped.as_ref().map(|l| Stretch { data: data.clone(), ..*l }), first: s.first, data, mended: None, synth: None }
     };
     let s = restored(&new, turn.as_deref(), care);
-    Sample { mended: s.mended.as_ref().map(|m| Arc::new(over(m))), ..over(&s) }
+    // A loop is the composer's own work, and no synthesizer knows of it.
+    let synth = found.synth(x, care.up).filter(|_| looped.is_none());
+    Sample { mended: s.mended.as_ref().map(|m| Arc::new(over(m))), synth, ..over(&s) }
 }
 
 fn restored(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
@@ -225,7 +237,7 @@ fn as_it_is(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
     let Some(l) = looped.filter(|l| !l.is_empty()) else {
         let longer = Some(x).filter(|_| care.top.more().tail).and_then(|x| tail::after(x, care.rate)).map(|(n, tail)| [&x[..n], &tail].concat());
         let x = longer.as_deref().unwrap_or(x);
-        return Sample { data: enhance(x, care).into(), first: x.len() * up, looped: None, mended: None };
+        return Sample { data: enhance(x, care).into(), first: x.len() * up, looped: None, mended: None, synth: None };
     };
     let calm = Some(l).filter(|_| care.top.more().calm).and_then(|l| hiss::listen(l, up)).filter(|h| h.bothers()).map(|h| h.less(x, l));
     let (x, l) = calm.as_ref().map_or((x, l), |(x, l)| (x, l));
@@ -248,7 +260,7 @@ fn as_it_is(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
     }
     y.truncate(start + len);
     let data: Arc<[f32]> = y.into();
-    Sample { looped: Some(Stretch { data: data.clone(), start, len }), first: x.len() * up, data, mended: None }
+    Sample { looped: Some(Stretch { data: data.clone(), start, len }), first: x.len() * up, data, mended: None, synth: None }
 }
 
 /// Restored samples of a song. It takes a while to make them, so they stay with the song and not with

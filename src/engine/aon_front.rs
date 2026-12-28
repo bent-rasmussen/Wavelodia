@@ -33,6 +33,8 @@ pub struct AonFront<'a> {
     clean: bool,
     /// With the wave and where its first part ends.
     voices: Vec<(Playing, usize, usize)>,
+    /// Notes of each voice that a synthesizer has played.
+    struck: Vec<u32>,
     enhanced: bool,
     /// What samples get above their own top, if they are restored.
     top: Top,
@@ -56,6 +58,7 @@ impl<'a> AonFront<'a> {
             restored: HashMap::new(),
             clean: false,
             voices: vec![(Playing::Nothing, 0, 0); song.channels],
+            struck: vec![0; song.channels],
             enhanced: mode == Mode::Enhanced,
             top: grade.top(mode).unwrap_or(Top::Steps),
             even: mode == Mode::Original,
@@ -89,9 +92,10 @@ impl<'a> AonFront<'a> {
     }
 
     /// The parts to play, and how much finer they are.
-    fn pcm(&mut self, wave: usize, end: usize, now: Option<Segment>, then: Option<Segment>) -> (Option<Stretch>, Option<Stretch>, f64) {
+    fn pcm(&mut self, c: usize, speed: f64, wave: usize, end: usize, now: Option<Segment>, then: Option<Segment>) -> (Option<Stretch>, Option<Stretch>, f64) {
         let sample = self.restored(wave, end, then);
-        let now = now.map(|s| Stretch { data: sample.data.clone(), start: s.start * UP, len: s.len * UP });
+        let own = now.filter(|s| s.start == 0 && s.len == end).and_then(|_| sample.strike(speed, 1.0, &mut self.struck[c]));
+        let now = own.or_else(|| now.map(|s| Stretch { data: sample.data.clone(), start: s.start * UP, len: s.len * UP }));
         (now, sample.looped.clone(), UP as f64)
     }
 }
@@ -137,6 +141,10 @@ impl Front for AonFront<'_> {
         }).collect()
     }
 
+    fn finer(&self) -> f64 {
+        UP as f64
+    }
+
     fn clean_loops(&mut self, on: bool) {
         self.clean = on;
     }
@@ -175,7 +183,7 @@ impl Front for AonFront<'_> {
                     (Sound::Cycle { hz, from, to, span }, hz as f32, hz as f32)
                 }
                 Playing::Pcm => {
-                    let (now, then, finer) = self.pcm(wave, end, now, looped);
+                    let (now, then, finer) = self.pcm(c, speed, wave, end, now, looped);
                     let ear = self.ear.get(wave).copied().unwrap_or(Heard { bright: 0.1, tone: 0.0 });
                     (Sound::Pcm { speed: speed * finer, now, then, part: 0.0 }, (ear.bright * speed) as f32, (ear.tone * speed) as f32)
                 }

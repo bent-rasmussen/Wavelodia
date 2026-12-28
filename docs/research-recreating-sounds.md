@@ -168,6 +168,26 @@ Strings, organs and voices: overtones of one pitch, each with its own strength o
 - **No new top.** The two had lost hardly any treble when they were sampled.
 - **It is off until somebody turns it on,** because they are similar and not the same, and by the rule above that is a matter of choice.
 
+### Not the same, but freer
+
+A listener said it best: if the new sound is 99.99 % the same, how should one hear a difference? A copy only takes away the noise. What a synthesizer has over a sample is that **it plays each note anew**. So the settings above are used for that (`Synth` in `src/engine/rebuilt.rs`):
+
+| | A sample at another speed | The synthesizer |
+|---|---|---|
+| An octave lower | Everything takes twice as long, and the top goes down with the pitch | The note goes on about as fast (a quarter of the change), and is bent 2.5 dB more to keep its bite |
+| A softer note | The same, only softer | Darker, by up to 5.4 dB less bend. The loudness is still the composer's |
+| The same note again | The same to the last bit | Four that differ a little, one after the other |
+| The end | Stops where the memory did | The key is let go there, and it dies away in 0.35 s |
+| Tone | One voice | Two more beside it, 6 cents up and 5 down, only above the first overtones, so that the bass stands still |
+
+- **How much it changes the songs:** 1.3 to 2 dB in the three that have such a sound, where the faithful copy changed 0.11-0.17.
+- **Strength is known in ProTracker songs only,** where each sample has a volume of its own to compare with. In these three nearly all bass notes are equally strong, so one hears it in other songs, or not at all.
+- **When it stays a sample:** if it has a loop, if something else comes after it, or if the note begins in the middle. What the composer made of it is kept, and it gets the faithful copy where that is possible.
+- **A note takes about 30 ms to make,** and is kept.
+- *The bite, the width and the time it takes to die away are chosen by measuring.* One listener has heard the trial, in two songs and alone, and wanted it built.
+
+**In other people's songs.** The disk was held against another collection, 27 265 files in many formats, byte for byte (`modland`): 899 have at least one of its sounds. The drums and the strings are used most (HiHat2 in 189 files, PopSnare2 121, Strings2 71), but MonoBass is in 44 and DigDug in 23. Only 126 of these files are in a format that Wavelodia plays. In the TFMX songs with DigDug that were looked at, the composer had shortened it and made a loop, so there it stays a sample.
+
 ## Sources
 
 - **Read:** Wells, *Modal Decompositions of Impulse Responses for Parametric Interaction*, JAES 2021. [PDF](https://eprints.whiterose.ac.uk/id/eprint/176328/)

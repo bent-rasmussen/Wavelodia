@@ -365,6 +365,21 @@ fn echoing() -> Song {
     Song::load(&b).unwrap()
 }
 
+/// How fast the samples of a song are played, whichever way its player keeps them.
+#[test]
+fn the_rates_of_the_samples_are_told() {
+    // One note at period 428, and a tune.
+    let (one, tune) = (super::analyse(&famous(), 0).rates, super::analyse(&echoing(), 0).rates);
+    let hz = |period: f32| super::PAULA_HZ as f32 / period;
+    println!("{one:?} {tune:?}");
+    assert!(one.iter().all(|r| (r / hz(428.0) - 1.0).abs() < 1e-3) && (tune[0] / hz(428.0) - 1.0).abs() < 1e-3 && (tune[1] / hz(285.0) - 1.0).abs() < 1e-3);
+    for name in ["demo.mod", "demo.xm", "demo.s3m", "demo.it", "demo4.aon", "demo4.ml", "mixed.ml", "demo.fc", "demo.tfx", "demo.ahx", "atari.tfx"] {
+        let rates = super::analyse(&song(name), 0).rates;
+        println!("{name}: {rates:?}");
+        assert!(rates == [0.0; 2] || rates[0] > 1000.0 && rates[0] <= rates[1] && rates[1] < 100_000.0, "{name}: {rates:?}");
+    }
+}
+
 /// The parts of Enhanced that can be chosen one by one do what they say, and nothing at all to the other modes.
 #[test]
 fn what_can_be_turned_off_is_for_enhanced_alone() {
@@ -381,7 +396,8 @@ fn what_can_be_turned_off_is_for_enhanced_alone() {
                 assert!(new.len() == plain.len() && (new == plain) == (mode != Mode::Enhanced || s > 0 && i == 1), "{mode:?} {s} {i}");
                 let power = |x: &[[f32; 2]]| x.iter().flatten().map(|v| f64::from(v * v)).sum::<f64>();
                 let louder = 10.0 * (power(&new) / power(&plain)).log10();
-                assert!(louder.abs() < 0.3, "{louder} dB louder {s} {i}");
+                // A synthesizer lets go of a low note sooner than a slow sample ends.
+                assert!(louder.abs() < if s == 6 { 1.0 } else { 0.3 }, "{louder} dB louder {s} {i}");
             }
         }
     }

@@ -72,6 +72,12 @@ impl Better {
         able.try_fold((0, 0), |(on, all), v| Some((on + usize::from(v), all + 1))).unwrap_or_default()
     }
 
+    /// Turns off all that do something to this kind of song, or on if none of them is.
+    pub fn turn_all(&mut self, recorded: bool) {
+        let on = self.count(recorded).0 == 0;
+        (0..PARTS.len()).filter(|&i| Self::idle(i, recorded).is_none()).for_each(|i| self.0[i] = on);
+    }
+
     pub fn write(self) -> String {
         PARTS.iter().zip(self.0).map(|(p, on)| format!("{} = {}\n", p.key, if on { "on" } else { "off" })).collect()
     }
@@ -101,6 +107,20 @@ mod tests {
             assert_eq!(Better::read(text), Better::default());
         }
         assert_eq!((Better::default().count(false), Better::default().count(true)), ((8, 11), (2, 2)));
+    }
+
+    #[test]
+    fn all_are_turned_off_and_on_at_once() {
+        for (recorded, able, others) in [(false, 11, 1), (true, 2, 10)] {
+            let before = Better::default();
+            let mut b = before;
+            for on in [0, able, 0] {
+                b.turn_all(recorded);
+                assert_eq!(b.count(recorded), (on, able));
+                // What does nothing here is not touched.
+                assert_eq!((0..PARTS.len()).filter(|&i| Better::idle(i, recorded).is_some() && b.0[i] == before.0[i]).count(), others);
+            }
+        }
     }
 
     /// A module with one voice, where each note comes again three rows later and softer.

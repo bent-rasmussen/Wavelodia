@@ -222,6 +222,11 @@ impl Song {
         self.samples.iter().filter(|s| s.words > 0).map(|s| (s.start + 2 * usize::from(s.loop_start), 2 * usize::from(s.loop_words)))
     }
 
+    /// Where the same samples lie, and how loud each is, 0 to 1, where the song says nothing else.
+    pub fn volumes(&self) -> impl Iterator<Item = (usize, f32)> {
+        self.samples.iter().filter(|s| s.words > 0).map(|s| (s.start, f32::from(s.volume) / 64.0))
+    }
+
     pub(super) fn note(&self, position: usize, row: usize, voice: usize) -> [u16; 2] {
         let pattern = usize::from(self.order[position]);
         self.patterns.get((pattern * ROWS + row) * 4 + voice).copied().unwrap_or_default()

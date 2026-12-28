@@ -376,7 +376,7 @@ in that moment does not count.
 | Full tails | 0.02 dB | 0.26 dB | 4 % | 1 |
 | Movement | 0.00 dB | 0.05 dB | 0 % | 1 |
 | Clean loops | 0.00 dB | 0.02 dB | 0 % | 1 |
-| Rebuilt synths | 0.00 dB | 0.17 dB, in the three songs that have such a sound | 0 % | 1 |
+| Rebuilt synths | 0.01 dB | 2 dB, in the three songs that have such a sound | 1 % | 1 |
 
 Three steps are for more than 0.5 dB on average, two for more than 0.2.
 New treble is for recordings alone. Three songs were cut off at 11 and at 16 kHz as MP3 does, and measured with 26 bands up to 20 kHz:
@@ -771,6 +771,9 @@ The first seven were found on 26 December 2026, and all of them are to be tried,
 8. **Hiss in looped recordings.** *Built on 27 December 2026.* See "Hiss that goes round" in part 2. *Still open:* breath and other hiss that belongs to a sound repeats itself in a loop as well. It could be replaced by hiss of the same strength that never comes again, so that nothing is lost and nothing repeats.
 9. **A library of known samples.** The user's idea: many songs used the same sample disks (ST-01 and so on), so one that has been cleaned or found in a better version could be put right wherever it is used. Among 3092 samples in 181 ProTracker songs, 7 % are in another song exactly as they are, and 13 % share a piece with one, in 84 of the songs. A checksum alone would miss nearly half, so they have to be known by how they look inside. *Open:* where a better version comes from. Recordings of the old synths belong to somebody, so we could only ship what is free, or what can be calculated. Two FM basses from ST-01 are calculated today, see [what came of it](research-recreating-sounds.md#what-came-of-numbers-2-and-3). The rest is open.
 10. **New treble with a truer colour.** *Tried on 27 December 2026.* The strength was settled: as the tracker had it. How much is tone and how much hiss was already nearly as good as it can be told from a sample; the first measure had exaggerated the error, by counting hiss that nobody hears. But hits were smeared in time, and that is mended. See "In time as well" and "Tone against hiss" in part 2.
+11. **The old top for rebuilt synths.** The user's idea. A sample has treble above its own top that comes from the old player's steps, and a synthesizer has not, so a rebuilt bass sounds a little less open than the song did. It could be given as much treble as the sample had, without the noise. That is truer to how the song sounded then. *Open:* a choice below the switch, or always so. To be heard both ways.
+12. **Better filters for the synths of MusicLine and AHX.** What did the slow computers make them do without? MusicLine shapes each waveform once a tick, about 50 times in a second, and the filter of AHX is a very simple sum. The 8 bits, the few points and the steps in sweeps are gone in Enhanced already. What is left is how the synths are built: a filter that runs all the time instead of being worked out for each tick, for one. *Risk:* the composer wrote for the sound of the simple one, so this needs a switch of its own.
+13. **Many more sounds for the synthesizer,** and not only from FM: see [research-recreating-sounds.md](research-recreating-sounds.md#not-the-same-but-freer).
 
 ### Others
 

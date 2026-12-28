@@ -34,6 +34,8 @@ pub struct TrackerFront {
     cycles: Cycles<Path>,
     ear: HashMap<usize, Heard>,
     hands: Vec<Option<Hand>>,
+    /// Notes of each voice that a synthesizer has played.
+    struck: Vec<u32>,
     top: Option<Top>,
     /// Whether the tracker makes the sound itself.
     original: bool,
@@ -72,7 +74,7 @@ fn make(bank: &dyn Bank, path: Path, top: Option<Top>) -> Sample {
     let len = around.as_ref().map(Vec::len);
     data.extend(around.into_iter().flatten());
     let data: Arc<[f32]> = data.into();
-    Sample { looped: len.map(|len| Stretch { data: data.clone(), start, len }), first: start, data, mended: None }
+    Sample { looped: len.map(|len| Stretch { data: data.clone(), start, len }), first: start, data, mended: None, synth: None }
 }
 
 /// A short loop from the very beginning is a waveform and not a recording.
@@ -102,7 +104,7 @@ impl TrackerFront {
             let (paths, bank) = (bank.paths().into_iter().filter(|p| !is_cycle(*p)), bank.clone());
             ready.prepare(paths.map(|p| (p, top)).collect(), move |(p, top)| make(&*bank, p, top))
         });
-        Self { tracker, bank, ready, cycles: Cycles::new(grade.top_hz, grade.tables_per_octave), ear: HashMap::new(), hands: Vec::new(), top, original: mode == Mode::Original, clean: false, _wanted: wanted }
+        Self { tracker, bank, ready, cycles: Cycles::new(grade.top_hz, grade.tables_per_octave), ear: HashMap::new(), hands: Vec::new(), struck: Vec::new(), top, original: mode == Mode::Original, clean: false, _wanted: wanted }
     }
 
     fn sound(&mut self, i: usize, v: &Voice) -> (Sound, [f64; 2]) {
@@ -127,7 +129,12 @@ impl TrackerFront {
         let sample = self.ready.get((v.path, self.top), || make(&*self.bank, v.path, self.top)).choose(self.clean);
         let up = self.top.map_or(1, |top| care(&*self.bank, v.path.sample, top).up);
         let (then, mut part) = (sample.looped.clone(), 0.0);
+        // From its first point and forwards.
+        let own = if begins && !v.backwards && v.at == 0.0 { sample.strike(v.hz, 1.0, &mut self.struck[i]) } else { None };
         let now = begins.then(|| {
+            if let Some(own) = own {
+                return own;
+            }
             let at = if v.backwards { (v.path.end - 1) as f64 - v.at } else { v.at }.max(0.0) * up as f64;
             // On its way back it is in the loop already.
             let all = then.clone().filter(|_| v.backwards).unwrap_or_else(|| Stretch { data: sample.data.clone(), start: 0, len: sample.first });
@@ -181,6 +188,7 @@ impl Front for TrackerFront {
     fn notes(&mut self) -> Vec<Option<Note>> {
         let voices = self.tracker.voices().to_vec();
         self.hands.resize_with(voices.len(), || None);
+        self.struck.resize(voices.len(), 0);
         let mut notes: Vec<_> = voices.iter().enumerate().map(|(i, v)| {
             let Some(v) = v else {
                 self.hands[i] = None;

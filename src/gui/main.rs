@@ -813,8 +813,8 @@ impl App {
             let kind = l.song.format(self.options.subsong);
             let kind = below.map_or_else(|| kind.to_owned(), |artist| format!("{artist}  ·  {kind}"));
             let kind = match &self.live {
-                Ok(live) if live.state().eased.is_some() => format!("{kind}  ·  {} kHz  ·  {}", f64::from(live.rate) / 1000.0, if self.options.quality == Quality::Best { text::EASED_SHORT } else { text::BUSY_SHORT }),
-                Ok(live) => format!("{kind}  ·  {} kHz", f64::from(live.rate) / 1000.0),
+                Ok(live) if live.state().eased.is_some() => format!("{kind}  ·  {}  ·  {}", text::rate(l.analysis.rates, live.rate), if self.options.quality == Quality::Best { text::EASED_SHORT } else { text::BUSY_SHORT }),
+                Ok(live) => format!("{kind}  ·  {}", text::rate(l.analysis.rates, live.rate)),
                 Err(_) => kind,
             };
             // The bar has its place below this, so that nothing moves when it comes and goes.
@@ -1176,6 +1176,11 @@ impl App {
                     egui::popup::popup_above_or_below_widget(ui, menu, &anchor, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
                         ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
                         let order = better::shown();
+                        let before = self.better;
+                        if widgets::choice(ui, text::ALL.0, text::ALL.1, 0, on > 0, WIDE).clicked() {
+                            self.better.turn_all(recorded);
+                        }
+                        ui.add(egui::Separator::default().spacing(7.0));
                         ui.horizontal_top(|ui| {
                             for column in order.chunks(order.len().div_ceil(2)) {
                                 ui.vertical(|ui| {
@@ -1185,10 +1190,6 @@ impl App {
                                             let r = widgets::choice(ui, part.name, part.hint, part.weight, self.better.0[i] && idle.is_none(), WIDE);
                                             if r.clicked() {
                                                 self.better.0[i] ^= true;
-                                                changed = true;
-                                                if let Some([_, k, ..]) = &mut self.keepers {
-                                                    k.keep(self.better.write());
-                                                }
                                             }
                                             r.on_disabled_hover_text(idle.unwrap_or_default());
                                         });
@@ -1196,6 +1197,12 @@ impl App {
                                 });
                             }
                         });
+                        if before != self.better {
+                            changed = true;
+                            if let Some([_, k, ..]) = &mut self.keepers {
+                                k.keep(self.better.write());
+                            }
+                        }
                         ui.horizontal(|ui| {
                             widgets::meaning(ui, text::WEIGHT, WIDE);
                             if recorded {

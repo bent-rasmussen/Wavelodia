@@ -8,7 +8,7 @@ use super::shelf::{CYCLE, Part, Shelf};
 use super::{Grade, Mode, PAULA_HZ};
 use crate::chips::amiga::{Replay, Segment, Voice};
 use crate::formats::{pt, tfmx};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 /// How many ticks it runs ahead.
@@ -46,6 +46,8 @@ struct Hand {
     restless: u8,
     /// Where in memory the sample it began with lies, which is as good as a number.
     who: u32,
+    /// Notes that a synthesizer has played.
+    struck: u32,
 }
 
 pub struct ChipFront {
@@ -55,6 +57,8 @@ pub struct ChipFront {
     ahead: VecDeque<Tick>,
     shelf: Shelf,
     hands: Vec<Hand>,
+    /// How loud each sample is if the song says nothing else, by where it starts.
+    usual: HashMap<usize, f32>,
     mode: Mode,
     hurry: bool,
 }
@@ -81,7 +85,8 @@ impl ChipFront {
             now: None,
             ahead,
             shelf: Shelf::new(&memory, memory.len(), grade, grade.top(mode)).with_whole(whole),
-            hands: (0..voices).map(|_| Hand { playing: Playing::Nothing, table: cycle::silence(), restless: 0, who: 0 }).collect(),
+            hands: (0..voices).map(|_| Hand { playing: Playing::Nothing, table: cycle::silence(), restless: 0, who: 0, struck: 0 }).collect(),
+            usual: HashMap::new(),
             mode,
             hurry: false,
         }
@@ -100,6 +105,7 @@ impl ChipFront {
         let whole: Vec<_> = song.sounds().map(|(start, len)| Part { start, len }).collect();
         let mut f = Self::new(pt::replay(song.clone()), 4, song.memory.clone(), whole.clone(), mode, grade);
         f.shelf = f.shelf.with_restored(song.restored.clone());
+        f.usual = song.volumes().filter(|v| v.1 > 0.0).collect();
         // Here it is known beforehand what each sample goes on with.
         let loops = song.loops().map(|(start, len)| Part { start, len });
         let all = whole.into_iter().zip(loops).filter_map(|(first, l)| Some((f.shelf.trim(first)?, f.shelf.trim(l)))).collect();
@@ -205,7 +211,11 @@ impl ChipFront {
                     }
                     _ => {
                         let (a, b, finer) = self.shelf.sample(*first, *looped);
-                        (Some(a), b, finer)
+                        let touch = self.usual.get(&first.start).map_or(1.0, |usual| voice.volume / usual);
+                        // On the way to somewhere else one note is as good as the next, and need not be made.
+                        let turn = if self.hurry { &mut 0 } else { &mut hand.struck };
+                        let own = if now && looped.is_none() { self.shelf.strike(*first, speed, touch, turn) } else { None };
+                        (Some(own.unwrap_or(a)), b, finer)
                     }
                 };
                 (Sound::Pcm { speed: speed * finer, now: start.filter(|_| now), then, part: 0.0 }, [ear.bright * speed, ear.tone * speed])

@@ -48,6 +48,8 @@ struct Hand {
     filter_last: f64,
     /// Whether `Loop::Shaped` was playing already.
     shaped: usize,
+    /// Notes that a synthesizer has played.
+    struck: u32,
 }
 
 pub struct MlFront<'a> {
@@ -192,6 +194,7 @@ impl<'a> MlFront<'a> {
             resonance_last: 0.0,
             filter_last: 0.0,
             shaped: 0,
+            struck: 0,
         };
         Self {
             hands: (0..replayer.voices()).map(hand).collect(),
@@ -412,7 +415,9 @@ impl<'a> MlFront<'a> {
                         let mut data = |sample: usize, end: usize| self.restored(sample, end, None).data.clone();
                         // A new instrument without a note gives the old note a loop from another sample.
                         let then = r.map(|r| part(&if r.sample == sample { data(sample, whole.max(r.start + r.len)) } else { data(r.sample, r.start + r.len) }, r));
-                        (now.map(|s| part(&data(sample, whole), s)), then)
+                        let all = now.is_some_and(|s| s.start == 0 && s.len == whole) && then.is_none();
+                        let own = if all { self.restored(sample, whole, None).strike(speed, 1.0, &mut self.hands[i].struck) } else { None };
+                        (own.or_else(|| now.map(|s| part(&self.restored(sample, whole, None).data, s))), then)
                     }
                 };
                 (Sound::Pcm { speed: speed * UP as f64, now, then, part: 0.0 }, (self.ear[sample].bright * speed) as f32, (self.ear[sample].tone * speed) as f32)
@@ -492,6 +497,10 @@ impl Front for MlFront<'_> {
             out.push(Regs { period: v.period, volume: f32::from(v.volume) / 64.0, action, late });
         }
         out
+    }
+
+    fn finer(&self) -> f64 {
+        UP as f64
     }
 
     fn clean_loops(&mut self, on: bool) {

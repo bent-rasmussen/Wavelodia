@@ -138,6 +138,12 @@ impl Shelf {
         (Stretch { data: sample.data.clone(), start, len }, sample.looped.clone(), UP as f64)
     }
 
+    /// The note that a synthesizer plays instead of a recording, if one can; see `restore::Sample::strike`.
+    pub fn strike(&self, all: Part, speed: f64, touch: f32, turn: &mut u32) -> Option<Stretch> {
+        let top = self.top.filter(|_| self.whole(all) == all)?;
+        self.restored.get((all, None, top), || restored_part(&self.memory, all, None, top)).strike(speed, touch, turn)
+    }
+
     pub fn listen(&mut self, p: Part) -> Heard {
         let p = self.whole(p);
         if let Some(&h) = self.ear.get(&p) {
