@@ -1,5 +1,6 @@
 //! The songs to choose from: those in the folders that are open, and maybe in all folders below them, and in lists.
 use crate::favourites::{Favourites, Print};
+use crate::history::{self, History};
 use crate::playlist;
 use crate::scan::What;
 use wavelodia::{HEAD, Song, typed};
@@ -53,6 +54,8 @@ pub struct File {
     pub print: Option<Print>,
     /// What it is made of, if somebody asked and it has been gone through.
     pub sounds: Option<What>,
+    /// The days on which it was played, once for each time.
+    pub days: Vec<i64>,
     /// The tune that a list means.
     pub tune: Option<usize>,
     /// Its name in small letters.
@@ -142,11 +145,32 @@ pub struct Filter {
     pub kinds: [bool; 3],
     /// Between which of `TOPS` the treble of its samples must end.
     pub tops: [usize; 2],
+    /// When it must have been played.
+    pub played: Played,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Played {
+    #[default]
+    Any,
+    Never,
+    /// Today, or so many days before it.
+    Within(i64),
+}
+
+impl Played {
+    fn lets(self, days: &[i64], today: i64) -> bool {
+        match self {
+            Self::Any => true,
+            Self::Never => days.is_empty(),
+            Self::Within(n) => days.last().is_some_and(|d| *d >= today - n),
+        }
+    }
 }
 
 impl Default for Filter {
     fn default() -> Self {
-        Self { open: false, kinds: [false; 3], tops: [0, TOPS.len() - 1] }
+        Self { open: false, kinds: [false; 3], tops: [0, TOPS.len() - 1], played: Played::Any }
     }
 }
 
@@ -395,6 +419,7 @@ pub struct Songs {
     gap: Option<usize>,
     /// All that was looked at.
     seen: Arc<Known>,
+    today: i64,
 }
 
 impl Songs {
@@ -417,7 +442,7 @@ impl Songs {
             seen.iter().filter_map(|(i, s)| {
                 let Entry { root, way, path, tune, place, .. } = &all[*i];
                 let low = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-                Some((*root, File { path: path.clone(), format: s.format?, size: s.size, print: s.print, sounds: None, tune: *tune, low, way: way.clone(), place: *place }))
+                Some((*root, File { path: path.clone(), format: s.format?, size: s.size, print: s.print, sounds: None, days: Vec::new(), tune: *tune, low, way: way.clone(), place: *place }))
             }).collect()
         };
         let first = check(&likely, loved, known, wanted);
@@ -634,12 +659,20 @@ impl Songs {
     /// Whether this kind of song is wanted now.
     fn wants(&self, i: usize, loved: &Favourites) -> bool {
         let f = &self.files[i];
-        (self.only.is_empty() || self.only.contains(&f.format)) && (self.stars == 0 || loved.most(f.print) >= self.stars) && self.filter.lets(f.sounds)
+        (self.only.is_empty() || self.only.contains(&f.format)) && (self.stars == 0 || loved.most(f.print) >= self.stars) && self.filter.played.lets(&f.days, self.today) && self.filter.lets(f.sounds)
     }
 
     /// Whether some of the songs are left out for what they are.
     pub fn filtered(&self) -> bool {
-        self.stars > 0 || !self.only.is_empty() || self.filter.asks()
+        self.stars > 0 || !self.only.is_empty() || self.filter.asks() || self.filter.played != Played::Any
+    }
+
+    /// Which of them were played, and what day it is.
+    pub fn told(&mut self, history: &History) {
+        self.today = history::today();
+        for f in &mut self.files {
+            f.days = f.print.map(|p| history.days(p)).unwrap_or_default();
+        }
     }
 
     /// No more of that.
@@ -650,7 +683,7 @@ impl Songs {
 
     /// Whether something is looked for. Then it is shown wherever it is, in folders that are closed too.
     pub fn seeks(&self) -> bool {
-        !self.find.trim().is_empty() || self.stars > 0 || self.filter.asks()
+        !self.find.trim().is_empty() || self.stars > 0 || self.filter.asks() || self.filter.played != Played::Any
     }
 
     /// Those from here on, one way or the other, that are wanted.
@@ -1007,10 +1040,10 @@ mod tests {
 
     #[test]
     fn what_is_chosen_stays_in_another_folder() {
-        let file = |name: &str, format, sounds| File { path: name.into(), format, size: 1, print: None, sounds, tune: None, low: name.into(), way: Arc::default(), place: 0 };
+        let file = |name: &str, format, sounds| File { path: name.into(), format, size: 1, print: None, sounds, days: Vec::new(), tune: None, low: name.into(), way: Arc::default(), place: 0 };
         let what = |kind, top| Some(What { kind: Some(kind), top });
         let mut old = Songs { files: vec![file("a.mod", "MOD", None)], formats: vec![("MOD", 1), ("ML", 1)], only: vec!["ML"], stars: 3, ..Songs::default() };
-        old.filter = Filter { open: true, kinds: [false, false, true], tops: [8, TOPS.len() - 1] };
+        old.filter = Filter { open: true, kinds: [false, false, true], tops: [8, TOPS.len() - 1], played: Played::Any };
         let sounds = [what(Kind::Both, 7600.0), what(Kind::Both, 7400.0), what(Kind::Samples, 9000.0), None, what(Kind::Synths, 0.0)];
         let mut new = Songs { files: sounds.into_iter().map(|s| file("b.mod", "MOD", s)).collect(), formats: vec![("MOD", 5)], ..Songs::default() };
         new.choose_like(&old);
@@ -1022,6 +1055,15 @@ mod tests {
         assert_eq!(shown(&new), [0]);
         new.filter.kinds = [false; 3];
         assert_eq!(shown(&new), [0, 2]);
+        // What was played, and what never was.
+        (new.filter.kinds, new.filter.tops, new.today) = ([false; 3], Filter::default().tops, 100);
+        (new.files[1].days, new.files[2].days) = (vec![3, 94], vec![100]);
+        let played = [Played::Within(0), Played::Within(6), Played::Within(5), Played::Never].map(|p| {
+            new.filter.played = p;
+            assert!(new.filtered() && new.seeks());
+            shown(&new)
+        });
+        assert_eq!(played, [vec![2], vec![1, 2], vec![2], vec![0, 3, 4]]);
         new.show_all();
         assert!(shown(&new).len() == 5 && new.filter.open && !new.filtered());
         // Songs without samples have no such end, however low one goes, and all songs are let through if none is asked for.

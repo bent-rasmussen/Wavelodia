@@ -3,7 +3,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
+use crate::history::Names;
 use wavelodia::preset;
 
 /// Where they are written down.
@@ -12,8 +13,8 @@ const KEPT: &str = "favourites";
 /// How long a file is, and what is in it, in short.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Print {
-    size: u64,
-    sum: u64,
+    pub size: u64,
+    pub sum: u64,
 }
 
 impl Print {
@@ -79,7 +80,12 @@ pub struct Favourites {
     tunes: HashMap<Print, BTreeMap<usize, u8>>,
     /// Only files as long as one of these have to be read to know.
     sizes: HashMap<u64, usize>,
+    /// Songs that were played.
+    pub played: Arc<Names>,
 }
+
+/// To read this much takes no time worth a thought.
+const SHORT: u64 = 8 << 20;
 
 impl Favourites {
     pub fn load() -> Self {
@@ -132,9 +138,20 @@ impl Favourites {
         self.first(self.look(path, std::fs::metadata(path).ok()?.len())).map(|t| t.0)
     }
 
-    /// What is in this file, if it is as long as one of them.
+    /// What is in this file, if it is as long as one of them or as one that was played.
     pub fn look(&self, path: &Path, size: u64) -> Option<Print> {
-        self.sizes.get(&size).filter(|n| **n > 0).and_then(|_| Print::of(path).ok())
+        if self.sizes.get(&size).is_none_or(|n| *n == 0) {
+            let played = self.played.get(&size)?;
+            let name = path.file_name()?.to_string_lossy().to_lowercase();
+            // No stars hang on this, so the name is good enough.
+            if let Some(p) = played.iter().find(|p| p.0 == name) {
+                return Some(p.1);
+            }
+            if size > SHORT {
+                return None;
+            }
+        }
+        Print::of(path).ok()
     }
 }
 

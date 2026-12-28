@@ -121,6 +121,16 @@ pub fn keep(name: &str, text: &str) -> std::io::Result<()> {
     std::fs::rename(new, path)
 }
 
+/// Puts this after what is there already.
+pub fn add(name: &str, line: &str) -> std::io::Result<()> {
+    let path = file(name)?;
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    // In one piece, for another window may write there too.
+    std::io::Write::write_all(&mut std::fs::OpenOptions::new().create(true).append(true).open(path)?, line.as_bytes())
+}
+
 /// `o` with the sound that the program begins with.
 pub fn first(o: Options) -> Options {
     built_in()[0].sound.on(o)

@@ -300,6 +300,12 @@ pub fn keep(p: &Painter, c: Pos2, size: f32, ink: Color32) {
     p.add(Shape::convex_polygon(vec![at(-0.55, -0.1), at(0.55, -0.1), at(0.0, 0.55)], ink, Stroke::NONE));
 }
 
+/// The time it was, for what is past.
+pub fn past(p: &Painter, c: Pos2, size: f32, ink: Color32) {
+    p.circle_stroke(c, size, Stroke::new(1.3_f32, ink));
+    p.add(Shape::line(vec![c - vec2(0.0, size * 0.62), c, c + vec2(size * 0.45, size * 0.25)], Stroke::new(1.3_f32, ink)));
+}
+
 /// A wheel with teeth, for settings.
 pub fn gear(p: &Painter, c: Pos2, size: f32, ink: Color32) {
     const TEETH: usize = 8;
@@ -450,7 +456,7 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
 }
 
 /// Returns where to go, 0..=1, when let go or clicked.
-pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>) -> Option<f32> {
+pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>, warm: &[f32], hint: &str) -> Option<f32> {
     let (r, response) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click_and_drag());
     let track = Rect::from_center_size(r.center(), vec2(width - 12.0, 5.0));
     let pointed = response.interact_pointer_pos().map(|p| ((p.x - track.left()) / track.width()).clamp(0.0, 1.0));
@@ -461,11 +467,32 @@ pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>) -> Option
     let p = ui.painter();
     let x = track.left() + track.width() * t;
     p.rect_filled(track, 2.5, colour::well());
+    // Under it are the parts one goes back to. Once is little, and many times are not too much.
+    let most = warm.iter().copied().fold(3.0, f32::max);
+    if warm.iter().any(|w| *w > 0.0) {
+        let mut band = Mesh::default();
+        for i in 0..=warm.len() {
+            // Without steps from one part to the next.
+            let [a, b] = [i.checked_sub(1), Some(i)].map(|i| i.and_then(|i| warm.get(i)).copied().unwrap_or(0.0));
+            let ink = colour::warm().gamma_multiply(((a + b) * 0.5 / most).sqrt());
+            let x = track.left() + track.width() * i as f32 / warm.len() as f32;
+            band.colored_vertex(pos2(x, track.bottom() + 3.5), ink);
+            band.colored_vertex(pos2(x, track.bottom() + 6.5), ink);
+            if let Some(n) = (2 * i as u32).checked_sub(2) {
+                band.add_triangle(n, n + 1, n + 2);
+                band.add_triangle(n + 1, n + 2, n + 3);
+            }
+        }
+        p.add(Shape::mesh(band));
+    }
     p.rect_filled(Rect::from_min_max(track.min, pos2(x, track.bottom())), 2.5, colour::accent());
     p.circle_filled(pos2(x, track.center().y), 11.0, colour::accent().gamma_multiply(0.15));
     p.circle_filled(pos2(x, track.center().y), 6.5, colour::text());
     let done = response.drag_stopped() || response.clicked();
-    response.on_hover_cursor(CursorIcon::PointingHand);
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+    if warm.iter().any(|w| *w > 0.0) {
+        response.on_hover_text(hint);
+    }
     if done { held.take().or(pointed) } else { None }
 }
 

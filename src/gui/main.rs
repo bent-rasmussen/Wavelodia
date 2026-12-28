@@ -4,6 +4,7 @@ mod better;
 mod colour;
 mod ears;
 mod favourites;
+mod history;
 mod keeper;
 mod knobs;
 mod last;
@@ -32,12 +33,13 @@ use std::sync::{Arc, Mutex};
 use better::{Better, PARTS};
 use ears::Ears;
 use favourites::{Change, Favourites, Known, Mark, Scribe};
+use history::{Historian, History, Listening};
 use keeper::Keeper;
 use knobs::Knobs;
 use loading::{Loaded, Loading, Outcome};
 use playlist::Entry;
 use logo::Picture;
-use songs::{Line, Reading, Root, Row, Songs, TOPS, Watch};
+use songs::{Line, Played, Reading, Root, Row, Songs, TOPS, Watch};
 use widgets::Sign;
 
 /// Where it is written down what played last, which enhancements are on, for whom the voices are around the head, and how
@@ -130,6 +132,16 @@ struct App {
     /// Space was pressed, which the button shows.
     tapped: bool,
     loved: Favourites,
+    history: History,
+    /// How much was heard of the song that plays.
+    listening: Option<Listening>,
+    historian: Option<Historian>,
+    /// Whether what is played is written down, and whether it is shown now.
+    remembers: bool,
+    past: bool,
+    /// Where one goes back to in the song that plays, and for which song and how much of the history that is.
+    warm: [f32; history::PARTS],
+    warmed: Option<(favourites::Print, usize, usize)>,
     /// Songs whose stars are to change.
     marks: (Sender<Marking>, Receiver<Marking>),
     /// Writes that down.
@@ -224,6 +236,8 @@ struct Choice {
 /// Lines that everything in the window keeps to: text on the left, the outer edge,
 /// and the width of the song list, which the name above it shares.
 const TEXT: f32 = 20.0;
+/// What one can choose of when a song was played, as in `text::PLAYED`.
+const PLAYED: [Played; 4] = [Played::Within(0), Played::Within(6), Played::Within(29), Played::Never];
 /// How far apart the signs above the list are.
 const SIGN: f32 = 24.0;
 const EDGE: f32 = 14.0;
@@ -318,6 +332,8 @@ impl App {
         style(&cc.egui_ctx);
         let live = Live::new().map_err(|e| e.to_string());
         let rate = live.as_ref().map_or(48_000, |l| l.rate);
+        let (history, mut loved) = (History::load(), Favourites::load());
+        loved.played = Arc::new(history.names());
         let mut app = Self {
             live,
             loaded: None,
@@ -338,7 +354,14 @@ impl App {
             jump: None,
             keys: false,
             tapped: false,
-            loved: Favourites::load(),
+            loved,
+            history,
+            listening: None,
+            historian: None,
+            remembers: true,
+            past: false,
+            warm: [0.0; history::PARTS],
+            warmed: None,
             marks: std::sync::mpsc::channel(),
             scribe: None,
             waiting: waiting::Waiting::default(),
@@ -495,13 +518,13 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, list: self.side, resume: self.resume }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, list: self.side, resume: self.resume, remember: self.remembers }
     }
 
     fn turn(&mut self, k: Knobs) {
         self.options = k.on(self.options);
         self.preset = k.place(&self.presets);
-        (self.mode, self.repeat, self.volume, self.finish, self.side, self.resume) = (k.mode, k.repeat, k.volume, k.finish, k.list, k.resume);
+        (self.mode, self.repeat, self.volume, self.finish, self.side, self.resume, self.remembers) = (k.mode, k.repeat, k.volume, k.finish, k.list, k.resume, k.remember);
     }
 
     /// Writes down how the knobs stand, when no hand is on them any more.
@@ -628,6 +651,8 @@ impl App {
                 self.look(songs::with(&kept, &[beside]), false, ctx);
             }
             self.reveal = true;
+            self.leave();
+            self.listening = self.remembers.then(|| Listening::new(&l.path, l.tune, l.seconds));
             self.loaded = Some(l);
             let go = self.go.take();
             let resume = quiet && go.unwrap_or(self.resume);
@@ -719,6 +744,9 @@ impl App {
 
     fn play(&mut self, from: f64) {
         self.passes = 0;
+        if let Some(l) = &mut self.listening {
+            l.jump(from);
+        }
         if let (Ok(l), Some(order)) = (&self.live, self.order(self.chosen())) {
             l.play(order, from);
             self.playing = true;
@@ -742,10 +770,51 @@ impl App {
             return;
         };
         if l.state().finished {
+            // This is another time.
+            self.once_more();
             self.play(0.0);
         } else if self.loaded.is_some() {
             self.playing = !self.playing;
             l.pause(!self.playing);
+        }
+    }
+
+    /// Writes down what was heard of the song that ends now.
+    fn leave(&mut self) {
+        if let Some(l) = self.listening.take().filter(Listening::matters) {
+            let print = self.playing_now().and_then(|i| self.songs.files[i].print);
+            let keep = self.keepers.is_some();
+            self.historian.get_or_insert_with(|| Historian::new(keep)).write(l, print);
+        }
+    }
+
+    fn once_more(&mut self) {
+        let again = self.listening.as_ref().map(Listening::again);
+        self.leave();
+        self.listening = again;
+    }
+
+    /// Notes what is heard, and what has been written down.
+    fn listen_on(&mut self) {
+        if self.playing && self.live.is_ok() {
+            let at = self.place();
+            if self.listening.as_mut().is_some_and(|l| l.hear(at)) {
+                self.once_more();
+                self.listening.iter_mut().for_each(|l| l.jump(at));
+            }
+        }
+        while let Some(p) = self.historian.as_ref().and_then(|h| h.news.try_recv().ok()) {
+            history::name(Arc::make_mut(&mut self.loved.played), &p);
+            self.songs.files.iter_mut().filter(|f| f.path == p.path).for_each(|f| f.print = Some(p.print));
+            self.history.add(p);
+            self.songs.told(&self.history);
+        }
+        // Where one goes back to, now and before.
+        let Some(l) = &self.loaded else { return };
+        let which = self.playing_now().and_then(|i| self.songs.files[i].print).map(|p| (p, l.tune, self.history.plays.len()));
+        if which != self.warmed {
+            self.warm = which.map_or([0.0; history::PARTS], |(p, tune, _)| self.history.warm(p, tune));
+            self.warmed = which;
         }
     }
 
@@ -839,6 +908,7 @@ impl App {
             (self.list, self.reveal) = (0.0, true);
         }
         self.songs = songs;
+        self.songs.told(&self.history);
         // The places in the list are others now.
         (self.scan, self.next) = (None, None);
         if let Some(what) = self.called.take() {
@@ -1218,7 +1288,85 @@ impl App {
             ui.add_space(8.0);
             ui.label(RichText::new(text::RESUME_WHAT).size(13.0).color(colour::quiet()));
             ui.add_space(20.0);
+            if widgets::toggle(ui, text::REMEMBER, self.remembers, WIDTH, 32.0).clicked() {
+                self.remembers ^= true;
+                self.listening = None;
+            }
+            ui.add_space(8.0);
+            ui.label(RichText::new(text::REMEMBER_WHAT).size(13.0).color(colour::quiet()));
+            ui.add_space(20.0);
         });
+    }
+
+    /// What was played, the last first. A click plays it again.
+    fn history(&mut self, ctx: &egui::Context) {
+        const WIDTH: f32 = 520.0;
+        const ROW: f32 = 26.0;
+        if !self.past {
+            return;
+        }
+        /// A day, or one of the plays.
+        enum Entry {
+            Day(i64),
+            Play(usize, String),
+        }
+        let mut wanted = None;
+        let height = (ctx.screen_rect().height() - 220.0).clamp(120.0, 520.0);
+        self.past = !dialog(ctx, "history", WIDTH, |ui| {
+            ui.label(RichText::new(text::HISTORY).size(18.0));
+            ui.add_space(14.0);
+            let plays = &self.history.plays;
+            let (mut rows, mut before) = (Vec::new(), None);
+            for (i, p) in plays.iter().enumerate().rev().filter(|p| p.1.whole) {
+                let (day, time) = history::when(p.begun);
+                if before != Some(day) {
+                    rows.push(Entry::Day(day));
+                    before = Some(day);
+                }
+                rows.push(Entry::Play(i, time));
+            }
+            if rows.is_empty() {
+                ui.label(RichText::new(text::NO_HISTORY).color(colour::quiet()));
+            }
+            ui.visuals_mut().clip_rect_margin = 0.0;
+            egui::ScrollArea::vertical().max_height(height).auto_shrink([false, true]).show_rows(ui, ROW, rows.len(), |ui, range| {
+                for row in &rows[range] {
+                    let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                    let mid = r.center().y;
+                    match row {
+                        Entry::Day(day) => {
+                            ui.painter().text(pos2(r.left() + 4.0, mid + 2.0), Align2::LEFT_CENTER, history::day_text(*day), FontId::proportional(13.0), colour::accent());
+                            ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0_f32, colour::line()));
+                        }
+                        Entry::Play(i, time) => {
+                            let p = &plays[*i];
+                            if response.hovered() {
+                                ui.painter().rect_filled(r, 4.0, colour::oklch(0.26, 0.022, 275.0));
+                            }
+                            ui.painter().text(pos2(r.left() + 4.0, mid), Align2::LEFT_CENTER, time, FontId::monospace(12.0), colour::quiet());
+                            let name = wavelodia::title(&p.path);
+                            let name = if p.tune > 0 { format!("{name}  #{}", p.tune + 1) } else { name };
+                            ui.painter().with_clip_rect(r.with_max_x(r.right() - 12.0)).text(pos2(r.left() + 54.0, mid), Align2::LEFT_CENTER, name, FontId::proportional(14.0), colour::text());
+                            if response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(p.path.display().to_string()).clicked() {
+                                wanted = Some((p.path.clone(), p.tune));
+                            }
+                        }
+                    }
+                }
+            });
+            ui.add_space(18.0);
+        });
+        let Some((path, tune)) = wanted else { return };
+        self.past = false;
+        self.tune = Some(tune);
+        if let Some(i) = self.songs.files.iter().position(|f| f.path == path && f.tune.is_none_or(|t| t == tune)) {
+            self.open_from(vec![i], ctx);
+        } else if path.is_file() {
+            self.take(vec![path], ctx);
+        } else {
+            self.tune = None;
+            self.say(ctx, format!("{} {}", text::LOST, path.display()));
+        }
     }
 
     /// The name of the preset between two arrows, a list of all behind it, and a button to keep what is set now.
@@ -1568,7 +1716,11 @@ impl App {
             const AB: [f32; 2] = [68.0, 46.0];
             let pair = if self.beside.is_some() { AB[0] + 2.0 * (AB[1] + 4.0) } else { AB[0] };
             let width = (ui.available_width() - end - 252.0 - pair - ui.spacing().item_spacing.x).max(80.0);
-            if let Some(t) = widgets::seek(ui, width, (time / seconds) as f32, &mut self.held) {
+            let mut warm = self.warm;
+            if let Some(l) = &self.listening {
+                history::warmth(&mut warm, &l.parts());
+            }
+            if let Some(t) = widgets::seek(ui, width, (time / seconds) as f32, &mut self.held, &warm, text::WARM_HINT) {
                 self.play(f64::from(t) * seconds);
             }
             ui.label(RichText::new(clock(seconds)).monospace().color(colour::quiet()));
@@ -1697,6 +1849,9 @@ impl App {
         }
         if !self.songs.files.is_empty() && sign(ui, 2, text::KEEP, &|p, c, ink| widgets::keep(p, c, 5.0, ink)) && self.asked.is_none() {
             self.ask_list();
+        }
+        if (self.remembers || !self.history.plays.is_empty()) && sign(ui, 3, text::HISTORY_HINT, &|p, c, ink| widgets::past(p, c, 6.0, ink)) {
+            self.past = true;
         }
         let mut wanted = None;
         // What is typed into a field is not for the list, but down leads from the search to what it found.
@@ -1828,6 +1983,10 @@ impl App {
                 for ((name, _), on) in text::KINDS.into_iter().zip(&mut songs.filter.kinds).filter(|k| *k.1) {
                     *on = !widgets::chip(ui, name, true).on_hover_text(text::NOT_THIS).clicked();
                 }
+                let played = PLAYED.iter().position(|p| *p == songs.filter.played);
+                if played.is_some_and(|n| widgets::chip(ui, text::PLAYED[n].1, true).on_hover_text(text::NOT_THIS).clicked()) {
+                    songs.filter.played = Played::Any;
+                }
                 if songs.filter.span() != [None; 2] && widgets::chip(ui, &text::span(songs.filter.span()), true).on_hover_text(text::NOT_THIS).clicked() {
                     songs.filter.tops = songs::Filter::default().tops;
                 }
@@ -1884,6 +2043,17 @@ impl App {
             ui.add_space(4.0);
         }
         let f = &mut songs.filter;
+        ui.horizontal_wrapped(|ui| {
+            let word = ui.painter().layout_no_wrap(text::WHEN.into(), FontId::proportional(12.0), colour::quiet());
+            let (r, _) = ui.allocate_exact_size(vec2(word.size().x + 4.0, 22.0), Sense::hover());
+            ui.painter().galley(r.left_center() + vec2(1.0, -word.size().y * 0.5), word, colour::quiet());
+            for ((name, _, hint), what) in text::PLAYED.into_iter().zip(PLAYED) {
+                if widgets::chip(ui, name, f.played == what).on_hover_text(hint).clicked() {
+                    f.played = if f.played == what { Played::Any } else { what };
+                }
+            }
+        });
+        ui.add_space(4.0);
         ui.horizontal(|ui| {
             for ((name, hint), on) in text::KINDS.into_iter().zip(&mut f.kinds) {
                 *on ^= widgets::chip(ui, name, *on).on_hover_text(hint).clicked();
@@ -1953,7 +2123,7 @@ impl App {
             let path = parts[from..].join(MAIN_SEPARATOR_STR);
             let start = if from > 0 && !path.is_empty() { "…" } else { "" };
             p.layout_no_wrap(if from > 0 && path.is_empty() || from == 0 && (cfg!(windows) || root.is_relative()) { path } else { format!("{start}{MAIN_SEPARATOR_STR}{path}") }, FontId::proportional(12.0), colour::quiet())
-        }).find(|g| g.size().x <= right - 20.0 - SIGN * 2.0 - TEXT);
+        }).find(|g| g.size().x <= right - 20.0 - SIGN * 3.0 - TEXT);
         if let Some(g) = above {
             p.galley(pos2(TEXT, r.top() + 20.0), g, colour::quiet());
         }
@@ -2045,8 +2215,14 @@ impl App {
                 about += &format!("\n{} {}", text::MISSING, root.missing);
             }
             response = response.on_hover_text(about);
-        } else if shown.right() > end {
-            response = response.on_hover_text(name);
+        } else {
+            // What there is no room for, and how often it was played.
+            let days = if let Row::Song(i) = line.row { &self.songs.files[i].days[..] } else { &[] };
+            let played = days.last().map(|d| text::times(days.len(), &history::day_text(*d)));
+            let about: Vec<String> = Some(name).filter(|_| shown.right() > end).into_iter().chain(played).collect();
+            if !about.is_empty() {
+                response = response.on_hover_text(about.join("\n"));
+            }
         }
         if !response.clicked() {
             return None;
@@ -2238,6 +2414,7 @@ impl eframe::App for App {
         }
         self.look_into(ctx);
         self.marked(ctx);
+        self.listen_on();
         // Letters typed into a field are not commands.
         let typing = ctx.wants_keyboard_input();
         let key = |k| !typing && ctx.input(|i| i.key_pressed(k));
@@ -2330,6 +2507,7 @@ impl eframe::App for App {
         }
         self.about(ctx);
         self.settings(ctx);
+        self.history(ctx);
         self.note(ctx);
         self.mend(ctx);
         self.dialogs(ctx, frame);
@@ -2342,6 +2520,8 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.leave();
+        self.historian = None;
         let last = self.last();
         if let (Some([k, ..]), Some(last)) = (&mut self.keepers, last) {
             k.keep_now(last);

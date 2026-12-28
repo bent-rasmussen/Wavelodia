@@ -85,6 +85,11 @@ so it keeps its stars when you move it, rename it or find it in another folder. 
 presets. A song with several tunes shows them below it while it plays. Each can have stars of its own, and the song then begins
 with the one that has the most.
 
+**What was played** is behind the clock above the list: which songs you heard, day by day, and a click plays one again. A song counts
+when half of it was heard, or four minutes, wherever in the song that was. Point at a song in the list to read how often you have
+played it, and use the filter to find those you played today, lately or never. Under the time line a faint glow shows the parts you
+go back to. It is all in `history.txt`, beside your presets, and stays on your computer. You can turn it off in the settings.
+
 **Buffering.** If the computer needs time to get the sound ready, a bar in the display shows how far it is: amber is
 ready, violet is still to come.
 

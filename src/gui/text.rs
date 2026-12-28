@@ -6,6 +6,8 @@ pub const ABOUT: &str = "About Wavelodia";
 pub const ABOUT_WHAT: &str = "Plays Amiga and PC tracker music\nas the original programs did, or takes it further.";
 pub const SETTINGS: &str = "Settings";
 pub const RESUME: &str = "Resume playing on start";
+pub const REMEMBER: &str = "Remember what is played";
+pub const REMEMBER_WHAT: &str = "The program writes down which songs you heard and when, and which parts you go back to. It is all in history.txt, beside your presets, and stays on this computer.";
 pub const RESUME_WHAT: &str = "When the program opens, it goes on with the song where you left it. Otherwise it waits until you press play.";
 pub const VERSION: &str = "Version";
 pub const RIGHTS: &str = "© 2026 Bent Rasmussen  ·  MIT licence  ·  vibe-coded with Claude";
@@ -118,6 +120,30 @@ pub const NOT_KEPT: &str = "without songs whose names cannot be written:";
 pub const NOT_CALLED: &str = "There is no such song in what is open:";
 pub const NO_OPTION: &str = "Unknown option:";
 pub const USAGE: &str = "wavelodia-gui [FOLDER | PLAYLIST | SONG]…\n\n--song NAME or NUMBER   which of the songs in the list to begin with\n--tune NUMBER   which tune of it\n--no-play   opens it and waits\n--play   goes on with what was played last";
+pub const HISTORY: &str = "What was played";
+pub const HISTORY_HINT: &str = "What was played, day by day";
+pub const NO_HISTORY: &str = "Nothing yet. A song counts when half of it was heard, or four minutes.";
+pub const LOST: &str = "This is not there any more:";
+/// Under the time line.
+pub const WARM_HINT: &str = "The glow is where you go back to";
+/// Before the first three of these.
+pub const WHEN: &str = "Played";
+/// What a button says, what it says by itself, and what it does.
+pub const PLAYED: [(&str, &str, &str); 4] = [
+    ("today", "Played today", "Songs that were played today"),
+    ("7 days", "Played in 7 days", "Songs that were played in the last 7 days"),
+    ("30 days", "Played in 30 days", "Songs that were played in the last 30 days"),
+    ("never", "Never played", "Songs that have not been played yet"),
+];
+
+/// How often a song was played.
+pub fn times(n: usize, last: &str) -> String {
+    match n {
+        1 => format!("Played once, on {last}"),
+        n => format!("Played {n} times, the last on {last}"),
+    }
+}
+
 /// Above several folders.
 pub const SEVERAL: &str = "Songs";
 pub const CLOSE_FOLDER: &str = "Close this folder. Nothing on the disk is touched.";
