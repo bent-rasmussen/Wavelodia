@@ -406,6 +406,16 @@ New treble is for recordings alone. Three songs were cut off at 11 and at 16 kHz
 - **It is not a judgement.** A click that is gone hardly moves an average, and still one hears it at once. Five seconds are also short for what happens now and then.
 - **Three of them do nothing in most songs:** no loop clicks, no note stands still, or no drum was cut short. That is as it should be.
 
+### Which of them have something to do
+
+The list also says whether an enhancement does anything in the song that plays (`src/engine/work.rs`). The notes are gone through
+once without making any sound, and each part is asked the same question that it asks itself when it plays: does this note stand still
+long enough, does this loop click, was this drum cut short.
+
+- **Held against what comes out.** 31 test songs and 18 real ones were played with one enhancement at a time and with none, and the two were subtracted. Where the list says that something works, there is a difference. Where it says that there is nothing to do, there was none, or one more than 38 dB below the song, which nobody hears. A test does this with eight songs.
+- **How often.** In 83 % of 124 songs a synthesizer can play at least one sample, and in a third of them at least half of what is heard.
+- **Found on the way:** Varied hits does nothing in AHX, because its notes never begin anew in the way it waits for. That could be better.
+
 ## 6. Playing and export
 
 - **Two sounds at the same time** (A/B, `src/live.rs`). To change the sound, the player makes the new one from the place where the song is, which takes a tenth of a second or more, and one forgets quickly what one just heard. With A/B two workers make one sound each, both as far ahead as usual. Going over only decides which one is heard, with 25 ms in which one turns into the other. *Tested with a sound card of our own: back and forth six times, each sound is what it would have been alone, to the last digit for the one that began the song, and there is no gap. If the computer falls behind, the sound that is not heard is given up first, before anything gets simpler.*
@@ -433,6 +443,10 @@ New treble is for recordings alone. Three songs were cut off at 11 and at 16 kHz
 - **More for the sound card to go on, on Linux.** 171 ms instead of 100 looked good at first, but beside the same load it was no better: one of 6 recordings had a hole of 0.4 s. It answers later when you press a key, and the pictures move less often. *Dropped.*
 - **Measure on a complete system.** The first recordings on Linux had many holes, and none of it was ours. The test system had no `rtkit`, which gives PipeWire's own thread its priority and comes with every ordinary desktop. With the priority in place the holes were gone, in the old version too.
 - **When that is not enough.** Each time the sound comes near to running out, twice as much is worked out ahead from then on, up to 10 seconds. If the song still takes longer than it lasts, Enhanced works at the rate that comes out instead of twice that, and goes back when there is time again: after 15 seconds at the earliest, and twice as long each time that fails. A single stop does not count as being slow. Original and Clean stay as they are, and so do files: they are made in the quality asked for, however busy the computer is.
+
+- **What a song is made of** (`src/engine/sounds.rs`), for the display and the filter. The notes are gone through without making any sound, each tune by itself.
+  - *How high the samples sound* is where 98 % of the sound lies below, when an octave higher counts for twice as much, at the pitch they are played at in this song. Measuring down from the strongest band instead gave 20 kHz for nearly all of 37 songs, for there is always a little hiss. How fast samples are read would be easier to say, but 85 kHz tells a listener nothing.
+  - *How much of a chiptune it is.* The size of the file does not tell: some chiptunes carry long names and many patterns, and many synthesizer songs are tiny and sound like nothing a chip could do. So it is what one hears that counts: how much of the time is filled by waveforms that go round as a tone, whether a synthesizer or a very short sample makes them, with drums and other sounds that are over by themselves counted half. A synthesizer can do more than a chip, so there it takes fast arpeggios too. Of 620 songs 81 were chiptunes, 54 had some of it and the others none; few were near the bounds. *It is a guess about a style, and will be wrong now and then.*
 
 ## 7. Recordings
 

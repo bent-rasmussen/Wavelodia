@@ -18,6 +18,7 @@ mod songs;
 #[cfg(windows)]
 mod taskbar;
 mod text;
+mod trail;
 mod waiting;
 mod widgets;
 
@@ -34,6 +35,7 @@ use better::{Better, Does, PARTS};
 use ears::Ears;
 use favourites::{Change, Favourites, Known, Mark, Scribe};
 use history::{Historian, History, Listening};
+use trail::{Stop, Trail};
 use keeper::Keeper;
 use knobs::Knobs;
 use loading::{Loaded, Loading, Outcome, Working};
@@ -72,6 +74,12 @@ enum Act {
     Tune(usize),
     /// A song is a favourite, or this tune of it, or no longer.
     Star(usize, Option<usize>),
+}
+
+/// What a song is called, and which tune of it.
+fn named(s: &Stop) -> String {
+    let name = wavelodia::title(&s.path);
+    if s.tune > 0 { format!("{name}  #{}", s.tune + 1) } else { name }
 }
 
 /// Dialogs run beside the window. On some desktops it is taken for dead if it stops for one.
@@ -141,6 +149,9 @@ struct App {
     /// Whether what is played is written down, and whether it is shown now.
     remembers: bool,
     past: bool,
+    /// The songs that were heard before this one, and whether they are shown because the button was held.
+    trail: Trail,
+    long: bool,
     /// Where one goes back to in the song that plays, and for which song and how much of the history that is.
     warm: [f32; history::PARTS],
     warmed: Option<(favourites::Print, usize, usize)>,
@@ -208,7 +219,7 @@ struct App {
     /// Writes a picture of itself here and closes; for testing.
     shot: Option<(PathBuf, f64)>,
     /// Clicks to make by itself, one a second; for testing.
-    clicks: Vec<egui::Pos2>,
+    clicks: Vec<(egui::Pos2, f32)>,
     beat: u32,
     /// Typed just before the last click; for testing.
     typed: Option<String>,
@@ -358,6 +369,8 @@ impl App {
             keys: false,
             tapped: false,
             loved,
+            trail: Trail::new(history.plays.iter().map(|p| Stop { path: p.path.clone(), tune: p.tune })),
+            long: false,
             history,
             listening: None,
             historian: None,
@@ -417,7 +430,7 @@ impl App {
             side: SIDE,
         };
         // To try the window without hands: --shot FILE saves a picture of it (PPM) and tells how long it stood still,
-        // --click X,Y, --type TEXT and --press KEY do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
+        // --click X,Y (or X,Y,SECONDS to hold it), --type TEXT and --press KEY do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
         // --wait SECONDS, after --shot and --click, is how long to wait before the picture. --last, after --shot, opens
         // what was played last and remembers what is played now, as without all these. --keep FILE saves the songs that
         // are shown as a playlist before the picture.
@@ -433,8 +446,8 @@ impl App {
                 app.recall(&cc.egui_ctx);
             } else if a == "--click" {
                 let at: Vec<f32> = args.next().and_then(|s| s.into_string().ok()).unwrap_or_default().split(',').filter_map(|v| v.parse().ok()).collect();
-                if let [x, y] = at[..] {
-                    app.clicks.push(pos2(x, y));
+                if let [x, y, ref long @ ..] = at[..] {
+                    app.clicks.push((pos2(x, y), long.first().copied().unwrap_or(0.0)));
                 }
             } else if a == "--export" {
                 if let Some(l) = app.loading.take() {
@@ -654,6 +667,9 @@ impl App {
                 self.look(songs::with(&kept, &[beside]), false, ctx);
             }
             self.reveal = true;
+            if let Some(last) = self.stop() {
+                self.trail.leave(last, self.heard(), &Stop { path: l.path.clone(), tune: l.tune });
+            }
             self.leave();
             self.listening = self.remembers.then(|| Listening::new(&l.path, l.tune, l.seconds));
             let news = ctx.clone();
@@ -781,6 +797,38 @@ impl App {
         } else if self.loaded.is_some() {
             self.playing = !self.playing;
             l.pause(!self.playing);
+        }
+    }
+
+    /// What plays now, for the way back.
+    fn stop(&self) -> Option<Stop> {
+        self.loaded.as_ref().map(|l| Stop { path: l.path.clone(), tune: l.tune })
+    }
+
+    /// Whether it has been heard long enough to come back to it. Where nothing is written down, nobody counts.
+    fn heard(&self) -> bool {
+        self.listening.as_ref().is_none_or(Listening::noticed)
+    }
+
+    /// To the song that was heard before this one.
+    fn go_back(&mut self, ctx: &egui::Context) {
+        let (now, heard) = (self.stop(), self.heard());
+        if let Some(to) = self.trail.back(now.as_ref(), heard) {
+            self.revisit(to, ctx);
+        }
+    }
+
+    /// Plays something again, wherever it is.
+    fn revisit(&mut self, s: Stop, ctx: &egui::Context) {
+        self.tune = Some(s.tune);
+        if let Some(i) = self.songs.files.iter().position(|f| f.path == s.path && f.tune.is_none_or(|t| t == s.tune)) {
+            self.open_from(vec![i], ctx);
+        } else if s.path.is_file() {
+            self.take(vec![s.path], ctx);
+        } else {
+            self.tune = None;
+            self.trail.forget(&s);
+            self.say(ctx, format!("{} {}", text::LOST, s.path.display()));
         }
     }
 
@@ -1349,11 +1397,11 @@ impl App {
                                 ui.painter().rect_filled(r, 4.0, colour::oklch(0.26, 0.022, 275.0));
                             }
                             ui.painter().text(pos2(r.left() + 4.0, mid), Align2::LEFT_CENTER, time, FontId::monospace(12.0), colour::quiet());
-                            let name = wavelodia::title(&p.path);
-                            let name = if p.tune > 0 { format!("{name}  #{}", p.tune + 1) } else { name };
+                            let s = Stop { path: p.path.clone(), tune: p.tune };
+                            let name = named(&s);
                             ui.painter().with_clip_rect(r.with_max_x(r.right() - 12.0)).text(pos2(r.left() + 54.0, mid), Align2::LEFT_CENTER, name, FontId::proportional(14.0), colour::text());
                             if response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(p.path.display().to_string()).clicked() {
-                                wanted = Some((p.path.clone(), p.tune));
+                                wanted = Some(s);
                             }
                         }
                     }
@@ -1361,16 +1409,59 @@ impl App {
             });
             ui.add_space(18.0);
         });
-        let Some((path, tune)) = wanted else { return };
-        self.past = false;
-        self.tune = Some(tune);
-        if let Some(i) = self.songs.files.iter().position(|f| f.path == path && f.tune.is_none_or(|t| t == tune)) {
-            self.open_from(vec![i], ctx);
-        } else if path.is_file() {
-            self.take(vec![path], ctx);
-        } else {
-            self.tune = None;
-            self.say(ctx, format!("{} {}", text::LOST, path.display()));
+        if let Some(s) = wanted {
+            self.past = false;
+            self.revisit(s, ctx);
+        }
+    }
+
+    /// The small button that goes back to what was heard before, with the last ones behind it. It ends here.
+    fn before(&mut self, ui: &mut Ui, right: f32) {
+        const SIZE: f32 = 28.0;
+        const HOLD: f64 = 0.4;
+        let ctx = ui.ctx().clone();
+        let now = self.stop();
+        let before = self.trail.before(now.as_ref()).map(|s| format!("{}: {}\n", text::BEFORE, named(s)));
+        let latest = self.trail.latest(now.as_ref(), 10);
+        let r = Rect::from_center_size(pos2(right - SIZE / 2.0, ui.max_rect().center().y), vec2(SIZE, SIZE));
+        let mut place = ui.new_child(egui::UiBuilder::new().max_rect(r));
+        let mut button = widgets::round(&mut place, Sign::Return, SIZE, before.is_some(), false);
+        let menu = ui.make_persistent_id("before");
+        let shown = ui.memory(|m| m.is_popup_open(menu));
+        if !shown && !latest.is_empty() {
+            button = button.on_hover_text(before.unwrap_or_default() + text::BEFORE_MORE);
+        }
+        // It opens while the button is down, and letting go of it is no click then.
+        let long = ui.input(|i| i.pointer.press_start_time().is_some_and(|t| i.time - t >= HOLD));
+        let held = button.is_pointer_button_down_on() && long && !self.long;
+        if !latest.is_empty() && (held || button.secondary_clicked()) {
+            ui.memory_mut(|m| m.open_popup(menu));
+            self.long = held;
+        } else if button.clicked() && !std::mem::take(&mut self.long) {
+            ui.memory_mut(|m| m.close_popup());
+            self.go_back(&ctx);
+        }
+        self.long &= ui.input(|i| i.pointer.any_down());
+        let (mut wanted, mut all) = (None, false);
+        egui::popup::popup_above_or_below_widget(ui, menu, &button, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+            ui.set_width(300.0);
+            ui.label(RichText::new(text::LATEST).size(11.0).color(colour::quiet()));
+            for s in latest {
+                let line = ui.add_sized([ui.available_width(), 22.0], egui::SelectableLabel::new(false, "")).on_hover_text(s.path.display().to_string());
+                let inside = line.rect.shrink2(vec2(4.0, 0.0));
+                ui.painter().with_clip_rect(inside).text(inside.left_center(), Align2::LEFT_CENTER, named(&s), FontId::proportional(14.0), colour::text());
+                if line.clicked() {
+                    wanted = Some(s);
+                }
+            }
+            if !self.history.plays.is_empty() {
+                ui.separator();
+                all = ui.selectable_label(false, text::ALL_PLAYED).clicked();
+            }
+        });
+        self.past |= all;
+        if let Some(s) = wanted {
+            self.revisit(s, &ctx);
         }
     }
 
@@ -1703,11 +1794,13 @@ impl App {
             const APART: f32 = 12.0;
             let all = SIZES.iter().sum::<f32>() + APART * 2.0;
             let (side, area) = (self.left - EDGE, ui.max_rect());
-            let width = if side > 0.0 { (side - LIST * 2.0).max(all + 4.0) } else { all + 40.0 };
+            const BEFORE: f32 = 28.0;
+            let width = (side - LIST * 2.0).max(all + 2.0 * (BEFORE + APART * 2.0));
             let plate = Rect::from_min_size(pos2(LIST, area.top()), vec2(width, area.height()));
             widgets::raised(ui.painter(), plate);
             let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(plate.center(), vec2(all, SIZES[1]))).layout(egui::Layout::left_to_right(egui::Align::Center)));
             inside.spacing_mut().item_spacing.x = APART;
+            self.before(ui, plate.center().x - all / 2.0 - APART);
             let tapped = std::mem::take(&mut self.tapped);
             let signs = [(Sign::Back, back), (sign, self.loaded.is_some()), (Sign::Forward, on)];
             let [back, play, on] = std::array::from_fn(|i| widgets::round(&mut inside, signs[i].0, SIZES[i], signs[i].1, i == 1 && tapped).clicked());
@@ -2408,7 +2501,7 @@ fn style(ctx: &egui::Context) {
 impl eframe::App for App {
     fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
         let t = raw.time.unwrap_or_default() - 2.0;
-        let Some(at) = self.clicks.first().copied() else {
+        let Some((at, long)) = self.clicks.first().copied() else {
             if !self.presses.is_empty() && t > f64::from(self.beat) * 0.3 {
                 let key = self.presses.remove(0);
                 raw.events.extend([true, false].map(|pressed| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE }));
@@ -2430,7 +2523,8 @@ impl eframe::App for App {
             if beat % 3 == 0 && self.clicks.len() == 1 {
                 raw.events.extend(self.typed.take().map(egui::Event::Text));
             }
-            self.beat += 1;
+            // While it is held, the beats go by.
+            self.beat += if beat % 3 == 1 { 1 + 3 * (long / 0.9).ceil() as u32 } else { 1 };
             if beat % 3 == 2 {
                 self.clicks.remove(0);
             }
@@ -2465,6 +2559,9 @@ impl eframe::App for App {
         if key(Key::Space) {
             self.toggle();
             self.tapped = true;
+        }
+        if key(Key::Backspace) {
+            self.go_back(ctx);
         }
         if ctx.input(|i| i.key_pressed(Key::F5)) {
             self.refresh(ctx);

@@ -66,7 +66,8 @@ so most other players can read it, and Wavelodia reads theirs. Which folders the
 written in lines that other players pass over. Songs below the folder of the playlist are found again when you move all of it.
 
 **Find** above a long list searches it, and **Filter** opens a panel to show only some songs: those with stars, formats, or what they
-are made of. Closed, it shows only the filters that are on; click one to take it off. The list's right edge can be dragged. Files
+are made of. Closed, it shows only the filters that are on; click one to take it off. Of a song with several tunes each is looked at by
+itself, and only those that fit are shown below it and played. The list's right edge can be dragged. Files
 that come or go while the program is open come and go in the list too; F5 or the round arrow looks again at once. Next time the
 program opens the same folders and song again, and waits until you press Play. In the settings, behind the wheel beside the logo,
 you can let it go on by itself from where you left it.
@@ -76,7 +77,9 @@ the composer wrote "composed by" among the names of the samples. If it is not cl
 
 **What it is made of** stands in the last line of the display: samples and how high their treble goes, synths, or both. Point at it
 to read how fast the samples are read and what becomes of them. The filter panel finds songs by the same: by synths and samples,
-and by where the treble ends. The first time it has to go through the songs, which it does in the background, and then it remembers them.
+and by where the treble ends. *Chip* tells chiptunes from the rest by how they sound, whether they are made of synths or of the
+shortest samples; if you want them gone, choose *none*. *Size* finds the very small and the very large files, and *For Rebuilt synths*
+the songs where a synthesizer can play at least half of what you hear. The first time it has to go through the songs, which it does in the background, and then it remembers them.
 
 **Stars.** Click the star beside a song, or press F, and it is a favourite. The keys + and - give it more stars or fewer, up to
 five; with none left it is a favourite no longer. They are for the song that you have gone to with the arrow keys, or else for the
@@ -84,6 +87,10 @@ one that plays. The filter panel can show only songs with so many stars or more.
 so it keeps its stars when you move it, rename it or find it in another folder. They are kept in `favourites.txt`, beside your
 presets. A song with several tunes shows them below it while it plays. Each can have stars of its own, and the song then begins
 with the one that has the most.
+
+**Back to what you heard before.** The small arrow left of the play buttons goes back to the last song you listened to, wherever it is,
+and from there to the one before it. The button beside it goes to the song above in the list. Hold the small arrow or right-click it
+to choose among the last ones.
 
 **What was played** is behind the clock above the list: which songs you heard, day by day, and a click plays one again. A song counts
 when half of it was heard, or four minutes, wherever in the song that was. Point at a song in the list to read how often you have
@@ -122,7 +129,8 @@ voice has its waveform and its level.
 **Enhancements** opens a list of what Enhanced does besides the knobs. Turn off what you do not care for: *Fixed places*, for one,
 moves the instruments a little from where the composer had them.
 
-The small steps beside each name tell how much it usually changes the sound, as measured in 41 songs.
+The small steps beside each name tell how much it usually changes the sound, as measured in 41 songs. Under it stands whether it has
+anything to do in the song that plays, and in how many of its samples. The button counts them.
 
 <img src="docs/enhancements.png" width="820" alt="The list of enhancements, each with a switch and with steps for how much it changes">
 
@@ -146,6 +154,7 @@ fades out.
 | Left, right | 5 seconds back or forward |
 | Up, down, Page Up, Page Down, Home, End | Move in the song list. Down also leads there from the search |
 | Enter | Play the song you moved to, or open and close the folder. Left and right do that too on a folder |
+| Backspace | Back to the song you heard before |
 | 1, 2, 3 | Original, Clean, Enhanced |
 | B | Begin to compare two sounds, and then go from one to the other |
 | F | Favourite, or no longer one |

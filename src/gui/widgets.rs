@@ -415,6 +415,8 @@ pub enum Sign {
     Pause,
     Back,
     Forward,
+    /// To what was heard before.
+    Return,
 }
 
 /// How far down a button is a while after it was pressed: all the way for so long that a quick click is seen too, and
@@ -455,6 +457,15 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
             let turn = if matches!(sign, Sign::Back) { -1.0 } else { 1.0 };
             p.add(triangle(c.x - s * 0.15 * turn, turn));
             p.rect_filled(bar(c.x + s * 1.05 * turn, s * 0.4), 1.0, tint);
+        }
+        Sign::Return => {
+            // Around a bend and back to the left.
+            let (s, line) = (s * 1.25, Stroke::new(size * 0.055, tint));
+            let bend = c + vec2(s * 0.45, s * 0.15);
+            let around = (0..=12).map(|i| TAU * (i as f32 / 24.0 - 0.25)).map(|a| bend + vec2(a.cos(), a.sin()) * s * 0.75);
+            let tip = pos2(c.x - s * 1.1, bend.y - s * 0.75);
+            p.add(Shape::line([tip].into_iter().chain(around).chain([pos2(c.x - s * 0.5, bend.y + s * 0.75)]).collect(), line));
+            p.add(Shape::line(vec![tip + vec2(s * 0.6, -s * 0.6), tip, tip + vec2(s * 0.6, s * 0.6)], line));
         }
     }
     if active { response.on_hover_cursor(CursorIcon::PointingHand) } else { response }

@@ -125,6 +125,10 @@ pub const USAGE: &str = "wavelodia-gui [FOLDER | PLAYLIST | SONG]…\n\n--song N
 pub const HISTORY: &str = "What was played";
 pub const HISTORY_HINT: &str = "What was played, day by day";
 pub const NO_HISTORY: &str = "Nothing yet. A song counts when half of it was heard, or four minutes.";
+pub const BEFORE: &str = "Back to the song you heard before";
+pub const BEFORE_MORE: &str = "Hold it or right-click for the last ones";
+pub const LATEST: &str = "Heard before";
+pub const ALL_PLAYED: &str = "Day by day…";
 pub const LOST: &str = "This is not there any more:";
 /// Under the time line.
 pub const WARM_HINT: &str = "The glow is where you go back to";

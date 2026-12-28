@@ -13,6 +13,8 @@ pub const PARTS: usize = 100;
 const ENOUGH: f64 = 240.0;
 /// Less than this is no more than passing by, and is not written down at all.
 const LEAST: f64 = 10.0;
+/// Whoever stayed so long may want to come back to it.
+const NOTICED: f64 = 2.0;
 /// A jump further than this goes to something. The arrow keys only go 5 seconds.
 const LEAP: f64 = 6.0;
 /// Who stays so long where he jumped to meant this place, and it goes on for so long.
@@ -71,6 +73,8 @@ pub struct Listening {
     /// Seconds in each part.
     heard: Vec<f64>,
     sought: Vec<u8>,
+    /// Whether it was played before this, right through.
+    again: bool,
     /// Where somebody jumped to, and how much of that has been taken as meant.
     landing: Option<(f64, usize)>,
 }
@@ -78,12 +82,12 @@ pub struct Listening {
 impl Listening {
     pub fn new(path: &Path, tune: usize, seconds: f64) -> Self {
         let begun = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-        Self { begun, path: path.into(), tune, seconds: seconds.max(0.1), at: None, heard: vec![0.0; PARTS], sought: vec![0; PARTS], landing: None }
+        Self { begun, path: path.into(), tune, seconds: seconds.max(0.1), at: None, heard: vec![0.0; PARTS], sought: vec![0; PARTS], again: false, landing: None }
     }
 
     /// The same song once more.
     pub fn again(&self) -> Self {
-        Self::new(&self.path, self.tune, self.seconds)
+        Self { again: true, ..Self::new(&self.path, self.tune, self.seconds) }
     }
 
     fn part(&self, at: f64) -> usize {
@@ -123,6 +127,11 @@ impl Listening {
 
     pub fn whole(&self) -> bool {
         self.different() >= (self.seconds / 2.0).min(ENOUGH)
+    }
+
+    /// Whether it was more than a click on the wrong song.
+    pub fn noticed(&self) -> bool {
+        self.again || self.heard.iter().sum::<f64>() >= NOTICED
     }
 
     /// Whether it is worth writing down.
@@ -364,7 +373,7 @@ mod tests {
     fn enough_is_half_of_it_or_four_minutes_heard() {
         let mut l = song(200.0);
         run(&mut l, 0.0, 9.0);
-        assert!(!l.matters());
+        assert!(!l.matters() && l.noticed() && l.again().noticed() && !song(200.0).noticed());
         run(&mut l, 9.0, 60.0);
         assert!(l.matters() && !l.whole());
         // The same once more is nothing new.
