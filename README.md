@@ -14,8 +14,8 @@ without the limits of the machine, or takes them further.
   it can be adjusted or turned off while you listen.
 
 > [!NOTE]
-> Several of the effects in Enhanced are experimental. They are tuned by measurement, few ears have judged them, and they may
-> sound different in later versions. You can turn them down or off one by one, and Original and Clean leave them all out.
+> Several of the effects in Enhanced are experimental. They are tuned by measurement, and they may sound different
+> in later versions. You can turn them down or off one by one, and Original and Clean leave them all out.
 
 Runs on Windows and Linux. Everything is calculated on your own machine; nothing is sent anywhere.
 
@@ -102,7 +102,8 @@ ready, violet is still to come.
 
 **Look.** At the top is the spectrogram, with treble above and bass below, then the spectrum of this moment and the stereo image.
 The dot under that one is to the right when left and right agree, and turns red when they work against each other. Below, each
-voice has its waveform and its level.
+voice has its waveform and its level; voices that a song never uses are left out. The marks under the time line show where other instruments
+come in or go out, and a click close to one starts there. The meter at the end of that line is for the whole sound, left and right.
 
 **Choose a mode**, in the middle of the song if you like. All three are equally loud, so it is easy to compare them.
 
@@ -138,10 +139,19 @@ anything to do in the song that plays, and in how many of its samples. The butto
 enhancement, the preset or the mode. Then go back and forth with the two buttons or the B key. Both sounds are made at the same
 time, so there is no break between them. The cross ends it, and the sound you hear stays.
 
+**S and M** beside the name of a voice let you hear it alone, or leave it out. Choose as many as you like; with Ctrl it is only that
+one. A file you export has just the voices you hear.
+
 **The other switches.** *Headphones* places the voices around your head. On Windows it turns itself on when the sound comes out of
 headphones, and off again when it does not; if you choose otherwise, your choice is kept for each of the two. *Best live* calculates
 more finely while you listen, and asks more of the computer. The two arrows beside the play buttons repeat the song: one that goes
 round then goes on for ever; otherwise it fades out.
+
+**Enhanced asks more of the processor.** Original and Clean ask for very little. Enhanced takes several times as much, and more the
+more voices a song has. *Best live* takes several times as much again; with many voices that can be more than one core of the processor.
+*A/B* makes two sounds at once and takes about twice as much. *Rebuilt synths* works most before a song begins and right after a change,
+so there can be a short wait. If the computer cannot keep up, the program goes over to a simpler quality by itself and says so in the
+display. On a slow computer, leave *Best live* off, or listen in Clean. Export is not in a hurry, and always has the quality you chose.
 
 **Export** saves what you hear as FLAC or WAV with 24 bits, for speakers or for headphones. *Best* is right for nearly everything.
 *Maximum* takes about twice as long. 96 kHz sounds the same, and is meant for further work in a studio.

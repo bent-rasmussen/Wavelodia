@@ -14,7 +14,7 @@ const SHORT: f64 = 2.5;
 const APART: f64 = 5.0;
 const SHARE: f64 = 24.0;
 /// How different two positions are, 0..=1, before it counts.
-const OTHER: f64 = 0.4;
+const OTHER: f64 = 0.33;
 
 /// Seconds where a part begins, the beginning of the song left out. The rest is 0.
 #[derive(Debug, Clone, Copy, PartialEq)]

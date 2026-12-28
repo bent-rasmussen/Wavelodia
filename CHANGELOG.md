@@ -2,50 +2,61 @@
 
 What GitHub shows for a release is the part below its number here. Keep each point on one line, for GitHub keeps the line breaks.
 
-## Next
+## 0.7.0
 
+The window has a new look, with solo, mute and A/B. New enhancements can play samples on a synthesizer, and take the hiss out of strings. The song list has filters, stars, playlists and several folders.
+
+### Download
+
+- **Windows:** take the `.zip`, unpack it and start `wavelodia-gui.exe`. The programs are not signed, so Windows may ask whether you trust them.
+- **Linux:** take the `.tar.gz`, unpack it and start `./wavelodia-gui`, or run `./install.sh` to put it among your programs. It needs Debian 12, Ubuntu 22.04, Fedora 35 or later.
+
+### The sound
+
+- **Rebuilt synths, a new enhancement with its own switch.** Every sample with a clear tone can be played by a synthesizer instead: basses, leads, bells, strings and more. It is taken apart into its overtones, and each note is put together anew. A low note is no longer slow and dull, a soft one is darker than a strong one, no two in a row are quite the same, and those without a loop die away instead of stopping. Drums, noise and speech stay samples. Two FM basses from the first sample disk, *DigDug* and *MonoBass*, are made from the numbers of a synthesizer and have no noise at all. It changes many songs clearly, so it is off until you turn it on.
 - **Less hiss, a new enhancement with its own switch.** Many strings and choirs were sampled with hiss in them, and a loop repeats it for as long as the note lasts. Enhanced can now turn down the hiss between the tones. It is off until you turn it on. Drums, cymbals and wind are left alone, and so is treble that is mostly hiss.
 - **Full tails, a new enhancement with its own switch.** Many drums were cut off to save memory. Enhanced can let them go on dying away. The difference is small in most songs, and it is off until you turn it on.
-- **Rebuilt synths, a new enhancement with its own switch.** Every sample with a clear tone can be played by a synthesizer instead: basses, leads, bells, strings and more. It is taken apart into its overtones, and each note is put together anew. A low note is no longer slow and dull, a soft one is darker than a strong one, no two in a row are quite the same, and those without a loop die away instead of stopping. Drums, noise and speech stay samples. Two FM basses from the first sample disk, *DigDug* and *MonoBass*, are made from the numbers of a synthesizer and have no noise at all. It changes many songs clearly, so it is off until you turn it on.
-- **A/B: compare two sounds without a break.** Press A/B, change what you like, and go back and forth between A and B, with the mouse or with the B key. Each side has its own mode, preset, knobs and enhancements. Both are calculated at the same time, so the song goes on without a wait. It takes about twice the computing power, and only while it is on.
-- **The list of enhancements has two columns,** and three small steps beside each name tell how much it usually changes the sound. A switch at the top turns all of them off or on, which makes it easy to hear one alone. While a recording plays, it says why most of them can not be turned on.
-- **The display tells what a song is made of,** on a line of its own: "samples · treble to 11 kHz", "synths at 48 kHz", or "synths + samples · treble to 8 kHz". That is how high the samples themselves sound, as they are played in this song. Point at it to read how fast they are read and what becomes of them. For a recording it is the rate of the file.
-- **The enhancements say whether they do something in this song.** The list tells for each one that it works here, in how many of the samples, or that it has nothing to do, and the button counts them: "8 on, 7 at work". A song without long notes has nothing for Movement, for instance.
-- **Back to the song you heard before.** The small arrow left of the play buttons, or Backspace, goes back song by song through what you really heard, also in other folders and from days before. Hold it or right-click for a list of the last ones.
-- **A panel for filters.** Filter opens it above the song list: songs with stars, formats, how large the files are, songs with only synths, only samples or both, how much of a chiptune they are, songs where Rebuilt synths has much to do, and songs whose treble ends between two heights. Of a song with several tunes it looks at each one, and shows and plays only those that fit. When it is closed, only the filters that are on are shown, and a click takes one off again. They stay when you open another folder. The first time you ask what songs are made of, it goes through them in the background, and after that it remembers.
-- **Several folders at once.** A folder that you drop on the window now lies beside those that are open, instead of taking their place, and you can drop several at once. The cross beside a folder takes it off the list. Its files are not touched.
-- **Playlists.** The arrow above the list saves just the songs that are shown, for instance those a filter lets through. It is an M3U8 file that most other players can read, and Wavelodia opens theirs. One can also lie in the list beside folders.
-- **Start with what you want.** `wavelodia-gui` takes folders, playlists and songs, and `--song`, `--tune`, `--no-play` and `--play`.
-- **What was played, and when.** The clock above the list shows the songs you heard, day by day, and the filter finds those from today, the last week or month, or those you never played. A song counts when half of it was heard, or four minutes, also if you jump about in it. Point at a song to see how often. It is all in a file on your computer, and can be turned off in the settings.
-- **Where you go back to.** Under the time line a faint glow shows the parts of a song that you jump to or hear again. Hearing a song from the beginning leaves none.
-- **Solo and mute.** S and M beside the name of each voice let you hear it alone, or leave it out. Several can be chosen, and with Ctrl it is only that one. A file you export has just what you hear, and says so in its name. On the command line it is `--voices 1,3`.
-- **A calmer window.** Each picture and each voice has a frame of its own, and all knobs lie on one panel. Space, Tone, Stage and Enhancements can each be switched off and on, and the knobs stay where they were.
-- **Keep playing while the sound changes,** a new setting. When you turn a knob or a switch, the old sound plays on until enough of the new one is ready. Without it, there can be a second or two of silence when a change takes much to calculate. The change is heard a little later, so it is off until you turn it on.
-- **A change of sound late in a song no longer stops it.** With Rebuilt synths on it could be silent for half a minute, because every note since the beginning was calculated once more. Now it takes a moment, wherever you are in the song. And as long as nobody can say how long a wait lasts, a light runs through the bar, instead of 0 %.
-- **Only voices that play something are shown.** Many songs have more voices than they use. The others keep their numbers.
-- **A/B stands beside the modes,** where the sound is chosen, and **Repeat** beside the play buttons.
-- **Where the parts of a song begin.** Small marks under the time line show where other instruments come in or go out. Click close to one to start there. A recording has none.
-- **Flat buttons,** the three modes in one frame, and a ring around the play button that shines while there is music.
-- **The spectrum** has a soft line over what was just heard, and its colour follows the tone. A meter beside *Export* shows how loud the sound is left and right.
-- **Knobs** with a lighter ring, a colour of their own and a dot where the preset has them.
-- **The dialog about the program links to its page on GitHub.** `--help` opens it.
-- **A song list that is easier to read:** an edge at the song that plays, lighter folders, and formats as small badges.
-- **The spectrogram and the stereo image say what they show:** the frequencies stand beside the picture, and M, S, L and R at the stereo image.
-- **Settings,** behind the wheel beside the logo. The first one is *Resume playing on start:* the program then goes on with the song where you left it. It is off until you turn it on.
-- **One to five stars.** The keys + and - give a song more or fewer, and the filter panel shows only songs with so many or more. What was a favourite has one star. An older version of the program keeps the stars it does not know, but does not show songs with two or more as favourites.
-- **A single tune can have stars.** Click the star beside a tune of a song that has several, and the song begins with that one from then on. The star of the song itself still stands for all of it.
-- **The knobs stay as you left them.** The program remembers the mode, the preset and the knobs, the volume, Best live, Repeat, the quality of files and the width of the song list, as it already did with the enhancements.
-- **The song list is wider** from the beginning, and can be drawn out further.
-- **Arrow keys in the song list.** Up and down move a frame from line to line, and Enter plays the song or opens the folder. Page Up, Page Down, Home and End work too.
-- **The bar for sound that is being made ready has two colours:** amber for what is ready and violet for what is still to come.
-- **The play buttons have a panel of their own** under the song list, and light up when you press them. So does play when you press Space.
 - **The synthesizer formats have their treble back.** In AHX, Art of Noise, MusicLine and Future Composer, soft waveforms had 10-20 dB less above 8 kHz in Clean and Enhanced than in Original. What the Amiga added there is overtones of the note itself, so it is back, and in tune.
-- **Voices that play the same note no longer weaken each other** in Enhanced. The bass could lose up to 5 dB when several voices of a synthesizer song played together.
 - **Every voice was held against the old player once more,** and what was off is mended, in Clean and Enhanced: samples in MODs and TFMX have 3-5 dB more between about 8 and 14 kHz, where too little was given back, short synthesizer waves have their full top, and MusicLine's filters sound as strong as they did.
+- **Voices that play the same note no longer weaken each other** in Enhanced. The bass could lose up to 5 dB when several voices of a synthesizer song played together.
+- **Hits are cleaner in the new treble of samples,** in Clean and Enhanced. Its hits were a little smeared in time, mostly in drum loops and long recordings. They now come and go as they did in the old players. A small change that most songs hardly show.
 - **TFMX songs with seven voices are in time.** Four of the voices came 32-53 ms too early in Clean and Enhanced, and short drums were cut off.
 - **Three TFMX songs have what was missing:** tracks that were silent in *Software Manager* (title 2) and *BiFi Adventure 2*, and the vibrato in the loader of *X-Out*.
 - **MODs from TakeTracker, Octalyser and Digital Tracker** can be played.
-- **Hits are cleaner in the new treble of samples,** in Clean and Enhanced. Its hits were a little smeared in time, mostly in drum loops and long recordings. They now come and go as they did in the old players. A small change that most songs hardly show.
+
+### Hear and compare
+
+- **A/B: compare two sounds without a break.** Press A/B, change what you like, and go back and forth between A and B, with the mouse or with the B key. Each side has its own mode, preset, knobs and enhancements. Both are calculated at the same time, so the song goes on without a wait. It takes about twice the computing power, and only while it is on.
+- **Solo and mute.** S and M beside the name of each voice let you hear it alone, or leave it out. Several can be chosen, and with Ctrl it is only that one. A file you export has just what you hear, and says so in its name. On the command line it is `--voices 1,3`.
+- **Keep playing while the sound changes,** a new setting. When you turn a knob or a switch, the old sound plays on until enough of the new one is ready. Without it, there can be a second or two of silence when a change takes much to calculate. The change is heard a little later, so it is off until you turn it on.
+- **The enhancements say whether they do something in this song.** The list tells for each one that it works here, in how many of the samples, or that it has nothing to do, and the button counts them: "8 on, 7 at work". A song without long notes has nothing for Movement, for instance.
+- **The list of enhancements has two columns,** and three small steps beside each name tell how much it usually changes the sound. A switch at the top turns all of them off or on, which makes it easy to hear one alone. While a recording plays, it says why most of them can not be turned on.
+
+### The window
+
+- **A new look.** Each picture and each voice has a frame of its own, and all knobs lie on one panel. Space, Tone, Stage and Enhancements can each be switched off and on, and the knobs stay where they were. The dot beside a knob shows where the preset has it.
+- **The pictures tell more.** The frequencies stand beside the spectrogram, M, S, L and R at the stereo image, and a soft line over the spectrum shows what was just heard. A meter beside *Export* shows how loud the sound is left and right.
+- **Where the parts of a song begin.** Small marks under the time line show where other instruments come in or go out. Click close to one to start there. A recording has none.
+- **Where you go back to.** Under the time line a faint glow shows the parts of a song that you jump to or hear again. Hearing a song from the beginning leaves none.
+- **Only voices that play something are shown.** Many songs have more voices than they use. The others keep their numbers.
+- **The display tells what a song is made of,** on a line of its own: "samples · treble to 11 kHz", "synths at 48 kHz", or "synths + samples · treble to 8 kHz". That is how high the samples themselves sound, as they are played in this song. Point at it to read how fast they are read and what becomes of them. For a recording it is the rate of the file.
+- **Repeat stands beside the play buttons,** and the play button has a ring that shines while there is music.
+- **Settings,** behind the wheel beside the logo. The first one is *Resume playing on start:* the program then goes on with the song where you left it. It is off until you turn it on.
+- **The knobs stay as you left them.** The program remembers the mode, the preset and the knobs, the volume, Best live, Repeat, the quality of files and the width of the song list, as it already did with the enhancements.
+- **The dialog about the program links to its page on GitHub.** `--help` opens it.
+
+### The song list
+
+- **A panel for filters.** Filter opens it above the song list: songs with stars, formats, how large the files are, songs with only synths, only samples or both, how much of a chiptune they are, songs where Rebuilt synths has much to do, and songs whose treble ends between two heights. Of a song with several tunes it looks at each one, and shows and plays only those that fit. When it is closed, only the filters that are on are shown, and a click takes one off again. They stay when you open another folder. The first time you ask what songs are made of, it goes through them in the background, and after that it remembers.
+- **Several folders at once.** A folder that you drop on the window now lies beside those that are open, instead of taking their place, and you can drop several at once. The cross beside a folder takes it off the list. Its files are not touched.
+- **Playlists.** The arrow above the list saves just the songs that are shown, for instance those a filter lets through. It is an M3U8 file that most other players can read, and Wavelodia opens theirs. One can also lie in the list beside folders.
+- **One to five stars.** The keys + and - give a song more or fewer, and the filter panel shows only songs with so many or more. What was a favourite has one star. An older version of the program keeps the stars it does not know, but does not show songs with two or more as favourites.
+- **A single tune can have stars.** Click the star beside a tune of a song that has several, and the song begins with that one from then on. The star of the song itself still stands for all of it.
+- **Back to the song you heard before.** The small arrow left of the play buttons, or Backspace, goes back song by song through what you really heard, also in other folders and from days before. Hold it or right-click for a list of the last ones.
+- **What was played, and when.** The clock above the list shows the songs you heard, day by day, and the filter finds those from today, the last week or month, or those you never played. A song counts when half of it was heard, or four minutes, also if you jump about in it. Point at a song to see how often. It is all in a file on your computer, and can be turned off in the settings.
+- **Easier to read, and wider:** an edge at the song that plays, lighter folders, and formats as small badges.
+- **Arrow keys in the song list.** Up and down move a frame from line to line, and Enter plays the song or opens the folder. Page Up, Page Down, Home and End work too.
+- **Start with what you want.** `wavelodia-gui` takes folders, playlists and songs, and `--song`, `--tune`, `--no-play` and `--play`.
 
 ## 0.6.0
 
