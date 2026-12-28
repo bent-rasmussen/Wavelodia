@@ -96,7 +96,13 @@ voice has its waveform and its level.
 **Enhancements** opens a list of what Enhanced does besides the knobs. Turn off what you do not care for: *Fixed places*, for one,
 moves the instruments a little from where the composer had them.
 
-<img src="docs/enhancements.png" width="420" alt="The list of enhancements, each with a switch">
+The small steps beside each name tell how much it usually changes the sound, as measured in 41 songs.
+
+<img src="docs/enhancements.png" width="820" alt="The list of enhancements, each with a switch and with steps for how much it changes">
+
+**A/B** compares two sounds. Press it, and what you hear now is A. What you change from then on is B, whether that is a knob, an
+enhancement, the preset or the mode. Then go back and forth with the two buttons or the B key. Both sounds are made at the same
+time, so there is no break between them.
 
 **The other switches.** *Headphones* places the voices around your head. On Windows it turns itself on when the sound comes out of
 headphones, and off again when it does not; if you choose otherwise, your choice is kept for each of the two. *Best live* calculates
@@ -115,6 +121,7 @@ fades out.
 | Up, down, Page Up, Page Down, Home, End | Move in the song list. Down also leads there from the search |
 | Enter | Play the song you moved to, or open and close the folder. Left and right do that too on a folder |
 | 1, 2, 3 | Original, Clean, Enhanced |
+| B | Begin to compare two sounds, and then go from one to the other |
 | F | Favourite, or no longer one |
 | Double-click a knob | Back to the value of the preset |
 | Shift while turning | Finer steps |

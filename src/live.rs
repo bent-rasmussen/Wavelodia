@@ -17,12 +17,21 @@ pub struct Order {
     pub gain: f32,
 }
 
-enum Command {
-    Play(Order, f64),
+enum What {
+    Play(f64),
     /// Same song from where it is, in another sound.
-    Change(Order),
+    Change,
     /// The same as it was, but in the quality that this computer has time for.
-    Ease(Order),
+    Ease,
+}
+
+struct Command {
+    what: What,
+    order: Order,
+    /// Which order to play it belongs to, as `Queue::run` counts them.
+    run: u64,
+    /// As `Queue::asked` counts them.
+    number: u64,
 }
 
 /// Sound ready to be heard, with what the display needs.
@@ -34,8 +43,33 @@ struct Ready {
     faster: f64,
 }
 
+/// Whether a second sound is made beside the one that is heard, to go to it at once.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum Beside {
+    #[default]
+    Off,
+    /// It is on its way.
+    Coming,
+    Ready,
+    /// The computer has no time for both.
+    TooMuch,
+}
+
+/// The sound that is not heard. It has its own worker, and is kept as far ahead as the other.
+#[derive(Default)]
+struct Other {
+    ready: VecDeque<Ready>,
+    frames: usize,
+    ended: bool,
+}
+
 #[derive(Default)]
 struct Queue {
+    /// Which of the two workers makes what is heard. The other one makes `other`, or nothing.
+    main: usize,
+    other: Other,
+    /// How many commands each worker has been sent.
+    asked: [u64; 2],
     ready: VecDeque<Ready>,
     frames: usize,
     /// How far into the first of `ready` we are.
@@ -100,6 +134,7 @@ pub struct State {
     pub dry: u32,
     /// What was asked for takes longer than the song itself, so for now it is played in something simpler.
     pub eased: Option<Eased>,
+    pub beside: Beside,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -133,7 +168,7 @@ pub struct Live {
     pub rate: u32,
     /// Whether it comes out of headphones, if the system knows.
     pub worn: Option<bool>,
-    commands: Sender<Command>,
+    commands: [Sender<Command>; 2],
     queue: Shared,
     /// Always there, until it is closed.
     stream: Option<cpal::Stream>,
@@ -172,6 +207,8 @@ const MOST: f64 = 10.0;
 const ROOM: f64 = 64e6;
 /// Seconds a changed sound plays unheard first, so that its reverb is filled.
 const WARM_UP: f64 = 0.6;
+/// Frames in which one sound turns into another.
+const TURN: usize = 1200;
 /// Blocks kept for a display that is not looking.
 const SHOWN: usize = 64;
 
@@ -349,12 +386,7 @@ impl Live {
         let config: cpal::StreamConfig = config.into();
         let rate = config.sample_rate.0;
         let queue: Shared = Arc::new((Mutex::new(Queue { volume: 1.0, volume_now: 1.0, ..Queue::default() }), Condvar::new()));
-        let (commands, receive) = channel();
-        let theirs = queue.clone();
-        std::thread::spawn(move || {
-            Urgency::SOON.take();
-            work(rate, &receive, &theirs);
-        });
+        let commands = workers(rate, &queue);
         let ours = queue.clone();
         let stream = match format {
             cpal::SampleFormat::F32 => open(&device, &config, ours, |s| s)?,
@@ -382,6 +414,7 @@ impl Live {
         let last: Vec<[f32; 2]> = (0..200).map(|i| q.take().unwrap_or_default().map(|s| s * (1.0 - i as f32 / 200.0))).collect();
         q.run += 1;
         q.ready.clear();
+        q.other = Other::default();
         q.faster = order.song.faster(order.mode);
         q.frame = (from / q.faster * f64::from(self.rate)) as usize;
         let (start, faster) = (q.frame, q.faster);
@@ -389,15 +422,47 @@ impl Live {
         (q.frames, q.at, q.ended, q.paused, q.started) = (200, 0, false, false, false);
         (q.short, q.back) = (None, 1.0);
         q.heard = State { time: from, gaps: q.heard.gaps, dry: q.heard.dry, waiting: Some(0.0), ..State::default() };
-        // Sent under the lock, so that the worker sees orders in the order of `run`.
-        self.commands.send(Command::Play(order, from)).ok();
-        drop(q);
-        self.queue.1.notify_one();
+        let main = q.main;
+        self.send(q, main, What::Play(from), order);
     }
 
+    /// Sent under the lock, so that the worker sees orders in the order of `run`.
+    fn send(&self, mut q: MutexGuard<Queue>, to: usize, what: What, order: Order) {
+        q.asked[to] += 1;
+        self.commands[to].send(Command { what, order, run: q.run, number: q.asked[to] }).ok();
+        drop(q);
+        self.queue.1.notify_all();
+    }
+
+    /// Goes on in another sound.
     pub fn change(&self, order: Order) {
-        self.commands.send(Command::Change(order)).ok();
-        self.queue.1.notify_one();
+        let q = lock(&self.queue);
+        let main = q.main;
+        self.send(q, main, What::Change, order);
+    }
+
+    /// Makes this sound of the same song beside the one that is heard, for `swap`; or no longer. It ends with the song.
+    pub fn beside(&self, order: Option<Order>) {
+        let mut q = lock(&self.queue);
+        // What has no time for one has none for two.
+        q.heard.beside = match order {
+            None => Beside::Off,
+            Some(_) if q.heard.eased.is_some() => Beside::TooMuch,
+            Some(_) => Beside::Coming,
+        };
+        if q.heard.beside != Beside::Coming {
+            q.other = Other::default();
+        } else if let Some(order) = order {
+            let other = 1 - q.main;
+            self.send(q, other, What::Change, order);
+        }
+    }
+
+    /// Lets the sound beside be heard, and keeps the one that was, from this moment on. False if it is not ready.
+    pub fn swap(&self) -> bool {
+        let done = lock(&self.queue).swap();
+        self.queue.1.notify_all();
+        done
     }
 
     /// Whether the sound card has gone away. Only a new `Live` can play again.
@@ -509,14 +574,14 @@ impl Queue {
         if self.faster == faster { self.frame } else { (self.frame as f64 * self.faster / faster) as usize }
     }
 
-    /// Swaps what is waiting for the same stretch of the song in a new sound.
-    fn splice(&mut self, mut new: Vec<Ready>) {
+    /// Swaps what is waiting for the same stretch of the song in a new sound, and gives back what is left of it.
+    fn splice(&mut self, mut new: Vec<Ready>) -> VecDeque<Ready> {
         let now = new.first().map_or(0, |r| self.frame_of(r.faster)) + 1;
         new.retain(|r| r.start + r.block.frames.len() > now);
-        let Some(first) = new.first_mut() else { return };
+        let Some(first) = new.first_mut() else { return VecDeque::new() };
         let skip = now.saturating_sub(first.start);
         let mut old = Vec::new();
-        while old.len() < 1200 {
+        while old.len() < TURN {
             let Some(f) = self.take() else { break };
             old.push(f);
         }
@@ -527,12 +592,49 @@ impl Queue {
             let t = (i as f32 + 0.5) / n as f32;
             *f = [0, 1].map(|s| o[s] + (f[s] - o[s]) * t);
         }
-        self.ready = new.into();
+        let left = std::mem::replace(&mut self.ready, new.into());
         self.frames = self.ready.iter().map(|r| r.block.frames.len()).sum();
         self.at = skip;
         self.ended = false;
         #[cfg(test)]
         (self.spliced += 1);
+        left
+    }
+
+    /// Whether two sounds are being made.
+    fn double(&self) -> bool {
+        matches!(self.heard.beside, Beside::Coming | Beside::Ready)
+    }
+
+    /// Lets go of what lies behind us in the sound that is not heard.
+    fn trim(&mut self) {
+        while let Some(r) = self.other.ready.front() {
+            if r.start + r.block.frames.len() > self.frame_of(r.faster) {
+                break;
+            }
+            self.other.frames -= r.block.frames.len();
+            self.other.ready.pop_front();
+        }
+    }
+
+    /// The two sounds change places, and so do those who make them. Not when there is too little of the other to turn into.
+    fn swap(&mut self) -> bool {
+        self.trim();
+        let here = self.other.ready.front().is_some_and(|r| r.start <= self.frame_of(r.faster));
+        if self.heard.beside != Beside::Ready || !here || self.other.frames < TURN * 3 {
+            return false;
+        }
+        let (new, ended) = (std::mem::take(&mut self.other.ready), std::mem::replace(&mut self.other.ended, self.ended));
+        self.other.ready = self.splice(new.into());
+        self.other.frames = self.other.ready.iter().map(|r| r.block.frames.len()).sum();
+        (self.ended, self.short, self.heard.waiting) = (ended, None, None);
+        self.main = 1 - self.main;
+        true
+    }
+
+    /// There is no time for two. The one that is heard goes on.
+    fn give_up(&mut self) {
+        (self.heard.beside, self.other) = (Beside::TooMuch, Other::default());
     }
 }
 
@@ -621,14 +723,33 @@ impl<'a> Maker<'a> {
     }
 }
 
-fn work(rate: u32, receive: &Receiver<Command>, queue: &Shared) {
+/// One for the sound that is heard and one for the sound beside it.
+fn workers(rate: u32, queue: &Shared) -> [Sender<Command>; 2] {
+    [0, 1].map(|id| {
+        let (commands, receive) = channel();
+        let theirs = queue.clone();
+        std::thread::spawn(move || {
+            Urgency::SOON.take();
+            #[cfg(test)]
+            tests::listen(&theirs);
+            work(rate, &receive, &theirs, id);
+        });
+        commands
+    })
+}
+
+fn work(rate: u32, receive: &Receiver<Command>, queue: &Shared, id: usize) {
     let mut run = 0;
     let mut pending = receive.recv().ok();
     while pending.is_some() {
-        if crate::guarded(|| make(&mut pending, &mut run, rate, receive, queue)).is_err() {
+        if crate::guarded(|| make(&mut pending, &mut run, rate, receive, queue, id)).is_err() {
             let mut q = lock(queue);
             if q.run == run {
-                (q.ended, q.heard.failed) = (true, true);
+                if q.main == id {
+                    (q.ended, q.heard.failed) = (true, true);
+                } else {
+                    q.give_up();
+                }
             }
         }
         if pending.is_none() {
@@ -649,41 +770,38 @@ fn called(receive: &Receiver<Command>, pending: &mut Option<Command>) -> bool {
 }
 
 /// Carries out one command, until the song ends or the next command comes.
-fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Receiver<Command>, queue: &Shared) {
-    if let Some(command) = pending.take() {
-        let mut eased = lock(queue).heard.eased;
-        let (asked, mut maker_from, change) = match command {
-            Command::Play(o, from) => {
-                *run += 1;
-                (o, from, false)
-            }
-            Command::Change(o) | Command::Ease(o) => {
-                let q = lock(queue);
-                (o, (q.frame as f64 / f64::from(rate) * q.faster - WARM_UP).max(0.0), true)
-            }
-        };
-        let run = *run;
-        if lock(queue).run != run {
-            // A newer order is already waiting.
+fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Receiver<Command>, queue: &Shared, id: usize) {
+    if let Some(Command { what, order: asked, run: ours, number }) = pending.take() {
+        *run = ours;
+        let run = ours;
+        // Which of the two sounds this is may change at any time.
+        let main = |q: &Queue| q.main == id;
+        let wanted = |q: &Queue| q.run == run && (main(q) || q.double() && q.asked[id] == number);
+        let mut q = lock(queue);
+        if !wanted(&q) {
+            // A newer order is already waiting, or nobody wants a second sound any more.
             return;
         }
-        if change && lock(queue).heard.finished {
+        let change = !matches!(what, What::Play(_));
+        if change && q.heard.finished {
             // Nobody hears this one any more. The next begins in the new sound.
             return;
         }
-        if !maker_from.is_finite() {
-            maker_from = 0.0;
-        }
+        let from = match what {
+            What::Play(from) => from,
+            What::Change | What::Ease => (q.frame as f64 / f64::from(rate) * q.faster - WARM_UP).max(0.0),
+        };
+        let from = if from.is_finite() { from } else { 0.0 };
         // What was too much a moment ago still is, until somebody asks for something else.
-        eased = eased.filter(|e| e.mode == asked.mode && e.asked == asked.options.quality);
-        let mut order = asked.clone();
-        {
-            let mut q = lock(queue);
+        let eased = q.heard.eased.filter(|e| main(&q) && e.mode == asked.mode && e.asked == asked.options.quality);
+        if main(&q) {
             q.heard.eased = eased;
             if !change || q.patience == 0.0 {
                 q.patience = PATIENCE[0];
             }
         }
+        drop(q);
+        let mut order = asked.clone();
         if let Some(e) = eased {
             order.options.quality = e.to;
         }
@@ -691,23 +809,29 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
         let simpler = easier(order.mode, quality);
         let mut full = false;
         let mut late = false;
-        let mut maker = Maker::new(&order, rate, maker_from);
+        // What it makes follows on what is ready.
+        let mut joined = !change;
+        let mut maker = Maker::new(&order, rate, from);
         if change {
             let mut made = Vec::new();
             loop {
                 let next = maker.next();
                 let over = next.is_none();
                 made.extend(next);
-                late = simpler.is_some() && maker.pace.too_slow();
-                if late {
+                let mut q = lock(queue);
+                late = (simpler.is_some() || q.double()) && maker.pace.too_slow();
+                if late || !wanted(&q) {
                     break;
                 }
-                let mut q = lock(queue);
                 let enough = q.frame_of(maker.faster) + (0.12 * f64::from(rate)) as usize;
                 if over || made.last().is_some_and(|r: &Ready| r.start > enough) {
-                    if q.run == run {
+                    if main(&q) {
                         q.splice(made);
+                    } else {
+                        q.other = Other { frames: made.iter().map(|r| r.block.frames.len()).sum(), ready: made.into(), ended: over };
+                        q.heard.beside = Beside::Ready;
                     }
+                    joined = true;
                     break;
                 }
             }
@@ -716,34 +840,55 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
             if called(receive, pending) {
                 return;
             }
-            if late {
-                let mut q = lock(queue);
-                if let Some(to) = simpler.filter(|_| q.run == run) {
-                    q.heard.eased = Some(Eased { mode: asked.mode, asked: asked.options.quality, to });
-                    *pending = Some(Command::Ease(asked.clone()));
+            let mut q = lock(queue);
+            if !main(&q) && !wanted(&q) {
+                return;
+            }
+            if late && q.double() {
+                // Before anything gets simpler, the one that is not heard has to go.
+                q.give_up();
+                if !main(&q) {
+                    return;
                 }
-                break;
+                if !joined {
+                    // It never got as far as being heard, so once more.
+                    *pending = Some(Command { what, order: asked, run, number });
+                    return;
+                }
+                late = false;
+                maker.pace = Pace::default();
+            }
+            if let (true, Some(to)) = (late, simpler) {
+                if q.run == run {
+                    q.heard.eased = Some(Eased { mode: asked.mode, asked: asked.options.quality, to });
+                    *pending = Some(Command { what: What::Ease, order: asked, run, number });
+                }
+                return;
             }
             if let Some(e) = eased {
-                let mut q = lock(queue);
                 if q.run == run && full && maker.pace.all > q.patience && maker.pace.has_time_for(harder(e.asked, e.to)) {
                     // Whatever kept the computer busy may be over.
                     q.heard.eased = None;
                     q.patience = (q.patience * 2.0).min(PATIENCE[1]);
-                    *pending = Some(Command::Ease(asked.clone()));
-                    break;
+                    *pending = Some(Command { what: What::Ease, order: asked, run, number });
+                    return;
                 }
             }
+            drop(q);
             let Some(ready) = maker.next() else {
                 let mut q = lock(queue);
                 if q.run == run {
-                    q.ended = true;
+                    if main(&q) {
+                        q.ended = true;
+                    } else if wanted(&q) {
+                        q.other.ended = true;
+                    }
                 }
                 break;
             };
             let mut q = lock(queue);
             let lead = q.lead.max(ahead(quality));
-            while q.run == run && q.frames as f64 > lead * f64::from(rate) {
+            while wanted(&q) && if main(&q) { q.frames } else { q.other.frames } as f64 > lead * f64::from(rate) {
                 full = true;
                 #[cfg(test)]
                 (q.resting = true);
@@ -751,16 +896,25 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
                 if called(receive, pending) {
                     return;
                 }
+                q.trim();
             }
-            if q.run == run {
-                let bytes = f64::from(rate) * 4.0 * (ready.block.voices.len() + 2) as f64;
-                q.add(ready, head_start(quality, &maker.pace) * f64::from(rate));
-                late = simpler.is_some() && q.started && maker.pace.too_slow() && (q.frames as f64) < low(quality) * f64::from(rate);
-                if full && (q.frames as f64) < lead * 0.5 * f64::from(rate) {
-                    // Something held us up. The next time it may take longer.
-                    q.lead = (lead * 2.0).min(ROOM / bytes).clamp(ahead(quality), MOST);
-                    full = false;
-                }
+            if !wanted(&q) {
+                continue;
+            }
+            if !main(&q) {
+                q.other.frames += ready.block.frames.len();
+                q.other.ready.push_back(ready);
+                q.trim();
+                late = maker.pace.too_slow() && (q.other.frames as f64) < low(quality) * f64::from(rate);
+                continue;
+            }
+            let bytes = f64::from(rate) * 4.0 * (ready.block.voices.len() + 2) as f64;
+            q.add(ready, head_start(quality, &maker.pace) * f64::from(rate));
+            late = (simpler.is_some() || q.double()) && q.started && maker.pace.too_slow() && (q.frames as f64) < low(quality) * f64::from(rate);
+            if full && (q.frames as f64) < lead * 0.5 * f64::from(rate) {
+                // Something held us up. The next time it may take longer.
+                q.lead = (lead * 2.0).min(ROOM / bytes).clamp(ahead(quality), MOST);
+                full = false;
             }
         }
     }
@@ -769,6 +923,10 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn tell(what: What, order: Order, run: u64) -> Command {
+        Command { what, order, run, number: 0 }
+    }
 
     #[test]
     fn whole_numbers_say_the_same() {
@@ -933,6 +1091,122 @@ mod tests {
         });
     }
 
+    pub fn listen(queue: &Shared) {
+        CARD.set(Some(queue.clone()));
+    }
+
+    /// A player with a sound card of our own, which plays when `next` is called.
+    fn quiet_live() -> Live {
+        let queue: Shared = Arc::new((Mutex::new(Queue { volume: 1.0, volume_now: 1.0, ..Queue::default() }), Condvar::new()));
+        Live { rate: 48_000, worn: None, commands: workers(48_000, &queue), queue, stream: None }
+    }
+
+    /// Plays so many frames, and waits for a busy computer when there are too few.
+    fn hear(live: &Live, frames: usize) -> Vec<[f32; 2]> {
+        let (begun, mut heard) = (Instant::now(), Vec::new());
+        while heard.len() < frames {
+            assert!(begun.elapsed().as_secs() < 60, "{:?}", live.state());
+            let mut q = lock(&live.queue);
+            if q.started && (q.frames - q.at > 4800 || q.ended) {
+                heard.extend((0..480).map(|_| q.next(48_000)));
+            }
+            drop(q);
+            live.queue.1.notify_all();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        heard
+    }
+
+    fn until(live: &Live, what: fn(&Live) -> bool) {
+        let begun = Instant::now();
+        while !what(live) {
+            assert!(begun.elapsed().as_secs() < 60, "{:?}", live.state());
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn two_sounds_beside_each_other_change_places_at_once() {
+        const RATE: usize = 48_000;
+        let song = Arc::new(Song::load(include_bytes!("../testdata/demo8.aon")).unwrap());
+        let order = |mode| Order { song: song.clone(), mode, options: Options::default(), gain: 1.4 };
+        let alone = |mode| {
+            let (order, mut all) = (order(mode), Vec::new());
+            let mut maker = Maker::new(&order, RATE as u32, 0.0);
+            while all.len() < RATE * 5 {
+                all.extend(maker.next().unwrap().block.frames);
+            }
+            all
+        };
+        let [a, b] = [Mode::Clean, Mode::Original].map(alone);
+        let live = quiet_live();
+        assert!(!live.swap());
+        live.play(order(Mode::Clean), 0.0);
+        live.beside(Some(order(Mode::Original)));
+        let mut heard = hear(&live, 480);
+        until(&live, |l| l.state().beside == Beside::Ready);
+        heard.extend(hear(&live, RATE - 480));
+        // To the other and back, and that a few times. Nobody has to wait for anything.
+        let mut turns = Vec::new();
+        for frames in [RATE, RATE / 2, RATE / 2, 1920, 1920, RATE] {
+            // This one is as slow as our card, for the computer may be busy.
+            until(&live, |l| { let mut q = lock(&l.queue); q.trim(); q.other.frames > TURN * 4 });
+            assert!(live.swap(), "{:?}", live.state());
+            turns.push(heard.len());
+            heard.extend(hear(&live, frames));
+        }
+        assert_eq!((live.state().gaps, live.state().beside), (0, Beside::Ready));
+        turns.push(heard.len());
+        // Each is what it would have been alone, but for the turns.
+        for (n, w) in turns.windows(2).enumerate() {
+            let own = if n % 2 == 0 { &b } else { &a };
+            // The one that began on the way does not have the very same echoes.
+            let near = if n % 2 == 0 { 0.02 } else { 1e-6 };
+            // Before the song there are 200 frames for the end of the last one.
+            let most = (w[0] + TURN..w[1]).map(|i| (heard[i][0] - own[i - 200][0]).abs()).fold(0.0, f32::max);
+            assert!(most < near, "turn {n}: {most}");
+        }
+        let jump = |x: &[[f32; 2]]| x.windows(2).map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0, f32::max);
+        assert!(jump(&heard) <= jump(&a[..heard.len()]).max(jump(&b[..heard.len()])) * 1.05);
+        // What is changed now is the one that is heard; the other stays.
+        live.swap();
+        live.change(order(Mode::Original));
+        until(&live, |l| lock(&l.queue).spliced == 8);
+        hear(&live, 4800);
+        until(&live, |l| l.swap());
+        // Another song, or another place, begins with one.
+        live.play(order(Mode::Clean), 0.0);
+        assert_eq!((live.state().beside, live.swap()), (Beside::Off, false));
+        let again = hear(&live, 960);
+        assert!((200..960).all(|i| (again[i][0] - a[i - 200][0]).abs() < 1e-6));
+        live.beside(Some(order(Mode::Original)));
+        until(&live, |l| l.state().beside == Beside::Ready);
+        live.beside(None);
+        assert_eq!((live.state().beside, live.swap()), (Beside::Off, false));
+        hear(&live, RATE);
+        assert_eq!(live.state().gaps, 0);
+    }
+
+    #[test]
+    fn with_no_time_for_two_sounds_the_one_that_is_heard_goes_on() {
+        let song = Arc::new(Song::load(include_bytes!("../testdata/demo4.aon")).unwrap());
+        let order = |quality, gain| Order { song: song.clone(), mode: Mode::Clean, options: Options { quality, loops: 100, ..Options::default() }, gain };
+        let live = quiet_live();
+        live.play(order(Quality::Live, 1.0), 0.0);
+        until(&live, |l| lock(&l.queue).frames > 48_000);
+        live.beside(Some(order(Quality::Best, SLOW)));
+        until(&live, |l| l.state().beside == Beside::TooMuch);
+        let before = live.state().time;
+        hear(&live, 96_000);
+        let after = live.state();
+        assert!(!live.swap() && after.eased.is_none() && !after.failed && after.time > before + 1.9, "{after:?}");
+        // One that goes wrong is no better.
+        live.beside(Some(order(Quality::Live, -1.0)));
+        until(&live, |l| l.state().beside == Beside::TooMuch);
+        hear(&live, 48_000);
+        assert!(!live.state().failed);
+    }
+
     #[test]
     fn what_is_too_much_for_the_computer_is_made_simpler_without_a_gap() {
         const RATE: u32 = 48_000;
@@ -944,9 +1218,9 @@ mod tests {
             let theirs = queue.clone();
             let worker = std::thread::spawn(move || {
                 CARD.set(Some(theirs.clone()));
-                work(RATE, &receive, &theirs);
+                work(RATE, &receive, &theirs, 0);
             });
-            commands.send(Command::Play(order(first), 0.0)).unwrap();
+            commands.send(tell(What::Play(0.0), order(first), 1)).unwrap();
             // Time also goes by when there is enough to wait for, but not sooner. Otherwise it would go on while the
             // worker waits for a busy computer, and take from the lead that the program always has.
             let enough = (ahead(Quality::Live) * f64::from(RATE)) as usize;
@@ -956,7 +1230,7 @@ mod tests {
                 assert!(begun.elapsed().as_secs() < 100);
                 if !asked && lock(&queue).heard.time > 2.0 {
                     asked = true;
-                    commands.send(Command::Change(order(Quality::Best))).unwrap();
+                    commands.send(tell(What::Change, order(Quality::Best), 1)).unwrap();
                 }
                 let mut q = lock(&queue);
                 if q.frames > enough {
@@ -969,7 +1243,7 @@ mod tests {
             let heard = lock(&queue).heard;
             assert_eq!((heard.gaps, heard.eased), (0, Some(Eased { mode: Mode::Clean, asked: Quality::Best, to: Quality::Live })), "from {first:?}");
             // Asked for less, it forgets.
-            commands.send(Command::Change(order(Quality::Live))).unwrap();
+            commands.send(tell(What::Change, order(Quality::Live), 1)).unwrap();
             let begun = Instant::now();
             while lock(&queue).heard.eased.is_some() {
                 assert!(begun.elapsed().as_secs() < 30);
@@ -990,9 +1264,9 @@ mod tests {
         let theirs = queue.clone();
         let worker = std::thread::spawn(move || {
             CARD.set(Some(theirs.clone()));
-            work(RATE, &receive, &theirs);
+            work(RATE, &receive, &theirs, 0);
         });
-        commands.send(Command::Play(Order { song, mode: Mode::Enhanced, options, gain }, 0.0)).unwrap();
+        commands.send(tell(What::Play(0.0), Order { song, mode: Mode::Enhanced, options, gain }, 1)).unwrap();
         let (begun, mut all) = (Instant::now(), Vec::new());
         loop {
             assert!(begun.elapsed().as_secs() < 100);
@@ -1046,12 +1320,12 @@ mod tests {
         let queue: Shared = Arc::new((Mutex::new(Queue { volume: 1.0, volume_now: 1.0, run: 1, ..Queue::default() }), Condvar::new()));
         let (commands, receive) = channel();
         let theirs = queue.clone();
-        let worker = std::thread::spawn(move || work(48_000, &receive, &theirs));
+        let worker = std::thread::spawn(move || work(48_000, &receive, &theirs, 0));
         let wait = |what: fn(&Queue) -> bool| (0..5000).any(|_| {
             std::thread::sleep(Duration::from_millis(1));
             what(&lock(&queue))
         });
-        commands.send(Command::Play(order(-1.0), 0.0)).unwrap();
+        commands.send(tell(What::Play(0.0), order(-1.0), 1)).unwrap();
         assert!(wait(|q| q.ended && q.heard.failed));
         assert_eq!(lock(&queue).next(48_000), [0.0; 2]);
         assert!(lock(&queue).heard.finished);
@@ -1059,12 +1333,12 @@ mod tests {
             let mut q = lock(&queue);
             (q.run, q.ended, q.heard) = (2, false, State::default());
         }
-        commands.send(Command::Play(order(1.0), 0.0)).unwrap();
+        commands.send(tell(What::Play(0.0), order(1.0), 2)).unwrap();
         assert!(wait(|q| q.started && !q.heard.failed));
         // Once it is over, another sound does not wake it.
         lock(&queue).heard.finished = true;
         let had = lock(&queue).ready.len();
-        commands.send(Command::Change(order(-1.0))).unwrap();
+        commands.send(tell(What::Change, order(-1.0), 2)).unwrap();
         std::thread::sleep(Duration::from_millis(100));
         assert!(!lock(&queue).heard.failed && lock(&queue).ready.len() >= had);
         drop(commands);
@@ -1087,8 +1361,8 @@ mod tests {
         let queue: Shared = Arc::new((Mutex::new(Queue { volume: 1.0, volume_now: 1.0, run: 1, ..Queue::default() }), Condvar::new()));
         let (commands, receive) = channel();
         let theirs = queue.clone();
-        let worker = std::thread::spawn(move || work(RATE, &receive, &theirs));
-        commands.send(Command::Play(order(Mode::Clean), 0.0)).unwrap();
+        let worker = std::thread::spawn(move || work(RATE, &receive, &theirs, 0));
+        commands.send(tell(What::Play(0.0), order(Mode::Clean), 1)).unwrap();
         while !lock(&queue).started {
             std::thread::sleep(Duration::from_millis(1));
         }
@@ -1096,9 +1370,9 @@ mod tests {
         while heard.len() < RATE as usize * 3 {
             // To another sound after a second, and back after two.
             if heard.len() == RATE as usize {
-                commands.send(Command::Change(order(Mode::Original))).unwrap();
+                commands.send(tell(What::Change, order(Mode::Original), 1)).unwrap();
             } else if heard.len() == RATE as usize * 2 {
-                commands.send(Command::Change(order(Mode::Clean))).unwrap();
+                commands.send(tell(What::Change, order(Mode::Clean), 1)).unwrap();
             }
             // A busy machine may be late, so our card waits for it. But what was waiting is never taken away.
             let mut q = lock(&queue);

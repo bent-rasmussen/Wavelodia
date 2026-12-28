@@ -5,6 +5,9 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 ## Next
 
 - **Less hiss, a new enhancement with its own switch.** Many strings and choirs were sampled with hiss in them, and a loop repeats it for as long as the note lasts. Enhanced can now turn down the hiss between the tones. It is off until you turn it on. Drums, cymbals and wind are left alone, and so is treble that is mostly hiss.
+- **Full tails, a new enhancement with its own switch.** Many drums were cut off to save memory. Enhanced can let them go on dying away. The difference is small in most songs, and it is off until you turn it on.
+- **A/B: compare two sounds without a break.** Press A/B, change what you like, and go back and forth between A and B, with the mouse or with the B key. Each side has its own mode, preset, knobs and enhancements. Both are calculated at the same time, so the song goes on without a wait. It takes about twice the computing power, and only while it is on.
+- **The list of enhancements has two columns,** and three small steps beside each name tell how much it usually changes the sound.
 - **The knobs stay as you left them.** The program remembers the mode, the preset and the knobs, the volume, Best live, Repeat, the quality of files and the width of the song list, as it already did with the enhancements.
 - **The song list is wider** from the beginning, and can be drawn out further.
 - **Arrow keys in the song list.** Up and down move a frame from line to line, and Enter plays the song or opens the folder. Page Up, Page Down, Home and End work too.

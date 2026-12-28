@@ -21,7 +21,7 @@ mod widgets;
 use eframe::egui::{self, Align, Align2, Color32, FontFamily, FontId, Key, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use wavelodia::preset::{self, Preset, Sound};
 use wavelodia::engine::{Amiga, Mode, Stage, Options, Player, Block, Quality, file_gain};
-use wavelodia::live::{FULL_RATE, Live, Order};
+use wavelodia::live::{Beside, FULL_RATE, Live, Order};
 use wavelodia::{file, guarded};
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -135,6 +135,13 @@ struct App {
     #[cfg(windows)]
     scale: f32,
     better: Better,
+    /// The sound to compare with, which is not heard, and whether what is heard is B rather than A.
+    beside: Option<Choice>,
+    second: bool,
+    /// To go to the other as soon as it is ready.
+    turn: bool,
+    /// Whether the list of enhancements was open, and whether it is to stay so although something outside it was clicked.
+    listed: [bool; 2],
     ears: Ears,
     repeat: bool,
     /// How many times a recording had been all through when Repeat was turned off. The time it is on is its last.
@@ -170,6 +177,15 @@ struct App {
     left: f32,
     /// How wide the song list is to be, if the window has room for it.
     side: f32,
+}
+
+/// All that is chosen about how songs sound.
+#[derive(Clone, Copy)]
+struct Choice {
+    mode: Mode,
+    options: Options,
+    better: Better,
+    preset: usize,
 }
 
 /// Lines that everything in the window keeps to: text on the left, the outer edge,
@@ -262,6 +278,10 @@ impl App {
             #[cfg(windows)]
             scale: 0.0,
             better: Better::default(),
+            beside: None,
+            second: false,
+            turn: false,
+            listed: [false; 2],
             ears: Ears::default(),
             repeat: false,
             passes: 0,
@@ -393,15 +413,56 @@ impl App {
         }
     }
 
-    fn order(&self) -> Option<Order> {
-        let l = self.loaded.as_ref()?;
-        let options = Options { loops: if self.repeat { u32::MAX } else { self.passes }, max_seconds: if self.repeat || l.song.recorded() { f64::MAX } else { 3600.0 }, ..self.sound(l) };
-        Some(Order { song: l.song.clone(), mode: self.mode, options, gain: l.analysis.gain })
+    fn chosen(&self) -> Choice {
+        Choice { mode: self.mode, options: self.options, better: self.better, preset: self.preset }
     }
 
-    fn sound(&self, l: &Loaded) -> Options {
-        let o = Options { level: l.analysis.level, tuned: l.analysis.tuned, max_seconds: if l.song.recorded() { f64::MAX } else { self.options.max_seconds }, ..self.options };
-        self.better.on(o, &l.analysis)
+    fn order(&self, s: Choice) -> Option<Order> {
+        let l = self.loaded.as_ref()?;
+        let options = Options { loops: if self.repeat { u32::MAX } else { self.passes }, max_seconds: if self.repeat || l.song.recorded() { f64::MAX } else { 3600.0 }, ..self.sound(l, s) };
+        Some(Order { song: l.song.clone(), mode: s.mode, options, gain: l.analysis.gain })
+    }
+
+    fn sound(&self, l: &Loaded, s: Choice) -> Options {
+        // What is played, and on what, is the same for all.
+        let o = Options { rate: self.options.rate, subsong: self.options.subsong, level: l.analysis.level, tuned: l.analysis.tuned, max_seconds: if l.song.recorded() { f64::MAX } else { self.options.max_seconds }, ..s.options };
+        s.better.on(o, &l.analysis)
+    }
+
+    /// Makes the sound to compare with, from here on.
+    fn prepare_beside(&self) {
+        if let Ok(l) = &self.live {
+            l.beside(self.beside.and_then(|s| self.order(s)));
+        }
+    }
+
+    /// Begins to compare. A is the sound as it is, and what is changed from now on is B.
+    fn compare(&mut self, on: bool) {
+        (self.beside, self.second, self.turn) = (on.then(|| self.chosen()), on, false);
+        self.prepare_beside();
+    }
+
+    /// To the other sound at once, or if the computer has no time for two, as fast as it can.
+    fn swap(&mut self) {
+        let Some(other) = self.beside else { return };
+        let playing = self.live.as_ref().ok().filter(|_| self.loaded.is_some());
+        let slow = match playing.map(|l| (l.swap(), l.state())) {
+            Some((false, s)) if matches!(s.beside, Beside::Coming | Beside::Ready) && !s.finished => {
+                self.turn = true;
+                return;
+            }
+            done => done.is_some_and(|d| !d.0),
+        };
+        (self.beside, self.second, self.turn) = (Some(self.chosen()), !self.second, false);
+        let Choice { mode, options, better, preset } = other;
+        (self.mode, self.better, self.preset) = (mode, better, preset.min(self.presets.len() - 1));
+        self.options = Options { rate: self.options.rate, subsong: self.options.subsong, ..options };
+        if slow {
+            self.change();
+        }
+        if let Some([_, k, ..]) = &mut self.keepers {
+            k.keep(self.better.write());
+        }
     }
 
     /// Plays the first of these files that is a song, as soon as it is ready. What plays now goes on until then.
@@ -511,14 +572,18 @@ impl App {
     fn listen(&mut self) -> bool {
         let Ok(Live { worn: Some(worn), .. }) = &self.live else { return false };
         let on = self.ears.on(*worn);
+        if let Some(s) = &mut self.beside {
+            s.options.headphones = on;
+        }
         std::mem::replace(&mut self.options.headphones, on) != on
     }
 
     fn play(&mut self, from: f64) {
         self.passes = 0;
-        if let (Ok(l), Some(order)) = (&self.live, self.order()) {
+        if let (Ok(l), Some(order)) = (&self.live, self.order(self.chosen())) {
             l.play(order, from);
             self.playing = true;
+            self.prepare_beside();
         } else if self.loaded.is_some() {
             // As soon as there is a sound card.
             (self.left_at, self.playing) = (from, true);
@@ -527,7 +592,7 @@ impl App {
 
     /// The sound has been changed; go on from here with it.
     fn change(&self) {
-        if let (Ok(l), Some(order)) = (&self.live, self.order()) {
+        if let (Ok(l), Some(order)) = (&self.live, self.order(self.chosen())) {
             l.change(order);
         }
     }
@@ -637,7 +702,7 @@ impl App {
 
     fn render(&self, kind: &'static str, rate: u32, headphones: bool) -> Option<Render> {
         let l = self.loaded.as_ref()?;
-        let options = Options { quality: self.finish, rate, headphones, loops: 0, ..self.sound(l) };
+        let options = Options { quality: self.finish, rate, headphones, loops: 0, ..self.sound(l, self.chosen()) };
         Some(Render { kind, song: l.song.clone(), from: l.path.clone(), mode: self.mode, seconds: l.seconds, options })
     }
 
@@ -985,7 +1050,7 @@ impl App {
     /// The front panel: groups of knobs that spread out over the width there is.
     fn controls(&mut self, ui: &mut Ui) {
         let mut changed = false;
-        let around = self.options.headphones;
+        let (around, repeat) = (self.options.headphones, self.repeat);
         let percent = |v: f32| format!("{:.0} %", v * 100.0);
         // A double click takes a knob back to where the preset has it.
         let usual = self.presets[self.preset].sound.on(Options::default());
@@ -1104,26 +1169,40 @@ impl App {
                         button.on_disabled_hover_text(text::ENHANCED_ONLY);
                         return;
                     }
-                    const WIDE: f32 = 390.0;
+                    const WIDE: f32 = 392.0;
                     let mut anchor = button.clone();
-                    anchor.rect.min.x = anchor.rect.right() - WIDE - 14.0;
+                    anchor.rect.min.x = anchor.rect.right() - 2.0 * WIDE - 22.0;
+                    self.listed[0] = ui.memory(|m| m.is_popup_open(menu));
                     egui::popup::popup_above_or_below_widget(ui, menu, &anchor, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        for (i, part) in PARTS.iter().enumerate() {
-                            let idle = Better::idle(i, recorded);
-                            ui.add_enabled_ui(idle.is_none(), |ui| {
-                                let r = widgets::choice(ui, part.name, part.hint, self.better.0[i] && idle.is_none(), WIDE);
-                                if r.clicked() {
-                                    self.better.0[i] ^= true;
-                                    changed = true;
-                                    if let Some([_, k, ..]) = &mut self.keepers {
-                                        k.keep(self.better.write());
+                        ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
+                        let order = better::shown();
+                        ui.horizontal_top(|ui| {
+                            for column in order.chunks(order.len().div_ceil(2)) {
+                                ui.vertical(|ui| {
+                                    for &i in column {
+                                        let (part, idle) = (&PARTS[i], Better::idle(i, recorded));
+                                        ui.add_enabled_ui(idle.is_none(), |ui| {
+                                            let r = widgets::choice(ui, part.name, part.hint, part.weight, self.better.0[i] && idle.is_none(), WIDE);
+                                            if r.clicked() {
+                                                self.better.0[i] ^= true;
+                                                changed = true;
+                                                if let Some([_, k, ..]) = &mut self.keepers {
+                                                    k.keep(self.better.write());
+                                                }
+                                            }
+                                            r.on_disabled_hover_text(idle.unwrap_or_default());
+                                        });
                                     }
-                                }
-                                r.on_disabled_hover_text(idle.unwrap_or_default());
-                            });
-                        }
+                                    if column.len() < order.len().div_ceil(2) {
+                                        widgets::meaning(ui, text::WEIGHT, WIDE);
+                                    }
+                                });
+                            }
+                        });
                     });
+                    if std::mem::take(&mut self.listed[1]) {
+                        ui.memory_mut(|m| m.open_popup(menu));
+                    }
                     if !ui.memory(|m| m.is_popup_open(menu)) {
                         button.on_hover_text(text::ENHANCEMENTS_HINT);
                     }
@@ -1142,6 +1221,9 @@ impl App {
         }
         if changed {
             self.change();
+            if repeat != self.repeat {
+                self.prepare_beside();
+            }
         }
     }
 
@@ -1183,12 +1265,38 @@ impl App {
             ui.add_space((self.left.max(plate.right() + EDGE) - ui.cursor().left()).max(0.0));
             let (r, _) = ui.allocate_exact_size(vec2(end, 20.0), Sense::hover());
             ui.painter().text(r.right_center(), Align2::RIGHT_CENTER, clock(self.held.map_or(time, |h| f64::from(h) * seconds)), egui::TextStyle::Monospace.resolve(ui.style()), colour::text());
-            let width = (ui.available_width() - end - 248.0).max(80.0);
+            // What is played beside is chosen here too.
+            const AB: [f32; 2] = [68.0, 46.0];
+            let pair = if self.beside.is_some() { AB[0] + 2.0 * (AB[1] + 4.0) } else { AB[0] };
+            let width = (ui.available_width() - end - 252.0 - pair - ui.spacing().item_spacing.x).max(80.0);
             if let Some(t) = widgets::seek(ui, width, (time / seconds) as f32, &mut self.held) {
                 self.play(f64::from(t) * seconds);
             }
             ui.label(RichText::new(clock(seconds)).monospace().color(colour::quiet()));
             ui.add_space(8.0);
+            let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 4.0);
+            let on = self.beside.is_some();
+            let hint = if on && state.beside == Beside::TooMuch { text::AB_SLOW } else { text::AB_HINT };
+            let button = widgets::lamp(ui, text::AB, on, AB[0], 34.0).on_hover_text(hint);
+            let mut clicked = button.clicked();
+            if clicked {
+                self.compare(!on);
+            }
+            if on && !clicked {
+                for second in [false, true] {
+                    let lit = self.second == second;
+                    if widgets::lamp(ui, text::SIDES[usize::from(second)], lit, AB[1], 34.0).on_hover_text(text::SIDE_HINT).clicked() {
+                        clicked = true;
+                        if !lit {
+                            self.swap();
+                        }
+                    }
+                }
+            }
+            // The list of enhancements stays open for this, since that is where one wants to go next.
+            self.listed[1] |= clicked && self.listed[0];
+            ui.spacing_mut().item_spacing.x = gap;
+            ui.add_space(gap - 4.0);
             // One dialog at a time.
             let free = self.asked.is_none();
             let button = ui.add_enabled_ui(free, |ui| widgets::button(ui, text::OPEN, 82.0, 34.0)).inner;
@@ -1701,6 +1809,14 @@ impl eframe::App for App {
                 self.mode = m;
                 self.change();
             }
+        }
+        if key(Key::B) && self.beside.is_none() {
+            self.compare(true);
+        } else if self.turn || key(Key::B) {
+            self.swap();
+        }
+        if self.turn {
+            ctx.request_repaint();
         }
         // On a folder they open and close it.
         let folder = self.keys && matches!(self.songs.at, Some(Row::Folder(..)));

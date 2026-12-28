@@ -110,6 +110,7 @@ fn parse() -> Result<Args, Error> {
             "--written-echoes" if matches!(value.as_str(), "on" | "off") => a.written_echoes = value == "on",
             "--ringing-drums" if matches!(value.as_str(), "on" | "off") => a.options.ringing = value == "on",
             "--clean-loops" if matches!(value.as_str(), "on" | "off") => a.options.clean_loops = value == "on",
+            "--full-tails" if matches!(value.as_str(), "on" | "off") => a.options.full_tails = value == "on",
             "--less-hiss" if matches!(value.as_str(), "on" | "off") => a.options.less_hiss = value == "on",
             "--balance" if matches!(value.as_str(), "on" | "off") => a.balance = value == "on",
             "--treble" if matches!(value.as_str(), "on" | "off") => a.treble = value == "on",

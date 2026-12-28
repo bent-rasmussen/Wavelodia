@@ -13,6 +13,7 @@ use super::cycle::FINE;
 use super::dsp::{fft, windowed_sinc};
 use super::front::Stretch;
 use super::hiss;
+use super::tail;
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
 use std::hash::Hash;
@@ -56,6 +57,8 @@ pub fn redraw(x: &[f32]) -> Vec<f64> {
 
 /// How much finer the restored sample is than the original.
 pub const UP: usize = 4;
+/// About how many points per second the samples of the Amiga have.
+const AMIGA: f64 = 11_000.0;
 const N: usize = 512;
 const HOP: usize = N / 4;
 const HALF: usize = N / 2;
@@ -131,6 +134,19 @@ fn mend(x: &[f32], l: &[f32], bits: u32) -> Option<(Vec<f32>, Vec<f32>)> {
     (one || other).then_some((x, l))
 }
 
+/// What is done to a sample besides, if it was asked for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct More {
+    /// Some of the hiss in its loop is taken out.
+    pub calm: bool,
+    /// A hit that was cut short goes on dying away.
+    pub tail: bool,
+}
+
+impl More {
+    pub const NONE: Self = Self { calm: false, tail: false };
+}
+
 /// What a sample gets above its own top.
 ///
 /// The old players held each point until the next, or drew lines between them. Both put a mirror image of the sample above
@@ -142,23 +158,25 @@ pub enum Top {
     /// As strong as with lines between the points, which is a good deal less, but in tune.
     Lines,
     /// As strong as with points that are held, but in tune, and the rounding noise of the sample is taken out as well.
-    /// With `calm`, so is some of the hiss in its loop.
-    Heard { calm: bool },
+    Heard(More),
     /// The same with lines between the points.
-    Drawn { calm: bool },
+    Drawn(More),
 }
 
 impl Top {
-    fn calm(self) -> bool {
-        matches!(self, Self::Heard { calm: true } | Self::Drawn { calm: true })
+    fn more(self) -> More {
+        match self {
+            Self::Heard(more) | Self::Drawn(more) => more,
+            Self::Steps | Self::Lines => More::default(),
+        }
     }
 
     /// How much weaker the image is than what it is an image of, for places between 0 and the top of the sample and
     /// above it. This is against a sample that lost nothing below its top, while the old players lost a little there too.
     fn image(self, below: f64, above: f64) -> f64 {
         match self {
-            Self::Steps | Self::Heard { .. } => below / above,
-            Self::Lines | Self::Drawn { .. } => (below / above).powi(2),
+            Self::Steps | Self::Heard(_) => below / above,
+            Self::Lines | Self::Drawn(_) => (below / above).powi(2),
         }
     }
 }
@@ -170,11 +188,13 @@ pub struct Care {
     /// How much finer it becomes.
     pub up: usize,
     pub top: Top,
+    /// Points per second, more or less.
+    pub rate: f64,
 }
 
 /// Restores 8-bit data, which goes on into `looped` for ever if there is one.
 pub fn restore(x: &[f32], looped: Option<&[f32]>, top: Top) -> Sample {
-    restore_with(x, looped, Care { bits: 8, up: UP, top })
+    restore_with(x, looped, Care { bits: 8, up: UP, top, rate: AMIGA })
 }
 
 pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
@@ -184,8 +204,12 @@ pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
 
 fn as_it_is(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
     let up = care.up;
-    let Some(l) = looped.filter(|l| !l.is_empty()) else { return Sample { data: enhance(x, care).into(), first: x.len() * up, looped: None, mended: None } };
-    let calm = Some(l).filter(|_| care.top.calm()).and_then(|l| hiss::listen(l, up)).filter(|h| h.bothers()).map(|h| h.less(x, l));
+    let Some(l) = looped.filter(|l| !l.is_empty()) else {
+        let longer = Some(x).filter(|_| care.top.more().tail).and_then(|x| tail::after(x, care.rate)).map(|(n, tail)| [&x[..n], &tail].concat());
+        let x = longer.as_deref().unwrap_or(x);
+        return Sample { data: enhance(x, care).into(), first: x.len() * up, looped: None, mended: None };
+    };
+    let calm = Some(l).filter(|_| care.top.more().calm).and_then(|l| hiss::listen(l, up)).filter(|h| h.bothers()).map(|h| h.less(x, l));
     let (x, l) = calm.as_ref().map_or((x, l), |(x, l)| (x, l));
     // Room before the loop for the filters to settle, and after it for the seam.
     let turns = |len: usize| len.div_ceil(l.len());
@@ -318,7 +342,7 @@ pub fn pitch(x: &[f32]) -> Option<f64> {
     Some(1.0 / period)
 }
 
-fn enhance(x: &[f32], Care { bits, up, top: kind }: Care) -> Vec<f32> {
+fn enhance(x: &[f32], Care { bits, up, top: kind, .. }: Care) -> Vec<f32> {
     let window: Vec<f64> = (0..N).map(|i| (PI * (i as f64 + 0.5) / N as f64).sin().powi(2)).collect();
     // Rounding noise: a twelfth of a step squared, over the window.
     let noise = (2.0 / f64::from(bits).exp2()).powi(2) / 12.0 * window.iter().map(|w| w * w).sum::<f64>();
@@ -561,7 +585,7 @@ mod tests {
             let l = &x[2000..];
             let made = mend(&x, l, 8);
             assert_eq!(made.is_some(), clicks, "{turns}");
-            let s = Arc::new(restore(&x, Some(l), Top::Drawn { calm: false }));
+            let s = Arc::new(restore(&x, Some(l), Top::Drawn(More::default())));
             assert_eq!(s.mended.is_some(), clicks);
             assert!(Arc::ptr_eq(&s.choose(false), &s));
             let Some((y, m)) = made else { continue };
@@ -586,7 +610,7 @@ mod tests {
         // A decaying tone, once clean and once rounded to 8 bits.
         let clean: Vec<f32> = (0..8000).map(|i| (0.6 * (-(i as f64) / 1500.0).exp() * (i as f64 * 0.21).sin()) as f32).collect();
         let rough: Vec<f32> = clean.iter().map(|v| (v * 128.0).round() / 128.0).collect();
-        let y = restore(&rough, None, Top::Drawn { calm: false });
+        let y = restore(&rough, None, Top::Drawn(More::default()));
         let error = |f: &dyn Fn(usize) -> f32| (600..7400).map(|i| f64::from(f(i) - clean[i]).powi(2)).sum::<f64>().sqrt();
         let (was, is) = (error(&|i| rough[i]), error(&|i| y.data[i * UP]));
         assert!(is < was * 0.75, "{was} {is}");
@@ -614,7 +638,7 @@ mod tests {
     #[test]
     fn breath_stays_breath_in_the_new_treble() {
         const LONG: usize = 4096;
-        for top in [Top::Heard { calm: false }, Top::Drawn { calm: false }] {
+        for top in [Top::Heard(More::default()), Top::Drawn(More::default())] {
             // How far tones stand above what is between them, in dB, in the octave above the old top. A quarter of it at a time, or
             // it would say how steeply the treble falls.
             let stand = |breath: f32| {
@@ -706,7 +730,7 @@ mod tests {
                 fft(&mut a, false);
                 [(256, 1024), (1024, 2048), (2100, 4096), (4096, 8192)].map(|(lo, hi)| 10.0 * a[lo..hi].iter().map(|v| v.0 * v.0 + v.1 * v.1).sum::<f64>().log10())
             };
-            for (clean, enhanced) in [(Top::Steps, Top::Heard { calm: false }), (Top::Lines, Top::Drawn { calm: false })] {
+            for (clean, enhanced) in [(Top::Steps, Top::Heard(More::default())), (Top::Lines, Top::Drawn(More::default()))] {
                 let (clean, enhanced) = (bands(clean), bands(enhanced));
                 println!("{clean:.1?} in Clean, {enhanced:.1?} in Enhanced");
                 assert!(clean.iter().zip(&enhanced).all(|(a, b)| (a - b).abs() < 1.0), "{clean:?} {enhanced:?}");
@@ -719,7 +743,7 @@ mod tests {
         // Two hits of hiss, 40 points long, over a soft tone.
         let noise = hiss(6000, 0.8);
         let x: Vec<f32> = (0..6000).map(|i| (i as f32 * 0.3).sin() * 0.05 + if (2000..2040).contains(&i) || (4000..4040).contains(&i) { noise[i] } else { 0.0 }).map(|v| (v * 128.0).round() / 128.0).collect();
-        for top in [Top::Steps, Top::Lines, Top::Heard { calm: false }, Top::Drawn { calm: false }] {
+        for top in [Top::Steps, Top::Lines, Top::Heard(More::default()), Top::Drawn(More::default())] {
             let y = restore(&x, None, top).data;
             // What there is above the old top, in the 32 points from here.
             let above = |from: usize| {
@@ -739,7 +763,7 @@ mod tests {
     fn a_sine_grows_no_treble_and_odd_samples_do_no_harm() {
         let x: Vec<f32> = (0..8000).map(|i| ((0.8 * (i as f64 * TAU / 50.0).sin() * 128.0).round() / 128.0) as f32).collect();
         // The Amiga itself puts -29 dB there.
-        for (top, most) in [(Top::Heard { calm: false }, -40.0), (Top::Drawn { calm: false }, -50.0)] {
+        for (top, most) in [(Top::Heard(More::default()), -40.0), (Top::Drawn(More::default()), -50.0)] {
             let y = restore(&x, None, top).data;
             let mut a: Vec<(f64, f64)> = (0..4096).map(|i| (f64::from(y[12_000 + i]) * (PI * i as f64 / 4096.0).sin().powi(2), 0.0)).collect();
             fft(&mut a, false);
@@ -748,9 +772,9 @@ mod tests {
             assert!(new < most, "{top:?}: {new}");
         }
         for x in [vec![], vec![0.5], vec![1.0, -1.0], vec![1.0; 5], vec![-1.0; 3000], (0..3000).map(|i| if i % 2 == 0 { 1.0 } else { -1.0 }).collect()] {
-            for (bits, up, top) in [(8, 4, Top::Heard { calm: false }), (16, 2, Top::Drawn { calm: false }), (8, 4, Top::Steps), (16, 2, Top::Lines)] {
+            for (bits, up, top) in [(8, 4, Top::Heard(More::default())), (16, 2, Top::Drawn(More::default())), (8, 4, Top::Steps), (16, 2, Top::Lines)] {
                 for l in [None, Some(&x[..])] {
-                    let y = restore_with(&x, l, Care { bits, up, top });
+                    let y = restore_with(&x, l, Care { bits, up, top, rate: 11_000.0 });
                     let most = y.data.iter().fold(0.0f32, |m, v| m.max(v.abs()));
                     assert!(y.first == x.len() * up && most < 4.0, "{} points, loop {}, {bits} bits, {top:?}: {most}", x.len(), l.is_some());
                 }
@@ -761,7 +785,7 @@ mod tests {
     #[test]
     fn loops_meet_without_a_click() {
         let x: Vec<f32> = (0..2000).map(|i| (0.7 * (i as f64 * TAU / 50.0).sin()) as f32).collect();
-        let y = restore(&x, Some(&x[..100]), Top::Drawn { calm: false });
+        let y = restore(&x, Some(&x[..100]), Top::Drawn(More::default()));
         let l = y.looped.unwrap();
         let (last, first) = (l.data[l.start + l.len - 1], l.data[l.start]);
         assert!((last - first).abs() < 0.05, "{last} {first}");

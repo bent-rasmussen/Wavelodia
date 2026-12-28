@@ -56,7 +56,7 @@ fn round(points: &[f32], path: Path) -> Option<Vec<f32>> {
 }
 
 fn care(bank: &dyn Bank, sample: usize, top: Top) -> Care {
-    Care { bits: if bank.fine(sample) { 16 } else { 8 }, up: if bank.rate(sample) > FAST { 2 } else { UP }, top }
+    Care { bits: if bank.fine(sample) { 16 } else { 8 }, up: if bank.rate(sample) > FAST { 2 } else { UP }, top, rate: bank.rate(sample) }
 }
 
 fn make(bank: &dyn Bank, path: Path, top: Option<Top>) -> Sample {
@@ -95,7 +95,7 @@ impl TrackerFront {
         tracker.mute(mode != Mode::Original);
         let top = grade.top(mode).map(|t| match t {
             Top::Steps if bank.lines() => Top::Lines,
-            Top::Heard { calm } if bank.lines() => Top::Drawn { calm },
+            Top::Heard(more) if bank.lines() => Top::Drawn(more),
             _ => t,
         });
         let wanted = top.map(|_| {

@@ -357,8 +357,36 @@ It finds none in `stardust memories`, `testlast`, `solar wind`, `jesus stole my 
 
 The three together take 9-21 % more time to calculate, measured in two songs.
 
+### How much each enhancement changes
+
+The list in the program shows this with one to three steps. 41 songs were picked by chance from a collection of 598 in seven formats,
+and five seconds of each were played with nothing on, and then with one enhancement at a time. The numbers say how many decibels each
+of 26 bands from 45 Hz to 14 kHz moved on average, moment by moment and for each ear. What lies more than 45 dB below the loudest band
+in that moment does not count.
+
+| Enhancement | On average | Most in one song | Songs where it moves more than 0.1 dB | Steps |
+|---|---|---|---|---|
+| Balance | 0.71 dB | 1.91 dB | 100 % | 3 |
+| Fixed places | 0.62 dB | 1.33 dB | 100 % | 3 |
+| Placed echoes | 0.35 dB | 0.55 dB | 100 % | 2 |
+| Varied hits | 0.29 dB | 0.81 dB | 78 % | 2 |
+| Less hiss | 0.13 dB | 1.56 dB | 31 % | 1 |
+| Ringing drums | 0.05 dB | 0.90 dB | 14 % | 1 |
+| Written echoes | 0.03 dB | 0.17 dB | 14 % | 1 |
+| Full tails | 0.02 dB | 0.26 dB | 4 % | 1 |
+| Movement | 0.00 dB | 0.05 dB | 0 % | 1 |
+| Clean loops | 0.00 dB | 0.02 dB | 0 % | 1 |
+
+Three steps are for more than 0.5 dB on average, two for more than 0.2.
+New treble is for recordings alone. Three songs were cut off at 11 and at 16 kHz as MP3 does, and measured with 26 bands up to 20 kHz:
+0.72 dB and 0.22 dB, so 0.47 on average and two steps.
+
+- **It is not a judgement.** A click that is gone hardly moves an average, and still one hears it at once. Five seconds are also short for what happens now and then.
+- **Three of them do nothing in most songs:** no loop clicks, no note stands still, or no drum was cut short. That is as it should be.
+
 ## 6. Playing and export
 
+- **Two sounds at the same time** (A/B, `src/live.rs`). To change the sound, the player makes the new one from the place where the song is, which takes a tenth of a second or more, and one forgets quickly what one just heard. With A/B two workers make one sound each, both as far ahead as usual. Going over only decides which one is heard, with 25 ms in which one turns into the other. *Tested with a sound card of our own: back and forth six times, each sound is what it would have been alone, to the last digit for the one that began the song, and there is no gap. If the computer falls behind, the sound that is not heard is given up first, before anything gets simpler.*
 - **At least 44.1 kHz.** The program uses the sound card's own rate and asks for a better one if it is too low. It warns if that does not work.
 - **It follows the output.** When Windows begins to send its sound somewhere else, as when a headset is connected, the song goes on there after a second or so. The program used to stay where it began. On Linux the sound server does this by itself.
 - **Enough digits.** The whole engine was built once more with 64-bit numbers everywhere, and the two were subtracted. Original was already within −149 dB of full scale in every format, which is where a 24-bit file rounds by itself. Enhanced was not: −74 dB with the room, where the place in the echoes was counted in 32 bits, and −102 dB in deep tones, from the instrument body and the filters. Those now count in 64 bits where it matters, and Enhanced is within −141 to −156 dB. Samples and echoes are still kept in 32 bits, which is enough. *Kept. None of it could be expected to be heard, since the worst of it was a room that moved a little differently.*
@@ -678,7 +706,7 @@ On 27 December 2026 the ideas from [the research](research.md) and the list belo
 
 | | What | Why there | Work | Risk |
 |---|---|---|---|---|
-| 1 | **Let sounds that were cut short ring out**, by [their own modes](research-recreating-sounds.md#b-drums-and-bells-modes) | Of 4188 samples that are struck and die away, 33 % stop before they have fallen 20 dB. Memory was dear. *Tried, see below: only a quarter of those are drums* | Medium | Some were cut on purpose, as a snare with a gate |
+| 1 | **Let sounds that were cut short ring out**, by [their own modes](research-recreating-sounds.md#b-drums-and-bells-modes) | Of 4188 samples that are struck and die away, 33 % stop before they have fallen 20 dB. Memory was dear. *Built as a switch, see below: only a quarter of those are drums, and it is hard to hear* | Medium | Some were cut on purpose, as a snare with a gate |
 | 2 | **Hiss that never repeats** in loops (point 8 below) | 1406 of 1861 long loops have steady hiss, and it comes round again every 0.7 s in the middle one. Less hiss takes the breath away with it; this would keep it | Medium | Small |
 | 3 | **The last loops that click**, with [Janssen's method](research-clicks-and-gaps.md) | 242 of 1959 long loops click, and 209 are mended today. The other 33 are in 27 songs | Small | Small |
 | 4 | **Make FM sounds again** (point 9 below) | The largest step for a sound if it works. Of 319 MODs, 66 have samples named after a disk, and 98 have the sound of one, found by what is in it. ST-01 is in 45 of 502 songs, but its sounds from a known synth only in 8 | Large; a trial outside the program first | Large |
@@ -699,7 +727,7 @@ How 1 and 2 sound cannot be told by numbers. They need a blind test, with the so
 
 For sounds a quarter as loud the middle values are 0.05, 0.13 and 0.13 dB. Among 8073 samples of 8 bits in our songs the noise from rounding lies 42 dB below the sound in the middle one, and only 2 % have less than 30 dB. The box could be used for the 62 % that use nearly all numbers. So the longer window should not be built, and the other two only if that code is opened for something else. What makes an old sample sound old is its low rate, the hiss it was recorded with, its short loop and its cut tail, and that is where 1 and 2 are.
 
-**Tails for hits that were cut short** (`src/engine/tail.rs`). *Tried on the same day, off, waits for a blind test.*
+**Tails for hits that were cut short** (`src/engine/tail.rs`). *Tried on the same day. In a blind test with five songs the difference was hard to hear, so it is a switch, "Full tails", that is off from the beginning.*
 
 - **How.** A model tells how each point at the end of the sample follows from those before it (Burg's method, up to 160 points at 11 kHz). It is left to run by itself, with as much hiss as the model could not foretell. So tones go on as tones without a seam, and hiss as hiss of the same colour. The modes of the research were not needed: this finds them all at once.
 - **How fast it falls is the hard part.** 415 whole hits were cut where a memory might have run out. How fast they fell before the cut says little about how fast they fell after it (correlation 0.23-0.34), and nothing is won by doing it band by band. The best guess is still off by a factor of 2.5 either way. The tail is therefore made a little shorter than the guess.

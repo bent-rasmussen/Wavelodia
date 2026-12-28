@@ -36,8 +36,9 @@ colours the deepest bass.
 ## The enhancements
 
 These need no knob, only a choice. The button **Enhancements** opens a list where each is turned on and off by itself while the
-song plays, and the button tells how many are on. The choice is remembered, and files are made with the same. All but Less hiss are on from the beginning, and none
-does anything in Original and Clean.
+song plays, and the button tells how many are on. The choice is remembered, and files are made with the same. All but Full tails and Less hiss are on from the beginning, and none
+does anything in Original and Clean. The three small steps beside each name tell how much it usually changes the sound, as
+[measured](techniques.md#how-much-each-enhancement-changes); what changes little in most songs may still be easy to hear in a few.
 
 | Enhancement | What it does | Command line |
 |---|---|---|
@@ -47,6 +48,7 @@ does anything in Original and Clean.
 | Placed echoes | The first echoes from the walls are worked out for the place of each voice, and not once for all of them | `--placed-echoes` |
 | Written echoes | The Amiga had no echo, so composers wrote their own: the same notes again a few rows later, softer. They came from the same spot as the melody and just as clear. With this, the song is looked through first, and those notes stand further back, duller and with more of the room. Notes that are only played softly are left alone, and so are drums | `--written-echoes` |
 | Ringing drums | On the Amiga a new note ends the one before it in that voice, and that often cuts the end off a cymbal or a drum. With this, a drum dies away by itself when something else takes its voice. Only drums, and only in songs with up to 8 voices | `--ringing-drums` |
+| Full tails | Memory was dear, so many drums were cut off while they could still be heard. With this, such a drum goes on dying away, in its own tone and with its own hiss. How long a drum would have rung nobody can know, so it is a guess, and rather too short than too long. Only for samples that do nothing but fall. About half of all songs have some, and mostly the difference is small. It is off until you turn it on | `--full-tails` |
 | Fixed places | On the Amiga a voice has a place and an instrument has not, so a drum and a melody that take turns in a voice stand on the same spot. With this, the song is looked through first, and each instrument gets a place of its own near where the composer had it: bass nearer to the middle, drums and short notes nearer to you. Chords and echoes that the composer spread between left and right stay there. In Impulse Tracker, FastTracker 2 and Scream Tracker 3 songs only the distance changes, and in songs for the Atari ST and for the AdLib card nothing does. It changes the composer's stereo a little; turn it off if you want that as it was | `--fixed-places` |
 | Clean loops | Takes out the click where the end of a looped sample does not meet its beginning. Few samples have one | `--clean-loops` |
 | Less hiss | Many strings and choirs were sampled with hiss in them, and a loop repeats the same second of it for as long as the note lasts. With this, the hiss between the tones is turned down by up to 12 dB. Only in loops with clear tones, and never by so much that the treble goes with it. A flute's breath is hiss too and gets a little softer, so it is off until you turn it on | `--less-hiss` |
@@ -86,6 +88,15 @@ enhancements are not part of a preset.
 
 The program remembers how the knobs and switches stood, and begins with that the next time.
 
+## A/B: two sounds beside each other
+
+**A/B** keeps the sound as it is under A and lets you change B: mode, preset, knobs and enhancements. The buttons **A** and **B**, or
+the B key, go from one to the other. Both are calculated all the time, so one turns into the other within 25 thousandths of a
+second, at the same place in the song. What you change belongs to the one that is lit. When you turn A/B off, the one you hear stays.
+
+It takes about twice the computing power while it is on. If the computer has no time for both, the program keeps to the one that is
+heard, and going to the other takes a moment, as when you turn a knob.
+
 ## Songs that go round
 
 Such a song fades out over 5 seconds when it has come all the way round, or after an hour. With **Repeat** it goes on.
@@ -94,7 +105,7 @@ If a file holds several tunes, they are listed below it.
 ## Recordings
 
 A WAV, FLAC, MP3 or OGG has no separate voices, so the knobs work on all of it at once. Depth, Body, Strings, Movement,
-Varied hits, Placed echoes, Written echoes, Ringing drums, Fixed places, Clean loops and Less hiss are off.
+Varied hits, Placed echoes, Written echoes, Ringing drums, Full tails, Fixed places, Clean loops and Less hiss are off.
 
 - **Original** is the recording as it is. While you listen, all three modes are brought to the same loudness, so a loud
   recording plays softer than elsewhere, and the sample rate follows the sound card. Exported **unchanged**, nothing is

@@ -210,15 +210,32 @@ pub fn told(ui: &mut Ui, text: &str, state: &str, width: f32, height: f32) -> Re
     response
 }
 
-/// Something to turn on or off in a list, with a line about what it does.
-pub fn choice(ui: &mut Ui, text: &str, hint: &str, on: bool, width: f32) -> Response {
+/// One, two or three of three steps, as those that show how strong a signal is; from their lower left corner.
+fn steps(p: &Painter, at: Pos2, lit: u8, on: bool) {
+    for i in 0..3 {
+        let left = at + vec2(5.0 * f32::from(i), 0.0);
+        let colour = if i >= lit { colour::oklch(0.36, 0.02, 275.0) } else if on { colour::accent() } else { colour::quiet() };
+        p.rect_filled(Rect::from_min_max(left - vec2(0.0, 4.0 + 3.0 * f32::from(i)), left + vec2(3.0, 0.0)), 1.0, colour);
+    }
+}
+
+/// What the steps of a `choice` mean, as wide and high as one.
+pub fn meaning(ui: &mut Ui, text: &str, width: f32) {
+    let (r, _) = ui.allocate_exact_size(vec2(width, 42.0), Sense::hover());
+    steps(ui.painter(), pos2(r.left() + 13.0, r.center().y + 5.0), 3, false);
+    ui.painter().text(pos2(r.left() + 42.0, r.center().y), Align2::LEFT_CENTER, text, FontId::proportional(12.0), colour::quiet());
+}
+
+/// Something to turn on or off in a list, with a line about what it does and how much of three that is.
+pub fn choice(ui: &mut Ui, text: &str, hint: &str, weight: u8, on: bool, width: f32) -> Response {
     let (r, response) = ui.allocate_exact_size(vec2(width, 42.0), Sense::click());
     let p = ui.painter();
     if response.hovered() {
         p.rect_filled(r, 5.0, colour::oklch(0.3, 0.024, 275.0));
     }
     slot(p, pos2(r.left() + 20.0, r.center().y), on);
-    p.text(pos2(r.left() + 42.0, r.top() + 14.0), Align2::LEFT_CENTER, text, FontId::proportional(14.0), if on { colour::text() } else { colour::quiet() });
+    let name = p.text(pos2(r.left() + 42.0, r.top() + 14.0), Align2::LEFT_CENTER, text, FontId::proportional(14.0), if on { colour::text() } else { colour::quiet() });
+    steps(p, pos2(name.right() + 10.0, r.top() + 18.0), weight, on);
     p.text(pos2(r.left() + 42.0, r.top() + 31.0), Align2::LEFT_CENTER, hint, FontId::proportional(12.0), colour::quiet());
     response.on_hover_cursor(CursorIcon::PointingHand)
 }

@@ -6,7 +6,7 @@
 //!                                so that the right answer is known: signal to noise before and after
 use std::collections::BTreeSet;
 use wavelodia::Song;
-use wavelodia::engine::{dsp::fft, hiss, restore::{Care, Top, UP, restore_with}};
+use wavelodia::engine::{dsp::fft, hiss, restore::{Care, More, Top, UP, restore_with}};
 use wavelodia::formats::tracker::{Bank, Loop};
 
 struct Looped {
@@ -149,7 +149,7 @@ fn main() {
         if above_too && h.bothers() {
             // What becomes of the treble above the sample's own top.
             let [a, b] = [false, true].map(|calm| {
-                let y = restore_with(&s.x, Some(l), Care { bits: if s.fine { 16 } else { 8 }, up: s.up, top: Top::Heard { calm } });
+                let y = restore_with(&s.x, Some(l), Care { bits: if s.fine { 16 } else { 8 }, up: s.up, rate: s.rate, top: Top::Heard(More { calm, ..More::default() }) });
                 let l = y.looped.unwrap();
                 l.data[l.start..][..l.len].to_vec()
             });

@@ -11,25 +11,36 @@ pub struct Part {
     works: [bool; 2],
     /// Whether it is on until somebody says otherwise.
     usual: bool,
+    /// How much it usually changes, 1-3; measured as told of in docs/techniques.md.
+    pub weight: u8,
 }
 
-const fn part(key: &'static str, (name, hint): (&'static str, &'static str), works: [bool; 2]) -> Part {
-    Part { key, name, hint, works, usual: true }
+const fn part(key: &'static str, (name, hint): (&'static str, &'static str), works: [bool; 2], weight: u8) -> Part {
+    Part { key, name, hint, works, usual: true, weight }
 }
 
-pub const PARTS: [Part; 10] = [
-    part("balance", text::BALANCE, [true; 2]),
-    part("movement", text::MOVEMENT, [true, false]),
-    part("varied hits", text::VARIED_HITS, [true, false]),
-    part("placed echoes", text::PLACED_ECHOES, [true, false]),
-    part("written echoes", text::WRITTEN_ECHOES, [true, false]),
-    part("ringing drums", text::RINGING_DRUMS, [true, false]),
-    part("fixed places", text::FIXED_PLACES, [true, false]),
-    part("clean loops", text::CLEAN_LOOPS, [true, false]),
+pub const PARTS: [Part; 11] = [
+    part("balance", text::BALANCE, [true; 2], 3),
+    part("movement", text::MOVEMENT, [true, false], 1),
+    part("varied hits", text::VARIED_HITS, [true, false], 2),
+    part("placed echoes", text::PLACED_ECHOES, [true, false], 2),
+    part("written echoes", text::WRITTEN_ECHOES, [true, false], 1),
+    part("ringing drums", text::RINGING_DRUMS, [true, false], 1),
+    // Hard to hear in most songs, and how a drum goes on is a guess.
+    Part { usual: false, ..part("full tails", text::FULL_TAILS, [true, false], 1) },
+    part("fixed places", text::FIXED_PLACES, [true, false], 3),
+    part("clean loops", text::CLEAN_LOOPS, [true, false], 1),
     // It takes some of the breath with it, so it has to be asked for.
-    Part { usual: false, ..part("less hiss", text::LESS_HISS, [true, false]) },
-    part("new treble", text::TREBLE, [false, true]),
+    Part { usual: false, ..part("less hiss", text::LESS_HISS, [true, false], 1) },
+    part("new treble", text::TREBLE, [false, true], 2),
 ];
+
+/// The order they are shown in, column by column: what usually changes most comes first, and otherwise as above.
+pub fn shown() -> [usize; PARTS.len()] {
+    let mut order = std::array::from_fn(|i| i);
+    order.sort_by_key(|&i| std::cmp::Reverse(PARTS[i].weight));
+    order
+}
 
 /// Which of them are on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,9 +54,9 @@ impl Default for Better {
 
 impl Better {
     pub fn on(self, o: Options, a: &Analysis) -> Options {
-        let [balance, movement, variation, placed, written, ringing, places, clean_loops, less_hiss, treble] = self.0;
+        let [balance, movement, variation, placed, written, ringing, full_tails, places, clean_loops, less_hiss, treble] = self.0;
         let nothing = Options { tone: [0.0; 5], edge: [0.0; 2], chairs: Chairs::default(), written: Written::default(), ..o };
-        Options { chairs: if places { a.chairs } else { nothing.chairs }, written: if written { a.written } else { nothing.written }, tone: if balance { a.tone } else { nothing.tone }, edge: if treble { a.edge } else { nothing.edge }, struck: a.struck, movement, variation, placed, ringing, clean_loops, less_hiss, ..o }
+        Options { chairs: if places { a.chairs } else { nothing.chairs }, written: if written { a.written } else { nothing.written }, tone: if balance { a.tone } else { nothing.tone }, edge: if treble { a.edge } else { nothing.edge }, struck: a.struck, movement, variation, placed, ringing, full_tails, clean_loops, less_hiss, ..o }
     }
 
     /// Why one of them does nothing to this kind of song, if so.
@@ -87,7 +98,7 @@ mod tests {
         for text in ["", "movement", "movement = maybe\n\n= off\n", "\u{0}==="] {
             assert_eq!(Better::read(text), Better::default());
         }
-        assert_eq!((Better::default().count(false), Better::default().count(true)), ((8, 9), (2, 2)));
+        assert_eq!((Better::default().count(false), Better::default().count(true)), ((8, 10), (2, 2)));
     }
 
     /// A module with one voice, where each note comes again three rows later and softer.
@@ -116,7 +127,7 @@ mod tests {
         assert!(!a.chairs.none() && !a.written.none());
         let told = |b: Better| {
             let o = b.on(Options::default(), &a);
-            [o.tone == a.tone, o.movement, o.variation, o.placed, o.written == a.written, o.ringing, o.chairs == a.chairs, o.clean_loops, o.less_hiss, o.edge == a.edge]
+            [o.tone == a.tone, o.movement, o.variation, o.placed, o.written == a.written, o.ringing, o.full_tails, o.chairs == a.chairs, o.clean_loops, o.less_hiss, o.edge == a.edge]
         };
         assert_eq!(told(Better::default()), Better::default().0);
         for i in 0..PARTS.len() {

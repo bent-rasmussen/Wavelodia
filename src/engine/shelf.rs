@@ -132,7 +132,10 @@ impl Shelf {
         let part = first;
         let first = self.whole(part);
         let sample = self.restored.get((first, looped, top), || restored_part(&self.memory, first, looped, top)).choose(self.clean);
-        (Stretch { data: sample.data.clone(), start: (part.start - first.start) * UP, len: part.len * UP }, sample.looped.clone(), UP as f64)
+        let start = (part.start - first.start) * UP;
+        // It may have been made longer.
+        let len = if looped.is_none() && part.start + part.len == first.start + first.len { sample.first.saturating_sub(start) } else { part.len * UP };
+        (Stretch { data: sample.data.clone(), start, len }, sample.looped.clone(), UP as f64)
     }
 
     pub fn listen(&mut self, p: Part) -> Heard {
