@@ -1,6 +1,7 @@
 //! The Yamaha YM3812 (OPL2), the synthesizer on the AdLib and Sound Blaster cards that Scream Tracker 3 plays its
 //! AdLib instruments on. `Opl` is the chip number for number, after opl2.c in st3play by Olav Sorensen (BSD-3), which
 //! comes from the Opal of Reality Adlib Tracker with fixes from OpenMPT (see licenses/README.md). `Fm` plays the same voices without what was wrong with the chip.
+use crate::Audible;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 /// The clock of the card, one frame of all channels each 288 beats of it: about 49716 Hz.
@@ -163,6 +164,8 @@ pub struct Opl {
     clocks: Clocks,
     /// Which bit of the frequency counts as half an octave for the key-scaled rates.
     split: bool,
+    /// Which channels go into the sum.
+    pub heard: Audible,
 }
 
 impl Clocks {
@@ -340,7 +343,7 @@ impl Default for Opl {
 impl Opl {
     pub fn new() -> Self {
         let channel = Channel { frequency: 0, octave: 0, feedback: 0, additive: false, operators: [Operator::new(), Operator::new()], start: false };
-        Self { channels: std::array::from_fn(|_| channel.clone()), clocks: Clocks::default(), split: false }
+        Self { channels: std::array::from_fn(|_| channel.clone()), clocks: Clocks::default(), split: false, heard: Audible::ALL }
     }
 
     pub fn write(&mut self, register: u8, value: u8) {
@@ -410,7 +413,7 @@ impl Opl {
             let mut sum = 0;
             for (i, c) in self.channels.iter_mut().enumerate() {
                 let v = c.output(&self.clocks);
-                sum += i32::from(v);
+                sum += if self.heard.has(i) { i32::from(v) } else { 0 };
                 if let Some(a) = alone.get_mut(i) {
                     a.push(f32::from(v) / 32768.0);
                 }

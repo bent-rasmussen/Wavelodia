@@ -273,6 +273,7 @@ impl Ultrasound {
         for v in &mut self.voices {
             let data = v.sample.map_or(&[][..], |n| &song.instruments[n].laid);
             let point = |at: u32| i32::from(data.get(at as usize).copied().unwrap_or(0)) << 8;
+            let on = song.hosts[v.channel].is_none_or(|h| out.heard.has(h));
             let mut ignored = Vec::new();
             let alone = song.hosts[v.channel].map_or(&mut ignored, |h| &mut out.alone[h]);
             for (i, sum) in sums.iter_mut().enumerate() {
@@ -288,7 +289,7 @@ impl Ultrasound {
                 let mut most = 0;
                 for (s, volume) in sum.iter_mut().zip(v.volumes()) {
                     let one = p * (256 + (volume & 255)) >> (24 - (volume >> 8));
-                    *s += one;
+                    *s += if on { one } else { 0 };
                     most = if one.abs() > i32::abs(most) { one } else { most };
                 }
                 if let Some(a) = alone.get_mut(i) {

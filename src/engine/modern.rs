@@ -6,6 +6,7 @@ use super::cycle::{TABLE, Table, read, read_finely, silence};
 use super::dsp::{Care, Halver, smoothstep};
 use super::master::Eq;
 use super::front::{Note, Place, Sound};
+use crate::Audible;
 use crate::formats::tracker::Ease;
 use super::hands::Hands;
 use super::movement::{Movement, SLOWEST};
@@ -140,6 +141,7 @@ struct Desk {
     chairs: Chairs,
     /// Those that are drums though they have a pitch.
     struck: Struck,
+    heard: Audible,
 }
 
 /// What some of the voices add to the sound.
@@ -325,6 +327,7 @@ impl Modern {
                 walls: enhanced && o.placed && o.room > 0.0,
                 chairs: if enhanced { o.chairs } else { Chairs::default() },
                 struck: o.struck,
+                heard: o.heard,
             }),
             late: Default::default(),
             hands: None,
@@ -414,9 +417,10 @@ impl Modern {
         if desk.enhanced {
             fall_in(&mut voices, &notes);
         }
-        let played: Vec<f32> = notes.iter().flatten().filter(|n| n.gain > 0.05 && n.tone > 0.0).map(|n| n.tone).collect();
+        let whose = |c: usize, n: &Note| n.seat.map_or(c, |s| s.channel);
+        let played: Vec<f32> = notes.iter().enumerate().filter_map(|(c, n)| Some((c, n.as_ref()?))).filter(|(c, n)| n.gain > 0.05 && n.tone > 0.0 && desk.heard.has(whose(*c, n))).map(|(_, n)| n.tone).collect();
         // Who plays each voice that has something to play.
-        let mut who: Vec<usize> = notes.iter().enumerate().filter_map(|(c, n)| Some(n.as_ref()?.seat.map_or(c, |s| s.channel))).collect();
+        let mut who: Vec<usize> = notes.iter().enumerate().filter_map(|(c, n)| Some(whose(c, n.as_ref()?))).collect();
         // Those that only die away come after the others.
         let (mut notes, own) = (notes, voices.len());
         let mut left = Vec::with_capacity(self.tails.len());
@@ -429,7 +433,7 @@ impl Modern {
             if let Sound::Pcm { now, then, .. } = &mut note.sound {
                 (*now, *then) = (None, None);
             }
-            who.push(note.seat.map_or(t.at, |s| s.channel));
+            who.push(whose(t.at, &note));
             left.push(t.at);
             voices.push(t.voice);
             notes.push(Some(note));
@@ -440,21 +444,21 @@ impl Modern {
         if made == 0 || !desk.enhanced || self.over <= 2 && who.len() <= FEW {
             for (c, (v, note)) in voices.iter_mut().zip(notes).enumerate() {
                 let Some(note) = note else { continue };
-                plain.push(desk.voice(c, v, note, time, made, &mut all));
+                plain.push(desk.voice(c, v, note, time, made, Some(&mut all).filter(|_| desk.heard.has(who[plain.len()]))));
             }
             self.voices = voices;
         } else {
             // The best quality is worth several cores, and so are many voices. Who shares with whom is always the same,
             // so that the sums come out the same to the last bit.
             let share = who.len().div_ceil(if who.len() <= FEW { 4 } else { HANDS }).max(1);
-            let mut jobs: Vec<Vec<(usize, Voice, Note)>> = Vec::new();
+            let mut jobs: Vec<Vec<(usize, Voice, Note, bool)>> = Vec::new();
             let mut seats: Vec<Option<Voice>> = voices.into_iter().map(Some).collect();
             for (n, (c, note)) in notes.into_iter().enumerate().filter_map(|(c, n)| Some((c, n?))).enumerate() {
                 if n % share == 0 {
                     jobs.push(Vec::with_capacity(share));
                 }
                 if let (Some(job), Some(v)) = (jobs.last_mut(), seats[c].take()) {
-                    job.push((c, v, note));
+                    job.push((c, v, note, desk.heard.has(who[n])));
                 }
             }
             let hands = self.hands.get_or_insert_with(|| Hands::new(HANDS - 1));
@@ -462,8 +466,8 @@ impl Modern {
                 let desk = desk.clone();
                 move || {
                     let mut part = Buses::new(made, &desk);
-                    let mine: Vec<_> = job.into_iter().map(|(c, mut v, note)| {
-                        let plain = desk.voice(c, &mut v, note, time, made, &mut part);
+                    let mine: Vec<_> = job.into_iter().map(|(c, mut v, note, heard)| {
+                        let plain = desk.voice(c, &mut v, note, time, made, Some(&mut part).filter(|_| heard));
                         (c, v, plain)
                     }).collect();
                     (part, mine)
@@ -548,7 +552,7 @@ impl Modern {
         } else {
             out.extend((0..n).map(|i| {
                 let mut f = [0.0; 2];
-                for (v, c) in plain.iter().zip(&who) {
+                for (v, c) in plain.iter().zip(&who).filter(|(_, c)| desk.heard.has(**c)) {
                     let side = desk.sides[*c] * desk.width;
                     f[0] += v[i] * (1.0 - side);
                     f[1] += v[i] * (1.0 + side);
@@ -624,9 +628,8 @@ impl Desk {
         }
     }
 
-    /// Adds a voice to the sound for `n` samples from `time`, and returns it as it is alone.
-    fn voice(&self, c: usize, v: &mut Voice, note: Note, time: f64, n: usize, to: &mut Buses) -> Vec<f32> {
-        let Buses { sum, send, wood, walls } = to;
+    /// Adds a voice to the sound for `n` samples from `time`, if it is heard, and returns it as it is alone.
+    fn voice(&self, c: usize, v: &mut Voice, note: Note, time: f64, n: usize, mut to: Option<&mut Buses>) -> Vec<f32> {
         let mut plain = vec![0.0f32; n];
         let mut echoed = vec![0.0f32; if v.walls.is_some() { n } else { 0 }];
         // Never glide longer than a tick; the tail is one long block.
@@ -861,7 +864,7 @@ impl Desk {
             let on = if hissing { v.noise_on + (noise_on - v.noise_on) * t } else { 0.0 };
             let h = if hissing { hiss[i] } else { [0.0; 2] };
             plain[i] = (s[0] + h[0] * on) * gain + under[0] * old_gain;
-            if self.placed {
+            if let Some(Buses { sum, send, wood, .. }) = to.as_deref_mut().filter(|_| self.placed) {
                 v.spot.turn(ramp(v.pan, pan, i, quick * turn));
                 let hit = if self.enhanced { 1.0 + self.punch * v.attack.run(plain[i], &self.pace) } else { 1.0 };
                 let beside = if self.enhanced && recorded { 0.4 * spread * v.beside.run(plain[i]) } else { 0.0 };
@@ -886,7 +889,7 @@ impl Desk {
                 }
             }
         }
-        if let Some(w) = &mut v.walls {
+        if let (Some(w), Some(Buses { walls, .. })) = (&mut v.walls, to) {
             w.send(&echoed, pan, v.spot.depth, walls);
         }
         v.ladder = v.ladder.zip(own).map(|(l, now)| Ladder { now, ..l });

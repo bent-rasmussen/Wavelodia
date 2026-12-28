@@ -4,6 +4,7 @@
 use super::load::{Envelope, Instrument, KEY_OFF, Note, SAMPLES, Song, env};
 use super::mixer::{LEVEL, Mixer, RATE};
 use super::tables::{AMIGA, ARPEGGIO, LINEAR, NOTES, OCTAVE, SINE, SWING};
+use crate::Audible;
 use crate::formats::tracker::{Ease, Path, Place, Tracker, Voice};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -1024,6 +1025,10 @@ impl Tracker for Replayer {
 
     fn loops(&self) -> u32 {
         self.loops
+    }
+
+    fn hear(&mut self, only: Audible) {
+        self.mixer.heard = only;
     }
 
     fn mute(&mut self, on: bool) {

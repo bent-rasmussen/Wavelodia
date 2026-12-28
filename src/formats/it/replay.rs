@@ -4,6 +4,7 @@ use super::bank::path;
 use super::load::{HOSTS, Song, env, head};
 use super::mixer::{Mixer, RATE, SETTLES, VOICES, Way, shape};
 use super::tables::{DOWN, FINE_DOWN, FINE_UP, PITCH, UP};
+use crate::Audible;
 use crate::formats::tracker::{Ease, Loop, Path, Place, Tracker, Voice};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -2077,6 +2078,10 @@ impl Tracker for Replayer {
 
     fn level(&self) -> f32 {
         f32::from(self.song.mix) / 128.0
+    }
+
+    fn hear(&mut self, only: Audible) {
+        self.mixer.heard = only;
     }
 
     fn mute(&mut self, on: bool) {

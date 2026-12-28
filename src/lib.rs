@@ -1,5 +1,6 @@
 //! Plays Amiga and PC tracker music: exactly as it was, clean, or taken further.
 mod artist;
+mod audible;
 pub mod chips;
 pub mod engine;
 pub mod file;
@@ -13,6 +14,7 @@ pub mod urgent;
 mod wide;
 
 pub use artist::artist;
+pub use audible::Audible;
 pub use song::{HEAD, Song, companion, sounds_of, title, typed};
 
 /// Runs something that a song could go wrong in. Songs come from anywhere, and one that finds a mistake in

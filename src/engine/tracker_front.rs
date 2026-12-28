@@ -7,6 +7,7 @@ use super::front::{Front, Note, Place, Regs, Seat, Sound, Stretch};
 use super::restore::{self, Care, Heard, Kept, Sample, Top, UP};
 use super::shelf::CYCLE;
 use super::{Grade, Mode, curve};
+use crate::Audible;
 use crate::formats::tracker::{Bank, Loop, Path, Tracker, Voice};
 use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_4;
@@ -179,6 +180,10 @@ impl Front for TrackerFront {
 
     fn synth(&self) -> Option<&[i16]> {
         self.tracker.synth()
+    }
+
+    fn hear(&mut self, only: Audible) {
+        self.tracker.hear(only);
     }
 
     fn hurry(&mut self, on: bool) {

@@ -3,6 +3,7 @@ use super::instead::Synth;
 use super::PAULA_HZ;
 use super::cycle::Table;
 use super::restore::{Care, Top};
+use crate::Audible;
 use crate::chips::opl::Shot;
 use crate::formats::tracker::Ease;
 use std::sync::Arc;
@@ -118,6 +119,8 @@ pub trait Front: Send {
     fn hurry(&mut self, _on: bool) {}
     /// Whether clicks where the loops of samples are joined are to be taken out.
     fn clean_loops(&mut self, _on: bool) {}
+    /// Which voices are to be in what is `finished`. All others can be left out later.
+    fn hear(&mut self, _only: Audible) {}
     /// Whether the song has switched the Amiga's filter on or off.
     fn filter(&self) -> Option<bool> {
         None

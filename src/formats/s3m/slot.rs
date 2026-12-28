@@ -1,5 +1,7 @@
 //! What a channel wants to be heard, for whichever card there is.
 
+use crate::Audible;
+
 /// Begin again, wherever that is.
 pub const AGAIN: u32 = 0xffff_ffff;
 
@@ -46,4 +48,6 @@ impl Default for Slot {
 pub struct Out {
     pub mixed: Vec<[i16; 2]>,
     pub alone: Vec<Vec<f32>>,
+    /// Which of the latter go into the former.
+    pub heard: Audible,
 }

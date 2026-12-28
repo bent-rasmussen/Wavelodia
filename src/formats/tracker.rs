@@ -2,6 +2,7 @@
 #[cfg(test)]
 pub mod fuzz;
 
+use crate::Audible;
 use crate::chips::opl;
 
 pub use crate::engine::Place;
@@ -137,4 +138,6 @@ pub trait Tracker: Send {
     fn loops(&self) -> u32;
     /// Makes no sound, only keeps the place.
     fn mute(&mut self, on: bool);
+    /// Leaves the other channels out of the sound, but not out of `alone`.
+    fn hear(&mut self, only: Audible);
 }

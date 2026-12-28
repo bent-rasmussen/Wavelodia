@@ -41,6 +41,11 @@ pub struct Scopes {
 const POINTS: usize = 480;
 const STRIDE: usize = 2;
 
+/// Whether there is only little room for a voice.
+pub fn tight(r: Rect) -> bool {
+    r.width() < 130.0 || r.height() < 70.0
+}
+
 impl Scopes {
     /// `sides` when the two are left and right, and not two voices.
     pub fn new(voices: usize, rate: u32, sides: bool) -> Self {
@@ -112,12 +117,12 @@ impl Scopes {
         self.correlation += (lr / (ll * rr).sqrt() - self.correlation) * (dt * 6.0).min(1.0);
     }
 
-    pub fn voice(&mut self, p: &Painter, r: Rect, i: usize) {
+    pub fn voice(&mut self, p: &Painter, r: Rect, i: usize, heard: bool) {
         let of = self.voices.len();
         let t = &mut self.voices[i];
-        let hue = colour::voice(i, of);
+        let hue = colour::voice(i, of).gamma_multiply(if heard { 1.0 } else { 0.28 });
         widgets::card(p, r);
-        let tight = r.width() < 130.0 || r.height() < 70.0;
+        let tight = tight(r);
         let (side, right, edge) = if tight { (7.0, 14.0, 5.0) } else { (12.0, 28.0, 10.0) };
         // Its name stands above the picture, unless there are so many that there is no room for that.
         let head = if r.height() < 44.0 { edge } else if tight { 17.0 } else { 27.0 };

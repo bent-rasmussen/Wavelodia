@@ -2,6 +2,7 @@
 //! that slide to where they are going. After pmp_mix.c and snd_masm.c in ft2play.
 use super::load::Song;
 use super::tables::SIDE;
+use crate::Audible;
 use crate::formats::tracker::{Data, Loop};
 
 /// The highest rate it offered.
@@ -54,7 +55,10 @@ pub struct Mixer {
     /// Frames in a tick.
     pub frames: usize,
     pub mute: bool,
+    pub heard: Audible,
     sum: Vec<[i32; 2]>,
+    /// Where the channels go that are not heard.
+    aside: Vec<[i32; 2]>,
     pub out: Vec<[i16; 2]>,
     pub alone: Vec<Vec<f32>>,
 }
@@ -159,7 +163,7 @@ impl Lane {
 impl Mixer {
     pub fn new(channels: usize, tempo: u16) -> Self {
         let lane = Lane { pan: 128, ..Lane::default() };
-        let mut m = Self { lanes: vec![lane; 2 * channels], side: vec![0; channels], frames: 0, mute: false, sum: Vec::new(), out: Vec::new(), alone: vec![Vec::new(); channels] };
+        let mut m = Self { lanes: vec![lane; 2 * channels], side: vec![0; channels], frames: 0, mute: false, heard: Audible::ALL, sum: Vec::new(), aside: Vec::new(), out: Vec::new(), alone: vec![Vec::new(); channels] };
         m.tempo(tempo);
         m
     }
@@ -225,6 +229,7 @@ impl Mixer {
         self.alone.iter_mut().for_each(Vec::clear);
         if !self.mute {
             self.sum.resize(n, [0; 2]);
+            self.aside.resize(n, [0; 2]);
             self.alone.iter_mut().for_each(|a| a.resize(n, 0.0));
         }
         for (i, l) in self.lanes.iter_mut().enumerate().filter(|(_, l)| l.on) {
@@ -233,9 +238,13 @@ impl Mixer {
                 continue;
             }
             let alone = &mut self.alone[i / 2];
+            let sum = if self.heard.has(i / 2) { &mut self.sum } else {
+                self.aside.fill([0; 2]);
+                &mut self.aside
+            };
             match &song.sample(l.sample).data {
-                Data::Narrow(d) => l.mix(d, &mut self.sum, alone),
-                Data::Wide(d) => l.mix(d, &mut self.sum, alone),
+                Data::Narrow(d) => l.mix(d, sum, alone),
+                Data::Wide(d) => l.mix(d, sum, alone),
             }
         }
         self.out.extend(self.sum.iter().map(|f| f.map(|v| (v >> 8).clamp(-0x8000, 0x7fff) as i16)));

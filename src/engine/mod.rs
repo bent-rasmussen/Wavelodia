@@ -61,7 +61,7 @@ pub use tracker_front::Ready;
 
 use crate::chips::opl::{self, HighPass};
 use crate::formats::tracker::BESIDE_SYNTH;
-use crate::{Song, formats::ahx};
+use crate::{Audible, Song, formats::ahx};
 use amiga::{Circuit, Led, Stream};
 use dsp::Care;
 use finished::Finished;
@@ -240,11 +240,13 @@ pub struct Options {
     pub amiga_width: f32,
     /// Places voices around a head instead of between speakers; not in `Original`.
     pub headphones: bool,
+    /// Which voices are heard; of a recording, which of the two sides.
+    pub heard: Audible,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), ringing: true, struck: Struck::default(), clean_loops: true, less_hiss: false, full_tails: false, rebuilt: false, usual: Usual::default(), tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false }
+        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), ringing: true, struck: Struck::default(), clean_loops: true, less_hiss: false, full_tails: false, rebuilt: false, usual: Usual::default(), tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false, heard: Audible::ALL }
     }
 }
 
@@ -321,6 +323,7 @@ struct Original {
     circuit: Circuit,
     /// What the filter does until the song says otherwise.
     filter: bool,
+    heard: Audible,
 }
 
 impl Original {
@@ -339,6 +342,7 @@ impl Original {
             circuit: if atari { Circuit::bare(rate) } else { Circuit::new(o.amiga, rate) },
             // The 8-voice player of Art of Noise switches it on, the others leave it alone.
             filter: matches!(song, Song::Aon(s) if s.channels > 4),
+            heard: o.heard,
         }
     }
 
@@ -395,7 +399,7 @@ impl Original {
         }
         let voices = self.voices(front, start, n);
         let from = out.len();
-        out.extend((0..n).map(|i| mix(voices.iter().map(|v| v[i]), self.sides, self.width).map(|s| s * self.makeup)));
+        out.extend((0..n).map(|i| mix(voices.iter().enumerate().map(|(c, v)| if self.heard.has(c) { v[i] } else { 0.0 }), self.sides, self.width).map(|s| s * self.makeup)));
         self.circuit.run(&mut out[from..]);
         for (scope, v) in scopes.iter_mut().zip(&voices) {
             scope.extend_from_slice(v);
@@ -529,6 +533,7 @@ impl<'a> Player<'a> {
         let grade = Grade { more: restore::More { calm: o.less_hiss, tail: o.full_tails, rebuilt: o.rebuilt }, ..o.quality.grade(o.rate) };
         let mut front = front(song, mode, &grade, o.subsong, o.loops);
         front.clean_loops(mode == Mode::Enhanced && o.clean_loops);
+        front.hear(o.heard);
         let engine = match mode {
             _ if let Song::Audio(s) = song => Engine::Recording(Box::new(Recording::new(s, mode, &grade, o))),
             Mode::Original if front.finished().is_some() => Engine::Tracked(Tracked::new(&*front, &grade, o)),

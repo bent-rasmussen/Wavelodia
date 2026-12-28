@@ -9,6 +9,7 @@ use super::sb::{self, SoundBlaster};
 use super::slot::{AGAIN, Out, Slot};
 use super::tables::{C2, FINE, OCTAVES, PERIODS, TIMES, wave};
 use super::{bank, tables};
+use crate::Audible;
 use crate::chips::opl;
 use crate::formats::tracker::{BESIDE_SYNTH, Place, Tracker, Voice};
 use std::collections::HashSet;
@@ -276,7 +277,7 @@ impl Replayer {
                 slot.place = Some(pan.map_or(gus::usual(kind & 15, song.stereo) as f32, f32::from));
             }
         }
-        let out = Out { mixed: Vec::new(), alone: vec![Vec::new(); song.channels()] };
+        let out = Out { mixed: Vec::new(), alone: vec![Vec::new(); song.channels()], heard: Audible::ALL };
         let mut r = Self {
             channels: vec![Channel { loud: 64, ..Channel::default() }; count],
             slots,
@@ -720,7 +721,7 @@ impl Replayer {
             4 => ch.waves = v << 5 | ch.waves & 15,
             8 if self.free => ch.place = Some(v * 17),
             8 => {
-                // Heard as a click: the note begins again from where it is.
+                // Audible as a click: the note begins again from where it is.
                 (self.slots[c].pan, self.slots[c].known) = (Some(v), AGAIN);
             }
             // The other card did nothing of it, and other trackers something else.
@@ -1162,6 +1163,12 @@ impl Tracker for Replayer {
             Card::SoundBlaster => sb::rate(self.song.stereo),
             Card::Ultrasound => gus::rate(self.song.voices),
         }
+    }
+
+    fn hear(&mut self, only: Audible) {
+        self.out.heard = only;
+        let hosts = &self.song.hosts;
+        self.fm.chip.heard = Audible::only(|n| hosts.get(FM + n).copied().flatten().is_none_or(|h| only.has(h)));
     }
 
     fn mixed(&self) -> &[[i16; 2]] {

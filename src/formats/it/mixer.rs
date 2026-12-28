@@ -3,6 +3,7 @@
 use super::load::{Data, Sample, flag};
 use super::replay::{Host, Slave, slave};
 use super::tables;
+use crate::Audible;
 use crate::formats::tracker::Loop;
 
 /// The highest rate of a Sound Blaster 16.
@@ -97,6 +98,7 @@ pub struct Mixer {
     pub stereo: bool,
     /// Keeps the place of every voice, but makes no sound.
     pub mute: bool,
+    pub heard: Audible,
     sum: Vec<[i32; 2]>,
     pub out: Vec<[i16; 2]>,
     /// Every channel on its own.
@@ -259,8 +261,16 @@ impl Mixer {
             self.alone.iter_mut().for_each(|a| a.resize(n, 0.0));
         }
         let mut sum = std::mem::take(&mut self.sum);
+        // Where the channels go that are not heard.
+        let mut aside = Vec::new();
         for s in slaves.iter_mut().take(VOICES) {
-            if s.flags & slave::ON != 0 && !self.voice(s, samples, &mut sum) && !s.disowned {
+            let on = s.flags & slave::ON != 0;
+            let sum = if !on || self.heard.has(s.host) { &mut sum } else {
+                aside.clear();
+                aside.resize(sum.len(), [0; 2]);
+                &mut aside
+            };
+            if on && !self.voice(s, samples, sum) && !s.disowned {
                 hosts[s.host].flags &= !super::replay::host::ON;
             }
         }

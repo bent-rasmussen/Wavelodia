@@ -94,6 +94,27 @@ impl Glide {
 }
 
 /// Where to draw a knob whose value is `to`: right there when `held`, else on its way.
+/// A small key with a letter, as on a mixing desk. `tight` is for where there is little room.
+pub fn key(ui: &Ui, c: Pos2, id: (&str, usize), letter: &str, lit: Option<Color32>, tight: bool) -> Response {
+    let size = if tight { vec2(15.0, 13.0) } else { vec2(21.0, 17.0) };
+    let r = Rect::from_center_size(c, size);
+    let response = ui.interact(r, ui.id().with(id), Sense::click()).on_hover_cursor(eframe::egui::CursorIcon::PointingHand);
+    let p = ui.painter();
+    let ink = match lit {
+        Some(ink) => {
+            p.rect_filled(r, 3.0, ink);
+            colour::well()
+        }
+        None => {
+            p.rect_filled(r, 3.0, colour::oklch(if response.hovered() { 0.31 } else { 0.235 }, 0.024, 275.0));
+            p.rect_stroke(r.shrink(0.5), 3.0, Stroke::new(1.0_f32, colour::line()));
+            if response.hovered() { colour::text() } else { colour::quiet() }
+        }
+    };
+    p.text(c + vec2(0.0, 0.8), Align2::CENTER_CENTER, letter, FontId::proportional(if tight { 9.5 } else { 11.5 }), ink);
+    response
+}
+
 fn turning(ui: &Ui, response: &Response, to: f32, held: bool) -> f32 {
     let now = ui.input(|i| i.time);
     let mut g = ui.data(|d| d.get_temp(response.id)).unwrap_or(Glide { from: to, to, start: now });

@@ -6,6 +6,7 @@ use super::front::{Front, Note, Place, Regs};
 use super::polish::Polish;
 use super::space::Head;
 use super::{Grade, Mode, Options};
+use crate::Audible;
 use crate::formats::audio::{Reader, Song};
 
 /// Counts the frames, so that a recording has ticks like everything else.
@@ -150,6 +151,8 @@ pub struct Recording<'a> {
     /// Before the last so many of those, it goes more easily.
     near: u64,
     makeup: f32,
+    /// Which sides.
+    heard: Audible,
 }
 
 impl<'a> Recording<'a> {
@@ -163,6 +166,7 @@ impl<'a> Recording<'a> {
             warm: if polish.is_some() { o.rate as usize * 5 / 2 } else { o.rate as usize / 4 },
             near: u64::from(o.rate / 4),
             makeup: super::makeup_recorded(mode, o),
+            heard: o.heard,
             song,
             reader: Reader::new(song).ok(),
             rate: (song.rate != o.rate).then(|| Rate::new(song.rate, o.rate, grade.care)),
@@ -255,6 +259,9 @@ impl<'a> Recording<'a> {
         }
         for (side, scope) in scopes.iter_mut().enumerate().take(2) {
             scope.extend(out[from..].iter().map(|f| f[side]));
+            if !self.heard.has(side) {
+                out[from..].iter_mut().for_each(|f| f[side] = 0.0);
+            }
         }
     }
 

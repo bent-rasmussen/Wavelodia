@@ -15,6 +15,7 @@ mod oklch;
 mod playlist;
 mod scan;
 mod scope;
+mod solo;
 mod songs;
 #[cfg(windows)]
 mod taskbar;
@@ -43,6 +44,7 @@ use knobs::Knobs;
 use loading::{Loaded, Loading, Outcome, Working};
 use playlist::Entry;
 use logo::Picture;
+use solo::Solo;
 use songs::{Line, Played, Reading, Root, Row, Songs, TOPS, Watch};
 use widgets::Sign;
 
@@ -210,6 +212,8 @@ struct App {
     playing: bool,
     held: Option<f32>,
     scopes: scope::Scopes,
+    /// Which voices of this song are heard.
+    solo: Solo,
     export: Option<Arc<Export>>,
     /// The quality of files.
     finish: Quality,
@@ -417,6 +421,7 @@ impl App {
             playing: false,
             held: None,
             scopes: scope::Scopes::new(4, rate, false),
+            solo: Solo::default(),
             export: None,
             finish: Quality::Best,
             message: None,
@@ -592,7 +597,7 @@ impl App {
     fn sound(&self, l: &Loaded, s: Choice) -> Options {
         // What is played, and on what, is the same for all.
         let (heard, better) = s.groups.heard(s.options, s.better);
-        let o = Options { rate: self.options.rate, subsong: self.options.subsong, level: l.analysis.level, tuned: l.analysis.tuned, max_seconds: if l.song.recorded() { f64::MAX } else { self.options.max_seconds }, ..heard };
+        let o = Options { rate: self.options.rate, subsong: self.options.subsong, level: l.analysis.level, tuned: l.analysis.tuned, max_seconds: if l.song.recorded() { f64::MAX } else { self.options.max_seconds }, heard: self.solo.heard(), ..heard };
         better.on(o, &l.analysis)
     }
 
@@ -671,6 +676,10 @@ impl App {
         }
         if let Some(l) = o.loaded {
             self.scopes = scope::Scopes::new(l.song.channels(l.tune), self.options.rate, l.song.recorded());
+            if self.loaded.as_ref().is_none_or(|old| old.path != l.path) {
+                // In another song the voices are something else.
+                self.solo = Solo::default();
+            }
             self.options.subsong = l.tune;
             if !self.songs.play(&l.path, l.tune) && !quiet {
                 // Those beside it. They take the place of those beside another one.
@@ -1066,7 +1075,8 @@ impl App {
     fn start_export(&mut self, kind: &'static str, rate: u32, headphones: bool) {
         let (Some(l), Some(render)) = (&self.loaded, self.render(kind, rate, headphones)) else { return };
         let stem = wavelodia::title(&l.path);
-        let name = format!("{stem} ({}{}).{kind}", self.mode.title(), if headphones { text::FOR_HEADPHONES } else { "" });
+        let voices = self.solo.named(l.song.channels(l.tune)).map_or(String::new(), |v| format!(", {v}"));
+        let name = format!("{stem} ({}{}{voices}).{kind}", self.mode.title(), if headphones { text::FOR_HEADPHONES } else { "" });
         self.wish = Some((rfd::FileDialog::new().set_title(text::EXPORT_TITLE).add_filter(kind.to_uppercase(), &[kind]).set_file_name(name), Wish::Save(Box::new(render))));
     }
 
@@ -1973,6 +1983,10 @@ impl App {
                         egui::popup::popup_above_or_below_widget(ui, menu, &anchor, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
                             ui.set_min_width(216.0);
                             let heading = |ui: &mut Ui, title: &str| ui.label(RichText::new(title).size(11.0).color(colour::quiet()));
+                            if let Some(v) = self.loaded.as_ref().and_then(|l| self.solo.named(l.song.channels(l.tune))) {
+                                ui.label(RichText::new(format!("{} {v}", text::ONLY_HEARD)).size(12.0).color(colour::accent()));
+                                ui.add_space(4.0);
+                            }
                             // It stays open for this one, since a file is chosen next.
                             heading(ui, text::QUALITY);
                             for (quality, (name, hint)) in [Quality::Live, Quality::Best, Quality::Utmost].into_iter().zip(text::QUALITIES) {
@@ -2511,6 +2525,30 @@ impl App {
         self.songs.now.filter(|i| self.songs.files[*i].path == *path)
     }
 
+    /// S and M in the corner of a voice. Where there is little room they come when the mouse does, unless they are on.
+    fn solo_keys(&mut self, ui: &Ui, r: Rect, voice: usize) -> bool {
+        let tight = scope::tight(r);
+        let (near, roomy) = (ui.rect_contains_pointer(r), r.width() > 84.0 && r.height() > 44.0);
+        let (at, apart) = if tight { (vec2(-11.0, if r.height() < 44.0 { 9.0 } else { 10.0 }), 17.0) } else { (vec2(-21.0, 15.0), 25.0) };
+        let mut pressed = false;
+        for (k, (letter, hint, lit, ink)) in [("M", text::MUTE, self.solo.is_silent(voice), colour::warm()), ("S", text::SOLO, self.solo.is_alone(voice), colour::accent())].into_iter().enumerate() {
+            if !roomy && !near && !lit {
+                continue;
+            }
+            let key = widgets::key(ui, r.right_top() + at - vec2(apart * k as f32, 0.0), (letter, voice), letter, lit.then_some(ink), tight);
+            if key.clicked() {
+                if k == 0 {
+                    self.solo.mute(voice);
+                } else {
+                    self.solo.solo(voice, ui.input(|i| i.modifiers.command));
+                }
+                pressed = true;
+            }
+            key.on_hover_text(hint);
+        }
+        pressed
+    }
+
     fn pictures(&mut self, ui: &mut Ui) {
         let r = ui.max_rect();
         let gap = 10.0;
@@ -2542,9 +2580,16 @@ impl App {
         let y = top.bottom() + gap;
         let close = if across > 4 { 6.0 } else { gap };
         let (w, h) = ((r.width() - close * (across - 1) as f32) / across as f32, (scopes - close * (rows - 1) as f32) / rows as f32);
+        let mut pressed = false;
         for i in 0..voices {
             let at = pos2(r.left() + (i % across) as f32 * (w + close), y + (i / across) as f32 * (h + close));
-            self.scopes.voice(&p, Rect::from_min_size(at, vec2(w, h)), i);
+            let r = Rect::from_min_size(at, vec2(w, h));
+            self.scopes.voice(&p, r, i, self.solo.has(i));
+            pressed |= self.loaded.is_some() && self.solo_keys(ui, r, i);
+        }
+        if pressed {
+            self.change();
+            self.prepare_beside();
         }
         let y = y + scopes + gap;
         let plate = Rect::from_min_max(pos2(r.left(), y), r.max);

@@ -1,5 +1,5 @@
 use wavelodia::engine::{Amiga, Analysis, Mode, Stage, analyse, Options, Quality, dsp::loudness, file_gain, length, master::true_peak, render};
-use wavelodia::{Song, file, preset};
+use wavelodia::{Audible, Song, file, preset};
 use std::path::PathBuf;
 
 const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Composer, TFMX, ProTracker, Scream Tracker 3,
@@ -59,7 +59,8 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
                              in enhanced, default off; not for recordings
   --balance on|off           evens out the song's tone in enhanced, default on
   --treble on|off            grows a new top on recordings that lost theirs, as MP3 does, in enhanced, default on
-  --headphones on|off        sound around the head, clean and enhanced, default off";
+  --headphones on|off        sound around the head, clean and enhanced, default off
+  --voices 1,3               only these voices of the song, all others silent";
 
 type Error = Box<dyn std::error::Error>;
 
@@ -120,6 +121,10 @@ fn parse() -> Result<Args, Error> {
             "--balance" if matches!(value.as_str(), "on" | "off") => a.balance = value == "on",
             "--treble" if matches!(value.as_str(), "on" | "off") => a.treble = value == "on",
             "--headphones" if matches!(value.as_str(), "on" | "off") => a.options.headphones = value == "on",
+            "--voices" => {
+                let all: Vec<usize> = value.split(',').map(|v| v.trim().parse()).collect::<Result<_, _>>()?;
+                a.options.heard = Audible::only(|v| all.contains(&(v + 1)));
+            }
             "--room" => a.options.room = value.parse::<f32>()?.clamp(0.0, 2.0),
             "--out" => a.out = Some(value.into()),
             "--rate" => a.options.rate = value.parse()?,

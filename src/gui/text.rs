@@ -245,6 +245,9 @@ pub const NO_SOUND: &str = "No sound";
 pub const TUNE: &str = "Tune";
 /// Before the number of a voice, and the two of a recording.
 pub const CHANNEL: &str = "CH";
+pub const SOLO: &str = "Solo: hear only this voice, together with others that have S on. With Ctrl held down, this one alone; once more, and all are back.";
+pub const MUTE: &str = "Mute: leave this voice out. The others play on as they were.";
+pub const ONLY_HEARD: &str = "Only what you hear:";
 pub const BOTH: [&str; 2] = ["LEFT", "RIGHT"];
 pub const SPECTRUM: &str = "Spectrum";
 pub const SPECTROGRAM: &str = "Spectrogram";

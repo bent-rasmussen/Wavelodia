@@ -109,6 +109,8 @@ impl SoundBlaster {
             let Some(n) = slot.sample else { continue };
             let (data, loud, sides) = (&song.instruments[n].laid, i16::from(LOUD[usize::from(slot.volume.min(64))]), sides(self.stereo, c, slot.mix));
             let alone = song.hosts[c].map(|h| &mut out.alone[h]);
+            let on = song.hosts[c].is_none_or(|h| out.heard.has(h));
+            let sides = if on { sides } else { sides.map(|_| Default::default()) };
             let mut ignored = Vec::new();
             let alone = alone.unwrap_or(&mut ignored);
             for (i, sum) in sums.iter_mut().enumerate() {
