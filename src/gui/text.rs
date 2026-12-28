@@ -13,6 +13,7 @@ pub const REMEMBER_WHAT: &str = "Log played songs, times and the parts you go ba
 pub const RESUME_WHAT: &str = "When the program opens, continue playback from where you left off. Otherwise, wait until play is pressed.";
 pub const VERSION: &str = "Version";
 pub const RIGHTS: &str = "© 2026 Bent Rasmussen  ·  MIT licence  ·  vibe-coded with Claude";
+pub const OUTPUT_WHAT: &str = "How loud it is left and right, before the volume";
 pub const HOME: &str = "https://github.com/bent-rasmussen/Wavelodia";
 pub const HOME_WHAT: &str = "Guide, source code and new versions";
 pub const THANKS: &str = "WITH THANKS TO";

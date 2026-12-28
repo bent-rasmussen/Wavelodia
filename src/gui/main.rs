@@ -1984,7 +1984,11 @@ impl App {
             ui.add_space((self.left.max(plate.right() + EDGE) - ui.cursor().left()).max(0.0));
             let (r, _) = ui.allocate_exact_size(vec2(end, 20.0), Sense::hover());
             ui.painter().text(r.right_center(), Align2::RIGHT_CENTER, clock(self.held.map_or(time, |h| f64::from(h) * seconds)), egui::TextStyle::Monospace.resolve(ui.style()), colour::text());
-            let width = (ui.available_width() - end - 248.0).max(80.0);
+            // How loud it is stands at the end, where there is room for it.
+            const METER: f32 = 76.0;
+            let room = ui.available_width() - end - 248.0;
+            let meter = room > 460.0;
+            let width = (room - if meter { METER + 10.0 } else { 0.0 }).max(80.0);
             let mut warm = self.warm;
             if let Some(l) = &self.listening {
                 history::warmth(&mut warm, &l.parts());
@@ -2077,6 +2081,11 @@ impl App {
                         self.say(&ctx, r.map_or_else(|e| e, |p| format!("{}: {}", text::SAVED, p.display())));
                     }
                 }
+            }
+            if meter {
+                let (r, about) = ui.allocate_exact_size(vec2(METER, 20.0), Sense::hover());
+                self.scopes.output(ui.painter(), r);
+                about.on_hover_text(text::OUTPUT_WHAT);
             }
         });
     }

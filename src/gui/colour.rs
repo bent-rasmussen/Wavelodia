@@ -27,6 +27,12 @@ pub fn voice(i: usize, of: usize) -> Color32 {
     oklch(0.8, 0.13, 72.0 + 360.0 * i as f32 / of.max(1) as f32)
 }
 
+/// From the deepest to the highest tone.
+pub fn pitch(t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    oklch(0.64 + 0.14 * t, 0.17 - 0.03 * t, 350.0 + 80.0 * t)
+}
+
 /// From silence to full strength.
 pub fn heat(t: f32) -> Color32 {
     let t = t.clamp(0.0, 1.0);

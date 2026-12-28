@@ -26,6 +26,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **A/B stands beside the modes,** where the sound is chosen, and **Repeat** beside the play buttons.
 - **Where the parts of a song begin.** Small marks under the time line show where other instruments come in or go out. Click close to one to start there. A recording has none.
 - **Flat buttons,** the three modes in one frame, and a ring around the play button that shines while there is music.
+- **The spectrum** has a soft line over what was just heard, and its colour follows the tone. A meter beside *Export* shows how loud the sound is left and right.
 - **Knobs** with a lighter ring, a colour of their own and a dot where the preset has them.
 - **The dialog about the program links to its page on GitHub.** `--help` opens it.
 - **A song list that is easier to read:** an edge at the song that plays, lighter folders, and formats as small badges.

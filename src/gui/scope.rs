@@ -37,6 +37,8 @@ pub struct Scopes {
     picture: Option<TextureHandle>,
     column: usize,
     correlation: f32,
+    /// Left and right: how loud, and the most of the last moments.
+    output: [(f32, f32); 2],
     sides: bool,
 }
 
@@ -62,6 +64,7 @@ impl Scopes {
             picture: None,
             column: 0,
             correlation: 1.0,
+            output: [(0.0, 0.0); 2],
             sides,
         }
     }
@@ -71,6 +74,10 @@ impl Scopes {
         for t in &mut self.voices {
             t.level *= (-dt * 9.0).exp();
             t.peak = (t.peak - dt * 0.35).max(0.0);
+        }
+        for (level, peak) in &mut self.output {
+            *level *= (-dt * 9.0).exp();
+            *peak = (*peak - dt * 0.35).max(0.0);
         }
         for p in self.peaks.iter_mut() {
             *p = (*p - dt * 14.0).max(FLOOR);
@@ -91,6 +98,11 @@ impl Scopes {
                 t.level = t.level.max(rms);
                 t.sounds |= rms > 1e-4;
                 t.peak = t.peak.max(v.iter().fold(0.0, |m, s| m.max(s.abs()))).min(1.0);
+            }
+            for (side, (level, peak)) in self.output.iter_mut().enumerate() {
+                let (sum, most) = s.frames.iter().fold((0.0f32, 0.0f32), |(sum, most), f| (sum + f[side] * f[side], most.max(f[side].abs())));
+                *level = level.max((sum / s.frames.len().max(1) as f32).sqrt());
+                *peak = peak.max(most).min(1.0);
             }
             push(&mut self.mix, &s.frames);
             self.pending += s.frames.len();
@@ -184,26 +196,54 @@ impl Scopes {
         let inner = named(p, r, text::SPECTRUM);
         let plot = Rect::from_min_max(inner.min, inner.max - vec2(0.0, 14.0));
         grid(p, plot, true);
-        let w = plot.width() / BANDS as f32;
-        let space = if w > 5.0 { 0.5 } else { 0.0 };
         let height = |db: f32| ((db - FLOOR) / -FLOOR).clamp(0.0, 1.0) * plot.height();
-        for (i, (b, peak)) in self.bands.iter().zip(&self.peaks).enumerate() {
-            let x = plot.left() + i as f32 * w;
-            let top = plot.bottom() - height(*b);
-            if *b > FLOOR + 0.5 {
-                let mut m = Mesh::default();
-                let bar = Rect::from_min_max(pos2(x + space, top), pos2(x + w - space, plot.bottom()));
-                let (hi, lo) = (colour::heat(0.35 + 0.6 * (*b - FLOOR) / -FLOOR), colour::heat(0.3));
-                m.colored_vertex(bar.left_top(), hi);
-                m.colored_vertex(bar.right_top(), hi);
-                m.colored_vertex(bar.right_bottom(), lo);
-                m.colored_vertex(bar.left_bottom(), lo);
-                m.add_triangle(0, 1, 2);
-                m.add_triangle(0, 2, 3);
-                p.add(m);
+        let across = |i: f32| plot.left() + plot.width() * i / BANDS as f32;
+        // Behind the bars a hill as high as the sound was a moment ago.
+        let hill = hill(&self.peaks);
+        let mut under = Mesh::default();
+        let mut crest = Vec::with_capacity(BANDS);
+        for (i, db) in hill.iter().enumerate() {
+            // From edge to edge, though a band is highest in its middle.
+            let x = across(match i { 0 => 0.0, i if i == BANDS - 1 => BANDS as f32, i => i as f32 + 0.5 });
+            let (top, ink) = (pos2(x, plot.bottom() - height(*db)), colour::pitch(i as f32 / BANDS as f32));
+            under.colored_vertex(top, ink.gamma_multiply(0.2));
+            under.colored_vertex(pos2(x, plot.bottom()), ink.gamma_multiply(0.03));
+            if let Some(n) = (2 * i as u32).checked_sub(2) {
+                under.add_triangle(n, n + 1, n + 2);
+                under.add_triangle(n + 1, n + 2, n + 3);
             }
-            if *peak > FLOOR + 1.0 {
-                p.hline(x + space..=x + w - space, plot.bottom() - height(*peak), Stroke::new(1.0_f32, colour::quiet()));
+            crest.push((top, ink.gamma_multiply(0.75)));
+        }
+        p.add(under);
+        if hill.iter().any(|db| *db > FLOOR + 1.0) {
+            for w in crest.windows(2) {
+                p.line_segment([w[0].0, w[1].0], Stroke::new(1.3_f32, w[0].1));
+            }
+        }
+        // Two bands share a bar where one alone would be too thin to have a gap beside it.
+        let each = if plot.width() / BANDS as f32 > 4.0 { 1 } else { 2 };
+        for (i, b) in self.bands.chunks(each).enumerate() {
+            let db = b.iter().copied().fold(FLOOR, f32::max);
+            if db <= FLOOR + 0.5 {
+                continue;
+            }
+            let [from, to] = [i, i + 1].map(|i| across((i * each) as f32));
+            let bar = Rect::from_min_max(pos2(from + 0.5, plot.bottom() - height(db)), pos2(to - 0.5, plot.bottom()));
+            let ink = colour::pitch((i * each) as f32 / BANDS as f32);
+            widgets::gradient(p, bar, ink, ink.gamma_multiply(0.42));
+        }
+    }
+
+    /// How loud it is left and right, over the last 48 dB, with the most of the last moments.
+    pub fn output(&self, p: &Painter, r: Rect) {
+        for (i, (level, peak)) in self.output.iter().enumerate() {
+            let y = r.center().y + if i == 0 { -4.0 } else { 4.0 };
+            let bar = Rect::from_x_y_ranges(r.x_range(), y - 2.5..=y + 2.5);
+            p.rect_filled(bar, 2.0, colour::well());
+            let along = |v: f32| bar.left() + ((20.0 * v.max(1e-5).log10() + 48.0) / 48.0).clamp(0.0, 1.0) * bar.width();
+            p.rect_filled(bar.with_max_x(along(*level)), 2.0, colour::accent());
+            if *peak > 0.005 {
+                p.vline(along(*peak), bar.y_range(), Stroke::new(1.5_f32, colour::text()));
             }
         }
     }
@@ -293,7 +333,20 @@ fn label(hz: f32) -> String {
     if hz >= 1000.0 { format!("{} kHz", hz / 1000.0) } else { format!("{hz} Hz") }
 }
 
+/// A soft line over all that stands out.
+fn hill(bands: &[f32]) -> Vec<f32> {
+    let near = |v: &[f32], i: usize, by: usize| i.saturating_sub(by)..(i + by + 1).min(v.len());
+    let over: Vec<f32> = (0..bands.len()).map(|i| bands[near(bands, i, 1)].iter().copied().fold(f32::MIN, f32::max)).collect();
+    (0..over.len()).map(|i| {
+        let (sum, all) = near(&over, i, 2).map(|k| (over[k], 3.0 - i.abs_diff(k) as f32)).fold((0.0, 0.0), |(s, a), (v, w)| (s + v * w, a + w));
+        sum / all
+    }).collect()
+}
+
 fn grid(p: &Painter, plot: Rect, labels: bool) {
+    for hz in [100.0, 1000.0, 10_000.0].into_iter().flat_map(|ten| (1..10).map(move |i| ten * i as f32)).filter(|hz| *hz < HIGH) {
+        p.vline(plot.left() + place(hz) * plot.width(), plot.y_range(), Stroke::new(1.0_f32, colour::line().gamma_multiply(0.25)));
+    }
     for hz in [50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10_000.0] {
         let x = plot.left() + place(hz) * plot.width();
         p.vline(x, plot.y_range(), Stroke::new(1.0_f32, colour::line().gamma_multiply(0.5)));
@@ -335,4 +388,18 @@ fn spectrum(mix: &[[f32; 2]], rate: f32) -> Vec<f32> {
         // A full-scale sine in both channels reads 0 dB.
         10.0 * (most / (n as f32 / 4.0).powi(2) / 4.0 + 1e-12).log10()
     }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_hill_lies_softly_over_what_stands_out() {
+        let mut bands = vec![-60.0; BANDS];
+        bands[40] = -20.0;
+        let h = hill(&bands);
+        assert!(h.len() == BANDS && (h[0], h[BANDS - 1]) == (-60.0, -60.0));
+        assert!(h[40] > -30.0 && h.windows(2).all(|w| (w[1] - w[0]).abs() < 20.0), "{:?}", &h[34..47]);
+    }
 }
