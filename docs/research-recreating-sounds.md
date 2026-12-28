@@ -135,6 +135,24 @@ Strings, organs and voices: overtones of one pitch, each with its own strength o
 
 2 before 3: if the search cannot find settings that we chose ourselves, it will not find Yamaha's. The whole trial can be done with tools outside the program.
 
+### What came of number 3
+
+*Tried on 27 December 2026, with a small FM synth outside the program: four operators, 8 algorithms, sines alone, about 30 numbers for a sound. The search goes from random tries to CMA-ES, and then changes one ratio or the algorithm at a time. 50-100 seconds on 7 threads for each sound.* Three sounds that our songs use:
+
+| Sound | Waveform alike | Spectrum, middle / worst tenth | In songs |
+|---|---|---|---|
+| DigDug | 0.86 | 1.2 / 4.4 dB off | "purple bananas", "occ-san-geen" |
+| MonoBass | 0.82 | 1.6 / 6.6 dB off | "vortex 42" |
+| HeavySynth | 0.41 | 5.6 / 12.6 dB off | Not good enough to try |
+
+- **None of them passes the hard test.** The points do not fit within the rounding. DigDug and MonoBass are *similar*, and by the rule above that is not enough to put them in somebody's song. Whether an ear can tell them from the disk has not been judged.
+- **There is little to win where it works.** The top fifth of the sample's own band lies 45 dB below the rest in MonoBass and 47 dB in DigDug, where rounding to 8 bits alone gives 51 and 49. So hardly any treble was lost when they were sampled, and a new sound gives less noise, not a new top.
+- **There is much to win where it does not work.** HeavySynth has its top fifth at −23 dB, and five of the six strings in our songs between −24 and −32 dB. Those are cut off in the middle of their treble.
+- **HeavySynth is more than one voice.** One steady tone leaves 69 % of its power unexplained, two that are 2.6 cents apart 43 %, and three 26 %. That may be chorus, or two voices out of tune, and the small synth has neither.
+- *What it does not say:* number 2 was not done, so it is not known how often the search finds settings that we chose ourselves. The ratios it found differ from one run to the next, so they are not Yamaha's settings. Nor were factory presets tried, or an exact emulator of the chip.
+
+**So it is not built.** The next step would be the presets, through an emulator that is exact.
+
 **If it works,** the program could ship settings instead of sounds: a few dozen numbers for each sample, and a small synth. That answers the open question in point 9, where a better version may come from without belonging to somebody else. In the song it belongs in Enhanced behind a switch, and only for samples that met the hard test.
 
 ## Sources
