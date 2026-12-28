@@ -226,6 +226,12 @@ pub fn meaning(ui: &mut Ui, text: &str, width: f32) {
     ui.painter().text(pos2(r.left() + 42.0, r.center().y), Align2::LEFT_CENTER, text, FontId::proportional(12.0), colour::quiet());
 }
 
+/// A line of its own at the end of a list of `choice`s, as wide and high as one.
+pub fn remark(ui: &mut Ui, text: &str, width: f32) {
+    let (r, _) = ui.allocate_exact_size(vec2(width, 42.0), Sense::hover());
+    ui.painter().text(pos2(r.left() + 42.0, r.center().y), Align2::LEFT_CENTER, text, FontId::proportional(12.0), colour::text());
+}
+
 /// Something to turn on or off in a list, with a line about what it does and how much of three that is.
 pub fn choice(ui: &mut Ui, text: &str, hint: &str, weight: u8, on: bool, width: f32) -> Response {
     let (r, response) = ui.allocate_exact_size(vec2(width, 42.0), Sense::click());

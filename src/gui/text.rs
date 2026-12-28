@@ -69,6 +69,8 @@ pub const AB_HINT: &str = "Compares two sounds. A is what you hear now, and what
 pub const AB_SLOW: &str = "This computer has no time for two sounds at once, so there is a short wait between them";
 pub const SIDE_HINT: &str = "Hear this one. What you change belongs to the one that is lit (B)";
 pub const WEIGHT: &str = "How much it usually changes the sound";
+/// Stands in the list while a recording plays, where most of it can not be turned on.
+pub const GREY_ONES: &str = "The grey ones need separate voices, as in a MOD or XM";
 pub const FIXED_PLACES: (&str, &str) = ("Fixed places", "Each instrument has its own place in the room");
 pub const CLEAN_LOOPS: (&str, &str) = ("Clean loops", "Takes out clicks where the loops of samples are joined");
 pub const LESS_HISS: (&str, &str) = ("Less hiss", "Turns down the hiss in sampled strings and choirs");

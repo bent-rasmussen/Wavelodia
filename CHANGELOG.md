@@ -8,7 +8,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **Full tails, a new enhancement with its own switch.** Many drums were cut off to save memory. Enhanced can let them go on dying away. The difference is small in most songs, and it is off until you turn it on.
 - **Rebuilt synths, a new enhancement with its own switch.** Two FM basses from the first sample disk, *DigDug* and *MonoBass*, can be played by a model of the chip that they came from, without the hiss of 8 bits. Few songs have them, the difference is small, and it is off until you turn it on.
 - **A/B: compare two sounds without a break.** Press A/B, change what you like, and go back and forth between A and B, with the mouse or with the B key. Each side has its own mode, preset, knobs and enhancements. Both are calculated at the same time, so the song goes on without a wait. It takes about twice the computing power, and only while it is on.
-- **The list of enhancements has two columns,** and three small steps beside each name tell how much it usually changes the sound.
+- **The list of enhancements has two columns,** and three small steps beside each name tell how much it usually changes the sound. While a recording plays, it says why most of them can not be turned on.
 - **The knobs stay as you left them.** The program remembers the mode, the preset and the knobs, the volume, Best live, Repeat, the quality of files and the width of the song list, as it already did with the enhancements.
 - **The song list is wider** from the beginning, and can be drawn out further.
 - **Arrow keys in the song list.** Up and down move a frame from line to line, and Enter plays the song or opens the folder. Page Up, Page Down, Home and End work too.

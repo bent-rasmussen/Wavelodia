@@ -1196,7 +1196,12 @@ impl App {
                                 });
                             }
                         });
-                        widgets::meaning(ui, text::WEIGHT, WIDE);
+                        ui.horizontal(|ui| {
+                            widgets::meaning(ui, text::WEIGHT, WIDE);
+                            if recorded {
+                                widgets::remark(ui, text::GREY_ONES, WIDE);
+                            }
+                        });
                     });
                     if std::mem::take(&mut self.listed[1]) {
                         ui.memory_mut(|m| m.open_popup(menu));
