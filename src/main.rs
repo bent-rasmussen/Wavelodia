@@ -51,6 +51,10 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
                              default on; not for recordings
   --clean-loops on|off       takes out clicks where the loops of samples are joined, in enhanced, default on;
                              not for recordings
+  --full-tails on|off        drums that were cut short to save memory die away, in enhanced, default off;
+                             not for recordings
+  --rebuilt-synths on|off    two FM basses from the first sample disk are played by a model of the chip they came from,
+                             in enhanced, default off; not for recordings
   --less-hiss on|off         turns down the hiss that goes round in the loops of sampled strings, choirs and the like,
                              in enhanced, default off; not for recordings
   --balance on|off           evens out the song's tone in enhanced, default on
@@ -111,6 +115,7 @@ fn parse() -> Result<Args, Error> {
             "--ringing-drums" if matches!(value.as_str(), "on" | "off") => a.options.ringing = value == "on",
             "--clean-loops" if matches!(value.as_str(), "on" | "off") => a.options.clean_loops = value == "on",
             "--full-tails" if matches!(value.as_str(), "on" | "off") => a.options.full_tails = value == "on",
+            "--rebuilt-synths" if matches!(value.as_str(), "on" | "off") => a.options.rebuilt = value == "on",
             "--less-hiss" if matches!(value.as_str(), "on" | "off") => a.options.less_hiss = value == "on",
             "--balance" if matches!(value.as_str(), "on" | "off") => a.balance = value == "on",
             "--treble" if matches!(value.as_str(), "on" | "off") => a.treble = value == "on",

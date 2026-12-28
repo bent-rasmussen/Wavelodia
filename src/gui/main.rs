@@ -1193,12 +1193,10 @@ impl App {
                                             r.on_disabled_hover_text(idle.unwrap_or_default());
                                         });
                                     }
-                                    if column.len() < order.len().div_ceil(2) {
-                                        widgets::meaning(ui, text::WEIGHT, WIDE);
-                                    }
                                 });
                             }
                         });
+                        widgets::meaning(ui, text::WEIGHT, WIDE);
                     });
                     if std::mem::take(&mut self.listed[1]) {
                         ui.memory_mut(|m| m.open_popup(menu));

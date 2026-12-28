@@ -338,6 +338,12 @@ fn cut_short() -> Song {
     one_sample([1000, 64, 0, 1], (0..2000).map(|i| f64::from(i) / 2000.0).map(|t| (t * std::f64::consts::TAU * 40.0).sin() * 120.0 * 10f64.powf(-0.9 * t)))
 }
 
+/// A sound from the first sample disk.
+fn famous() -> Song {
+    let points = super::rebuilt::tests::famous();
+    one_sample([points.len() as u16 / 2, 64, 0, 1], points.into_iter().map(|v| f64::from(v) * 128.0))
+}
+
 /// A module of one tone and one voice, that plays a tune on every fourth row and its echo three rows later.
 fn echoing() -> Song {
     let mut b = vec![0u8; 20 + 31 * 30];
@@ -363,11 +369,11 @@ fn echoing() -> Song {
 #[test]
 fn what_can_be_turned_off_is_for_enhanced_alone() {
     let none = Options { movement: false, variation: false, placed: false, clean_loops: false, less_hiss: false, full_tails: false, ringing: false, max_seconds: 3.0, ..Options::default() };
-    let songs = [song("demo.s3m"), clicking(), song("demo.mod"), echoing(), hissing(), cut_short()];
+    let songs = [song("demo.s3m"), clicking(), song("demo.mod"), echoing(), hissing(), cut_short(), famous()];
     let chairs = super::analyse(&songs[2], 0).chairs;
     let written = super::analyse(&songs[3], 0).written;
     assert_eq!(super::written::count(&songs[3], 0, written), [32, 16]);
-    for (s, choices) in [(0, [Options { variation: true, ..none }, Options { placed: true, ..none }]), (1, [Options { clean_loops: true, ..none }, none]), (2, [Options { chairs, ..none }, none]), (3, [Options { written, ..none }, none]), (4, [Options { less_hiss: true, ..none }, none]), (5, [Options { full_tails: true, ..none }, none])] {
+    for (s, choices) in [(0, [Options { variation: true, ..none }, Options { placed: true, ..none }]), (1, [Options { clean_loops: true, ..none }, none]), (2, [Options { chairs, ..none }, none]), (3, [Options { written, ..none }, none]), (4, [Options { less_hiss: true, ..none }, none]), (5, [Options { full_tails: true, ..none }, none]), (6, [Options { rebuilt: true, ..none }, none])] {
         for mode in Mode::ALL {
             let plain = super::render(&songs[s], mode, &none);
             for (i, o) in choices.iter().enumerate() {
@@ -711,7 +717,7 @@ fn damaged_songs_never_stop_the_program() {
                 let Ok(song) = Song::load(&b) else { continue };
                 played += 1;
                 let (mode, seconds) = [(Mode::Original, 8.0), (Mode::Original, 8.0), (Mode::Clean, 2.0), (Mode::Enhanced, 1.0)][round % 4];
-                let (mut p, mut block) = (Player::new(&song, mode, &Options { subsong: random(3), less_hiss: true, full_tails: true, ..Options::default() }), super::Block::default());
+                let (mut p, mut block) = (Player::new(&song, mode, &Options { subsong: random(3), less_hiss: true, full_tails: true, rebuilt: true, ..Options::default() }), super::Block::default());
                 let mut ticks = 0;
                 while p.time() < seconds && p.next_block(&mut block) {
                     ticks += 1;

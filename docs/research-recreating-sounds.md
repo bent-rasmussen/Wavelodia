@@ -135,25 +135,38 @@ Strings, organs and voices: overtones of one pitch, each with its own strength o
 
 2 before 3: if the search cannot find settings that we chose ourselves, it will not find Yamaha's. The whole trial can be done with tools outside the program.
 
-### What came of number 3
+### What came of numbers 2 and 3
 
-*Tried on 27 December 2026, with a small FM synth outside the program: four operators, 8 algorithms, sines alone, about 30 numbers for a sound. The search goes from random tries to CMA-ES, and then changes one ratio or the algorithm at a time. 50-100 seconds on 7 threads for each sound.* Three sounds that our songs use:
+*Tried on 27 December 2026, outside the program.* The first try drew the settings by chance and improved them. It came no nearer than 0.86 for DigDug and 0.82 for MonoBass (1 is the same waveform). The second try follows the chip itself, the YM2151 family that is in the DX21, DX27 and DX100, and does much better:
 
-| Sound | Waveform alike | Spectrum, middle / worst tenth | In songs |
+1. **One moment first.** All 26,835 ways to couple and tune the four operators are held against the overtones of a single moment, with strength and phase. That takes about ten seconds.
+2. **Then through the sound.** The 400 best are followed from moment to moment, which gives each operator's strength over time.
+3. **Then downhill.** 31 numbers that can glide, among them the envelopes, a little detuning, vibrato, when the key was pressed and what the recorder took away, are improved together (Levenberg-Marquardt), first on the overtones and at last on the points themselves.
+
+**With a known answer** (number 2, but only the choice of settings): an exact emulator of the chip made eight sounds in 8 bits. The right way to couple the operators, or one that sounds the same, was found in six. The two others show themselves by a large error. One sound that was carried through to the end came out right in all its settings, and as near as the rounding lets anybody see.
+
+**With the disk:**
+
+| Sound | Alike, point by point | What is left over | Rounding alone |
 |---|---|---|---|
-| DigDug | 0.86 | 1.2 / 4.4 dB off | "purple bananas", "occ-san-geen" |
-| MonoBass | 0.82 | 1.6 / 6.6 dB off | "vortex 42" |
-| HeavySynth | 0.41 | 5.6 / 12.6 dB off | Not good enough to try |
+| DigDug | 0.9997 | −32.5 dB | −42.2 dB |
+| MonoBass | 0.9994 | −28.2 dB | −43.9 dB |
+| Koto | 0.9986 | −20.9 dB | −38.9 dB |
+| Horns, Perco, SixTease | 0.978-0.984 | −12 to −14 dB | −41 to −44 dB |
+| DXBass | 0.91 | −8 dB | −44 dB |
+| Heifer, TheEgg, Alien, PopBass, MetalKeys, FunkBass | 0.61-0.77 | −2 to −4 dB | −37 to −43 dB |
 
-- **None of them passes the hard test.** The points do not fit within the rounding. DigDug and MonoBass are *similar*, and by the rule above that is not enough to put them in somebody's song. Whether an ear can tell them from the disk has not been judged.
-- **There is little to win where it works.** The top fifth of the sample's own band lies 45 dB below the rest in MonoBass and 47 dB in DigDug, where rounding to 8 bits alone gives 51 and 49. So hardly any treble was lost when they were sampled, and a new sound gives less noise, not a new top.
-- **There is much to win where it does not work.** HeavySynth has its top fifth at −23 dB, and five of the six strings in our songs between −24 and −32 dB. Those are cut off in the middle of their treble.
-- **HeavySynth is more than one voice.** One steady tone leaves 69 % of its power unexplained, two that are 2.6 cents apart 43 %, and three 26 %. That may be chorus, or two voices out of tune, and the small synth has neither.
-- *What it does not say:* number 2 was not done, so it is not known how often the search finds settings that we chose ourselves. The ratios it found differ from one run to the next, so they are not Yamaha's settings. Nor were factory presets tried, or an exact emulator of the chip.
+- **DigDug is very likely the "Solid Bass" that the collector says it is.** The search found algorithm 3, feedback 6 and the ratios 1, 4, 3 and 1 by itself. That sound, as [somebody read it from a DX100](https://www.kvraudio.com/forum/viewtopic.php?t=142341), has the same algorithm and feedback, but only two of the four ratios are the same.
+- **None passes the hard test** in its strict form. DigDug and MonoBass are left with 10 and 16 dB more than rounding alone, which is still about 30 dB below the sound itself.
+- **HeavySynth is not solved** (more than half of its strength is unexplained at a single moment, and 0.7 to 0.8 over the whole sound). Its overtones beat against each other as in a chorus, and neither operators that begin wherever they like nor a second copy of the sound explains it. It would have gained the most, for its treble was cut off in the middle.
+- **Bells are not in the model.** They need ratios that are not whole numbers.
+- **Tones that nobody knows the origin of** were tried the same way, those that our songs use: SoftBass came to 0.989, SlapBass 0.967, RubberBass 0.949, FunBass 0.945, MonsterBass 0.932, SynBrass 0.919 and Strings2 0.899. That is too little for a chip that is modelled so closely. Either they are not from this one, or the search was too short: each sound had about half a minute.
 
-**So it is not built.** The next step would be the presets, through an emulator that is exact.
+**What is built:** DigDug and MonoBass, as the switch "Rebuilt synths" (`src/engine/rebuilt.rs`). The program ships some forty numbers for each and no recording. A sample is known by comparing it with what the numbers give, however loud it is, up to 32 points late, and also if it was cut short or if something else comes after it. Where the disk's sound ends, the new one turns into the old within 400 points.
 
-**If it works,** the program could ship settings instead of sounds: a few dozen numbers for each sample, and a small synth. That answers the open question in point 9, where a better version may come from without belonging to somebody else. In the song it belongs in Enhanced behind a switch, and only for samples that met the hard test.
+- **In our songs** they are in three of 502: "purple bananas", "occ-san-geen" and "vortex 42". The change is 0.11-0.17 dB in the measure of [techniques.md](techniques.md#how-much-each-enhancement-changes), and what differs lies 28 dB below the song. So one hardly hears it there. Alone, the hiss from 8 bits is gone, which one may hear as the sound dies away.
+- **No new top.** The two had lost hardly any treble when they were sampled.
+- **It is off until somebody turns it on,** because they are similar and not the same, and by the rule above that is a matter of choice.
 
 ## Sources
 

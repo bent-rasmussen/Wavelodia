@@ -28,6 +28,7 @@ mod modern;
 mod movement;
 mod paula;
 mod polish;
+pub mod rebuilt;
 mod recording;
 pub mod restore;
 mod reverb;
@@ -204,6 +205,8 @@ pub struct Options {
     pub less_hiss: bool,
     /// Whether hits that were cut short go on dying away in `Enhanced`.
     pub full_tails: bool,
+    /// Whether sounds from the first sample disk that are known by their numbers are made from them in `Enhanced`.
+    pub rebuilt: bool,
     /// Correction of the song's balance in `Enhanced`, in dB from bass to treble; see `analyse`.
     pub tone: [f32; master::BANDS.len()],
     /// What brings a recording to the usual loudness, so that the stage and the rest know how loud it is; see `analyse`.
@@ -220,7 +223,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), ringing: true, struck: Struck::default(), clean_loops: true, less_hiss: false, full_tails: false, tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false }
+        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), ringing: true, struck: Struck::default(), clean_loops: true, less_hiss: false, full_tails: false, rebuilt: false, tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false }
     }
 }
 
@@ -502,7 +505,7 @@ fn front<'a>(song: &'a Song, mode: Mode, grade: &Grade, subsong: usize, loops: u
 
 impl<'a> Player<'a> {
     pub fn new(song: &'a Song, mode: Mode, o: &Options) -> Self {
-        let grade = Grade { more: restore::More { calm: o.less_hiss, tail: o.full_tails }, ..o.quality.grade(o.rate) };
+        let grade = Grade { more: restore::More { calm: o.less_hiss, tail: o.full_tails, rebuilt: o.rebuilt }, ..o.quality.grade(o.rate) };
         let mut front = front(song, mode, &grade, o.subsong, o.loops);
         front.clean_loops(mode == Mode::Enhanced && o.clean_loops);
         let engine = match mode {

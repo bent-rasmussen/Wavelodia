@@ -13,6 +13,7 @@ use super::cycle::FINE;
 use super::dsp::{fft, windowed_sinc};
 use super::front::Stretch;
 use super::hiss;
+use super::rebuilt;
 use super::tail;
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
@@ -141,10 +142,12 @@ pub struct More {
     pub calm: bool,
     /// A hit that was cut short goes on dying away.
     pub tail: bool,
+    /// A sound that is known by its numbers is made from them.
+    pub rebuilt: bool,
 }
 
 impl More {
-    pub const NONE: Self = Self { calm: false, tail: false };
+    pub const NONE: Self = Self { calm: false, tail: false, rebuilt: false };
 }
 
 /// What a sample gets above its own top.
@@ -198,6 +201,21 @@ pub fn restore(x: &[f32], looped: Option<&[f32]>, top: Top) -> Sample {
 }
 
 pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
+    let Some(found) = Some(x).filter(|_| care.top.more().rebuilt).and_then(rebuilt::find) else {
+        return restored(x, looped, care);
+    };
+    let (new, turn) = found.instead(x, looped);
+    let over = |s: &Sample| {
+        let mut data = s.data.to_vec();
+        found.over(&mut data, care.up, x.len(), looped.is_some());
+        let data: Arc<[f32]> = data.into();
+        Sample { looped: s.looped.as_ref().map(|l| Stretch { data: data.clone(), ..*l }), first: s.first, data, mended: None }
+    };
+    let s = restored(&new, turn.as_deref(), care);
+    Sample { mended: s.mended.as_ref().map(|m| Arc::new(over(m))), ..over(&s) }
+}
+
+fn restored(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
     let mended = looped.and_then(|l| mend(x, l, care.bits)).map(|(x, l)| Arc::new(as_it_is(&x, Some(&l), care)));
     Sample { mended, ..as_it_is(x, looped, care) }
 }
