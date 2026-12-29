@@ -9,7 +9,7 @@ Read this before you change anything. It holds what one trips over; how the code
 - **Every improvement in Enhanced has a switch of its own**: in the list in `src/gui/better.rs`, on the command line in `src/main.rs`, in `Options`, in `SWITCHES` in the tests of `src/engine/mod.rs`, and in `work.rs`, which tells whether it finds anything to do. What takes something away, or is not proven, is off at first.
 - **No song stops the program**, however damaged. A new loader gets a test with thousands of damaged files, as the others have in their `fuzz.rs`.
 - **Exported files have the best quality there is.** The simpler quality for a busy computer is for live playing alone, and the extreme one for files alone.
-- **The program and its papers are in English,** and all words of the window are in `src/gui/text.rs`. They promise nothing that has not been shown.
+- **The program and its papers are in English,** and all words of the window are in `src/gui/text.rs`. They promise nothing that has not been shown. Write them as you would say it to a friend who knows trackers: short sentences, plain words, the usual technical terms, no aphorisms. The [README](README.md) stays short; the manual is in `docs/manual.md`, `docs/songs.md`, `docs/command-line.md` and `docs/sound.md`.
 - **No music of others in the repository,** no recordings of synthesizers, and no code under the GPL.
 
 ## A change to the sound

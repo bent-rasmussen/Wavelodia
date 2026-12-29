@@ -1,0 +1,138 @@
+# Playing music
+
+- [Original, Clean and Enhanced](#original-clean-and-enhanced)
+- [Presets and knobs](#presets-and-knobs)
+- [Enhancements](#enhancements)
+- [Comparing two sounds](#comparing-two-sounds)
+- [Soloing and muting voices](#soloing-and-muting-voices)
+- [What's on the screen](#whats-on-the-screen)
+- [Headphones and other settings](#headphones-and-other-settings)
+- [If the sound stutters](#if-the-sound-stutters)
+- [Exporting](#exporting)
+- [Keyboard and mouse](#keyboard-and-mouse)
+
+See [Your songs](songs.md) for folders, playlists, stars and history, and [The sound in detail](sound.md) for what each knob
+and enhancement does to the sound.
+
+## Original, Clean and Enhanced
+
+Pick a mode whenever you like, also while a song plays. All three are equally loud, so they're easy to compare.
+
+| Mode | |
+|---|---|
+| Original | How it sounded back then. Most knobs are dimmed. For Amiga songs, you can choose between an A1200 and an A500 |
+| Clean | The same notes in full quality, with nothing added |
+| Enhanced | All the knobs, plus the enhancements below |
+
+<img src="original.png" width="800" alt="Original mode, with the Amiga's hard stereo and most knobs dimmed">
+
+## Presets and knobs
+
+Pick a preset, then turn the knobs if you want to change it. Drag a knob up or down, or use the mouse wheel. **Save** stores
+the knobs as a preset of your own.
+
+<img src="presets.png" width="400" alt="The nine presets">
+
+| Knob | |
+|---|---|
+| Width, Depth, Room | How wide the sound is, how near or far away the voices are, and how much reverb there is |
+| Bass, Body | Deeper bass, and the resonance of an instrument's body |
+| Strings | Adds strings, tuned to the song, that ring along with it |
+| Punch | Makes the start of each note stand out |
+| Tape and Warmth | Runs the sound through tape, tubes, a transformer or nothing, and sets how hard |
+
+## Enhancements
+
+The **Enhancements** button lists everything else that Enhanced does, and shows how many are on. Turn off the ones you don't
+like. *Fixed places*, for example, moves the instruments a little from where the composer put them.
+
+The small steps next to each name show how much it usually changes the sound, based on measurements of 41 songs. On the right you can see
+if it does anything in the song that's playing, and to how many of its samples.
+
+<img src="enhancements.png" width="820" alt="The list of enhancements, each with a switch and steps that show how much it changes">
+
+*Rebuilt synths* is off until you turn it on. It plays samples that have a clear tone on a synthesizer, which makes a fresh note
+for each pitch and volume instead of playing one recording faster or slower. In our own collection, nine out of ten songs
+have samples like that. [Rebuilt synths](rebuilt-synths.md) explains how it works and what it can't do.
+
+## Comparing two sounds
+
+Press **A/B**, next to the modes. What you hear now becomes A. Everything you change from then on becomes B, whether it's a knob,
+an enhancement, the preset or the mode. Switch between them with the two buttons or the B key. Both play at the same time, so
+you can switch without a break.
+
+Press the cross to stop comparing. The sound you're listening to stays.
+
+## Soloing and muting voices
+
+Each voice has an **S** and an **M** next to its name. S plays it alone, and M mutes it. You can pick as many as you like, or
+hold Ctrl to pick only one. If you export the song, the file has only the voices you can hear.
+
+## What's on the screen
+
+- **The spectrogram** is at the top, with treble at the top and bass at the bottom. Next to it are the spectrum right now and the
+  stereo image.
+- **The dot under the stereo image** moves right when the left and right channels agree, and turns red when they work against each other.
+- **Each voice** has its own waveform and level. Voices the song never uses are hidden.
+- **The marks under the timeline** show where instruments come in or drop out. Click near one to start there.
+- **The meter at the end of the timeline** shows the overall level, left and right.
+- **The last line of the display** says what the song is made of. [More about that](songs.md#samples-or-synths).
+- **A bar in the display** appears if the computer needs time to get the sound ready. Amber is ready, and violet is still to come.
+
+## Headphones and other settings
+
+- **Headphones** places the voices around your head. On Windows, it turns on by itself when you use headphones, and off again when
+  you don't. If you change it, Wavelodia remembers your choice for headphones and for speakers.
+- **Best live** uses higher quality while you listen, and makes the computer work harder.
+- **Normalize** plays all songs at the same loudness, measured over the whole song (EBU R 128). It doesn't compress
+  anything. It's off until you turn it on.
+- **Fuller bass** makes up for the bass your ears miss at low volume. It follows the volume in the window, and is off until you turn it on.
+- **Repeat**, the two arrows next to the play buttons, keeps a looping song going. Without it, the song fades out.
+
+## If the sound stutters
+
+Original and Clean hardly use the processor. Enhanced needs several times as much, and even more for songs with many voices.
+These make it work harder still:
+
+- *Best live* needs several times as much again. With many voices, that can be more than one processor core.
+- *A/B* plays two sounds at once, so it needs about twice as much.
+- *Rebuilt synths* does most of its work before a song starts and right after you change something, so you may have to wait a moment.
+
+If the computer can't keep up, Wavelodia switches to a simpler quality and says so in the display. On a slow computer, turn
+off *Best live* or listen in Clean. Exported files always get the quality you picked.
+
+## Exporting
+
+**Export** saves what you hear as FLAC or WAV, for speakers or for headphones.
+
+- **Quality:** *Best* is right for nearly everything. *Maximum* takes about twice as long.
+- **Format:** 16 bits at 44.1 or 48 kHz is plenty for listening. 24 bits and 96 kHz sound the same, but are handy if you want
+  to keep working on the file in a studio.
+
+The file also says which song it is and how it was made. It never includes the name of a folder.
+[See everything it says](sound.md#what-a-file-tells).
+
+<img src="export.png" width="240" alt="The Export menu, with quality and file type">
+
+## Keyboard and mouse
+
+| Key | |
+|---|---|
+| Space | Play or pause |
+| Left, Right | Jump 5 seconds back or forward |
+| 1, 2, 3 | Original, Clean, Enhanced |
+| B | Start comparing two sounds, then switch between them |
+| F | Add to favourites, or remove |
+| + and - | One star more or less, for the song you selected in the list, or else the one that's playing |
+| Backspace | Go back to the last song you heard |
+| Up, Down, Page Up, Page Down, Home, End | Move around in the song list. Down also takes you there from the search box |
+| Enter | Play the selected song, or open and close a folder. Left and Right open and close folders too |
+| Alt+Up | Go up one folder |
+| F5 | Check the folders for new files |
+
+| Mouse | |
+|---|---|
+| Click a song | Select it |
+| Double-click a song | Play it, or start it again if it's already playing. You can change this to one click in the settings |
+| Double-click a knob | Back to the preset's value |
+| Hold Shift while turning a knob | Finer steps |
