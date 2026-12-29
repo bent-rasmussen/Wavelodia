@@ -993,7 +993,72 @@ mod tests {
         }
     }
 
-    /// The same for songs of one's own: SONGS is a file with one path in each line.
+    /// Everything in Enhanced that has a switch, alone and all at once, with nothing else on.
+    const SWITCHES: [(&str, fn(Options) -> Options); 12] = [
+        ("nothing", |o| Options { movement: false, variation: false, placed: false, chairs: Chairs::default(), written: Written::default(), ringing: false, clean_loops: false, flowing_loops: false, less_hiss: false, full_tails: false, rebuilt: false, tone: [0.0; 5], room: 0.0, depth: 0.0, bass: 0.0, body: 0.0, punch: 0.0, stage: Stage::Off, ..o }),
+        ("movement", |o| Options { movement: true, ..SWITCHES[0].1(o) }),
+        ("varied hits", |o| Options { variation: true, ..SWITCHES[0].1(o) }),
+        ("placed echoes", |o| Options { placed: true, room: 1.0, ..SWITCHES[0].1(o) }),
+        ("written echoes", |o| Options { written: o.written, depth: o.depth, ..SWITCHES[0].1(o) }),
+        ("ringing drums", |o| Options { ringing: true, ..SWITCHES[0].1(o) }),
+        ("clean loops", |o| Options { clean_loops: true, ..SWITCHES[0].1(o) }),
+        ("flowing loops", |o| Options { flowing_loops: true, ..SWITCHES[0].1(o) }),
+        ("less hiss", |o| Options { less_hiss: true, ..SWITCHES[0].1(o) }),
+        ("full tails", |o| Options { full_tails: true, ..SWITCHES[0].1(o) }),
+        ("rebuilt synths", |o| Options { rebuilt: true, ..SWITCHES[0].1(o) }),
+        ("all", |o| Options { movement: true, variation: true, placed: true, ringing: true, clean_loops: true, flowing_loops: true, less_hiss: true, full_tails: true, rebuilt: true, ..o }),
+    ];
+
+    /// By how many dB each band is stronger with each of `SWITCHES` than with none of them, as it comes, and not made
+    /// equally loud: what is lost everywhere is lost too.
+    fn each_switch(song: &Song, seconds: f64, heard: Audible, only: &str) -> Vec<(&'static str, [f64; 5])> {
+        let a = analyse(song, 0);
+        let o = Options { quality: Quality::Live, max_seconds: seconds, heard, tone: a.tone, chairs: a.chairs, written: a.written, struck: a.struck, usual: a.usual, level: a.level, ..Options::default() };
+        let of = |change: fn(Options) -> Options| master::balance(&render(song, Mode::Enhanced, &change(o)), 48_000.0);
+        let mut all: Vec<(&str, [f64; 5])> = Vec::new();
+        let wanted: Vec<_> = SWITCHES.into_iter().filter(|s| only.is_empty() || s.0 == "nothing" || only.split(',').any(|o| o == s.0)).collect();
+        for some in wanted.chunks(4) {
+            all.extend(std::thread::scope(|s| some.iter().map(|(name, change)| s.spawn(move || (*name, of(*change)))).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect::<Vec<_>>()));
+        }
+        let none = all[0].1;
+        all.into_iter().skip(1).map(|(name, b)| (name, std::array::from_fn(|i| b[i] - none[i]))).collect()
+    }
+
+    /// Rebuilt synths once took up to 6 dB of treble from strings, and no test saw it, for it is off at first and the tests
+    /// had only what is on. So each is asked alone, and all together.
+    #[test]
+    fn no_switch_takes_a_band_away() {
+        for name in ["demo.mod", "demo.xm", "demo.it", "demo.s3m"] {
+            let song = Song::open(format!("{}/testdata/{name}", env!("CARGO_MANIFEST_DIR")).as_ref()).map_err(|e| e.to_string()).unwrap();
+            for (switch, off) in each_switch(&song, 6.0, Audible::ALL, "") {
+                println!("{name}: {switch}: {off:.1?} dB from bass to treble");
+                // Less hiss is there to take something away.
+                let most = if ["less hiss", "all"].contains(&switch) { -3.0 } else { -1.5 };
+                assert!(off.iter().all(|d| *d > most), "{name}: {switch}: {off:?}");
+            }
+        }
+    }
+
+    /// The same for songs of one's own: SONGS is a file with one path in each line, and before that, if not all voices are
+    /// wanted, their numbers and a bar. SECONDS is how much of each, and ONLY has the names of some switches with commas between, for
+    /// all of them take long.
+    #[test]
+    #[ignore = "asks for songs"]
+    fn what_each_switch_does_to_the_bands() {
+        let names = std::fs::read_to_string(std::env::var("SONGS").unwrap()).unwrap();
+        let seconds = std::env::var("SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(20.0);
+        let only = std::env::var("ONLY").unwrap_or_default();
+        for line in names.lines() {
+            let (voices, name) = line.split_once('|').unwrap_or(("", line));
+            let Ok(song) = Song::open(name.as_ref()) else { continue };
+            let heard = voices.split(',').filter_map(|v| v.trim().parse::<usize>().ok()).fold(Audible::NONE, |all, v| all.with(v - 1));
+            for (switch, off) in each_switch(&song, seconds, if voices.is_empty() { Audible::ALL } else { heard }, &only) {
+                println!("SWITCH {:>5.1}  {off:>5.1?} {switch:<14} {} {}", off.iter().copied().fold(f64::MAX, f64::min), voices, name.rsplit('/').next().unwrap());
+            }
+        }
+    }
+
+    /// The same for all that is on at first, against Clean: SONGS is a file with one path in each line.
     #[test]
     #[ignore = "asks for songs"]
     fn what_enhanced_does_to_the_bands() {

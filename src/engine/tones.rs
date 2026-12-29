@@ -17,8 +17,10 @@ const LEFT: f64 = 0.04;
 /// Most overtones that are looked for, and how weak the last ones may be against the whole, as a share of the power.
 const MOST: usize = 512;
 const WEAK: f64 = 1e-9;
-/// Most that an overtone may be changed, in dB.
-const FAR: f64 = 12.0;
+/// Most that an overtone may lose or win where a note is softer, higher or lower than usual, in dB. A loss is heard as a
+/// blanket over the song, so there is little of it.
+const DARKER: f64 = 0.8;
+const BRIGHTER: f64 = 2.0;
 /// Points over which something small ends.
 const SOFT: f32 = 256.0;
 /// Points under one turn of the highest overtone.
@@ -314,17 +316,35 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
         before = now.max(1e-9);
         rows[i] = rows[i - 1].iter().map(|c| (c.0 * by, c.1 * by)).collect();
     }
+    // What the rows lack is looked for in what they leave, once more: tones that beat change between two rows.
+    let still = vec![1.0; n + 1];
+    let same = play(&rows, false, end, &still, &[], |i| i / hop, |i| i / period);
+    let lacks: Vec<f32> = made.iter().zip(&same).map(|(v, y)| v - y).collect();
+    for (i, row) in rows.iter_mut().enumerate().take((whole + 1).saturating_sub(SEES)).skip(SEES) {
+        add(row, around(&lacks, i as f64 * hop, 2.0, period, n));
+    }
     let mut turning = None;
     if let Some((turns, own)) = around_it {
         let (len, own) = ((around_loop * up) as f64, own * up as f64);
         let count = (len / hop).ceil();
-        let aside = TAU * (end as f64 / own - end as f64 / period).fract();
-        let rows: Vec<Row> = (0..count as usize).map(|j| {
-            let row = around(made, end as f64 + j as f64 * len / count, 2.0, own, n);
-            // Counted from where the first part leaves it.
-            row.into_iter().enumerate().map(|(k, (a, b))| (a, b, (aside * k as f64).sin_cos())).map(|(a, b, (s, c))| (a * c - b * s, a * s + b * c)).collect()
-        }).map(short).collect();
-        turning = Some((rows, turns as usize));
+        let place = |j: usize| end as f64 + j as f64 * len / count;
+        // The tone keeps its own pitch to the end of the loop. Looked at as if it had whole turns, its high overtones would
+        // be missed in part.
+        let mut rows: Vec<Row> = (0..=count as usize).map(|j| short(around(made, place(j), 2.0, period, n))).collect();
+        let from = &made[end..end + around_loop * up];
+        let read = |rows: &[Row]| play(rows, false, from.len(), &still, &[], |i| i * count / len, |i| (end as f64 + i) / period);
+        let leaves = |rows: &[Row]| from.iter().zip(read(rows)).map(|(v, y)| v - y).collect::<Vec<f32>>();
+        let lacks = leaves(&rows).repeat(3);
+        for (j, row) in rows.iter_mut().enumerate() {
+            // It lies elsewhere in this one, so it has turned less.
+            let mut more = short(around(&lacks, place(j) - end as f64 + len, 2.0, period, n));
+            turned(&mut more, (len - end as f64) / period);
+            row.iter_mut().zip(more).for_each(|(r, m)| *r = (r.0 + m.0, r.1 + m.1));
+        }
+        let rest = leaves(&rows);
+        rows.pop();
+        rows.iter_mut().enumerate().for_each(|(j, r)| turned(r, j as f64 * len / count * (1.0 / period - 1.0 / own)));
+        turning = Some((rows, turns as usize, rest));
     }
     // Nobody hears the last ones of most sounds.
     let power = |rows: &[Row], k: usize| rows.iter().map(|r| f64::from(r[k].0 * r[k].0 + r[k].1 * r[k].1)).sum::<f64>() / rows.len() as f64;
@@ -333,21 +353,25 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
     let last = (1..=n).rev().find(|&k| share(k) > WEAK * all).unwrap_or(1);
     rows.iter_mut().chain(turning.iter_mut().flat_map(|t| &mut t.0)).for_each(|r| r.truncate(last + 1));
     let reel = |rows: Vec<Row>| Reel { rows, rest: Vec::new() };
-    let mut t = Tones { period, start: made[..hop as usize].to_vec(), drift: drift(&rows[..=whole]), first: reel(rows), looped: turning.map(|(rows, turns)| (reel(rows), turns)), joined: None };
+    let mut t = Tones { period, start: made[..hop as usize].to_vec(), drift: drift(&rows[..=whole]), first: reel(rows), looped: None, joined: None };
     // Whatever that did not catch.
     let gains = vec![1.0; last + 1];
     let same = t.beginning(end, 1.0, 0.0, &gains);
     t.first.rest = made.iter().zip(same).map(|(v, y)| v - y).collect();
-    if around_loop > 0 {
-        let same = t.turning(around_loop * up, end, &gains);
-        if let Some((r, _)) = &mut t.looped {
-            r.rest = made[end..].iter().zip(same).map(|(v, y)| v - y).collect();
-        }
+    if let Some((rows, turns, rest)) = turning {
+        // The points of what is left count from how the tone itself went on.
+        t.looped = Some((Reel { rows, rest }, turns));
         // The sample has gone round once before, or the loop is another sound. What was made of the two may differ in its top.
         let all = |v: &[f32]| v.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>();
         let l = looped.unwrap_or_default();
         if x.len() >= l.len() && x[x.len() - l.len()..].iter().zip(l).map(|(a, b)| f64::from(a - b).powi(2)).sum::<f64>() < LEFT * all(l) {
             t.join(end);
+        }
+        if t.joined.is_none() {
+            let same = t.turning(around_loop * up, end, &gains);
+            if let Some((r, _)) = &mut t.looped {
+                r.rest = made[end..].iter().zip(same).map(|(v, y)| v - y).collect();
+            }
         }
     }
     Some(t)
@@ -367,6 +391,10 @@ fn level(x: &[f32], at: f64, period: f64) -> Option<f64> {
 /// Notes shorter than this many points are made by one alone, longer ones by so many at once.
 const ALONE: usize = 20_000;
 const HANDS: usize = 4;
+
+fn add(row: &mut Row, more: Vec<(f64, f64)>) {
+    row.iter_mut().zip(more).for_each(|(r, m)| *r = (r.0 + m.0 as f32, r.1 + m.1 as f32));
+}
 
 fn short(row: Vec<(f64, f64)>) -> Row {
     row.into_iter().map(|(a, b)| (a as f32, b as f32)).collect()
@@ -524,7 +552,15 @@ impl Tones {
     /// it has one; where that begins is told too.
     pub fn note(&self, how: &Freely) -> (Vec<f32>, usize) {
         let rows = || self.first.rows.iter().chain(self.looped.iter().flat_map(|l| &l.0.rows));
-        let tilt = |k: usize| 10f64.powf((how.tilt * (k.max(1) as f64).log2()).clamp(-FAR, FAR) / 20.0) as f32;
+        // From the middle of what it has, for a chord counts as overtones of a tone far below it.
+        let middle = {
+            let (sum, all) = rows().flat_map(|r| r.iter().enumerate().skip(1)).fold((0.0, 1e-30), |(s, a), (k, c)| {
+                let p = f64::from(c.0 * c.0 + c.1 * c.1);
+                (s + p * (k as f64).log2(), a + p)
+            });
+            sum / all
+        };
+        let tilt = |k: usize| 10f64.powf((how.tilt * ((k.max(1) as f64).log2() - middle)).clamp(-DARKER, BRIGHTER) / 20.0) as f32;
         let mut gains: Vec<f32> = (0..self.first.rows[0].len()).map(tilt).collect();
         if how.tilt != 0.0 {
             // It is as loud as it was, whatever its colour.
@@ -583,6 +619,36 @@ impl Tones {
         y.extend(self.rounds(old, how.hurry, &gains));
         (y, held)
     }
+}
+
+/// By how many dB one sound is stronger than another in each band, each with what it goes on with, from its beginning to well
+/// into its loop. There are `up` points for each of the sample's, and the last band ends near the top of the sample. Bands in
+/// which the first has next to nothing count for nothing.
+#[cfg(test)]
+pub(super) fn bands_against(was: [&[f32]; 2], is: [&[f32]; 2], up: usize) -> [f64; 6] {
+    const WINDOW: usize = 1024;
+    const EDGES: [f64; 7] = [0.004, 0.02, 0.05, 0.1, 0.18, 0.3, 0.42];
+    let window = WINDOW * up;
+    let bands = |start: &[f32], on: &[f32]| {
+        let n = if on.is_empty() { start.len() } else { start.len() + (3 * on.len()).max(30_000 * up) };
+        let all: Vec<f64> = start.iter().chain(on.iter().cycle()).take(n).map(|v| f64::from(*v)).collect();
+        let mut sums = [1e-30; 6];
+        let mut count = 1e-9;
+        for w in all.windows(window).step_by(window / 2) {
+            let w: Vec<f64> = w.iter().enumerate().map(|(i, v)| v * (std::f64::consts::PI * i as f64 / window as f64).sin().powi(2)).collect();
+            for (k, (re, im)) in super::dsp::spectrum(&w).into_iter().enumerate().take(WINDOW / 2) {
+                let f = k as f64 / WINDOW as f64;
+                if let Some(b) = EDGES.windows(2).position(|e| (e[0]..e[1]).contains(&f)) {
+                    sums[b] += re * re + im * im;
+                }
+            }
+            count += 1.0;
+        }
+        sums.map(|s| s / count)
+    };
+    let (was, is) = (bands(was[0], was[1]), bands(is[0], is[1]));
+    let all: f64 = was.iter().sum();
+    std::array::from_fn(|b| if was[b] < 1e-6 * all { 0.0 } else { 10.0 * (is[b] / was[b]).log10() })
 }
 
 #[cfg(test)]
@@ -692,8 +758,9 @@ mod tests {
             let (y, _) = t.note(&Freely { hurry: 1.0, tilt, ring: 0.0 });
             (db(power(&y), power(&x)), db(bright(&y), bright(&x)))
         };
+        // Darker by a little at most, whatever was asked for.
         let (soft, strong) = (level(-3.0), level(3.0));
-        assert!(soft.0.abs() < 0.3 && strong.0.abs() < 0.3 && soft.1 < -2.0 && strong.1 > 2.0, "{soft:?} {strong:?}");
+        assert!(soft.0.abs() < 0.3 && strong.0.abs() < 0.3 && (-2.5..-0.8).contains(&soft.1) && (0.8..4.0).contains(&strong.1), "{soft:?} {strong:?}");
     }
 
     #[test]

@@ -48,6 +48,12 @@ impl Synth {
         tones::take_apart(x, looped, made, up).map(|t| Self { up, from: From::Tones(Box::new(t), Mutex::default()) })
     }
 
+    /// A note and its loop, as `play` would have them.
+    #[cfg(test)]
+    pub fn whole(&self, speed: f64, higher: f64, touch: f32, turn: u32) -> (Stretch, Option<Stretch>) {
+        self.note(speed, higher, touch, turn)
+    }
+
     /// The points of a note.
     #[cfg(test)]
     pub fn usually(&self, speed: f64, higher: f64, touch: f32) -> Arc<[f32]> {
@@ -265,6 +271,37 @@ mod tests {
 
     fn string(len: usize) -> Vec<f32> {
         (0..len).map(|i| (1..6).map(|k| (std::f32::consts::TAU * (k * i) as f32 / 64.0).sin() * 0.4 / k as f32).sum::<f32>() * (0.3 + 0.7 * (-(i as f32) / 2000.0).exp())).map(|v| (v * 128.0).round() / 128.0).collect()
+    }
+
+    /// Strings in chorus: two tones a little apart, so that each overtone swells and fades at its own speed.
+    fn strings(len: usize) -> Vec<f32> {
+        let tone = |i: usize, turn: f64, from: f64| (1..24).map(|k| (std::f64::consts::TAU * (k as f64 * i as f64 / turn + from * (k * k) as f64)).sin() * 0.25 / (k as f64).powf(0.8)).sum::<f64>();
+        (0..len).map(|i| ((tone(i, 60.0, 0.21) + tone(i, 60.35, 0.37)) * 100.0).round() as f32 / 128.0).collect()
+    }
+
+    /// The strings of "antimatter" lost up to 6 dB of their treble, and all of them some of their strength: soft and high notes
+    /// were made much darker, and the overtones in loops were looked for at a slightly wrong pitch.
+    #[test]
+    fn strings_keep_their_treble() {
+        use super::super::tones::bands_against;
+        // A loop that does not end after whole turns, as few do, and one that does.
+        for around in [2684, 4800] {
+            let x = strings(12_000);
+            let mut x = x[..12_000 - around].to_vec();
+            let looped = x[x.len() - around..].to_vec();
+            x.extend(&looped);
+            let s = restore(&x, Some(&looped), Top::Heard(More { rebuilt: true, ..Default::default() }));
+            let up = s.first / x.len();
+            let l = s.looped.as_ref().map(|l| l.data[l.start..l.start + l.len].to_vec()).unwrap();
+            let synth = s.synth.as_ref().expect("a clear tone");
+            for (higher, touch, turn) in [(1.0, 1.0, 0), (1.0, 1.0, 1), (1.0, 1.0, 2), (1.0, 0.25, 0), (1.0, 0.5, 2), (0.6, 1.0, 0), (1.6, 1.0, 0), (1.6, 0.5, 2)] {
+                let (note, on) = synth.whole(16_000.0, higher, touch, turn);
+                let on = on.map(|l| l.data[l.start..l.start + l.len].to_vec()).unwrap();
+                let off = bands_against([&s.data[..s.first], &l], [&note.data[note.start..note.start + note.len], &on], up);
+                println!("loop of {around}, {higher} as high, {touch} as strong, note {turn}: {off:.1?} dB");
+                assert!(off.iter().all(|d| *d > -2.0), "{around} {higher} {touch} {turn}: {off:?}");
+            }
+        }
     }
 
     #[test]

@@ -265,6 +265,12 @@ pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
     }
 }
 
+/// A sample that somebody can play, if anybody can.
+#[cfg(test)]
+pub fn rebuilt_for_a_test(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
+    restored(x, looped, care).played(x, looped, care)
+}
+
 fn held(x: &[f32], looped: Option<&[f32]>, up: usize) -> Sample {
     let data: Arc<[f32]> = x.iter().chain(looped.unwrap_or_default()).flat_map(|v| std::iter::repeat_n(*v, up)).collect();
     let first = x.len() * up;

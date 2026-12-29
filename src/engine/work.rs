@@ -279,6 +279,37 @@ mod tests {
     use super::super::{Options, Stage, analyse, chairs::Chairs, render, written::Written};
     use super::*;
 
+    /// How strong each band of every sample is when a synthesizer plays it, against the sample itself. SONGS is a file with
+    /// one path in each line. The last lines are for those that lost most.
+    #[test]
+    #[ignore = "asks for songs"]
+    fn what_a_synthesizer_does_to_the_bands() {
+        use super::super::tones::bands_against;
+        let names = std::fs::read_to_string(std::env::var("SONGS").unwrap()).unwrap();
+        let mut all = Vec::new();
+        for name in names.lines() {
+            let Ok(song) = Song::open(name.as_ref()) else { continue };
+            let mut l = Listener::default();
+            l.follow(&song, 0, 60.0, &Struck::default(), false, &|| true);
+            for p in l.parts.iter().filter(|p| p.loud > 0.0) {
+                let (x, then) = p.points();
+                let s = restore::rebuilt_for_a_test(&x, then.as_deref(), p.care);
+                let Some(synth) = s.synth.as_ref() else { continue };
+                let loop_ = |l: &Option<Stretch>| l.as_ref().map_or(Vec::new(), |l| l.data[l.start..l.start + l.len].to_vec());
+                for (higher, touch, turn) in [(1.0, 1.0, 0), (1.0, 1.0, 2), (0.6, 1.0, 0), (1.6, 1.0, 0), (1.0, 0.5, 0)] {
+                    let (note, on) = synth.whole(p.care.rate, higher, touch, turn);
+                    let d = bands_against([&s.data[..s.first], &loop_(&s.looped)], [&note.data[note.start..note.start + note.len], &loop_(&on)], p.care.up);
+                    all.push((d.iter().copied().fold(0.0, f64::min), format!("{higher:<3} {touch:<3} {turn} {d:>5.1?} {:>6}+{:<6} {:>6.1} {}", x.len(), then.as_ref().map_or(0, Vec::len), p.loud, name.rsplit('/').next().unwrap())));
+                }
+            }
+        }
+        all.sort_by(|a, b| b.0.total_cmp(&a.0));
+        all.iter().for_each(|a| println!("BAND {}", a.1));
+        for under in [1.0, 2.0, 3.0, 5.0] {
+            println!("BAND more than {under} dB lost in {} of {}", all.iter().filter(|a| a.0 < -under).count(), all.len());
+        }
+    }
+
     /// What is said about a part, against what comes out with nothing else on: if it is to do something it does, and if not
     /// there is nothing that anybody could hear.
     #[test]

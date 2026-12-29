@@ -31,7 +31,7 @@ something else than overtones.
 ## How a note is put together
 
 - **Time** follows the pitch only a quarter of the way, where a sample goes all of it.
-- **Colour:** low notes keep more of their bite, and soft ones are darker than strong ones. Pitch and loudness stay as the composer
+- **Colour:** low notes keep more of their bite, and soft ones are a little darker than strong ones. Pitch and loudness stay as the composer
   wrote them.
 - **The usual note is the sample.** At the pitch and strength that an instrument has most often in the song the note sounds as its sample
   does, and the others go from there.
