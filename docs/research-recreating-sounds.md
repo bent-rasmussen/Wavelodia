@@ -173,6 +173,14 @@ This is done beforehand, for minutes if need be, and the player is to get only t
 
 *Strings8* of ST-01 is the first that was gone through to the end: two equal sawtooths, 13.5 cents apart and half a turn from each other, and one filter that stands still. On stretches that the search had not seen the likeness is 0.998, where 1 is the same.
 
+**Tried on sounds from real songs whose synth is known** (29 December 2026): 36 clear tones from [songs that name it](synths-of-musicians.md#songs-where-the-answer-is-known), of which the first 16 384 points were looked at. The first round explains 7 of them by more than 0.9. That is much worse than with sounds of our own making, and it taught this:
+
+- **A good likeness does not say what the synth was.** One sound of a Juno-60, which has one oscillator, is explained equally well (0.993 to 0.995) by three oscillators, by four, by a Super Saw, and by one oscillator with chorus. Among all sounds that the first round explains by more than 0.95 and that were done by then, 165 of 290 have more than one such explanation.
+- **The whole sound has to be looked at.** Taken in full, the same Juno-60 is explained best by one oscillator with chorus, which is right: 0.85 on the worse of the two parts that were kept from the search, against 0.77 for the next. 887 of the 2262 sounds in the first round are longer than what was looked at.
+- **What fits a short piece may not fit the whole.** A Kawai K1 (0.99) and an Alpha Juno (0.96) fall below 0.4 in full, with every explanation that was tried. So something in them changes that the model does not know.
+- **The search must not stop at the first good answer.** It did, above 0.985, and so never tried the chorus on the Juno-60.
+- **Fast changes were too fast for the model.** With more steps for each overtone, two of nine hard sounds went from 0.55 to 0.74 and from 0.41 to 0.65. Most did not get better, and why is not known. Some may be chords, or not from the synth at all.
+
 ## A. Finding the same sample again
 
 Before anything is made anew: is there a better copy? 13 % of the samples in our songs share a piece with one in another song, and a checksum misses nearly half.

@@ -63,7 +63,7 @@ These say that all, or nearly all, of their samples come from one machine. **The
 | **Casio CZ-101** | Skaven: *The Occasion* (all of it, and the text tells how the sounds were made) |
 | **Roland Alpha Juno 2** | Teque: *Stranded*. Teque and Turtle: *Traumatic State* |
 | **Roland Juno-106** | Khyron: *Dreamstate* (three basses) |
-| **Yamaha AN1x** | Argh!: *In Safe Hands* |
+| **Yamaha AN1x** | Argh!: *In Safe Hands* (and some CDs; which sample is which is not told) |
 | **Korg Wavestation** | Radix: *Marsian Girl*. Virgill: *Sex'n'Drugs* (most) |
 | **Korg 01/W** | Heatbeat: *Kadont jaahiutaleet*. Virgill: *Back to My Roots*. Lizardking: *Desert Dawn* (mostly) |
 | **Korg M1** | Manchild and Echo: *Elmananen illumsta*. Groo: *Biomechanoid* (with CDs) |
