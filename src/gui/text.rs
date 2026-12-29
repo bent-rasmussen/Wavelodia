@@ -183,7 +183,7 @@ pub const THIS_TUNE: &str = "Give this tune a star, and the song begins with it.
 pub const NO_TUNE: &str = "Take the stars of this tune away. The keys + and - give 1 to 5";
 pub const TUNE_FAVOURITE: &str = "One of its tunes has stars, and it begins with that";
 pub const FILTER: &str = "Filter";
-pub const FILTER_HINT: &str = "Show only some songs: favourites, formats, sizes, and what they are made of";
+pub const FILTER_HINT: &str = "Show only some songs: favourites, formats, sizes, voices, and what they are made of";
 pub const CLEAR: &str = "Clear";
 pub const CLEAR_HINT: &str = "Show all songs again";
 pub const NOT_THIS: &str = "Click to leave this out again";
@@ -206,6 +206,15 @@ pub const SIZES: [(&str, &str, &str); 5] = [
     ("100–500", "100–500 KB", "Between 100 and 500 KB"),
     ("0.5–2 MB", "0.5–2 MB", "Between half a megabyte and two"),
     (">2 MB", "Over 2 MB", "The giants, and most recordings"),
+];
+/// The same for how many voices are heard.
+pub const VOICES: &str = "Voices";
+pub const VOICE_COUNTS: [(&str, &str, &str); 5] = [
+    ("1–4", "1–4 voices", "Songs where at most 4 voices play something, as on an Amiga"),
+    ("5–8", "5–8 voices", "Songs where 5 to 8 voices play something"),
+    ("9–16", "9–16 voices", "Songs where 9 to 16 voices play something"),
+    ("17–32", "17–32 voices", "Songs where 17 to 32 voices play something"),
+    (">32", "Over 32 voices", "The largest: more than 32 voices play something"),
 ];
 pub const TOPS_HINT: &str = "Songs where the treble of the samples ends between these two. A song without samples has none";
 pub const GONE_THROUGH: &str = "songs gone through";

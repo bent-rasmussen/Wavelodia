@@ -71,7 +71,11 @@ mod tests {
                     }
                     let shown = (0..loud.len()).filter(|v| analysis.used.has(*v)).count();
                     let heard = loud.iter().filter(|l| **l > 0.0).count();
-                    println!("{name}: {} voices, {shown} used, {heard} heard", loud.len());
+                    // The filter in the song list says the same as the window. In torture2.s3m a card goes on with a voice that
+                    // the song has stopped, which only shows when it is played.
+                    let counted = analysis.sounds.voices;
+                    assert!((shown.saturating_sub(1)..=shown).contains(&counted), "{name}: {counted} counted, {shown} shown, {heard} heard");
+                    println!("{name}: {} voices, {counted} counted, {shown} used, {heard} heard", loud.len());
                     for (v, l) in loud.iter().enumerate() {
                         assert!(*l == 0.0 || analysis.used.has(v), "{name}: voice {} is heard, {l}", v + 1);
                     }

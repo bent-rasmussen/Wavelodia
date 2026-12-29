@@ -22,6 +22,8 @@ pub struct Sounds {
     pub arpeggios: f32,
     /// Whether a synthesizer makes most of what sounds like a chip.
     pub made: bool,
+    /// How many of its voices are heard. Nought for a recording.
+    pub voices: usize,
 }
 
 /// What most of it is.
@@ -160,6 +162,8 @@ pub(super) struct Counter {
     all: Vec<f64>,
     heard: Heard,
     voices: Vec<Voice>,
+    /// Which of the song's own voices were heard.
+    used: Vec<bool>,
     looks: Vec<Bands>,
     /// Which look it was. The stretch stays, so that no other can come to lie in the same place.
     known: HashMap<(usize, usize, usize, bool), (usize, Stretch)>,
@@ -197,6 +201,11 @@ impl Counter {
             let Some(n) = n else { continue };
             let filter = n.seat.and_then(|s| s.filter);
             let (heard, power) = (n.gain > 0.0, f64::from(n.gain).powi(2));
+            if heard {
+                let own = n.seat.map_or(i, |s| s.channel);
+                self.used.resize(self.used.len().max(own + 1), false);
+                self.used[own] = true;
+            }
             self.jump(i, n, long, if atari { Some(0) } else { front.points(i).map(|_| 1) });
             let rate = match &n.sound {
                 Sound::Silence => continue,
@@ -298,7 +307,7 @@ impl Counter {
         let (chip, share) = (synths + tones, |a: f64, b: f64| if b > 0.0 { a / b } else { 0.0 });
         // Between the share with drums and the one without, so that neither a beat nor a single chord decides it.
         let chippy = (share(chip, chip + loops + before + once) * share(chip, chip + loops + before)).sqrt();
-        Sounds { top: top(&all), chip: chippy as f32, arpeggios: share(jumping, any) as f32, made: synths > tones, ..self.found }
+        Sounds { top: top(&all), chip: chippy as f32, arpeggios: share(jumping, any) as f32, made: synths > tones, voices: self.used.iter().filter(|u| **u).count(), ..self.found }
     }
 }
 

@@ -154,12 +154,17 @@ pub struct Filter {
     pub sizes: [bool; SIZES.len() + 1],
     /// Only those that are so much of a chiptune, in the order of `Chip`, if there are any.
     pub chips: [bool; 3],
+    /// Only those with so many voices that are heard, in the order of `VOICES`, if there are any.
+    pub voices: [bool; VOICES.len() + 1],
     /// Only those of which a synthesizer can play the most.
     pub rebuilt: bool,
 }
 
 /// Where one size of a song ends and the next begins, in bytes.
 pub const SIZES: [u64; 4] = [20 << 10, 100 << 10, 500 << 10, 2 << 20];
+
+/// The same for its voices.
+pub const VOICES: [usize; 4] = [5, 9, 17, 33];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Played {
@@ -182,7 +187,7 @@ impl Played {
 
 impl Default for Filter {
     fn default() -> Self {
-        Self { open: false, kinds: [false; 3], tops: [0, TOPS.len() - 1], played: Played::Any, sizes: [false; 5], chips: [false; 3], rebuilt: false }
+        Self { open: false, kinds: [false; 3], tops: [0, TOPS.len() - 1], played: Played::Any, sizes: [false; 5], chips: [false; 3], voices: [false; 5], rebuilt: false }
     }
 }
 
@@ -194,7 +199,7 @@ impl Filter {
 
     /// Whether one has to go through the songs for it.
     pub fn asks(&self) -> bool {
-        self.kinds.contains(&true) || self.chips.contains(&true) || self.rebuilt || self.span() != [None; 2]
+        self.kinds.contains(&true) || self.chips.contains(&true) || self.voices.contains(&true) || self.rebuilt || self.span() != [None; 2]
     }
 
     /// Whether it leaves anything out at all.
@@ -217,7 +222,9 @@ impl Filter {
         let kind = !self.kinds.contains(&true) || w.kind.is_some_and(|k| self.kinds[k as usize]);
         // A recording has nothing of a chip as far as anybody can tell.
         let chip = !self.chips.contains(&true) || self.chips[w.chip.unwrap_or(Chip::None) as usize];
-        kind && chip && (!self.rebuilt || w.rebuilt == Some(true)) && (from.is_none() && to.is_none() || w.top > 0.0 && from.is_none_or(|f| top >= f) && to.is_none_or(|t| top <= t))
+        // A recording has none.
+        let voices = !self.voices.contains(&true) || w.voices > 0 && self.voices[VOICES.iter().filter(|v| w.voices >= **v).count()];
+        kind && chip && voices && (!self.rebuilt || w.rebuilt == Some(true)) && (from.is_none() && to.is_none() || w.top > 0.0 && from.is_none_or(|f| top >= f) && to.is_none_or(|t| top <= t))
     }
 }
 
@@ -1122,6 +1129,17 @@ mod tests {
         assert_eq!(shown(&new), [0, 1, 4]);
         new.filter.rebuilt = true;
         assert_eq!(shown(&new), [0]);
+        new.show_all();
+        // By the voices that are heard. A recording has none.
+        for (f, voices) in new.files.iter_mut().zip([4, 5, 0, 33, 32]) {
+            f.sounds = Some(Tunes::from([(0, What { voices, ..What::default() })]));
+        }
+        let by = |on: [bool; 5], new: &mut Songs| {
+            new.filter.voices = on;
+            (shown(new), new.filter.asks() && new.filtered())
+        };
+        assert_eq!(by([true, false, false, false, false], &mut new), (vec![0], true));
+        assert_eq!(by([false, true, false, true, true], &mut new), (vec![1, 3, 4], true));
         new.show_all();
         new.files.iter_mut().zip(sounds).for_each(|(f, s)| f.sounds = s);
         // Songs without samples have no such end, however low one goes, and all songs are let through if none is asked for.

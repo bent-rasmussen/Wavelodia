@@ -13,7 +13,7 @@ use wavelodia::{Song, guarded, preset};
 /// Where it is written down.
 const KEPT: &str = "sounds";
 /// The first line. With another number all songs are gone through again, for when more is asked of them.
-const FORM: &str = "wavelodia sounds 4";
+const FORM: &str = "wavelodia sounds 5";
 /// Seconds of each tune that are gone through: as many as when it is played, so that the display says the same.
 const LONG: f64 = 600.0;
 /// How often it is written down on the way.
@@ -33,6 +33,8 @@ pub struct What {
     pub chip: Option<Chip>,
     /// Whether a synthesizer can play most of it instead of samples, if somebody asked. It takes longer than all the rest.
     pub rebuilt: Option<bool>,
+    /// How many of its voices are heard. Nought for a recording.
+    pub voices: usize,
 }
 
 /// The same for each tune of a song, with its number, for one may be made of something else than the other. What is no song
@@ -68,7 +70,7 @@ fn read(text: &str) -> All {
         let mut next = || parts.next();
         let (n, kind) = (next()?.parse().ok()?, next()?);
         let top = next()?.parse().ok().filter(|t: &f32| t.is_finite())?;
-        Some((n, What { kind: meant(&KINDS, kind), top, chip: meant(&CHIPS, next()?), rebuilt: meant(&REBUILT, next()?) }))
+        Some((n, What { kind: meant(&KINDS, kind), top, chip: meant(&CHIPS, next()?), rebuilt: meant(&REBUILT, next()?), voices: next()?.parse().ok()? }))
     };
     let line = |l: &str| -> Option<(PathBuf, Known)> {
         let mut parts = l.splitn(4, ' ');
@@ -85,7 +87,7 @@ fn write(all: &All) -> String {
     let line = |(path, k): (&PathBuf, &Known)| {
         // A name that is no text, or has a line break in it, is looked at anew each time.
         let path = path.to_str().filter(|p| !p.contains(['\n', '\r']))?;
-        let one = |(n, w): &(usize, What)| format!("{n}:{}:{}:{}:{}", word(&KINDS, w.kind), w.top, word(&CHIPS, w.chip), word(&REBUILT, w.rebuilt));
+        let one = |(n, w): &(usize, What)| format!("{n}:{}:{}:{}:{}:{}", word(&KINDS, w.kind), w.top, word(&CHIPS, w.chip), word(&REBUILT, w.rebuilt), w.voices);
         let tunes = if k.tunes.is_empty() { "-".into() } else { k.tunes.iter().map(one).collect::<Vec<_>>().join(",") };
         Some(format!("{} {} {tunes} {path}\n", k.size, k.time))
     };
@@ -107,7 +109,7 @@ fn find(path: &Path, known: Option<Tunes>, rebuilt: bool) -> Tunes {
     let look = || Song::open(path).ok().map(|song| {
         let what = |tune| {
             let s = sounds(&song, tune, LONG);
-            What { kind: s.kind(song.recorded()), top: s.top, chip: s.chippy(song.recorded()), rebuilt: None }
+            What { kind: s.kind(song.recorded()), top: s.top, chip: s.chippy(song.recorded()), rebuilt: None, voices: s.voices }
         };
         let tunes = known.unwrap_or_else(|| song.tunes().into_iter().map(|t| (t.0, what(t.0))).collect());
         let more = |&(n, w): &(usize, What)| (n, What { rebuilt: w.rebuilt.or_else(|| rebuilt.then(|| rebuildable(&song, n, LONG))), ..w });
@@ -207,16 +209,17 @@ mod tests {
         assert!([pt, xm].iter().all(|w| w.kind == Some(Kind::Samples) && w.top > 1000.0));
         assert!(ml.kind.is_some_and(|k| k != Kind::Samples));
         assert!(ahx.chip.is_some() && ahx.rebuilt == Some(false));
+        assert!([ahx, pt, ml, xm].iter().all(|w| (1..=32).contains(&w.voices)) && ahx.voices <= 4 && pt.voices <= 4);
     }
 
     #[test]
     fn what_was_found_comes_back() {
-        let k = |kind, top, size| Known { size, time: 1_700_000_000, tunes: (0..size as usize % 5).map(|n| (n * 2, What { kind, top, chip: kind.map(|k| if k == Kind::Samples { Chip::None } else { Chip::Much }), rebuilt: Some(size > 9).filter(|_| size > 1) })).collect() };
+        let k = |kind, top, size| Known { size, time: 1_700_000_000, tunes: (0..size as usize % 5).map(|n| (n * 2, What { kind, top, chip: kind.map(|k| if k == Kind::Samples { Chip::None } else { Chip::Much }), rebuilt: Some(size > 9).filter(|_| size > 1), voices: n * 9 })).collect() };
         let all: All = [("C:/a b/two  words æøå.mod", k(Some(Kind::Samples), 4143.05, 12)), ("/b.ahx", k(Some(Kind::Synths), 0.0, 3_000_000_000)), ("c.ml", k(Some(Kind::Both), 8287.0, 1)), ("d.flac", k(None, 16_000.0, 9))].into_iter().map(|(p, k)| (p.into(), k)).collect();
         let text = write(&all);
         assert_eq!((text.lines().count(), read(&text)), (5, all));
         // Written by another version, or by nobody at all.
-        for text in ["", "wavelodia sounds 3\n1 2 0:both:3:none:yes a", FORM, &format!("{FORM}\n1 2 0:both:3:none:yes\n1 2 0:both:3:none:yes \nx 2 0:both:3:none:yes a\n1 2 0:both:NaN:none:yes a\n1 2 0:both:3:none a\n1 2 , a\n1 2\n\n \u{0}")] {
+        for text in ["", "wavelodia sounds 4\n1 2 0:both:3:none:yes a", FORM, &format!("{FORM}\n1 2 0:both:3:none:yes:4\n1 2 0:both:3:none:yes:4 \nx 2 0:both:3:none:yes:4 a\n1 2 0:both:NaN:none:yes:4 a\n1 2 0:both:3:none:yes a\n1 2 0:both:3:none:yes:-1 a\n1 2 , a\n1 2\n\n \u{0}")] {
             assert!(read(text).is_empty(), "{text:?}");
         }
     }

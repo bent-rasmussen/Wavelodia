@@ -2249,7 +2249,7 @@ impl App {
                 if played.is_some_and(|n| widgets::chip(ui, text::PLAYED[n].1, true).on_hover_text(text::NOT_THIS).clicked()) {
                     songs.filter.played = Played::Any;
                 }
-                for ((_, name, _), on) in text::CHIPS.into_iter().zip(&mut songs.filter.chips).chain(text::SIZES.into_iter().zip(&mut songs.filter.sizes)).filter(|k| *k.1) {
+                for ((_, name, _), on) in text::CHIPS.into_iter().zip(&mut songs.filter.chips).chain(text::SIZES.into_iter().zip(&mut songs.filter.sizes)).chain(text::VOICE_COUNTS.into_iter().zip(&mut songs.filter.voices)).filter(|k| *k.1) {
                     *on = !widgets::chip(ui, name, true).on_hover_text(text::NOT_THIS).clicked();
                 }
                 songs.filter.rebuilt = songs.filter.rebuilt && !widgets::chip(ui, text::REBUILDABLE.0, true).on_hover_text(text::NOT_THIS).clicked();
@@ -2326,6 +2326,13 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             head(ui, text::SIZE);
             for ((name, _, hint), on) in text::SIZES.into_iter().zip(&mut f.sizes) {
+                *on ^= widgets::chip(ui, name, *on).on_hover_text(hint).clicked();
+            }
+        });
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            head(ui, text::VOICES);
+            for ((name, _, hint), on) in text::VOICE_COUNTS.into_iter().zip(&mut f.voices) {
                 *on ^= widgets::chip(ui, name, *on).on_hover_text(hint).clicked();
             }
         });

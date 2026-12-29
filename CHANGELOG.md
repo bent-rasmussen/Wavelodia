@@ -5,6 +5,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 ## Next
 
 - **Voices are never too small to see.** Each has at least the size that shows its name, its waveform and its level, and if there is no room for all of them, they roll. A song can have 64.
+- **Filter on voices.** The filter can show only songs with 1–4, 5–8, 9–16, 17–32 or more voices. Voices that never play anything are not counted.
 
 ## 0.7.0
 
