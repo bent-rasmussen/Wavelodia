@@ -1461,10 +1461,14 @@ impl App {
                             if response.hovered() {
                                 ui.painter().rect_filled(r, 4.0, colour::oklch(0.26, 0.022, 275.0));
                             }
-                            ui.painter().text(pos2(r.left() + 4.0, mid), Align2::LEFT_CENTER, time, FontId::monospace(12.0), colour::quiet());
                             let s = Stop { path: p.path.clone(), tune: p.tune };
-                            let name = named(&s);
-                            ui.painter().with_clip_rect(r.with_max_x(r.right() - 12.0)).text(pos2(r.left() + 54.0, mid), Align2::LEFT_CENTER, name, FontId::proportional(14.0), colour::text());
+                            // The time is written in another font, whose middle lies elsewhere.
+                            let painter = ui.painter().with_clip_rect(r.with_max_x(r.right() - 12.0));
+                            let name = painter.layout_no_wrap(named(&s), FontId::proportional(14.0), colour::text());
+                            let time = painter.layout_no_wrap(time.clone(), FontId::monospace(12.0), colour::quiet());
+                            let top = mid - name.size().y / 2.0;
+                            painter.galley(pos2(r.left() + 4.0, top + foot(&name) - foot(&time)), time, colour::quiet());
+                            painter.galley(pos2(r.left() + 54.0, top), name, colour::text());
                             if response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(p.path.display().to_string()).clicked() {
                                 wanted = Some(s);
                             }
