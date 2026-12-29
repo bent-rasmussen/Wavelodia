@@ -22,6 +22,22 @@ The kinds differ more than the methods do. **Only the first two give back what w
 - **Yamaha with four FM operators** (DX21, DX27, DX100): "Heifer", "FunkBass", "Koto", "DigDug" and more. Which of the machines it was cannot be told.
 - **Casio CZ**: named, but without examples.
 
+Which factory sound each one is, as far as anybody says. The collector gives a table and sound examples, but not how they compared. The [forum](https://remix64.com/community/viewtopic.php?t=5708) goes by ear and memory:
+
+| Synth | Sound on the disk: the synth's own name for it | Who says so |
+|---|---|---|
+| Roland D-50 | Call: Living Calliope. Heaven: Staccato Heaven. JahrMarkt2: Metal Harp. Jetes: Jete Strings. Mechanic1: Intruder FX. NightMare: Nightmare. Pizza: Pizzagogo. TineWave: Tine Wave | The collector |
+| Roland D-50 | DigiHarp and Outlaw, without a name | The forum |
+| Yamaha DX21, or another with four operators | FunkBass: Elec Bass. HeavySynth: HeavySynth. Heifer: Heifer Bell. Horns: Horns. Koto: Kotokoto. MetalKeys: MetalKeys. SixTease: <6 Tease> | The collector |
+| Yamaha DX27 and DX100 | DigDug: Solid Bass, much the same as Lately Bass on the TX81Z | The collector |
+| Yamaha DX21 | MonoBass, without a name | The forum, called certain |
+| Yamaha TX81Z | DXBass, without a name | The forum |
+| Yamaha DX21 | Perco: Percopiano | The forum, a guess |
+| Roland Juno-106 | PingBells | The forum |
+| Roland Alpha Juno 2 or MKS-50 | Chink: near BellChime3. Klickorgan: near E Piano 1 | The forum, a lead |
+| Casio CZ, which one is not known | SineCZ | The forum |
+| Korg Poly-800, or something else from Korg | Dangerous and the strings | The forum, disputed |
+
 What that means for us:
 
 - **FM can be calculated.** Sine waves, envelopes and a few dozen settings; nothing recorded is in it. [ymfm](https://github.com/aaronsgiles/ymfm) emulates Yamaha's chips under the BSD licence, among them the YM2151, which its list connects with the DX21, DX27 and DX100.
@@ -170,7 +186,7 @@ Strings, organs and voices: overtones of one pitch, each with its own strength o
 
 ### Not the same, but freer
 
-A listener said it best: if the new sound is 99.99 % the same, how should one hear a difference? A copy only takes away the noise. What a synthesizer has over a sample is that **it plays each note anew**. So the settings above are used for that (`Synth` in `src/engine/rebuilt.rs`):
+A listener said it best: if the new sound is 99.99 % the same, how should one hear a difference? A copy takes away the noise. That is worth having for its own sake, the same listener says, and it stays the aim for every sound that is made again. But the noise is soft, so few hear that it is gone. What a synthesizer has over a sample is that **it plays each note anew**. So the settings above are used for that (`Synth` in `src/engine/rebuilt.rs`):
 
 | | A sample at another speed | The synthesizer |
 |---|---|---|
