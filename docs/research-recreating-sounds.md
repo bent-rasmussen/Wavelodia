@@ -116,18 +116,18 @@ The number is how many of our songs have it:
 
 ### All our songs
 
-*Counted on 28 and 29 December 2026, in four rounds.* Every sample that is heard in our songs was looked at, not only those that are on the disk. **This is one collection, and no picture of all the modules there are:** well over 150 000 are said to exist, and these are about one in twenty, chosen by taste and not by chance.
+*Counted on 28 and 29 December 2026, in five rounds.* Every sample that is heard in our songs was looked at, not only those that are on the disk. **This is one collection, and no picture of all the modules there are:** well over 150 000 are said to exist, and these are about one in fifteen, chosen by taste and not by chance.
 
 | What was looked at | |
 |---|---|
-| Songs | 6753, from a private collection: 3367 MOD, 1963 XM, 809 IT, 411 S3M, 63 AHX, 59 MusicLine, 36 TFMX, 23 Art of Noise, 22 Future Composer |
-| Songs with samples in them | 6681. The AHX songs have none, and nine others |
-| Samples that are heard | 135 606 |
-| With a clear tone, so that a synth can play them | 32 676, in 6173 songs |
-| Different ones among those | 21 943 |
-| In more than one song | 4024 |
+| Songs | 9769, from a private collection: 4686 MOD, 3116 XM, 1238 IT, 526 S3M, 63 AHX, 59 MusicLine, 36 TFMX, 23 Art of Noise, 22 Future Composer |
+| Songs with samples in them | 9697. The AHX songs have none, and nine others |
+| Samples that are heard | 193 771 |
+| With a clear tone, so that a synth can play them | 46 375, in 8988 songs |
+| Different ones among those | 28 979 |
+| In more than one song | 5740 |
 
-The fourth round is 1564 songs that were collected for their synths: trance, acid and space music. None of them was in the list before. They brought 4263 new tones, and share 1555 with the others.
+The fourth round is 1564 songs that were collected for their synths: trance, acid and space music. None of them was in the list before. They brought 4263 new tones, and share 1555 with the others. The fifth is 3017 more of that kind, of which one could not be opened, because it has more in it than Impulse Tracker can hold. They brought 7078 new tones, and share 2725.
 
 What it does not cover: only the first 150 seconds of each song and only its first tune, and no format that Wavelodia cannot open. Drums and hiss were counted and not compared. Loops of fewer than 2048 points, with which many tracker songs make simple waves, are not among the clear tones.
 
@@ -138,23 +138,25 @@ What it does not cover: only the first 150 seconds of each song and only its fir
 
 **What the lists tell:**
 
-- **Few sounds are everywhere.** The one that is used most, a string that goes by "NiceStrings", "Great string" and many other names, is in 158 songs, and a slow string and the bass "cleanbass" of the disk ST-01 in 70 each. 17 919 of the 21 943 are in one song only.
+- **Few sounds are everywhere.** The one that is used most, a string that goes by "NiceStrings", "Great string" and many other names, is in 248 songs, a piano ("Synth Piano" and other names) in 147, and a slow string and the bass "cleanbass" of the disk ST-01 in 106 each. 23 239 of the 28 979 are in one song only.
+- **One acid bass went from hand to hand.** Five notes of the same instrument, called "zeqwaves" or "acid.synth", are in 68 to 75 songs each, all with another place of the filter.
 - **A name with a synth in it is rare.** In the first round, among the clear tones there is Korg in 27 songs, a Roland Juno or Jupiter in 12, Moog in 11, Roland's D series in 9, Yamaha in 7 and Oberheim in 2.
 - **The hole of the Poly-800** (first round only) is in 29 of the 4605 sounds that go high enough, in 35 songs. Under their old names there are KorgBeau, Squares, AnalogString and BigBow. Some of the rest will be chance, for "Piano1" is among them.
 
 ### Which synths the songs name
 
-Many composers wrote what they had sampled into the names of the samples. On 29 December 2026 the words in all our songs were read: names of samples and instruments, and the message in IT songs. 6528 of 6822 files have such words. The number is that of songs that name the machine in some way.
+Many composers wrote what they had sampled into the names of the samples. On 29 December 2026 the words in all our songs were read: names of samples and instruments, and the message in IT songs. 9524 of 9839 files have such words. The number is that of songs that name the machine in some way.
 
 | | Songs |
 |---|---|
-| Drum machines | Roland TR-909 341, TR-808 210, R-8 13 |
-| Basses and acid | Roland TB-303 172, Minimoog and other Moogs 65, SH-101 and SH-09 16, Korg MS-10 and MS-20 10 |
-| Waves from memory, with filter | Roland JV and XP 83, Korg X3, X5 and N5 59, Korg M1 40, Korg Wavestation 40, Ensoniq VFX, SQ and TS 50, Kurzweil K2000 56, Korg 01/W 18, Roland JD-800 18 |
-| Analogue strings and pads | Roland Juno 6, 60 and 106 42, Alpha Juno 29, "Juno" alone 67, Korg Polysix and Poly-800 20, Oberheim 12, Jupiter 13 |
-| Half sample, half synth | Roland D-50 55, D-5 to D-110 13 |
-| FM and its kin | Yamaha DX and TX 17, SY77 and TG77 10, Casio CZ 10 |
-| Disks | ST-xx 264, patches of the Gravis Ultrasound 123 |
+| Drum machines | Roland TR-909 694, TR-808 357, TR-606 13, R-8 16 |
+| Basses and acid | Roland TB-303 379, Minimoog and other Moogs 94, MC-303 64, SH-101 and SH-09 23, Korg MS-10 and MS-20 11 |
+| Waves from memory, with filter | Roland JV and XP 106, Korg X3, X5 and N5 98, Yamaha CS1x 86, Kurzweil K2000 77, Ensoniq VFX, SQ and TS 59, Korg M1 47, Korg Wavestation 46, Korg 01/W 37, Roland JD-800 27 |
+| Analogue strings and pads | Roland Juno 6, 60 and 106 69, Alpha Juno 50, "Juno" alone 81, Korg Polysix 37, Jupiter 16, Oberheim 11, Roland JX-3P 9 |
+| Half sample, half synth | Roland D-50 72, D-5 to D-110 17 |
+| FM and its kin | Yamaha DX and TX 25, Casio CZ 12 |
+| Synths calculated then as we do now | Korg Prophecy 28, Roland JP-8000 16, Yamaha AN1x 11, Clavia Nord Lead 9 |
+| Disks | ST-xx 264, patches of the Gravis Ultrasound 123 (first four rounds) |
 
 *What this rests on:* a search for the names with patterns (`gear.py`), and only samples of each group of finds were read. Some finds are something else, such as "K303" of a composer or "303" as a style, and most songs name nothing. So it says which machines are worth knowing, not how often they were used.
 

@@ -11,7 +11,7 @@ There is no list of synthesizers that a sound must be on. There are three ways:
 
 | | How | Which sounds |
 |---|---|---|
-| **Additive synth** | Built from the sample's own overtones | Any with a clear tone. In a collection of 6753 songs those were 21 943 different sounds, in 6173 of the songs |
+| **Additive synth** | Built from the sample's own overtones | Any with a clear tone. In a collection of 9769 songs those were 28 979 different sounds, in 8988 of the songs |
 | **FM synth** | The settings of the instrument that was recorded were found | Two basses from the first sample disk of 1987: *DigDug* and *MonoBass*, said to be from a Yamaha DX27 and DX21 |
 | **Analogue synth** | The two oscillators, their overtones and the chorus were measured | Three from the same disk: *Aligator*, *AnalogString* and *KorgString*, which came from a Korg Poly-800 |
 

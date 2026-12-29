@@ -4,7 +4,7 @@ Before a sound can be made again, one has to know what made it. This is a regist
 
 **What it rests on**
 
-- **The songs themselves.** Names of samples and instruments, and the message in IT songs, were read in 6822 files (MOD, S3M, XM and IT), of which 6528 have words. 1143 of them name a machine, by 450 musicians; in 498 songs by 227 it is a text and not only the name of a sample. The musician is taken from the name of the file, so it is only as right as that name.
+- **The songs themselves.** Names of samples and instruments, and the message in IT songs, were read in 9839 files (MOD, S3M, XM and IT), of which 9524 have words. 1905 of them name a machine, by 555 musicians; in 762 songs by 300 it is a text and not only the name of a sample. The musician is taken from the name of the file, so it is only as right as that name.
 - **Interviews and other pages**, read on the same day. Each has a link.
 
 **How sure it is**
@@ -60,25 +60,28 @@ These say that all, or nearly all, of their samples come from one machine. **The
 
 | Machine | Songs |
 |---|---|
-| **Casio CZ-101** | Skaven: *The Occasion* (22 sounds, and the text tells how they were made; three more are from a Korg N364) |
+| **Casio CZ-101** | Skaven: *The Occasion* (22 sounds, and the text tells how they were made; three more are from a Korg N364). Scirocco: *Mind Control v2* (most, with CDs) |
 | **Roland Alpha Juno 2** | Teque: *Stranded*. Teque and Turtle: *Traumatic State* |
 | **Roland Juno-106** | Khyron: *Dreamstate* (three basses). CDE Musix: *Roland Juno-106 Dance II* (sixteen basses, one note with the filter in sixteen places, by the names) |
 | **Roland Juno-60** | Mindfuck: *Analog Talking* (all but drums and bass) |
 | **Roland JX-3P** | Marq: *Tranceman* (23 samples have its name, eight an MC-303) |
 | **Korg EX-800**, a Poly-800 without keys | Maverick: *Analog Blizzard* (all but the drums) |
 | **Roland SH-2 and MC-202** | BIT: *Analogue Synthesis* (with a TR-909, through an E-mu E64) |
-| **Roland D-50** | Hermes: *Cyber* |
+| **Korg Polysix** | Rolex: *Freestyle*, *Rot* (all but the rhythm; in the first some went through effects) |
+| **Roland D-50** | Hermes: *Cyber*. Hille: *Toccata* |
 | **Casio CZ-1000**, a CZ-101 with large keys | Subi: *Aandaorsyrodinon*, *High on Hate* and three more (with a Novation BassStation) |
 | **Yamaha AN1x** | Argh!: *In Safe Hands* (and some CDs; which sample is which is not told) |
 | **Korg Wavestation** | Radix: *Marsian Girl*. Virgill: *Sex'n'Drugs* (most) |
-| **Korg 01/W** | Heatbeat: *Kadont jaahiutaleet*. Virgill: *Back to My Roots*. Lizardking: *Desert Dawn* (mostly) |
+| **Korg 01/W** | Heatbeat: *Kadont jaahiutaleet*. Virgill: *Back to My Roots*. Lizardking: *Desert Dawn* (mostly). TDK: *Fundimental-Rock*, *Littlepinkfluffyfli*. Unico: *When Brain Breaks* |
 | **Korg M1** | Manchild and Echo: *Elmananen illumsta*. Groo: *Biomechanoid* (with CDs) |
-| **Korg X3, X5** | Estrayk: *Deep Spaces*, *X2*. Mindfuck: *What Guitar*. Yolk and Legend: *Psilocybin*. Ganja: *Days Gone High* |
-| **Korg M3R** | Marvin: *MGX*, *Lwomars*, *Transition*, and with a Yamaha SY22 *Marvin's Tours* |
+| **Korg X3, X5** | Estrayk: *Deep Spaces*, *X2*, *Warriors on the Top*. Mindfuck: *What Guitar*. Yolk and Legend: *Psilocybin*. Ganja: *Days Gone High* |
+| **Korg M3R** | Marvin: *MGX*, *Lwomars*, *Transition*, *Breathy*, *Power of the Moon*, and with a Yamaha SY22 *Marvin's Tours* |
 | **Korg 03R/W** | Purple Motion: *When the Heavens Fall* ("96 %" by him and Edge, with that synth) |
 | **Kawai K1, K4** | Muffler: *Trip to Kaikaland* (K1, most). Dune: *Nobody Dreaming* (K4) |
 | **Ensoniq SQ-1+** | aMUSiC: *Triumph of Love* |
-| **Roland JV and XP** | X-Ceed: *Passion* (JV-1080), *Sentimental Talks*, *Sensuality*, *Voyager* (JV-30). Mystical: *In a World of Crystals*, *Flying Indian II* (JV-30). Roz: *Orchestrasm* (XP-80, JV-35). Necros: *Gateway* (XP-50, most). Basehead: *Lonely Planet* (JV-880) |
+| **Roland JV and XP** | X-Ceed: *Passion* (JV-1080), *Sentimental Talks*, *Sensuality*, *Voyager* (JV-30). Mystical: *In a World of Crystals*, *Flying Indian II* (JV-30). Roz: *Orchestrasm* (XP-80, JV-35). Necros: *Gateway* (XP-50, most). Basehead: *Lonely Planet* (JV-880). Quarter: *Final Countdown* (XP-10) |
+| **Roland JD-800** | 4T: *Dimensions*, all of them made by 4T |
+| **Roland MC-303** | Kure: *Aromator* |
 | **Yamaha CS1x** | Saga Musix: *Jungle Combo*, *Minimal and Dizzy* and more |
 | **E-mu Classic Keys** | Phoenix: *Beat Goes On II* |
 | **Yamaha PSR-3500** | Virgill: *Ancient Times* |
@@ -129,4 +132,4 @@ Most facts in these two tables are from the articles of Wikipedia on each machin
 - Songs in other formats (TFMX, Future Composer, AHX and so on) have no such texts, or were not read for them.
 - The sites amp.dascene.net and lemonamiga.com hold many interviews with Amiga musicians but refuse programs. A person can read them.
 - Years. Few songs tell when they were made.
-- Only 148 of 577 names in the files have a text about their machines. That the others name none says nothing about what they used.
+- In the first three rounds only 148 of 577 names in the files have a text about their machines. That the others name none says nothing about what they used.
