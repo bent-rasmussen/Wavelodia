@@ -51,6 +51,8 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
                              default on; not for recordings
   --clean-loops on|off       takes out clicks where the loops of samples are joined, in enhanced, default on;
                              not for recordings
+  --flowing-loops on|off     strings and choirs whose loop is heard to begin again go on without it, in enhanced,
+                             default off; not for recordings
   --full-tails on|off        drums that were cut short to save memory die away, in enhanced, default off;
                              not for recordings
   --rebuilt-synths on|off    a synthesizer plays the samples that have a clear tone, note by note, in enhanced,
@@ -115,6 +117,7 @@ fn parse() -> Result<Args, Error> {
             "--written-echoes" if matches!(value.as_str(), "on" | "off") => a.written_echoes = value == "on",
             "--ringing-drums" if matches!(value.as_str(), "on" | "off") => a.options.ringing = value == "on",
             "--clean-loops" if matches!(value.as_str(), "on" | "off") => a.options.clean_loops = value == "on",
+            "--flowing-loops" if matches!(value.as_str(), "on" | "off") => a.options.flowing_loops = value == "on",
             "--full-tails" if matches!(value.as_str(), "on" | "off") => a.options.full_tails = value == "on",
             "--rebuilt-synths" if matches!(value.as_str(), "on" | "off") => a.options.rebuilt = value == "on",
             "--less-hiss" if matches!(value.as_str(), "on" | "off") => a.options.less_hiss = value == "on",

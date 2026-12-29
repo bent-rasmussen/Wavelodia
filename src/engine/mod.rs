@@ -18,6 +18,7 @@ pub mod dsp;
 mod exact;
 mod fc_front;
 mod finished;
+pub mod flow;
 mod front;
 mod hands;
 pub mod hiss;
@@ -221,6 +222,8 @@ pub struct Options {
     pub struck: Struck,
     /// Samples that click where their loops are joined are mended in `Enhanced`.
     pub clean_loops: bool,
+    /// Whether long loops that stutter where they are joined go on without beginning again in `Enhanced`.
+    pub flowing_loops: bool,
     /// Whether hiss that goes round in the loops of samples is turned down in `Enhanced`. Not unless it is asked for, since breath goes with it.
     pub less_hiss: bool,
     /// Whether hits that were cut short go on dying away in `Enhanced`.
@@ -248,7 +251,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), ringing: true, struck: Struck::default(), clean_loops: true, less_hiss: false, full_tails: false, rebuilt: false, usual: Usual::default(), tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false, heard: Audible::ALL }
+        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), ringing: true, struck: Struck::default(), clean_loops: true, flowing_loops: false, less_hiss: false, full_tails: false, rebuilt: false, usual: Usual::default(), tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false, heard: Audible::ALL }
     }
 }
 
@@ -532,7 +535,7 @@ fn front<'a>(song: &'a Song, mode: Mode, grade: &Grade, subsong: usize, loops: u
 
 impl<'a> Player<'a> {
     pub fn new(song: &'a Song, mode: Mode, o: &Options) -> Self {
-        let grade = Grade { more: restore::More { calm: o.less_hiss, tail: o.full_tails, rebuilt: o.rebuilt }, ..o.quality.grade(o.rate) };
+        let grade = Grade { more: restore::More { flow: o.flowing_loops, calm: o.less_hiss, tail: o.full_tails, rebuilt: o.rebuilt }, ..o.quality.grade(o.rate) };
         let mut front = front(song, mode, &grade, o.subsong, o.loops);
         front.clean_loops(mode == Mode::Enhanced && o.clean_loops);
         front.hear(o.heard);

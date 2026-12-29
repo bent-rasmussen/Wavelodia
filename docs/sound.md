@@ -37,7 +37,7 @@ colours the deepest bass.
 
 These need no knob, only a choice. The button **Enhancements** opens a list where each is turned on and off by itself while the
 song plays, and the button tells how many are on. The switch at the top is for all of them at once: turn all off and then
-one on, and you hear what that one does. The choice is remembered, and files are made with the same. All but Full tails, Less hiss and Rebuilt synths are on from the beginning, and none
+one on, and you hear what that one does. The choice is remembered, and files are made with the same. All but Full tails, Flowing loops, Less hiss and Rebuilt synths are on from the beginning, and none
 does anything in Original and Clean. The three small steps beside each name tell how much it usually changes the sound, as
 [measured](techniques.md#how-much-each-enhancement-changes); what changes little in most songs may still be easy to hear in a few.
 
@@ -52,6 +52,7 @@ does anything in Original and Clean. The three small steps beside each name tell
 | Full tails | Memory was dear, so many drums were cut off while they could still be heard. With this, such a drum goes on dying away, in its own tone and with its own hiss. How long a drum would have rung nobody can know, so it is a guess, and rather too short than too long. Only for samples that do nothing but fall. About half of all songs have some, and mostly the difference is small. It is off until you turn it on | `--full-tails` |
 | Fixed places | On the Amiga a voice has a place and an instrument has not, so a drum and a melody that take turns in a voice stand on the same spot. With this, the song is looked through first, and each instrument gets a place of its own near where the composer had it: bass nearer to the middle, drums and short notes nearer to you. Chords and echoes that the composer spread between left and right stay there. In Impulse Tracker, FastTracker 2 and Scream Tracker 3 songs only the distance changes, and in songs for the Atari ST and for the AdLib card nothing does. It changes the composer's stereo a little; turn it off if you want that as it was | `--fixed-places` |
 | Clean loops | Takes out the click where the end of a looped sample does not meet its beginning. Few samples have one | `--clean-loops` |
+| Flowing loops | Strings and choirs were often sampled for less than a second, and go round for as long as the note lasts. Where the end does not lead to the beginning, all tones jump at once, and you hear it stutter, even without a click. With this, the sound goes on from the middle of the loop to another place in it that swings the same way, and never over the join. It is made of the same sample and is as loud as before. Only for loops of 0.2 to 2 seconds where the join stands out and the rest is steady; more than half of 274 MODs have one or more. The beat of such a loop goes away with the stutter, and somebody may miss it, so it is off until you turn it on | `--flowing-loops` |
 | Less hiss | Many strings and choirs were sampled with hiss in them, and a loop repeats the same second of it for as long as the note lasts. With this, the hiss between the tones is turned down by up to 12 dB. Only in loops with clear tones, and never by so much that the treble goes with it. A flute's breath is hiss too and gets a little softer, so it is off until you turn it on | `--less-hiss` |
 | Rebuilt synths | A sample that is played lower gets slower and duller, and is the same each time. No instrument is like that. With this, each sample that has a clear tone is taken apart into its overtones, and a synthesizer puts every note together anew: a low note keeps more of its speed and its bite, a soft one is darker than a strong one, two in a row differ a little, and one without a loop dies away softly instead of stopping. The note that an instrument plays most in the song sounds as its sample does, and the others go from there. Pitch and loudness stay as the composer wrote them. Two basses from the first sample disk, *DigDug* and *MonoBass*, were recorded from an FM synthesizer, and for those the settings have been found, so they are played without the noise of the sample. Drums, noise, speech and sounds that slide in pitch stay samples. It changes the sound that the composer had, so it is off until you turn it on | `--rebuilt-synths` |
 | New treble | For recordings only; see below | `--treble` |
@@ -107,7 +108,7 @@ If a file holds several tunes, they are listed below it.
 ## Recordings
 
 A WAV, FLAC, MP3 or OGG has no separate voices, so the knobs work on all of it at once. Depth, Body, Strings, Movement,
-Varied hits, Placed echoes, Written echoes, Ringing drums, Full tails, Fixed places, Clean loops, Less hiss and Rebuilt synths are off.
+Varied hits, Placed echoes, Written echoes, Ringing drums, Full tails, Fixed places, Clean loops, Flowing loops, Less hiss and Rebuilt synths are off.
 
 - **Original** is the recording as it is. While you listen, all three modes are brought to the same loudness, so a loud
   recording plays softer than elsewhere, and the sample rate follows the sound card. Exported **unchanged**, nothing is

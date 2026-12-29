@@ -333,6 +333,14 @@ fn hissing() -> Song {
     }))
 }
 
+/// Five tones that sway, in a loop of 0.7 seconds where none of them has turned whole times.
+fn stuttering() -> Song {
+    one_sample([3000, 64, 0, 3000], (0..6000).map(|i| {
+        let t = f64::from(i) / 8287.0;
+        [220.3, 277.9, 330.1, 441.7, 661.2].iter().enumerate().map(|(k, hz)| (std::f64::consts::TAU * hz * t + 0.3 * (13.0 * t + k as f64).sin()).sin() * 60.0 / (k + 2) as f64).sum::<f64>()
+    }))
+}
+
 /// A drum of a quarter of a second, that stops when it has only fallen by 18 dB.
 fn cut_short() -> Song {
     one_sample([1000, 64, 0, 1], (0..2000).map(|i| f64::from(i) / 2000.0).map(|t| (t * std::f64::consts::TAU * 40.0).sin() * 120.0 * 10f64.powf(-0.9 * t)))
@@ -392,11 +400,11 @@ fn the_rates_of_the_samples_are_told() {
 #[test]
 fn what_can_be_turned_off_is_for_enhanced_alone() {
     let none = Options { movement: false, variation: false, placed: false, clean_loops: false, less_hiss: false, full_tails: false, ringing: false, max_seconds: 3.0, ..Options::default() };
-    let songs = [song("demo.s3m"), clicking(), song("demo.mod"), echoing(), hissing(), cut_short(), famous()];
+    let songs = [song("demo.s3m"), clicking(), song("demo.mod"), echoing(), hissing(), cut_short(), famous(), stuttering()];
     let chairs = super::analyse(&songs[2], 0).chairs;
     let written = super::analyse(&songs[3], 0).written;
     assert_eq!(super::written::count(&songs[3], 0, written), [32, 16]);
-    for (s, choices) in [(0, [Options { variation: true, ..none }, Options { placed: true, ..none }]), (1, [Options { clean_loops: true, ..none }, none]), (2, [Options { chairs, ..none }, none]), (3, [Options { written, ..none }, none]), (4, [Options { less_hiss: true, ..none }, none]), (5, [Options { full_tails: true, ..none }, none]), (6, [Options { rebuilt: true, ..none }, none])] {
+    for (s, choices) in [(0, [Options { variation: true, ..none }, Options { placed: true, ..none }]), (1, [Options { clean_loops: true, ..none }, none]), (2, [Options { chairs, ..none }, none]), (3, [Options { written, ..none }, none]), (4, [Options { less_hiss: true, ..none }, none]), (5, [Options { full_tails: true, ..none }, none]), (6, [Options { rebuilt: true, ..none }, none]), (7, [Options { flowing_loops: true, ..none }, none])] {
         for mode in Mode::ALL {
             let plain = super::render(&songs[s], mode, &none);
             for (i, o) in choices.iter().enumerate() {
@@ -599,7 +607,7 @@ fn how_long_a_jump_takes() {
     let song = Song::open(std::path::Path::new(&std::env::var("SONG").unwrap())).unwrap();
     let from: f64 = std::env::var("FROM").unwrap().parse().unwrap();
     let a = super::analyse(&song, 0);
-    let all = Options { tone: a.tone, chairs: a.chairs, written: a.written, struck: a.struck, usual: a.usual, level: a.level, movement: true, variation: true, placed: true, ringing: true, full_tails: true, clean_loops: true, less_hiss: true, rebuilt: true, ..Options::default() };
+    let all = Options { tone: a.tone, chairs: a.chairs, written: a.written, struck: a.struck, usual: a.usual, level: a.level, movement: true, variation: true, placed: true, ringing: true, full_tails: true, clean_loops: true, flowing_loops: true, less_hiss: true, rebuilt: true, ..Options::default() };
     let go = |name: &str, o: Options| {
         for _ in 0..2 {
             let begun = std::time::Instant::now();

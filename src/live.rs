@@ -1406,7 +1406,7 @@ mod tests {
             }
             for over in [true, false] {
                 let song = load();
-                let first = Options { loops: 100, max_seconds: f64::MAX, tone: a.tone, chairs: a.chairs, written: a.written, struck: a.struck, usual: a.usual, level: a.level, movement: true, variation: true, placed: true, ringing: true, full_tails: true, clean_loops: true, less_hiss: true, rebuilt: true, ..Options::default() };
+                let first = Options { loops: 100, max_seconds: f64::MAX, tone: a.tone, chairs: a.chairs, written: a.written, struck: a.struck, usual: a.usual, level: a.level, movement: true, variation: true, placed: true, ringing: true, full_tails: true, clean_loops: true, flowing_loops: true, less_hiss: true, rebuilt: true, ..Options::default() };
                 let order = |heard| Order { song: song.clone(), mode: Mode::Enhanced, options: Options { heard, ..first }, gain: a.gain };
                 let live = quiet_live();
                 let begun = Instant::now();

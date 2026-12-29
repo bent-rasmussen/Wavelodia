@@ -25,6 +25,7 @@ pub struct Work {
     pub sounds: usize,
     pub loops: usize,
     pub hiss: usize,
+    pub flows: usize,
     pub tails: usize,
     pub rebuilt: usize,
 }
@@ -150,10 +151,11 @@ impl Listener {
         let mut all = self.found;
         for p in self.parts.iter().filter(|p| p.loud > 0.0).take_while(|_| wanted()) {
             let (x, then) = p.points();
-            let [loops, hiss, tails] = restore::works(&x, then.as_deref(), p.care);
+            let [loops, hiss, tails, flows] = restore::works(&x, then.as_deref(), p.care);
             all.sounds += 1;
             all.loops += usize::from(loops && p.ended);
             all.hiss += usize::from(hiss);
+            all.flows += usize::from(flows && p.ended);
             all.tails += usize::from(tails && p.ended);
             all.rebuilt += usize::from(restore::playable(&x, then.as_deref()));
         }
@@ -257,6 +259,7 @@ mod tests {
                 (w.ringing, Options { ringing: true, ..none }),
                 (w.loops > 0, Options { clean_loops: true, ..none }),
                 (w.hiss > 0, Options { less_hiss: true, ..none }),
+                (w.flows > 0, Options { flowing_loops: true, ..none }),
                 (w.tails > 0, Options { full_tails: true, ..none }),
                 (w.rebuilt > 0, Options { rebuilt: true, ..none }),
             ];
@@ -270,12 +273,12 @@ mod tests {
             }
             parts.map(|p| p.0)
         };
-        let seen: Vec<[bool; 7]> = std::thread::scope(|s| {
+        let seen: Vec<[bool; 8]> = std::thread::scope(|s| {
             let all = ["demo.mod", "demo.xm", "demo.it", "demo.ahx", "demo4.ml", "demo4.aon", "demo.fc", "demo.tfx"].map(|name| s.spawn(move || one(name)));
             all.into_iter().map(|t| t.join().unwrap()).collect()
         });
         // Most of them were tried both ways.
-        assert!((0..7).filter(|&n| [true, false].iter().all(|v| seen.iter().any(|s| s[n] == *v))).count() >= 5, "{seen:?}");
+        assert!((0..8).filter(|&n| [true, false].iter().all(|v| seen.iter().any(|s| s[n] == *v))).count() >= 5, "{seen:?}");
     }
 
     /// Nobody waits for what is not wanted any more, and a recording has no notes.

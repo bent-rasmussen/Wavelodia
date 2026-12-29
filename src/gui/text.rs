@@ -92,6 +92,7 @@ pub const WEIGHT: &str = "How much it usually changes the sound";
 pub const GREY_ONES: &str = "The grey ones need separate voices, as in a MOD or XM";
 pub const FIXED_PLACES: (&str, &str) = ("Fixed places", "Each instrument has its own place in the room");
 pub const CLEAN_LOOPS: (&str, &str) = ("Clean loops", "Takes out clicks where the loops of samples are joined");
+pub const FLOWING_LOOPS: (&str, &str) = ("Flowing loops", "Long strings and choirs go on without stuttering");
 pub const LESS_HISS: (&str, &str) = ("Less hiss", "Turns down the hiss in sampled strings and choirs");
 pub const REBUILT: (&str, &str) = ("Rebuilt synths", "A synthesizer plays the samples that have a clear tone");
 /// For all of them at once.

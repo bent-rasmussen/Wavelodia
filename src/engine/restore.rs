@@ -11,6 +11,7 @@
 //!   For `Clean` the sample keeps its hiss as well.
 use super::cycle::FINE;
 use super::dsp::{fft, from_spectrum, windowed_sinc};
+use super::flow;
 use super::front::Stretch;
 use super::hiss;
 use super::instead::Synth;
@@ -157,6 +158,8 @@ fn mend(x: &[f32], l: &[f32], bits: u32) -> Option<(Vec<f32>, Vec<f32>)> {
 /// What is done to a sample besides, if it was asked for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct More {
+    /// A long loop that stutters goes on without beginning again.
+    pub flow: bool,
     /// Some of the hiss in its loop is taken out.
     pub calm: bool,
     /// A hit that was cut short goes on dying away.
@@ -166,7 +169,7 @@ pub struct More {
 }
 
 impl More {
-    pub const NONE: Self = Self { calm: false, tail: false, rebuilt: false };
+    pub const NONE: Self = Self { flow: false, calm: false, tail: false, rebuilt: false };
 }
 
 /// What a sample gets above its own top.
@@ -268,13 +271,14 @@ fn held(x: &[f32], looped: Option<&[f32]>, up: usize) -> Sample {
     Sample { looped: looped.map(|l| Stretch { data: data.clone(), start: first, len: l.len() * up }), first, data, mended: None, synth: None }
 }
 
-/// Which of these have something to do on a sample and what it goes on with: clean loops, less hiss and full tails.
-pub fn works(x: &[f32], looped: Option<&[f32]>, care: Care) -> [bool; 3] {
+/// Which of these have something to do on a sample and what it goes on with: clean loops, less hiss, full tails and flowing loops.
+pub fn works(x: &[f32], looped: Option<&[f32]>, care: Care) -> [bool; 4] {
     let looped = looped.filter(|l| !l.is_empty());
     [
         looped.is_some_and(|l| mend(x, l, care.bits).is_some()),
         looped.is_some_and(|l| hiss::listen(l, care.up).is_some_and(|h| h.bothers())),
         looped.is_none() && tail::after(x, care.rate).is_some(),
+        looped.is_some_and(|l| flow::flow(x, l, care.rate).is_some()),
     ]
 }
 
@@ -284,6 +288,9 @@ pub fn playable(x: &[f32], looped: Option<&[f32]>) -> bool {
 }
 
 fn restored(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
+    if let Some((x, l)) = looped.filter(|_| care.top.more().flow).and_then(|l| flow::flow(x, l, care.rate)) {
+        return as_it_is(&x, Some(&l), care);
+    }
     let mended = looped.and_then(|l| mend(x, l, care.bits)).map(|(x, l)| Arc::new(as_it_is(&x, Some(&l), care)));
     Sample { mended, ..as_it_is(x, looped, care) }
 }
