@@ -893,13 +893,24 @@ What could still be won, in sound in general and in what the formats hold. Count
 | | What | What was found | Work | Risk |
 |---|---|---|---|---|
 | 1 | **Both sides of samples in stereo.** *Built; see "Samples in stereo" in part 4* | 11 of the 436 IT songs have them (and 4 more files, made to test programs), and in 9 of these most samples are: `beyond the network`, `bookworm`, `rama gardens`, `the goblin returns`, `winterstar` and others. We read the right side and never play it, in any mode. In the widest samples of these songs the difference between the sides is as strong as what they share, so much of the music is missing. Impulse Tracker played the left side only, so Original stays | Medium | Small. How loud the two sides are together has to be settled |
-| 2 | **Songs that begin softly are too loud** | See idea 22: the limiter holds peaks down in 11 of 26 songs, by more than 5 dB in two. Listening to pieces from the whole song, and not the first 90 seconds, would mend most of it for all who do not turn on equal loudness | Small | The tone of Balance hangs on the same pieces, and must not change unnoticed |
+| 2 | **Songs that begin softly are too loud.** *Built; see "How loud a song is" below* | See idea 22: the limiter holds peaks down in 11 of 26 songs, by more than 5 dB in two. Listening to pieces from the whole song, and not the first 90 seconds, would mend most of it for all who do not turn on equal loudness | Small | The tone of Balance hangs on the same pieces, and must not change unnoticed |
 | 3 | **Hiss that never repeats** (ideas 8 and 15) | 1406 of 1861 long loops have steady hiss that comes round every 0.7 s in the middle one. In AHX, TFMX and MusicLine the drums are made of a short piece of hiss | Medium | Some use the pitch of it |
 | 4 | **Truer tuning on the Amiga** | Its notes are whole numbers, so 42 % of 1,868,297 notes in MODs are more than 3 cents off, 7 % more than 5, and a chord may be 8 cents out. Drawn to the right pitch, chords would beat less | Small | The composer heard it so. Off at first |
 | 5 | **MP3: the likeliest numbers behind the rounding** | The same thought that took the grit out of 8-bit waveforms. An MP3 tells for each tone between which two numbers it lay, and players take a fixed one. No listening test of it was found | Medium | Needs a decoder that gives those numbers |
 | 6 | **Bass that follows the volume knob** (idea 5) | [One gentle filter](https://www.smc2019.uma.es/articles/S2/S2_01_SMC2019_paper.pdf), confirmed in a listening test of its makers | Small | How loud the room is, nobody knows. Off at first, never in files |
 | 7 | **Clipped peaks once more**, and the last 33 loops that click | See the table above | Medium | The worst cases stopped it last time |
 | 8 | **Better copies of a known sample** (idea 9) | The same sample may lie in another song at a higher rate or with 16 bits. Not counted yet across formats | Large | A wrong match changes the instrument |
+
+**How loud a song is, and its tone** (`measure` in `src/engine/mod.rs`). Before a song plays, 90 seconds of it are heard in eight parts at once, which tells how loud to play it and what Balance has to do. They were the first 90 seconds. Now they lie as far apart as the song is long, and what is silent does not count, as EBU R 128 says. Held against all of the song from beginning to end, for 25 songs of seven formats taken by chance:
+
+| Off by | First 90 seconds | Pieces from all of it |
+|---|---|---|
+| Loudness, middle song | 0.3 dB | 0.06 dB |
+| Loudness, worst song | 5.3 dB too loud (`walking blindfold`, Basehead) | 0.9 dB |
+| Songs more than 1 dB off | 7 | 0 |
+| Tone, in the band that is furthest off, worst song | 1.9 dB | 0.4 dB |
+
+So Balance does another thing than before in long songs whose beginning sounds different, and it is closer to what it is meant to do. *Kept.* *Test:* `a_song_is_measured_in_parts`. Measured with `how_near_the_quick_measure_comes`.
 
 **Looked at, and not worth it now:**
 

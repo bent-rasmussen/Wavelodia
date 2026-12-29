@@ -72,6 +72,7 @@ use dsp::Care;
 use finished::Finished;
 use front::{Front, Regs};
 use instead::Usual;
+use loudness::Meter;
 use sections::Sections;
 use modern::Modern;
 use paula::{Exact, Paula};
@@ -737,11 +738,10 @@ pub fn measure(song: &Song, subsong: usize) -> (f64, Analysis) {
     const RATE: u32 = 44_100;
     let seconds = length(song, subsong, 1800.0);
     let part = seconds.min(HEARD) / PARTS as f64;
-    // A recording can be entered anywhere, so the parts are taken from all of it.
-    let apart = if song.recorded() { seconds / PARTS as f64 } else { part };
-    let max_seconds = if song.recorded() { f64::MAX } else { 900.0 };
+    // Many songs begin softly, so the parts are taken from all of it.
+    let apart = seconds / PARTS as f64;
     let one = &|n: usize| {
-        let mut player = Player::new(song, Mode::Original, &Options { rate: RATE, subsong, max_seconds, ..Options::default() });
+        let mut player = Player::new(song, Mode::Original, &Options { rate: RATE, subsong, max_seconds: f64::MAX, ..Options::default() });
         player.seek(apart * n as f64);
         let (mut all, mut block, mut used) = (Vec::new(), Block::default(), Audible::only(|_| false));
         let end = ((apart * n as f64 + part) * f64::from(RATE)) as usize;
@@ -758,7 +758,11 @@ pub fn measure(song: &Song, subsong: usize) -> (f64, Analysis) {
     let x = parts.concat();
     let rate = f64::from(RATE);
     let (loud, tone) = std::thread::scope(|s| {
-        let loud = s.spawn(|| dsp::loudness(&x, rate));
+        let loud = s.spawn(|| Meter::of_all(parts.iter().map(|p| {
+            let mut m = Meter::new(rate);
+            m.hear(p);
+            m
+        })).unwrap_or(LIVE_LOUDNESS));
         let tone = master::correction(&x, rate);
         (loud.join().unwrap_or(LIVE_LOUDNESS), tone)
     });

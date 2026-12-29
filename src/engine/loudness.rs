@@ -77,16 +77,33 @@ impl Meter {
         ((self.tenths.len() + 1) as f64 * HOP * self.rate).round() as usize
     }
 
+    /// Of several pieces that lie apart, each heard by itself.
+    pub fn of_all(pieces: impl IntoIterator<Item = Self>) -> Option<f64> {
+        let mut blocks = Vec::new();
+        for p in pieces {
+            blocks.extend(p.blocks());
+        }
+        gated(&blocks)
+    }
+
+    fn blocks(&self) -> Vec<f64> {
+        self.tenths.windows(BLOCK).map(|w| w.iter().sum::<f64>() / BLOCK as f64).collect()
+    }
+
     /// None if there is nothing but silence, or less than one whole block.
     pub fn loudness(&self) -> Option<f64> {
-        let blocks: Vec<f64> = self.tenths.windows(BLOCK).map(|w| w.iter().sum::<f64>() / BLOCK as f64).collect();
-        let above = |least: f64| {
-            let (sum, n) = blocks.iter().filter(|p| lufs(**p) > least).fold((0.0, 0), |(s, n), p| (s + p, n + 1));
-            (n > 0).then(|| lufs(sum / f64::from(n)))
-        };
-        // The second gate hangs on what passes the first, and what is counted has to pass both.
-        above(SILENCE).and_then(|all| above((all + SOFT).max(SILENCE)))
+        gated(&self.blocks())
     }
+}
+
+/// The loudness of blocks with this much power.
+fn gated(blocks: &[f64]) -> Option<f64> {
+    let above = |least: f64| {
+        let (sum, n) = blocks.iter().filter(|p| lufs(**p) > least).fold((0.0, 0), |(s, n), p| (s + p, n + 1));
+        (n > 0).then(|| lufs(sum / f64::from(n)))
+    };
+    // The second gate hangs on what passes the first, and what is counted has to pass both.
+    above(SILENCE).and_then(|all| above((all + SOFT).max(SILENCE)))
 }
 
 /// How loud something is as a whole, in LUFS, and its highest peak, also between the points, in dBTP.
@@ -275,6 +292,32 @@ mod tests {
                 (m.loudness().unwrap_or(-99.0) + gain, 20.0 * f64::from(peak).log10() + gain, begun.elapsed().as_secs_f64() / long, long)
             });
             println!("EVEN {:6.1} {:6.1} {:6.1} {:6.1} {:.3} {:.3} {:5.0} {gain:5.1} {}", plain.0, better.0, plain.1, better.1, plain.2, better.2, better.3, name.rsplit('/').next().unwrap());
+        }
+    }
+
+    /// How near `measure` comes, which hears 90 seconds of a song, to the loudness and the tone of all of it in Original, and how near
+    /// the first 90 seconds alone would come. SONGS is a file with one path in each line.
+    #[test]
+    #[ignore = "asks for songs"]
+    fn how_near_the_quick_measure_comes() {
+        use super::super::{dsp, master, measure};
+        const RATE: u32 = 44_100;
+        for name in std::fs::read_to_string(std::env::var("SONGS").unwrap()).unwrap().lines() {
+            let Ok(song) = crate::song::Song::open(name.as_ref()) else { continue };
+            let begun = std::time::Instant::now();
+            let (seconds, a) = measure(&song, 0);
+            let work = begun.elapsed().as_secs_f64();
+            let mut x = super::super::render(&song, Mode::Original, &Options { rate: RATE, max_seconds: seconds + 10.0, ..Options::default() });
+            x.truncate((seconds * f64::from(RATE)) as usize);
+            let whole = Meter::of_all([{
+                let mut m = Meter::new(RATE.into());
+                m.hear(&x);
+                m
+            }]).unwrap_or(-99.0);
+            let begin = &x[..x.len().min(90 * RATE as usize)];
+            let [all, first] = [&x[..], begin].map(|x| master::correction(x, RATE.into()));
+            let off = |t: [f32; 5]| t.iter().zip(all).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+            println!("NEAR {:5.2} {:5.2} tone {:4.2} {:4.2} work {work:4.1} long {seconds:4.0} {}", -15.0 - 20.0 * f64::from(a.gain).log10() - whole, dsp::loudness(begin, RATE.into()) - whole, off(a.tone), off(first), name.rsplit('/').next().unwrap());
         }
     }
 
