@@ -1,4 +1,4 @@
-use wavelodia::engine::{Amiga, Analysis, Mode, Stage, analyse, Options, Quality, dsp::loudness, file_gain, length, master::true_peak, render};
+use wavelodia::engine::{Amiga, Analysis, Mode, Stage, analyse, Options, Quality, dsp::loudness, file_gain, loudness::Level, length, master::true_peak, render};
 use wavelodia::{Audible, Song, file, preset};
 use std::path::PathBuf;
 
@@ -19,6 +19,8 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
   --out PATH                 file for render, folder for compare, stages and presets
   --format wav|flac          for the same three, default wav
   --rate HZ                  44100..192000, default 48000 (files)
+  --equal-loudness on|off    files at -18 LUFS, measured as EBU R 128 says, or a little softer if their peaks are too
+                             high for that; default off, which makes them as loud as their peaks allow
   --subsong N  --loops N
   --seconds S                when a song that goes on fades out, default 3600
   --volume 0..1              for play, default 1
@@ -77,6 +79,7 @@ struct Args {
     treble: bool,
     fixed_places: bool,
     written_echoes: bool,
+    equal: bool,
     /// Whether a length was asked for.
     limited: bool,
     options: Options,
@@ -86,7 +89,7 @@ fn parse() -> Result<Args, Error> {
     let mut args = std::env::args().skip(1);
     let (Some(command), Some(song)) = (args.next(), args.next()) else { return Err(HELP.into()) };
     let quality = if command == "play" { Quality::Live } else { Quality::Best };
-    let mut a = Args { command, song: song.into(), mode: Mode::Enhanced, out: None, format: "wav".into(), volume: 1.0, balance: true, treble: true, fixed_places: true, written_echoes: true, limited: false, options: preset::first(Options { quality, ..Options::default() }) };
+    let mut a = Args { command, song: song.into(), mode: Mode::Enhanced, out: None, format: "wav".into(), volume: 1.0, balance: true, treble: true, fixed_places: true, written_echoes: true, equal: false, limited: false, options: preset::first(Options { quality, ..Options::default() }) };
     while let Some(flag) = args.next() {
         let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
         match flag.as_str() {
@@ -120,6 +123,7 @@ fn parse() -> Result<Args, Error> {
             "--flowing-loops" if matches!(value.as_str(), "on" | "off") => a.options.flowing_loops = value == "on",
             "--full-tails" if matches!(value.as_str(), "on" | "off") => a.options.full_tails = value == "on",
             "--rebuilt-synths" if matches!(value.as_str(), "on" | "off") => a.options.rebuilt = value == "on",
+            "--equal-loudness" if matches!(value.as_str(), "on" | "off") => a.equal = value == "on",
             "--less-hiss" if matches!(value.as_str(), "on" | "off") => a.options.less_hiss = value == "on",
             "--balance" if matches!(value.as_str(), "on" | "off") => a.balance = value == "on",
             "--treble" if matches!(value.as_str(), "on" | "off") => a.treble = value == "on",
@@ -205,8 +209,11 @@ fn run() -> Result<(), Error> {
                 file::fits(length(&song, 0, 0.0).min(a.options.max_seconds), a.options.rate)?;
             }
             let mut x = render(&song, a.mode, &a.options);
-            println!("loudness {:.1} LUFS before gain", loudness(&x, f64::from(a.options.rate)));
-            let gain = file_gain(&song, a.mode, &x);
+            let level = Level::of(a.options.rate, &x);
+            let gain = level.filter(|_| a.equal).map_or_else(|| file_gain(&song, a.mode, &x), Level::gain);
+            if let Some(l) = level {
+                println!("loudness {:.1} LUFS, peak {:.1} dBTP, and {:+.1} dB for the file", l.loud, l.peak, 20.0 * gain.log10());
+            }
             scale(&mut x, gain);
             file::write(&out, a.options.rate, &x)?;
             println!("{} ({:.1} s)", out.display(), x.len() as f64 / f64::from(a.options.rate));

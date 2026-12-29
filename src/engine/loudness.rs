@@ -2,7 +2,15 @@
 //!
 //! Power is taken after a filter that hears as an ear does, in blocks of 0.4 seconds, one every 0.1 seconds. Those below -70 LUFS are
 //! silence and do not count, and neither do those more than 10 below the average of the others.
+use super::{Block, Mode, Options, Player, master::true_peak};
+use crate::song::Song;
 use std::f64::consts::PI;
+
+/// What all songs are brought to if they are to be equally loud, in LUFS, and how high the highest peak may get then, in dBTP. The peak
+/// is EBU's. EBU wants broadcasts at -23, which is meant for speech and film as well and needs an amplifier turned up; at -18
+/// hardly any song has to be held back for its peaks either.
+pub const TARGET: f32 = -18.0;
+pub const PEAK: f32 = -1.0;
 
 const BLOCK: usize = 4;
 const HOP: f64 = 0.1;
@@ -81,9 +89,71 @@ impl Meter {
     }
 }
 
+/// How loud something is as a whole, in LUFS, and its highest peak, also between the points, in dBTP.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Level {
+    pub loud: f32,
+    pub peak: f32,
+}
+
+impl Level {
+    /// None if there is nothing to hear.
+    pub fn of(rate: u32, x: &[[f32; 2]]) -> Option<Self> {
+        let mut l = Listener::new(rate);
+        l.hear(x);
+        l.level()
+    }
+
+    /// What to multiply by, so that it is as loud as all others. One with peaks too high for that stays softer, for nothing is
+    /// pressed together here.
+    pub fn gain(self) -> f32 {
+        10f32.powf((TARGET - self.loud).min(PEAK - self.peak) / 20.0)
+    }
+}
+
+/// Measures both at once, piece by piece.
+struct Listener {
+    meter: Meter,
+    /// The last points of the piece before it, for a peak may lie between two pieces.
+    piece: Vec<[f32; 2]>,
+    peak: f32,
+}
+
+impl Listener {
+    const BEFORE: usize = 32;
+
+    fn new(rate: u32) -> Self {
+        Self { meter: Meter::new(rate.into()), piece: vec![[0.0; 2]; Self::BEFORE], peak: 0.0 }
+    }
+
+    fn hear(&mut self, x: &[[f32; 2]]) {
+        self.meter.hear(x);
+        self.piece.extend_from_slice(x);
+        self.peak = self.peak.max(true_peak(&self.piece));
+        self.piece.drain(..self.piece.len() - Self::BEFORE);
+    }
+
+    fn level(&self) -> Option<Level> {
+        let level = Level { loud: self.meter.loudness()? as f32, peak: 20.0 * self.peak.max(1e-9).log10() };
+        (level.loud.is_finite() && level.peak.is_finite()).then_some(level)
+    }
+}
+
+/// Plays a whole song once, as `Player` does with this mode and these options, and measures it. That takes long: some seconds for each
+/// minute in Enhanced. None if it is given up, which `wanted` tells, or if there is nothing to hear.
+pub fn level(song: &Song, mode: Mode, o: &Options, wanted: &dyn Fn() -> bool) -> Option<Level> {
+    let (mut player, mut block, mut l) = (Player::new(song, mode, o), Block::default(), Listener::new(o.rate));
+    while player.next_block(&mut block) {
+        if !wanted() {
+            return None;
+        }
+        l.hear(&block.frames);
+    }
+    l.level()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::super::master::true_peak;
     use super::*;
     use std::f64::consts::TAU;
 
@@ -142,6 +212,70 @@ mod tests {
         assert!((measured(48_000.0, &x).unwrap() - plain).abs() < 0.2);
         let bad = [[f32::MAX; 2], [f32::MIN_POSITIVE; 2]].repeat(48_000);
         measured(48_000.0, &bad);
+    }
+
+    #[test]
+    fn songs_become_equally_loud_unless_their_peaks_forbid_it() {
+        let loudness = |x: &[[f32; 2]]| Level::of(48_000, x).unwrap();
+        for db in [-40.0, -23.0, -6.0] {
+            let mut x = tones(48_000.0, &[(3.0, db), (3.0, db - 6.0)]);
+            let g = loudness(&x).gain();
+            x.iter_mut().flatten().for_each(|v| *v *= g);
+            let l = loudness(&x);
+            assert!((l.loud - TARGET).abs() < 0.02 && l.peak < PEAK, "{db}: {l:?}");
+        }
+        // Soft, with one hard stroke in it: it is not pressed together.
+        let mut x = tones(48_000.0, &[(6.0, -40.0)]);
+        x[100_000] = [0.7; 2];
+        let g = loudness(&x).gain();
+        x.iter_mut().flatten().for_each(|v| *v *= g);
+        let l = loudness(&x);
+        assert!((l.peak - PEAK).abs() < 0.02 && l.loud < TARGET - 10.0, "{l:?}");
+        assert_eq!(Level::of(48_000, &[[0.0; 2]; 96_000]), None);
+    }
+
+    /// Measured while it is played or all at once, and a peak where two pieces meet.
+    #[test]
+    fn a_song_is_measured_as_it_is_played() {
+        let song = Song::open("testdata/demo4.ml".as_ref()).unwrap();
+        for mode in [Mode::Original, Mode::Enhanced] {
+            let o = Options { max_seconds: 12.0, ..Options::default() };
+            let (l, whole) = (level(&song, mode, &o, &|| true).unwrap(), Level::of(48_000, &super::super::render(&song, mode, &o)).unwrap());
+            assert!((l.loud - whole.loud).abs() < 1e-3 && (l.peak - whole.peak).abs() < 1e-3, "{l:?} {whole:?}");
+        }
+        assert_eq!(level(&song, Mode::Original, &Options::default(), &|| false), None);
+        // The highest place lies halfway between these two points.
+        let x: Vec<[f32; 2]> = (0..200).map(|i| [((TAU * (f64::from(i) + 0.5) / 4.0).sin() * (-((f64::from(i) - 99.5) / 9.0).powi(2)).exp()) as f32; 2]).collect();
+        for cut in 80..120 {
+            let mut l = Listener::new(48_000);
+            l.hear(&x[..cut]);
+            l.hear(&x[cut..]);
+            assert_eq!(l.peak, true_peak(&[vec![[0.0; 2]; 32], x.clone()].concat()), "{cut}");
+        }
+    }
+
+    /// How loud whole songs are as they are played now: SONGS is a file with one path in each line. Of Original and Enhanced it
+    /// tells the loudness with the gain they get, the peak above full scale with it, and seconds of work for each second of song.
+    #[test]
+    #[ignore = "asks for songs"]
+    fn how_even_songs_are() {
+        use super::super::analyse;
+        for name in std::fs::read_to_string(std::env::var("SONGS").unwrap()).unwrap().lines() {
+            let Ok(song) = crate::song::Song::open(name.as_ref()) else { continue };
+            let a = analyse(&song, 0);
+            let gain = 20.0 * f64::from(a.gain).log10();
+            let [plain, better] = [Mode::Original, Mode::Enhanced].map(|mode| {
+                let o = Options { rate: 48_000, max_seconds: 900.0, tone: a.tone, edge: a.edge, chairs: a.chairs, written: a.written, struck: a.struck, usual: a.usual, tuned: a.tuned, ..Options::default() };
+                let (mut p, mut block, mut m, mut peak, begun) = (Player::new(&song, mode, &o), Block::default(), Meter::new(48_000.0), 0.0f32, std::time::Instant::now());
+                while p.next_block(&mut block) {
+                    m.hear(&block.frames);
+                    peak = peak.max(true_peak(&block.frames));
+                }
+                let long = p.frame() as f64 / 48_000.0;
+                (m.loudness().unwrap_or(-99.0) + gain, 20.0 * f64::from(peak).log10() + gain, begun.elapsed().as_secs_f64() / long, long)
+            });
+            println!("EVEN {:6.1} {:6.1} {:6.1} {:6.1} {:.3} {:.3} {:5.0} {gain:5.1} {}", plain.0, better.0, plain.1, better.1, plain.2, better.2, better.3, name.rsplit('/').next().unwrap());
+        }
     }
 
     /// The signals 15 to 23 of EBU Tech 3341: the peak between the points, 0.2 dB too high or 0.4 too low at most.
