@@ -1,0 +1,54 @@
+# For agents, and others who begin afresh
+
+Read this before you change anything. It holds what one trips over; how the code is laid out is in [CONTRIBUTING.md](CONTRIBUTING.md), and what has been tried, with numbers, in [docs/techniques.md](docs/techniques.md). When something here turns out to be wrong or missing, mend it in the same change.
+
+## What must stay so
+
+- **Original is the old player, exactly.** Improvements go into Clean and Enhanced. The tests hold a digest of what Original sends to the sound chip. If a digest changes and you did not mean it, the change is wrong, not the digest.
+- **Clean and Enhanced follow what the composer meant.** What sounds odd may be in the song: read what the old player did before you mend anything.
+- **Every improvement in Enhanced has a switch of its own**: in the list in `src/gui/better.rs`, on the command line in `src/main.rs`, in `Options`, in `SWITCHES` in the tests of `src/engine/mod.rs`, and in `work.rs`, which tells whether it finds anything to do. What takes something away, or is not proven, is off at first.
+- **No song stops the program**, however damaged. A new loader gets a test with thousands of damaged files, as the others have in their `fuzz.rs`.
+- **Exported files have the best quality there is.** The simpler quality for a busy computer is for live playing alone, and the extreme one for files alone.
+- **The program and its papers are in English,** and all words of the window are in `src/gui/text.rs`. They promise nothing that has not been shown.
+- **No music of others in the repository,** no recordings of synthesizers, and no code under the GPL.
+
+## A change to the sound
+
+All tests can pass while strings lose their treble. That happened: Rebuilt synths is off at first, and the tests had only what is on. So, each time:
+
+1. **Measure before you change**, with the song where it was heard and the voice alone. `cargo test --release --lib what_each_switch_does -- --ignored --nocapture` with `SONGS` set to a file of paths tells what each switch does to five bands. `3,4|path` is for voices 3 and 4 alone. `ONLY="rebuilt synths,all"` asks those two only, for all of them take minutes for each song.
+2. **Mend the cause.** Turn off one thing at a time until the fault is gone. The first guess is often wrong, and there is often more than one cause.
+3. **Measure it again, and at least twenty other songs** of several formats. A fix must make nothing else worse. A loss of more than about 1.5 dB in a band has to have a reason that can be told.
+4. **Write a test that fails without the fix,** with a small sound or song of our own that has the same problem, and see it fail. Ask what kind of mistake it was, and let the test cover the kind: every switch alone, and all at once.
+5. **Write it down:** a row in [docs/problem-songs.md](docs/problem-songs.md), what was tried and what it gave in `docs/techniques.md`, and a line under `## Next` in `CHANGELOG.md`.
+
+### How measuring goes wrong
+
+- **Files that the program writes are made equally loud, as far as their peaks allow.** Two of them can differ by 3 dB in all bands though the sound does not. Compare in a test, as `each_switch` does, or take that gain out first.
+- **Comparing "equally loud" hides what is lost everywhere.** Look at the plain strength too.
+- **Overall loudness says nothing about treble.** Look at bands, at one voice alone, and at notes that are soft, high and low, not only the usual one.
+- **Pitch and volume may match while the waveform does not.**
+- **What is wrong in time shows in no average.** Clicks, jumps at a loop and late drums need to be looked for by themselves.
+- **Numbers for speed count only if nothing else was running.**
+- **Say what a count rests on**: which songs, how many, and what was missing.
+
+## Tests
+
+- `cargo test --release` takes ten minutes or more. While you work, run those near the change by name, and all of them before a change to the sound is finished. A change to words or looks needs no test of the engine: build it, and look at a picture.
+- **See that tests ran.** Read the line with the count. A filter that fits no test passes too.
+- Run no builds or measurements beside the whole suite. Some tests have time limits.
+- `SECONDS` is a variable of bash itself: write `env SECONDS=20 cargo test ...`.
+
+## The window
+
+- **Never start `wavelodia-gui` without `--shot` for a test.** It opens a window in front of whoever sits there, also with `--help`, `--version` or an unknown option. `--shot FILE.ppm`, right after the song, makes it silent and unseen. `--click X,Y` and `--press KEY` do as a user would, in points and not pixels. `--wait` counts only together with those; without them the picture comes after nine seconds. The comment at the arguments in `src/gui/main.rs` tells the rest.
+- Without `--shot` it also writes to the settings of the player that is in use: last song, history and switches.
+- **Look at the picture itself, enlarged.** Letters stand in the middle by what is seen of them (`widgets::centred`), not by the box of the font. Things in one line share one number (`scope::head_line`), not one each.
+- Where a thing does nothing, the window says why.
+
+## Building on Windows
+
+- Without Visual Studio: `rustup override set stable-x86_64-pc-windows-gnu`. Use `--locked`, for some libraries are held back on purpose; see CONTRIBUTING.md.
+- A program that runs cannot be built anew: "Permission denied" from the linker means that. Copy it elsewhere before you start it.
+- After the folder was moved, `touch build.rs`.
+- Files have LF or CRLF as they are. Keep that.

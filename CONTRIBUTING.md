@@ -1,5 +1,7 @@
 # Working on it
 
+Agents, and anybody who is new, find in [AGENTS.md](AGENTS.md) what one trips over.
+
 Bug reports are most useful with the song, or where to find it, and what the original player does with it.
 
 ## The code
