@@ -65,14 +65,15 @@ with the filter or with **Find**, and save it. Drop a playlist on the window or 
 so most other players can read it, and Wavelodia reads theirs. Which folders the songs come from and which tune of a song is meant is
 written in lines that other players pass over. Songs below the folder of the playlist are found again when you move all of it.
 
-**Find** above a long list searches it, and **Filter** opens a panel to show only some songs: those with stars, formats, or what they
-are made of. Closed, it shows only the filters that are on; click one to take it off. Of a song with several tunes each is looked at by
-itself, and only those that fit are shown below it and played. The list's right edge can be dragged. Files
-that come or go while the program is open come and go in the list too; F5 or the round arrow looks again at once.
-A click on the path under the name of the folder, or Alt and the up arrow, goes one folder up. The ring with a dot in it goes to the song that plays;
-if the filter leaves that one out, it is shown with a dashed line around it. Next time the
-program opens the same folders and song again, and waits until you press Play. In the settings, behind the wheel beside the logo,
-you can let it go on by itself from where you left it.
+**Find** above a long list searches it, and the star shows only those you have given stars (hold it to choose how many), the dot
+only those you have not heard, and **Filter** opens a panel to choose more closely: by stars, formats, or what they are made of.
+Closed, it shows only the filters that are on; click one to take it off. Of a song with several tunes each is looked at by itself,
+and only those that fit are shown below it and played. The list's right edge can be dragged. Files that come or go while the
+program is open come and go in the list too; F5 or the round arrow looks again at once. The arrow beside the name of the folder,
+or Alt and the up arrow, goes one folder up. The ring with a dot in it goes to the song that plays; if the filter leaves
+that one out, it is shown with a dashed line around it. Next time the program opens the same folders and song again, with the same
+filters, and waits until you press Play. In the settings, behind the wheel beside the logo, you can let it go on by itself from
+where you left it.
 
 **Who made it** stands beside the title when it can be found: in the file itself, in a file name such as `Artist - Title`, or where
 the composer wrote "composed by" among the names of the samples. If it is not clear, nothing is shown.
@@ -94,10 +95,10 @@ presets. A song with several tunes shows them below it while it plays. Each can 
 with the one that has the most.
 
 **Back to what you heard before.** The small arrow left of the play buttons goes back to the last song you listened to, wherever it is,
-and from there to the one before it. The button beside it goes to the song above in the list. Hold the small arrow or right-click it
+and from there to the one before it. The button beside it goes to the beginning of the song, and in the first three seconds to the song above in the list. Hold the small arrow or right-click it
 to choose among the last ones.
 
-**What was played** is behind the clock above the list: which songs you heard, day by day, and a click plays one again. A song counts
+**What was played** is behind the clock beside the logo: which songs you heard, day by day, and a click plays one again. A song counts
 after 30 seconds or a quarter of it, whichever comes first, and you can choose other numbers in the settings. A small dot in the list stands
 before each song that you have not heard yet. Point at a song in the list to read how often you have
 played it, and use the filter to find those you played today, lately or never. Under the time line a faint glow shows the parts you

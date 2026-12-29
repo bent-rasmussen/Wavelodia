@@ -1,7 +1,7 @@
 //! Knobs, lamps and plates.
 use super::colour;
-use eframe::egui::text::{CCursor, CCursorRange};
-use eframe::egui::{Align, Event, Galley, Margin, MouseWheelUnit, TextEdit, UiBuilder, Vec2, Align2, Color32, CursorIcon, FontId, Mesh, Painter, Pos2, Rect, Response, Rounding, Sense, Shape, Stroke, Ui, pos2, vec2};
+use eframe::egui::text::{CCursor, CCursorRange, LayoutJob, TextWrapping};
+use eframe::egui::{Align, Event, Galley, Id, Margin, MouseWheelUnit, TextEdit, UiBuilder, Vec2, Align2, Color32, CursorIcon, FontId, Mesh, Painter, Pos2, Rect, Response, Rounding, Sense, Shape, Stroke, Ui, pos2, vec2};
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
 
@@ -216,10 +216,68 @@ pub fn key(ui: &Ui, c: Pos2, id: (&str, usize), letter: &str, lit: Option<Color3
     response
 }
 
+/// Words in one line that must not be wider than `room`: in the first of the sizes that lets all of them in, or else in the last,
+/// ending in three dots. Letters are never cut through.
+pub fn fitted(p: &Painter, words: &str, sizes: &[f32], ink: Color32, room: f32) -> Arc<Galley> {
+    let whole = |size: &f32| p.layout_no_wrap(words.to_owned(), FontId::proportional(*size), ink);
+    if let Some(g) = sizes.iter().map(whole).find(|g| g.size().x <= room) {
+        return g;
+    }
+    let mut job = LayoutJob::simple_singleline(words.to_owned(), FontId::proportional(sizes[sizes.len() - 1]), ink);
+    job.wrap = TextWrapping::truncate_at_width(room.max(0.0));
+    p.layout_job(job)
+}
+
 /// Where words have to be put so that the middle of what is seen of them is at `c`. The room that a font keeps above and
 /// below its letters is not the same, so in the middle of that they look too high or too low.
 pub fn centred(words: &eframe::egui::Galley, c: Pos2) -> Pos2 {
     c - if words.mesh_bounds.is_positive() { words.mesh_bounds.center().to_vec2() } else { words.size() * 0.5 }
+}
+
+/// Writes one line with the middle of its capitals at the height of `at`, whatever letters it has: words in a row then
+/// stand on one line, and in the middle of their buttons. `side` says which end of it is at `at`.
+pub fn level(p: &Painter, at: Pos2, side: Align, words: &str, size: f32, ink: Color32) -> Rect {
+    place(p, at, side, p.layout_no_wrap(words.to_owned(), FontId::proportional(size), ink), size, ink)
+}
+
+/// How wide a line with numbers that change is, when all digits are given the same room.
+pub fn counted_width(p: &Painter, words: &str, size: f32) -> f32 {
+    counted(p, words, size).iter().map(|c| c.1).sum()
+}
+
+/// Writes such a line with its end at `end`. What comes after a number then stands still while it grows.
+pub fn count(p: &Painter, end: Pos2, words: &str, size: f32, ink: Color32) {
+    let mut x = end.x - counted_width(p, words, size);
+    for (part, wide) in counted(p, words, size) {
+        // A narrow digit stands in the middle of its room.
+        level(p, pos2(x + wide * 0.5, end.y), Align::Center, &part, size, ink);
+        x += wide;
+    }
+}
+
+fn counted(p: &Painter, words: &str, size: f32) -> Vec<(String, f32)> {
+    let wide = |s: &str| p.layout_no_wrap(s.to_owned(), FontId::proportional(size), Color32::WHITE).size().x;
+    let digit = ('0'..='9').map(|c| wide(&c.to_string())).fold(0.0, f32::max);
+    let mut parts: Vec<(String, f32)> = Vec::new();
+    for c in words.chars() {
+        match parts.last_mut() {
+            Some((last, _)) if !c.is_ascii_digit() && !last.ends_with(|c: char| c.is_ascii_digit()) => last.push(c),
+            _ => parts.push((c.to_string(), digit)),
+        }
+    }
+    for (part, room) in parts.iter_mut().filter(|p| !p.0.starts_with(|c: char| c.is_ascii_digit())) {
+        *room = wide(part);
+    }
+    parts
+}
+
+/// The same for words that are laid out already.
+pub fn place(p: &Painter, at: Pos2, side: Align, words: std::sync::Arc<eframe::egui::Galley>, size: f32, ink: Color32) -> Rect {
+    let capital = p.layout_no_wrap("H".to_owned(), FontId::proportional(size), ink);
+    let left = side.align_size_within_range(words.size().x, at.x..=at.x).min;
+    let r = Rect::from_min_size(pos2(left, centred(&capital, at).y), words.size());
+    p.galley(r.min, words, ink);
+    r
 }
 
 /// The same with the keys of a synthesizer on it.
@@ -419,13 +477,44 @@ pub fn pieces(ui: &mut Ui, names: &[&str], chosen: usize, width: f32, height: f3
             face_of(&p, piece, 0.34);
         }
         let ink = if i == chosen || response.hovered() { colour::text() } else { colour::quiet() };
-        p.text(piece.center() + vec2(0.0, 1.5), Align2::CENTER_CENTER, name, FontId::proportional(14.0), ink);
+        level(&p, piece.center(), Align::Center, name, 14.0, ink);
         if response.on_hover_text(hint(i)).clicked() {
             clicked = Some(i);
         }
     }
     clicked
 }
+
+/// One line of a menu, as wide as the menu is.
+pub fn entry(ui: &mut Ui, name: &str) -> Response {
+    let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), 25.0), Sense::click());
+    let p = ui.painter();
+    if response.hovered() {
+        p.rect_filled(r, 5.0, colour::oklch(0.33, 0.026, 275.0));
+    }
+    level(p, pos2(r.left() + INDENT, r.center().y), Align::Min, name, 14.0, colour::text());
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+/// The same with stars before the words.
+pub fn so_many_stars(ui: &mut Ui, n: u8, words: &str, on: bool) -> Response {
+    let response = entry(ui, "");
+    let (p, r) = (ui.painter(), response.rect);
+    for i in 0..n {
+        star(p, pos2(r.left() + INDENT + 6.0 + 14.0 * f32::from(i), r.center().y), 5.5, colour::accent(), true);
+    }
+    level(p, pos2(r.left() + INDENT + 76.0, r.center().y), Align::Min, words, 13.0, if on { colour::accent() } else { colour::text() });
+    response
+}
+
+/// What the lines below it in a menu are. The first has nothing above it to keep away from.
+pub fn heading(ui: &mut Ui, name: &str, first: bool) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), if first { 20.0 } else { 32.0 }), Sense::hover());
+    ui.painter().text(pos2(r.left() + INDENT, r.bottom() - 11.0), Align2::LEFT_CENTER, name, FontId::proportional(11.0), colour::quiet());
+}
+
+/// Where the words in a menu begin.
+const INDENT: f32 = 9.0;
 
 /// A push button with a small picture before the words.
 pub fn pictured(ui: &mut Ui, picture: fn(&Painter, Pos2, Color32), text: &str, width: f32, height: f32) -> Response {
@@ -434,7 +523,7 @@ pub fn pictured(ui: &mut Ui, picture: fn(&Painter, Pos2, Color32), text: &str, w
     let words = p.layout_no_wrap(text.to_owned(), FontId::proportional(14.0), colour::text());
     let left = face.center().x - (words.size().x + 23.0) / 2.0;
     picture(p, pos2(left + 8.0, face.center().y), colour::quiet());
-    p.text(pos2(left + 23.0, face.center().y + 1.5), Align2::LEFT_CENTER, text, FontId::proportional(14.0), colour::text());
+    level(p, pos2(left + 23.0, face.center().y), Align::Min, text, 14.0, colour::text());
     response
 }
 
@@ -460,7 +549,7 @@ pub fn disk(p: &Painter, c: Pos2, ink: Color32) {
 /// A push button.
 pub fn button(ui: &mut Ui, text: &str, width: f32, height: f32) -> Response {
     let (face, response) = plate(ui, false, width, height);
-    ui.painter().text(face.center() + vec2(0.0, 1.5), Align2::CENTER_CENTER, text, FontId::proportional(14.0), colour::text());
+    level(ui.painter(), face.center(), Align::Center, text, 14.0, colour::text());
     response
 }
 
@@ -471,7 +560,8 @@ pub fn field(ui: &mut Ui, text: &str, width: f32, height: f32, lit: bool) -> Res
     p.rect_filled(r, 5.0, colour::oklch(if response.hovered() { 0.16 } else { 0.12 }, 0.03, 72.0));
     p.rect_stroke(r, 5.0, Stroke::new(1.0_f32, colour::line()));
     let ink = if lit { colour::accent() } else { colour::quiet() };
-    p.with_clip_rect(r.shrink2(vec2(24.0, 0.0))).text(r.center() + vec2(0.0, 1.5), Align2::CENTER_CENTER, text, FontId::proportional(14.0), ink);
+    let name = fitted(p, text, &[14.0], ink, r.width() - 48.0);
+    place(p, r.center(), Align::Center, name, 14.0, ink);
     let c = pos2(r.right() - 14.0, r.center().y);
     p.add(Shape::convex_polygon(vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)], ink, Stroke::NONE));
     response.on_hover_cursor(CursorIcon::PointingHand)
@@ -586,7 +676,7 @@ pub fn small_toggle(ui: &mut Ui, text: &str, on: bool, width: f32, height: f32) 
     let (r, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     let p = ui.painter();
     slot(p, pos2(r.left() + 14.0, r.center().y), on);
-    p.text(pos2(r.left() + 33.0, r.center().y + 1.0), Align2::LEFT_CENTER, text, FontId::proportional(13.0), if on || response.hovered() { colour::text() } else { colour::quiet() });
+    level(p, pos2(r.left() + 33.0, r.center().y), Align::Min, text, 13.0, if on || response.hovered() { colour::text() } else { colour::quiet() });
     response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
@@ -601,7 +691,7 @@ pub fn lamp(ui: &mut Ui, text: &str, on: bool, width: f32, height: f32) -> Respo
     } else {
         p.circle_filled(led, 3.5, colour::well());
     }
-    p.text(pos2(face.left() + 25.0, face.center().y + 1.5), Align2::LEFT_CENTER, text, FontId::proportional(14.0), if on { colour::text() } else { colour::quiet() });
+    level(p, pos2(face.left() + 25.0, face.center().y), Align::Min, text, 14.0, if on { colour::text() } else { colour::quiet() });
     response
 }
 
@@ -692,7 +782,7 @@ pub fn chip(ui: &mut Ui, text: &str, on: bool) -> Response {
     let ink = if on { colour::accent() } else { colour::quiet() };
     let words = ui.painter().layout_no_wrap(text.into(), FontId::proportional(12.0), ink);
     let (r, response) = pill(ui, words.size().x, on);
-    ui.painter().galley(r.center() - words.size() / 2.0 + vec2(0.0, 1.0), words, ink);
+    place(ui.painter(), r.center(), Align::Center, words, 12.0, ink);
     response
 }
 
@@ -703,24 +793,33 @@ pub fn stars(ui: &mut Ui, text: &str, on: bool) -> Response {
     let beside = if text.is_empty() { 0.0 } else { words.size().x + 4.0 };
     let (r, response) = pill(ui, 12.0 + beside, on);
     star(ui.painter(), pos2(r.left() + 13.0, r.center().y + 0.5), 5.5, ink, on);
-    ui.painter().galley(pos2(r.left() + 23.0, r.center().y - words.size().y / 2.0 + 1.0), words, ink);
+    place(ui.painter(), pos2(r.left() + 23.0, r.center().y), Align::Min, words, 12.0, ink);
     response
 }
 
 fn pill(ui: &mut Ui, wide: f32, on: bool) -> (Rect, Response) {
     let (r, response) = ui.allocate_exact_size(vec2(wide + 14.0, 22.0), Sense::click());
-    ui.painter().rect_filled(r, 4.0, if on { colour::oklch(0.33, 0.035, 72.0) } else { colour::oklch(if response.hovered() { 0.31 } else { 0.265 }, 0.024, 275.0) });
+    let down = sinking(ui, &response, response.is_pointer_button_down_on() || response.clicked());
+    let (r, light) = (r.translate(vec2(0.0, down)), if response.hovered() { 0.045 } else { 0.0 } - 0.09 * down);
+    ui.painter().rect_filled(r, 4.0, if on { colour::oklch(0.33 + light, 0.035, 72.0) } else { colour::oklch(0.265 + light, 0.024, 275.0) });
     (r, response.on_hover_cursor(CursorIcon::PointingHand))
 }
 
-/// A small one that opens something below it and closes it again.
-pub fn fold(ui: &mut Ui, text: &str, open: bool) -> Response {
-    let ink = colour::text();
+/// The dot that stands before songs that were not heard, on a small button.
+pub fn dot(ui: &mut Ui, on: bool) -> Response {
+    let (r, response) = pill(ui, 12.0, on);
+    ui.painter().circle_filled(r.center(), 3.5, if on { colour::accent() } else { colour::quiet() });
+    response
+}
+
+/// A small one that opens something below it and closes it again. It is lit when what is in there is at work.
+pub fn fold(ui: &mut Ui, text: &str, open: bool, lit: bool) -> Response {
+    let ink = if lit { colour::accent() } else { colour::text() };
     let words = ui.painter().layout_no_wrap(text.into(), FontId::proportional(12.0), ink);
-    let (r, response) = pill(ui, words.size().x + 13.0, false);
+    let (r, response) = pill(ui, words.size().x + 13.0, lit);
     let (p, c) = (ui.painter(), pos2(r.left() + 11.0, r.center().y));
     arrow(p, c, open);
-    p.galley(pos2(c.x + 9.0, r.center().y - words.size().y / 2.0 + 1.0), words, ink);
+    place(p, pos2(c.x + 9.0, c.y), Align::Min, words, 12.0, ink);
     response
 }
 
@@ -781,17 +880,40 @@ fn sunk(since: f64) -> f32 {
     ((0.3 - since) / 0.2).clamp(0.0, 1.0) as f32
 }
 
-/// A round button for the transport. `tapped` is for a key that does the same.
-pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> Response {
-    let (r, response) = ui.allocate_exact_size(vec2(size, size), Sense::click());
-    let (now, id) = (ui.input(|i| i.time), response.id.with("pressed"));
-    if active && (tapped || response.is_pointer_button_down_on() || response.clicked()) {
-        ui.data_mut(|d| d.insert_temp(id, now));
+/// How far down this one is now. `now` tells that it is pressed.
+fn sinking(ui: &Ui, response: &Response, now: bool) -> f32 {
+    let (time, id) = (ui.input(|i| i.time), response.id.with("pressed"));
+    if now {
+        ui.data_mut(|d| d.insert_temp(id, time));
     }
-    let down = ui.data(|d| d.get_temp::<f64>(id)).map_or(0.0, |t| sunk(now - t));
+    let down = ui.data(|d| d.get_temp::<f64>(id)).map_or(0.0, |t| sunk(time - t));
     if down > 0.0 {
         ui.ctx().request_repaint();
     }
+    down
+}
+
+/// A sign that is a button. There is a plate below it when the mouse is there, and it goes down when it is pressed.
+/// One that is not `able` to do anything now is dim, and only tells why.
+pub fn icon(ui: &Ui, zone: Rect, id: Id, able: bool, draw: impl Fn(&Painter, Pos2, Color32)) -> Response {
+    let response = ui.interact(zone, id, Sense::click());
+    if !able {
+        draw(ui.painter(), zone.center(), colour::line());
+        return response;
+    }
+    let down = sinking(ui, &response, response.is_pointer_button_down_on() || response.clicked());
+    let (p, move_by) = (ui.painter(), vec2(0.0, down));
+    if response.hovered() || down > 0.0 {
+        face_of(p, Rect::from_center_size(zone.center(), vec2(24.0, 24.0)).translate(move_by), 0.3 - 0.07 * down);
+    }
+    draw(p, zone.center() + move_by, if response.hovered() || down > 0.0 { colour::accent() } else { colour::quiet() });
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+/// A round button for the transport. `tapped` is for a key that does the same.
+pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> Response {
+    let (r, response) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+    let down = sinking(ui, &response, active && (tapped || response.is_pointer_button_down_on() || response.clicked()));
     let (p, c) = (ui.painter(), r.center() + vec2(0.0, 1.5 * down));
     let light = if response.hovered() && active { 0.05 } else { 0.0 } - 0.12 * down;
     // The one in the middle has a ring, which shines while there is music.

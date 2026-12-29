@@ -21,7 +21,7 @@ pub const REMEMBER_WHAT: &str = "Log played songs, times and the parts you go ba
 pub const RESUME_WHAT: &str = "When the program opens, continue playback from where you left off. Otherwise, wait until play is pressed.";
 pub const VERSION: &str = "Version";
 pub const RIGHTS: &str = "© 2026 Bent Rasmussen  ·  MIT licence  ·  vibe-coded with Claude";
-pub const OUTPUT_WHAT: &str = "How loud it is left and right, before the volume";
+pub const OUTPUT_WHAT: &str = "How strong the sound is left and right, before the volume here and on your computer. The line marks the strongest of the last moments, and the right end is the most a file can hold. It cannot tell how loud it is in your ears.";
 pub const HOME: &str = "https://github.com/bent-rasmussen/Wavelodia";
 pub const HOME_WHAT: &str = "Guide, source code and new versions";
 pub const THANKS: &str = "WITH THANKS TO";
@@ -55,6 +55,7 @@ pub const DEPTH: &str = "Depth";
 /// The panel with all the knobs.
 pub const PANEL: &str = "DSP & ENHANCEMENTS";
 pub const LISTENING: &str = "LISTENING";
+pub const STAGE_TOO: &str = "Stage";
 pub const GROUP_OFF: &str = "Switch this group off. Its settings are kept";
 pub const GROUP_ON: &str = "Switch this group on again, as it was";
 pub const ALL_OFF: &str = "off";
@@ -110,7 +111,7 @@ pub const BOTH_SIDES: (&str, &str) = ("Both sides", "Samples in stereo are heard
 pub const ALL: (&str, &str) = ("All of them", "Turn all off and then one on, to hear what it does");
 pub const TREBLE: (&str, &str) = ("New treble", "Grows a new top where the treble was cut off, as in small MP3s");
 /// The same for a song in which some of it finds nothing to do.
-pub const DIM_ONES: &str = "The dim ones find nothing to do in this song";
+pub const DIM_ONES: &str = "The dim ones do not apply to this song";
 pub const RECORDINGS_ONLY: &str = "Only for recordings: WAV, FLAC, MP3 and OGG";
 pub const HEADPHONES: &str = "Headphones";
 pub const HEADPHONES_HINT: &str = if cfg!(windows) { "Places the voices around your head. Turns itself on when the sound comes out of headphones" } else { "Places the voices around your head" };
@@ -130,6 +131,20 @@ pub const ADD_FOLDER_TITLE: &str = "Open one more folder with songs, beside thos
 pub const OPEN_TITLE: &str = "Open a song";
 pub const OPEN_FOLDER_TITLE: &str = "Open a folder with songs, also in the folders below it";
 pub const LOOKING: &str = "Looking for songs…";
+/// While the folders are read, and then the files in them.
+pub const READING: &str = "Reading the folders…";
+pub fn songs(n: usize) -> String {
+    format!("{} {}", number(n), if n == 1 { "song" } else { "songs" })
+}
+pub fn part_of(some: usize, all: usize) -> String {
+    format!("{} {OF} {}", number(some), number(all))
+}
+/// With a comma between the thousands.
+pub fn number(n: usize) -> String {
+    let digits = n.to_string();
+    let first = digits.len() % 3;
+    digits.chars().enumerate().flat_map(|(i, c)| (i > 0 && i % 3 == first).then_some(',').into_iter().chain([c])).collect()
+}
 pub const NO_SONGS: &str = "There are no songs in";
 pub const NO_FOLDER: &str = "This cannot be read:";
 pub const ALL_HIDDEN: &str = "The filter lets no song through from";
@@ -155,6 +170,8 @@ pub const UNHEARD: &str = "Not heard yet";
 pub const GUEST: &str = "The filter leaves this song out. It is only shown because it plays.";
 pub const HISTORY_HINT: &str = "What was played, day by day";
 pub const NO_HISTORY: &str = "Nothing yet. How much of a song has to be heard is in the settings.";
+/// The button with the bar and the arrow to the left.
+pub const TO_BEGINNING: &str = "To the beginning of the song; near its beginning, the song above it in the list";
 pub const BEFORE: &str = "Back to the song you heard before";
 pub const BEFORE_MORE: &str = "Hold it or right-click for the last ones";
 pub const LATEST: &str = "Heard before";
@@ -183,7 +200,6 @@ pub fn times(n: usize, last: &str) -> String {
 }
 
 /// Above several folders.
-pub const SEVERAL: &str = "Songs";
 pub const CLOSE_FOLDER: &str = "Close this folder. Nothing on the disk is touched.";
 pub const CLOSE_LIST: &str = "Close this playlist. Nothing on the disk is touched.";
 
@@ -193,6 +209,8 @@ pub fn open(folders: usize, lists: usize) -> String {
     some(folders, "folder").into_iter().chain(some(lists, "playlist")).collect::<Vec<_>>().join(", ")
 }
 pub const FIND: &str = "Find";
+/// What a playlist of several folders is called at first.
+pub const SEVERAL: &str = "Songs";
 pub const OF: &str = "of";
 pub const SONGS: &str = "songs";
 pub const NOTHING: &str = "No songs like that here";
@@ -202,6 +220,13 @@ pub const THIS_TUNE: &str = "Give this tune a star, and the song begins with it.
 pub const NO_TUNE: &str = "Take the stars of this tune away. The keys + and - give 1 to 5";
 pub const TUNE_FAVOURITE: &str = "One of its tunes has stars, and it begins with that";
 pub const FILTER: &str = "Filter";
+/// The dot beside the star.
+pub const ONLY_NEW: &str = "Show only songs that you have not heard yet";
+pub const ALL_HEARD: &str = "Show songs that you have heard again";
+/// The star beside the filter.
+pub const ONLY_STARS: &str = "Show only songs with stars. Hold it or right-click to choose how many";
+pub const ALL_STARS: &str = "Show songs without stars again. Hold it or right-click to choose how many";
+pub const OR_MORE: [&str; 5] = ["or more", "or more", "or more", "or more", "only"];
 pub const FILTER_HINT: &str = "Show only some songs: favourites, formats, sizes, voices, and what they are made of";
 pub const CLEAR: &str = "Clear";
 pub const CLEAR_HINT: &str = "Show all songs again";
@@ -324,8 +349,8 @@ pub fn on_of(on: usize, of: usize, busy: Option<usize>) -> String {
 }
 
 /// What an enhancement finds to do in this song, whether it is on or not.
-pub const WORKS: &str = "works here";
-pub const NOTHING_HERE: &str = "nothing to do here";
+pub const WORKS: &str = "applies";
+pub const NOTHING_HERE: &str = "does not apply";
 /// The same for a new treble, or one might take it for broken.
 pub const NOT_CUT: &str = "treble not cut off here";
 

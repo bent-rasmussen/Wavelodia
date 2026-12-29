@@ -2,9 +2,14 @@
 
 What GitHub shows for a release is the part below its number here. Keep each point on one line, for GitHub keeps the line breaks.
 
-## Next
+## 0.8.0
 
-Rebuilt synths sound cleaner and as bright as the song, and recognise three sounds of a Korg Poly-800. New switches let strings go on without a stutter, tune the Amiga, and make all songs equally loud. The first MODs of all are played.
+Rebuilt synths sound cleaner and about as bright as the song, and recognise three sounds of a Korg Poly-800. New switches let strings go on without a stutter, tune the Amiga, and make all songs equally loud. The first MODs of all are played, and the list shows what you have not heard yet.
+
+### Download
+
+- **Windows:** take the `.zip`, unpack it and start `wavelodia-gui.exe`. The programs are not signed, so Windows may ask whether you trust them.
+- **Linux:** take the `.tar.gz`, unpack it and start `./wavelodia-gui`, or run `./install.sh` to put it among your programs. It needs Debian 12, Ubuntu 22.04, Fedora 35 or later.
 
 ### The sound
 
@@ -33,19 +38,28 @@ Rebuilt synths sound cleaner and as bright as the song, and recognise three soun
 
 ### Files
 
-- **Export in 16 bits, and at 44.1 kHz.** Files of 16 bits are about half as large. A little hiss (dither), far too soft to be heard at usual loudness, keeps soft notes clean. 24 bits are still the first choice. `--bits 16` does the same on the command line.
+- **Export in 16 bits, and at 44.1 kHz.** Files of 16 bits are about half as large. A little hiss (dither), far too soft to be heard at usual loudness, keeps soft notes clean. 24 bits are still the first choice. The menu is easier to read. `--bits 16` does the same on the command line.
 
 ### The song list
 
 - **What have I not heard yet?** A small dot in the list stands before each song that you have not heard, wherever the file lies. A song is heard after 30 seconds or a quarter of it, whichever comes first, and the settings let you choose. The history and the filter count in the same way.
 - **Filter on voices.** The filter can show only songs with 1–4, 5–8, 9–16, 17–32 or more voices. Voices that never play anything are not counted.
 - **Where is the song that plays?** A sign above the list, a ring with a dot in it, goes there and opens its folder. If the filter leaves the song out, it is shown all the same, with a dashed line around it.
-- **One folder up.** Click the path under the name of the folder, or press Alt and the up arrow. The folder you came from is open in the new list, and the music plays on.
+- **One folder up.** Click the arrow beside the name of the folder, or press Alt and the up arrow. The folder you came from is open in the new list, and the music plays on.
+- **See that folders are being read.** With many songs that takes a while when the program starts, and there was nothing to see. The list is there at once now, and tells how far it is and how many songs were found.
+- **Back goes to the beginning of the song first,** as in other players. In the first three seconds it goes to the song before.
+- **The scroll bar lies on the folders that stay at the top of the list.** They hid its upper part, and a little of the names below showed between them.
+- **The filters are still there the next time** you start the program. The text in the search is not. While a filter is on, *Filter* and the number of songs are lit.
+- **Only songs with stars, or only new ones, with one click.** The star beside *Filter* shows the first; hold it to choose how many stars. The dot beside it shows the songs that you have not heard yet. Another click shows all songs again.
 - **Copy what the program knows about a song.** Click a song in the list or the display with the right button: file, folder, title, artist, format, length and size are copied as text.
 
 ### The window
 
 - **Voices are never too small to see.** Each has at least the size that shows its name, its waveform and its level, and if there is no room for all of them, they roll. A song can have 64.
+- **More room for the song list.** The logo and the name of the folder above it take less room, and the list begins where the pictures beside it do. What was played is beside the settings now, behind the clock.
+- **Signs can be felt.** Those above the list and the small buttons of the filter go down when you press them, as the other buttons do.
+- **Knobs keep their distance.** If the window is too narrow for all of them, Stage goes behind a button beside *Enhancements*.
+- **Long names are not cut through.** A long title is written a little smaller, and ends in three dots only if that is not enough. Point at it to read all of it. The same goes for the song list and the history.
 
 ## 0.7.0
 

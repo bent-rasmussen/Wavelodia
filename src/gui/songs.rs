@@ -293,6 +293,7 @@ fn way(place: usize, below: &Path) -> impl Iterator<Item = Step> {
 }
 
 /// All files of a root. Nothing if it cannot be read or nobody waits for it any more.
+/// `given_up` is told how many more files were found.
 fn list(n: usize, root: &Root, given_up: &dyn Fn() -> bool) -> Option<Listed> {
     if root.list() { songs_of(n, &root.path, given_up) } else { files_in(n, root, given_up) }
 }
@@ -356,7 +357,7 @@ fn songs_of(root: usize, path: &Path, given_up: &dyn Fn() -> bool) -> Option<Lis
 }
 
 /// Which of these are songs. Waiting for the disk takes the time, so many are asked for at once.
-fn check(files: &[Entry], loved: &Favourites, known: &Known, wanted: &Weak<()>) -> Vec<(usize, Seen)> {
+fn check(files: &[Entry], loved: &Favourites, known: &Known, wanted: &Weak<()>, progress: &Progress) -> Vec<(usize, Seen)> {
     let next = AtomicUsize::new(0);
     let look = || {
         let mut found = Vec::new();
@@ -366,6 +367,8 @@ fn check(files: &[Entry], loved: &Favourites, known: &Known, wanted: &Weak<()>) 
             let format = before.map_or_else(|| format(e), |s| s.format);
             let print = before.and_then(|s| s.print).or_else(|| if format.is_none() || e.away { None } else { loved.look(&e.path, size) });
             let beside = || format.filter(|f| *f == "TFMX" && !e.away).and_then(|_| std::fs::metadata(sounds_of(&e.path)?).ok()).map_or(0, |m| m.len());
+            progress.done.fetch_add(1, Relaxed);
+            progress.songs.fetch_add(usize::from(format.is_some()), Relaxed);
             found.push((i, Seen { size, time, format, print, more: before.map_or_else(beside, |s| s.more) }));
         }
         found
@@ -464,7 +467,7 @@ pub struct Songs {
 impl Songs {
     /// The songs in these. Gives up when nobody waits for it any more. Nothing if none of them can be read.
     /// `known` is what was found there before.
-    fn read(roots: &[Root], loved: &Favourites, known: &Known, wanted: &Weak<()>, early: impl FnOnce(Self)) -> Option<Self> {
+    fn read(roots: &[Root], loved: &Favourites, known: &Known, wanted: &Weak<()>, progress: &Progress, early: impl FnOnce(Self)) -> Option<Self> {
         let given_up = || wanted.strong_count() == 0;
         let mut lists: Vec<_> = roots.iter().enumerate().map(|(n, r)| list(n, r, &given_up)).collect();
         if given_up() || lists.iter().all(Option::is_none) {
@@ -477,6 +480,7 @@ impl Songs {
         // Those with the right names come first, so that one can listen while the rest is looked at.
         let files = lists.iter_mut().flatten().flat_map(|l| std::mem::take(&mut l.files));
         let (likely, rest): (Vec<_>, Vec<_>) = files.partition(|e| e.path.file_name().is_some_and(|n| typed(&n.to_string_lossy()).is_some()) || known.get(&e.path).is_some_and(|s| s.format.is_some()));
+        progress.of.store(likely.len() + rest.len(), Relaxed);
         let songs = |all: &[Entry], seen: &[(usize, Seen)]| -> Vec<Found> {
             seen.iter().filter_map(|(i, s)| {
                 let Entry { root, way, path, tune, place, .. } = &all[*i];
@@ -484,12 +488,12 @@ impl Songs {
                 Some((*root, File { path: path.clone(), format: s.format?, size: s.size, whole: s.size + s.more, print: s.print, sounds: None, days: Vec::new(), tune: *tune, low, way: way.clone(), place: *place }))
             }).collect()
         };
-        let first = check(&likely, loved, known, wanted);
+        let first = check(&likely, loved, known, wanted, progress);
         let mut found = songs(&likely, &first);
         let mut seen: Known = first.into_iter().map(|(i, s)| (likely[i].path.clone(), s)).collect();
         if !rest.is_empty() {
             early(Self::sorted(opened.clone(), found.clone(), false));
-            let more = check(&rest, loved, known, wanted);
+            let more = check(&rest, loved, known, wanted, progress);
             found.extend(songs(&rest, &more));
             seen.extend(more.into_iter().map(|(i, s)| (rest[i].path.clone(), s)));
         }
@@ -676,16 +680,17 @@ impl Songs {
     pub fn look(&self, roots: Vec<Root>, loved: Favourites, news: impl Fn() + Send + 'static) -> Reading {
         let (send, songs) = mpsc::channel();
         let (wanted, known) = (Arc::new(()), self.seen.clone());
-        let (weak, asked) = (Arc::downgrade(&wanted), roots.clone());
+        let (weak, asked, progress) = (Arc::downgrade(&wanted), roots.clone(), Arc::new(Progress::default()));
+        let tells = progress.clone();
         std::thread::spawn(move || {
-            let songs = Self::read(&asked, &loved, &known, &weak, |songs| {
+            let songs = Self::read(&asked, &loved, &known, &weak, &tells, |songs| {
                 let _ = send.send(Some(songs));
                 news();
             });
             let _ = send.send(songs);
             news();
         });
-        Reading { songs, roots, _wanted: wanted }
+        Reading { songs, roots, progress, since: Instant::now(), _wanted: wanted }
     }
 
     /// Marks the song that plays and opens the folders it is in. False if it is not among them. Where it is there several
@@ -970,7 +975,27 @@ fn joined(all: Vec<Folder>) -> Vec<Folder> {
 pub struct Reading {
     pub songs: mpsc::Receiver<Option<Songs>>,
     pub roots: Vec<Root>,
+    progress: Arc<Progress>,
+    pub since: Instant,
     _wanted: Arc<()>,
+}
+
+/// How far the reading is: songs that were found, how many files were looked into, and how many there are, which is not
+/// known before all folders were read.
+#[derive(Default)]
+struct Progress {
+    songs: AtomicUsize,
+    done: AtomicUsize,
+    of: AtomicUsize,
+}
+
+impl Reading {
+    /// What is done, how many songs there are so far, and how much of it is done if that is known. How many files there are is
+    /// no news to anybody: most of them may be something else.
+    pub fn how_far(&self) -> (&'static str, String, Option<f32>) {
+        let [songs, done, of] = [&self.progress.songs, &self.progress.done, &self.progress.of].map(|n| n.load(Relaxed));
+        if of == 0 { (super::text::READING, String::new(), None) } else { (super::text::LOOKING, super::text::songs(songs), Some(done as f32 / of as f32)) }
+    }
 }
 
 /// Notices when files come and go in the folders that are open. It looks itself now and then, for a drive somewhere on the
@@ -1056,7 +1081,7 @@ mod tests {
 
     fn open(roots: &[Root], loved: &Favourites) -> Songs {
         let wanted = Arc::new(());
-        Songs::read(roots, loved, &Known::new(), &Arc::downgrade(&wanted), |_| {}).unwrap()
+        Songs::read(roots, loved, &Known::new(), &Arc::downgrade(&wanted), &Progress::default(), |_| {}).unwrap()
     }
 
     fn all(root: &Path, deep: bool, loved: &Favourites) -> Songs {
@@ -1065,6 +1090,21 @@ mod tests {
 
     fn rows(s: &Songs, tunes: usize) -> Vec<Row> {
         s.rows(&(0..tunes).collect::<Vec<_>>(), &Favourites::default()).into_iter().map(|l| l.row).collect()
+    }
+
+    /// Whoever starts the program with many songs sees how far it is.
+    #[test]
+    fn reading_tells_how_far_it_is() {
+        let progress = Progress::default();
+        let wanted = Arc::new(());
+        let songs = Songs::read(&[Root { path: "testdata".into(), deep: true }], &Favourites::default(), &Known::new(), &Arc::downgrade(&wanted), &progress, |_| {}).unwrap();
+        let reading = Reading { songs: mpsc::channel().1, roots: Vec::new(), progress: Arc::new(progress), since: Instant::now(), _wanted: wanted };
+        let (words, count, part) = reading.how_far();
+        assert_eq!((words, count, part), ("Looking for songs…", format!("{} songs", songs.files.len()), Some(1.0)));
+        assert!(!songs.files.is_empty());
+        // Before the folders were gone through nobody knows how much there is.
+        reading.progress.of.store(0, Relaxed);
+        assert_eq!((reading.how_far().1, reading.how_far().2), (String::new(), None));
     }
 
     #[test]
@@ -1309,7 +1349,7 @@ mod tests {
     #[test]
     fn stops_looking_when_nobody_waits() {
         let root = folder();
-        assert!(Songs::read(&[deep(&root)], &Favourites::default(), &Known::new(), &Weak::new(), |_| {}).is_none());
+        assert!(Songs::read(&[deep(&root)], &Favourites::default(), &Known::new(), &Weak::new(), &Progress::default(), |_| {}).is_none());
         let reading = Songs::default().look(vec![deep(&root)], Favourites::default(), || {});
         // First those with the right names, then the others too.
         let (mut first, mut all) = (reading.songs.recv().unwrap().unwrap(), reading.songs.recv().unwrap().unwrap());
