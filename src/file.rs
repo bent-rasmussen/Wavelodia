@@ -1,4 +1,5 @@
 //! Stereo files with 16 or 24 bits: WAV, or FLAC when the name says so.
+use crate::tags::{Tags, chunk};
 use std::io::{self, Write};
 use std::path::Path;
 
@@ -26,9 +27,9 @@ fn shorten(frames: &[[f32; 2]]) -> Vec<[i16; 2]> {
     })).collect()
 }
 
-/// Bytes of sound in a WAV of so many frames.
-fn wav_size(frames: u64, bits: u16) -> io::Result<u32> {
-    u32::try_from(frames * u64::from(bits / 4) + 36).map(|n| n - 36).map_err(|_| io::Error::other("too long for a WAV file, which ends at 4 GB; choose FLAC"))
+/// Bytes of sound in a WAV of so many frames, with `more` bytes that are not sound.
+fn wav_size(frames: u64, bits: u16, more: u32) -> io::Result<u32> {
+    u32::try_from(frames * u64::from(bits / 4) + u64::from(more)).map(|n| n - more).map_err(|_| io::Error::other("too long for a WAV file, which ends at 4 GB; choose FLAC"))
 }
 
 /// Whether there is memory for a file of that length while it is made. Without it the program could not go on.
@@ -39,8 +40,18 @@ pub fn fits(seconds: f64, rate: u32) -> Result<(), String> {
     if frames < 2e9 && all.try_reserve_exact(frames as usize).is_ok() { Ok(()) } else { Err("this recording is too long to save at that rate".into()) }
 }
 
-/// `bits` are 16 or 24.
+/// `bits` are 16 or 24. The file tells nothing of itself.
 pub fn write(path: &Path, rate: u32, bits: u16, frames: &[[f32; 2]]) -> Result<(), Box<dyn std::error::Error>> {
+    write_told(path, rate, bits, frames, &Tags::default())
+}
+
+/// What a file of that name is, if `write` takes it at all.
+pub fn kind(path: &Path) -> &'static str {
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("flac")) { "FLAC" } else { "WAV" }
+}
+
+/// The same with what it tells.
+pub fn write_told(path: &Path, rate: u32, bits: u16, frames: &[[f32; 2]], tags: &Tags) -> Result<(), Box<dyn std::error::Error>> {
     if ![16, 24].contains(&bits) {
         return Err("a file has 16 or 24 bits".into());
     }
@@ -49,24 +60,30 @@ pub fn write(path: &Path, rate: u32, bits: u16, frames: &[[f32; 2]]) -> Result<(
         Some("flac") => write_flac,
         _ => return Err("the file name must end in .wav or .flac".into()),
     };
-    Ok(save(path, rate, bits, frames)?)
+    Ok(save(path, rate, bits, frames, tags)?)
 }
 
-fn write_flac(path: &Path, rate: u32, bits: u16, frames: &[[f32; 2]]) -> io::Result<()> {
+fn write_flac(path: &Path, rate: u32, bits: u16, frames: &[[f32; 2]], tags: &Tags) -> io::Result<()> {
     // Before a file that is there already is lost.
     crate::flac::takes(rate)?;
+    let words = if tags.none() { Vec::new() } else { tags.vorbis() };
     let mut w = io::BufWriter::new(std::fs::File::create(path)?);
     if bits == 16 {
-        return crate::flac::write(&mut w, rate, 16, &shorten(frames), |f| f.map(i32::from));
+        return crate::flac::write(&mut w, rate, 16, &words, &shorten(frames), |f| f.map(i32::from));
     }
-    crate::flac::write(&mut w, rate, 24, frames, |f| f.map(quantize))
+    crate::flac::write(&mut w, rate, 24, &words, frames, |f| f.map(quantize))
 }
 
-fn write_wav(path: &Path, rate: u32, bits: u16, frames: &[[f32; 2]]) -> io::Result<()> {
-    let bytes = wav_size(frames.len() as u64, bits)?;
+fn write_wav(path: &Path, rate: u32, bits: u16, frames: &[[f32; 2]], tags: &Tags) -> io::Result<()> {
+    // After the sound, which then begins where it does in the simplest of files. Windows shows no title if this stands before it.
+    let mut after = Vec::new();
+    chunk(&mut after, b"LIST", &tags.info());
+    chunk(&mut after, b"id3 ", &tags.id3());
+    let more = 36 + after.len() as u32;
+    let bytes = wav_size(frames.len() as u64, bits, more)?;
     let mut w = io::BufWriter::new(std::fs::File::create(path)?);
     w.write_all(b"RIFF")?;
-    w.write_all(&(36 + bytes).to_le_bytes())?;
+    w.write_all(&(more + bytes).to_le_bytes())?;
     w.write_all(b"WAVEfmt ")?;
     w.write_all(&16u32.to_le_bytes())?;
     w.write_all(&1u16.to_le_bytes())?;
@@ -86,6 +103,8 @@ fn write_wav(path: &Path, rate: u32, bits: u16, frames: &[[f32; 2]]) -> io::Resu
             w.write_all(&quantize(*s).to_le_bytes()[..3])?;
         }
     }
+    // A frame has 4 or 6 bytes, so this begins at an even place.
+    w.write_all(&after)?;
     w.flush()
 }
 
@@ -164,8 +183,8 @@ mod tests {
 
     #[test]
     fn too_long_is_said_and_not_tried() {
-        assert_eq!([16, 24].map(|bits| wav_size(1000, bits).unwrap()), [4000, 6000]);
-        assert!(wav_size(1 << 30, 16).is_err() && wav_size(1 << 30, 24).is_err() && wav_size(900_000_000, 16).is_ok());
+        assert_eq!([16, 24].map(|bits| wav_size(1000, bits, 36).unwrap()), [4000, 6000]);
+        assert!(wav_size(1 << 30, 16, 36).is_err() && wav_size(1 << 30, 24, 36).is_err() && wav_size(900_000_000, 16, 36).is_ok());
         assert!(fits(60.0, 48_000).is_ok());
         assert!(fits(7.0 * 24.0 * 3600.0, 192_000).is_err());
     }

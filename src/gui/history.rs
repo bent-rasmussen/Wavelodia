@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{SystemTime, UNIX_EPOCH};
+use wavelodia::day::{self, DAY, date, local};
 use wavelodia::preset;
 
 const KEPT: &str = "history";
@@ -18,7 +19,6 @@ const LEAP: f64 = 6.0;
 /// Who stays so long where he jumped to meant this place, and it goes on for so long.
 const STAYS: f64 = 3.0;
 const PLACE: f64 = 20.0;
-const DAY: i64 = 86_400;
 
 /// How much of a song has to be heard: so many seconds or so much of it, whichever comes first. Nothing means that this does not count.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -279,88 +279,13 @@ impl Drop for Historian {
     }
 }
 
-/// Year, month and day of a day since 1970.
-pub fn date(day: i64) -> (i64, u32, u32) {
-    // Years begin in March here, so that the odd day comes last. An era is 400 years.
-    let z = day + 719_468;
-    let (era, of_era) = (z.div_euclid(146_097), z.rem_euclid(146_097));
-    let year = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let of_year = of_era - (365 * year + year / 4 - year / 100);
-    let m = (5 * of_year + 2) / 153;
-    let month = if m < 10 { m + 3 } else { m - 9 };
-    (year + era * 400 + i64::from(month <= 2), month as u32, (of_year - (153 * m + 2) / 5 + 1) as u32)
-}
-
-fn day_of(y: i64, m: i64, d: i64) -> i64 {
-    let y = y - i64::from(m <= 2);
-    let (era, of_era) = (y.div_euclid(400), y.rem_euclid(400));
-    let of_year = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
-    era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719_468
-}
-
 /// The seconds since 1970 of `2026-12-28T01:15:07Z`.
 fn moment(text: &str) -> Option<i64> {
     let (day, time) = text.strip_suffix('Z')?.split_once('T')?;
     let three = |t: &str, by| -> Option<[i64; 3]> { t.split(by).map(|n| n.parse().ok()).collect::<Option<Vec<i64>>>()?.try_into().ok() };
     let ([y, m, d], [h, min, s]) = (three(day, '-')?, three(time, ':')?);
     let fits = (1..=9999).contains(&y) && (1..=12).contains(&m) && (1..=31).contains(&d) && (0..24).contains(&h) && (0..60).contains(&min) && (0..61).contains(&s);
-    fits.then(|| day_of(y, m, d) * DAY + h * 3600 + min * 60 + s)
-}
-
-/// What clocks here showed then, also as seconds since 1970. In summer that was an hour more.
-#[cfg(windows)]
-pub fn local(utc: i64) -> i64 {
-    #[repr(C)]
-    #[derive(Clone, Copy, Default)]
-    struct Time {
-        year: u16,
-        month: u16,
-        weekday: u16,
-        day: u16,
-        hour: u16,
-        minute: u16,
-        second: u16,
-        milli: u16,
-    }
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn SystemTimeToTzSpecificLocalTime(zone: *const std::ffi::c_void, utc: *const Time, local: *mut Time) -> i32;
-    }
-    let ((y, m, d), s) = (date(utc.div_euclid(DAY)), utc.rem_euclid(DAY));
-    let there = Time { year: y.clamp(1601, 9999) as u16, month: m as u16, day: d as u16, hour: (s / 3600) as u16, minute: (s / 60 % 60) as u16, second: (s % 60) as u16, ..Time::default() };
-    let mut here = Time::default();
-    // SAFETY: both are as long as Windows expects, and no zone means the one that is set.
-    if unsafe { SystemTimeToTzSpecificLocalTime(std::ptr::null(), &there, &mut here) } == 0 {
-        return utc;
-    }
-    day_of(here.year.into(), here.month.into(), here.day.into()) * DAY + i64::from(here.hour) * 3600 + i64::from(here.minute) * 60 + i64::from(here.second)
-}
-
-#[cfg(target_os = "linux")]
-pub fn local(utc: i64) -> i64 {
-    use std::ffi::{c_char, c_int, c_long};
-    #[repr(C)]
-    struct Time {
-        parts: [c_int; 9],
-        east: c_long,
-        zone: *const c_char,
-    }
-    unsafe extern "C" {
-        fn localtime_r(time: *const c_long, out: *mut Time) -> *mut Time;
-    }
-    let mut here = Time { parts: [0; 9], east: 0, zone: std::ptr::null() };
-    // SAFETY: this is `struct tm` as the C library has it on Linux, and it is only written to here.
-    let known = c_long::try_from(utc).is_ok_and(|t| !unsafe { localtime_r(&t, &mut here) }.is_null());
-    if known { utc + i64::from(here.east) } else { utc }
-}
-
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn local(utc: i64) -> i64 {
-    utc
-}
-
-pub fn today() -> i64 {
-    local(SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)).div_euclid(DAY)
+    fits.then(|| day::of(y, m, d) * DAY + h * 3600 + min * 60 + s)
 }
 
 /// "Monday 28 December 2026"
@@ -488,9 +413,9 @@ mod tests {
     #[test]
     fn days_are_right() {
         for (day, is) in [(0, (1970, 1, 1)), (-1, (1969, 12, 31)), (11_016, (2000, 2, 29)), (11_017, (2000, 3, 1)), (20_815, (2026, 12, 28)), (47_540, (2100, 2, 28)), (47_541, (2100, 3, 1))] {
-            assert_eq!((date(day), day_of(is.0, is.1.into(), is.2.into())), (is, day));
+            assert_eq!((date(day), day::of(is.0, is.1.into(), is.2.into())), (is, day));
         }
-        assert!((-800_000..800_000).step_by(37).all(|d| { let (y, m, n) = date(d); day_of(y, m.into(), n.into()) == d }));
+        assert!((-800_000..800_000).step_by(37).all(|d| { let (y, m, n) = date(d); day::of(y, m.into(), n.into()) == d }));
         assert_eq!(day_text(20_815), "Monday 28 December 2026");
         // Wherever this runs, the clock is within a day of Greenwich, and on a quarter of an hour.
         for utc in [0, 1_782_000_000, 1_798_420_507] {

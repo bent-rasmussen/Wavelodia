@@ -143,6 +143,24 @@ mod tests {
         assert_eq!((Better::default().count(false), Better::default().count(true)), ((9, 15), (2, 2)));
     }
 
+    /// An exported file has to name every one of them, also those that come later.
+    #[test]
+    fn a_file_tells_which_are_on() {
+        let folder = std::fs::read_dir(format!("{}/testdata", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let songs: Vec<Analysis> = folder.filter_map(|f| wavelodia::Song::open(&f.unwrap().path()).ok()).filter(|s| !s.recorded()).map(|s| wavelodia::engine::analyse(&s, 0)).collect();
+        let chairs = songs.iter().map(|a| a.chairs).find(|c| !c.none()).unwrap();
+        let written = songs.iter().map(|a| a.written).find(|w| !w.none()).unwrap();
+        let a = Analysis { tone: [1.0; 5], edge: [9000.0, 6.0], chairs, written, ..Analysis::default() };
+        let told = |b: Better, recorded| wavelodia::tags::improved(&b.on(Options::default(), &a), recorded);
+        for (i, p) in PARTS.iter().enumerate() {
+            let alone = Better(std::array::from_fn(|n| n == i));
+            for (recorded, works) in [(false, p.works[0]), (true, p.works[1])] {
+                assert_eq!(told(alone, recorded), if works { vec![p.key] } else { vec![] }, "{} {recorded}", p.key);
+            }
+        }
+        assert!(told(Better([false; PARTS.len()]), false).is_empty());
+    }
+
     #[test]
     fn those_with_nothing_to_do_are_told_apart() {
         let a = Analysis { tone: [0.0, 0.4, 0.0, -0.6, 0.0], ..Analysis::default() };

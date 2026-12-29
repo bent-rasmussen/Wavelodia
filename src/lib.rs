@@ -2,6 +2,7 @@
 mod artist;
 mod audible;
 pub mod chips;
+pub mod day;
 pub mod engine;
 pub mod file;
 mod flac;
@@ -10,6 +11,7 @@ pub mod formats;
 pub mod live;
 pub mod preset;
 mod song;
+pub mod tags;
 pub mod urgent;
 mod wide;
 

@@ -1,6 +1,6 @@
 use wavelodia::engine::{Amiga, Analysis, Mode, Stage, analyse, Options, Quality, dsp::loudness, file_gain, loudness::Level, length, master::true_peak, render};
-use wavelodia::{Audible, Song, file, preset};
-use std::path::PathBuf;
+use wavelodia::{Audible, Song, file, preset, tags::{Made, Tags}};
+use std::path::{Path, PathBuf};
 
 const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Composer, TFMX, ProTracker, Scream Tracker 3,
             FastTracker 2 and Impulse Tracker songs as they were, or taken further,
@@ -230,22 +230,24 @@ fn run() -> Result<(), Error> {
                 println!("loudness {:.1} LUFS, peak {:.1} dBTP, and {:+.1} dB for the file", l.loud, l.peak, 20.0 * gain.log10());
             }
             scale(&mut x, gain);
-            file::write(&out, a.options.rate, a.bits, &x)?;
+            let loud = level.map(|l| l.loud + 20.0 * gain.log10());
+            let tags = Tags::of(&Made { song: &song, path: &a.song, mode: a.mode, options: &a.options, kind: file::kind(&out), bits: a.bits, seconds: length(&song, a.options.subsong, 3600.0), loud });
+            file::write_told(&out, a.options.rate, a.bits, &x, &tags)?;
             println!("{} ({:.1} s)", out.display(), x.len() as f64 / f64::from(a.options.rate));
         }
         "compare" => {
             let takes = Mode::ALL.map(|m| (m.name(), m, a.options));
-            compare(&song, &takes, &stem, a.out, &a.format, a.bits)?;
+            compare((&song, &a.song), &takes, &stem, a.out, &a.format, a.bits)?;
         }
         "stages" => {
             let takes = Stage::ALL.map(|stage| (stage.name(), Mode::Enhanced, Options { stage, ..a.options }));
-            compare(&song, &takes, &stem, a.out, &a.format, a.bits)?;
+            compare((&song, &a.song), &takes, &stem, a.out, &a.format, a.bits)?;
         }
         "presets" => {
             let all = preset::built_in();
             let names: Vec<String> = all.iter().map(|p| p.name.to_lowercase().replace(' ', "-")).collect();
             let takes: Vec<_> = all.iter().zip(&names).map(|(p, name)| (name.as_str(), Mode::Enhanced, p.sound.on(a.options))).collect();
-            compare(&song, &takes, &stem, a.out, &a.format, a.bits)?;
+            compare((&song, &a.song), &takes, &stem, a.out, &a.format, a.bits)?;
         }
         "play" => play(song, &a, analysis.gain)?,
         other => return Err(format!("unknown command {other}\n\n{HELP}").into()),
@@ -254,7 +256,7 @@ fn run() -> Result<(), Error> {
 }
 
 /// Writes several takes of a song that differ in nothing but their sound.
-fn compare(song: &Song, takes: &[(&str, Mode, Options)], stem: &str, dir: Option<PathBuf>, format: &str, bits: u16) -> Result<(), Error> {
+fn compare((song, path): (&Song, &Path), takes: &[(&str, Mode, Options)], stem: &str, dir: Option<PathBuf>, format: &str, bits: u16) -> Result<(), Error> {
     let dir = dir.unwrap_or_else(|| ".".into());
     std::fs::create_dir_all(&dir)?;
     // Independent jobs.
@@ -268,12 +270,14 @@ fn compare(song: &Song, takes: &[(&str, Mode, Options)], stem: &str, dir: Option
         let g = 10f64.powf((-20.0 - loudness(&x[..shared], f64::from(o.rate))) / 20.0);
         scale(x, g as f32);
     }
+    let seconds = length(song, takes[0].2.subsong, 3600.0);
     let common = (CEILING / all.iter().map(|x| true_peak(x)).fold(0.0, f32::max)).min(4.0);
-    for (x, (name, _, o)) in all.iter_mut().zip(takes) {
+    for (x, (name, mode, options)) in all.iter_mut().zip(takes) {
         scale(x, common);
         let out = dir.join(format!("{stem}_{name}.{format}"));
-        file::write(&out, o.rate, bits, x)?;
-        println!("{} ({:.1} s, peak {:.2})", out.display(), x.len() as f64 / f64::from(o.rate), true_peak(x));
+        let made = Made { song, path, mode: *mode, options, kind: file::kind(&out), bits, seconds, loud: Level::of(options.rate, x).map(|l| l.loud) };
+        file::write_told(&out, options.rate, bits, x, &Tags::of(&made))?;
+        println!("{} ({:.1} s, peak {:.2})", out.display(), x.len() as f64 / f64::from(options.rate), true_peak(x));
     }
     Ok(())
 }

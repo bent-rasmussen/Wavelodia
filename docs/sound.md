@@ -75,6 +75,27 @@ The **Export** menu has three. They are the same sound, with less and less left 
 The figures are the worst of six hard test tones. An 8-bit sample hisses at about −50 dB by itself, so nobody can be expected to
 hear the difference between Best and Maximum. Maximum is for files only.
 
+## What a file tells
+
+Every file that Wavelodia makes says what it is. The sound is the same with it as without.
+
+| Fields | What is in them |
+|---|---|
+| `TITLE`, `ARTIST` | As the list shows them. Without a title it is the name of the file. Nobody is named if the song does not say who made it |
+| `COMMENT`, `ENCODER` | One line on where it comes from, and the version of Wavelodia |
+| `SONG_FILE`, `SONG_FORMAT`, `SONG_LENGTH` | The file of the song, without its folder, what kind of song it is, and how long it is without fading out |
+| `SONG_NUMBER` | Which one it is, if the file has several |
+| `SONG_MD5` | The fingerprint of the file, by which collections know it. A TFMX song has two files, and this is the first |
+| `EXPORT_DATE`, `EXPORT_FORMAT`, `EXPORT_QUALITY`, `EXPORT_FOR` | When, in which format and quality, and for speakers or headphones |
+| `EXPORT_LOUDNESS` | Of the whole file, measured as EBU R 128 says |
+| `EXPORT_LOOPS`, `EXPORT_VOICES` | Only if it was played several times, or some voices are silent |
+| `SOUND_MODE`, `SOUND_PRESET`, `SOUND_KNOBS` | How it sounds. The preset is named only if no knob was moved away from it |
+| `SOUND_ENHANCEMENTS` | Those that were on in Enhanced. Those that listen to the song first are left out if they found nothing to do |
+| `SOUND_AMIGA` | Which one, in Original |
+
+In a FLAC these are Vorbis comments. A WAV has all of them in an ID3 tag, and the first four also in the older `INFO` list, which is what
+Windows shows.
+
 ## Presets
 
 | Preset | Sound |

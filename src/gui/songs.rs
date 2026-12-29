@@ -1,6 +1,6 @@
 //! The songs to choose from: those in the folders that are open, and maybe in all folders below them, and in lists.
 use crate::favourites::{Favourites, Print};
-use crate::history::{self, History};
+use crate::history::History;
 use crate::playlist;
 use crate::scan::{Tunes, What};
 use wavelodia::engine::sounds::Chip;
@@ -806,7 +806,7 @@ impl Songs {
 
     /// Which of them were played, and what day it is.
     pub fn told(&mut self, history: &History) {
-        self.today = history::today();
+        self.today = wavelodia::day::today();
         for f in &mut self.files {
             f.days = f.print.map(|p| history.days(p)).unwrap_or_default();
         }

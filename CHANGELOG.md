@@ -13,6 +13,11 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **The display tells when the sound drops out,** how often it did so in this song, why, and what helps. Point at the line to read it. It says nothing of the short wait after a jump or another song.
 - **Lower the quality when the computer is busy** is a switch in the settings now. It is on, as it was. When you turn it off, the quality stays, and the sound may drop out.
 
+### Exported files
+
+- **A FLAC or WAV file tells what it is.** Title and artist show in other players. The file also says which song it comes from, how long that is, when it was made, and with which mode, preset, knobs and enhancements. [All that it tells](https://github.com/bent-rasmussen/Wavelodia/blob/main/docs/sound.md#what-a-file-tells). It has the name of the song's file, but never the folder.
+- **Titles and artists of WAV files are shown.** Only those of FLAC, MP3 and OGG were.
+
 ### The song list
 
 - **Any folder can be left out of the list.** Point at it and click the cross at its right end. `1 left out` above the list then brings it back. Nothing on the disk is touched, and the program remembers it.

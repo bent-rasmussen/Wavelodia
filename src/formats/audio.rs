@@ -154,6 +154,15 @@ impl Song {
             }
             meta.pop();
         }
+        if self.kind == "WAV" {
+            // Symphonia reads these and forgets them.
+            let told = self.stream().ok().and_then(|mut f| info(&mut *f)).unwrap_or_default();
+            for (into, text) in [&mut self.name, &mut self.author].into_iter().zip(told) {
+                if into.is_empty() {
+                    *into = text.chars().filter(|c| !c.is_control()).take(200).collect::<String>().trim().to_owned();
+                }
+            }
+        }
         // What a file says about its length may be a guess or damaged, or be about the first of several parts.
         let told = track.num_frames.filter(|n| *n > 0 && *n < u64::from(self.rate) * LONGEST);
         let padding = u64::from(track.padding.filter(|_| self.kind == "MP3").unwrap_or(0));
@@ -280,6 +289,37 @@ fn mend_flac(file: &mut dyn MediaSource, new: &mut Vec<(u64, [u8; 4])>) -> Optio
         }
     }
     None
+}
+
+/// Title and artist of a WAV file, from the list of words that may stand before the sound or after it.
+fn info(file: &mut dyn MediaSource) -> Option<[String; 2]> {
+    /// Longer than any that was made for reading.
+    const LONGEST: u32 = 1 << 20;
+    let (mut at, mut found) = (12, <[String; 2]>::default());
+    for _ in 0..1000 {
+        let mut part = [0; 12];
+        file.seek(SeekFrom::Start(at)).ok()?;
+        if file.read_exact(&mut part).is_err() {
+            break;
+        }
+        let size = u32::from_le_bytes([part[4], part[5], part[6], part[7]]);
+        if part[..4] == *b"LIST" && part[8..] == *b"INFO" {
+            let mut words = Vec::new();
+            file.take(u64::from(size.clamp(4, LONGEST) - 4)).read_to_end(&mut words).ok()?;
+            let mut rest = &words[..];
+            while let Some((head, more)) = rest.split_first_chunk::<8>() {
+                let long = (u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize).min(more.len());
+                if let Some(which) = [b"INAM", b"IART"].iter().position(|n| head[..4] == **n) {
+                    let text = &more[..long];
+                    // Old programs wrote one byte for each letter.
+                    found[which] = std::str::from_utf8(text).map_or_else(|_| text.iter().map(|b| char::from(*b)).collect(), str::to_owned);
+                }
+                rest = more.get(long + long % 2..).unwrap_or_default();
+            }
+        }
+        at += 8 + u64::from(size) + u64::from(size % 2);
+    }
+    Some(found)
 }
 
 /// A recording that was broken off, or sent before its end was known, says at the front that it is shorter than it is,
@@ -785,6 +825,22 @@ mod tests {
         let mut more = x.clone();
         more.extend(b"LIST\x04\0\0\0INFO");
         assert_eq!(load(&more).unwrap().frames, 10_000);
+        // Words may stand on either side of the sound, in the letters of today or of old, and may be damaged.
+        let words = b"LIST\x26\0\0\0INFOINAM\x03\0\0\0Hi\0\0IART\x06\0\0\0Bj\xf6rn\0ICMT\0\0\0\0";
+        for at in [36, x.len()] {
+            let mut told = x.clone();
+            told.splice(at..at, *words);
+            let s = load(&told).unwrap();
+            assert_eq!((s.frames, s.name.as_str(), s.author.as_str()), (10_000, "Hi", "Bj\u{f6}rn"));
+            for i in 0..words.len() {
+                for wrong in [0, 7, 0x7f, 0xff] {
+                    let mut told = told.clone();
+                    told[at + i] = wrong;
+                    load(&told).ok();
+                    load(&told[..at + i]).ok();
+                }
+            }
+        }
         assert!(load(&wav(1, 16, 2, 44_100, &[])).map_or(true, |s| s.frames == 0));
     }
 

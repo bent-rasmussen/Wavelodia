@@ -31,6 +31,7 @@ mod widgets;
 
 use eframe::egui::{self, Align, Align2, Color32, FontFamily, FontId, Key, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use wavelodia::preset::{self, Preset, Sound};
+use wavelodia::tags::{Made, Tags};
 use wavelodia::engine::{restore::Recipe, work::{Rebuilt, Work}, Amiga, Mode, Stage, Options, Player, Block, Quality, file_gain, loudness::Level};
 use wavelodia::live::{Beside, FULL_RATE, Live, Order};
 use wavelodia::{Audible, file, guarded};
@@ -1381,7 +1382,7 @@ impl App {
             self.say(ctx, e);
             return;
         }
-        let Render { song, mode, seconds, bits, options, .. } = r;
+        let Render { song, from, mode, seconds, bits, options, .. } = r;
         let (export, even) = (Arc::new(Export::default()), self.even);
         self.export = Some(export.clone());
         let ctx = ctx.clone();
@@ -1400,9 +1401,12 @@ impl App {
             let result = made.and_then(|mut all| if export.stop.load(Ordering::Relaxed) {
                 Err(text::STOPPED.into())
             } else {
-                let gain = Level::of(options.rate, &all).filter(|_| even).map_or_else(|| file_gain(&song, mode, &all), Level::gain);
+                let level = Level::of(options.rate, &all);
+                let gain = level.filter(|_| even).map_or_else(|| file_gain(&song, mode, &all), Level::gain);
                 all.iter_mut().flatten().for_each(|s| *s *= gain);
-                file::write(&path, options.rate, bits, &all).map(|()| path).map_err(|e| e.to_string())
+                let loud = level.map(|l| l.loud + 20.0 * gain.log10());
+                let tags = Tags::of(&Made { song: &song, path: &from, mode, options: &options, kind: file::kind(&path), bits, seconds, loud });
+                file::write_told(&path, options.rate, bits, &all, &tags).map(|()| path).map_err(|e| e.to_string())
             });
             *export.result.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
             ctx.request_repaint();

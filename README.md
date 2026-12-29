@@ -169,7 +169,7 @@ display. On a slow computer, leave *Best live* off, or listen in Clean. Export i
 
 **Export** saves what you hear as FLAC or WAV, for speakers or for headphones. *Best* is right for nearly everything. *Maximum* takes about
 twice as long. 16 bits at 44.1 or 48 kHz are enough for listening. 24 bits and 96 kHz sound the same, and are meant for further work in a
-studio.
+studio. The file tells which song it is and how it was made; [what it says](docs/sound.md#what-a-file-tells) never has a folder in it.
 
 <img src="docs/export.png" width="240" alt="The Export menu, with quality and kind of file">
 

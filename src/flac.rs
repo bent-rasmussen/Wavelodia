@@ -20,12 +20,19 @@ pub fn takes(rate: u32) -> io::Result<()> {
     if (1..=HIGHEST).contains(&rate) { Ok(()) } else { Err(io::Error::other("FLAC has no room for that sample rate; choose WAV")) }
 }
 
-/// `sample` gives the whole numbers, left and right, of `bits` bits each, which are 16 or 24.
-pub fn write<T: Sync>(out: &mut (impl Write + Seek), rate: u32, bits: u32, sound: &[T], sample: impl Fn(&T) -> [i32; 2] + Sync) -> io::Result<()> {
+/// `sample` gives the whole numbers, left and right, of `bits` bits each, which are 16 or 24. `words` are what the file tells of itself, as
+/// Vorbis writes comments, or nothing.
+pub fn write<T: Sync>(out: &mut (impl Write + Seek), rate: u32, bits: u32, words: &[u8], sound: &[T], sample: impl Fn(&T) -> [i32; 2] + Sync) -> io::Result<()> {
     takes(rate)?;
     let start = out.stream_position()?;
-    let mut about = About { rate, bits, frames: sound.len() as u64, shortest: 0, longest: 0, md5: [0; 16] };
+    let mut about = About { rate, bits, frames: sound.len() as u64, shortest: 0, longest: 0, md5: [0; 16], alone: words.is_empty() };
     out.write_all(&about.bytes())?;
+    if !words.is_empty() {
+        // The last part, of the fourth kind.
+        let long = u32::try_from(words.len()).ok().filter(|n| *n < 1 << 24).ok_or_else(|| io::Error::other("FLAC has no room for so many words"))?;
+        out.write_all(&(0x8400_0000 | long).to_be_bytes())?;
+        out.write_all(words)?;
+    }
     let mut md5 = Md5::new();
     let threads = available_parallelism().map_or(1, |n| n.get());
     let sample = &sample;
@@ -62,14 +69,16 @@ struct About {
     shortest: u32,
     longest: u32,
     md5: [u8; 16],
+    /// Whether the sound comes right after it.
+    alone: bool,
 }
 
 impl About {
     fn bytes(&self) -> Vec<u8> {
         let mut b = Bits::default();
         b.out.extend(b"fLaC");
-        // The only part of its kind, and so the last, 34 bytes long.
-        b.put(0x8000_0022, 32);
+        // The highest bit says that it is the last of its kind. It is 34 bytes long.
+        b.put(if self.alone { 0x8000_0022 } else { 0x22 }, 32);
         // The shortest block does not count the last one, which is as short as it has to be. Told otherwise, some
         // players look for blocks of changing length and find none.
         b.put(BLOCK as u32, 16);
@@ -536,6 +545,17 @@ const MD5_ADDED: [u32; 64] = [
     0x6fa8_7e4f, 0xfe2c_e6e0, 0xa301_4314, 0x4e08_11a1, 0xf753_7e82, 0xbd3a_f235, 0x2ad7_d2bb, 0xeb86_d391,
 ];
 
+/// The MD5 of a whole file, piece by piece, for a recording may be large.
+pub fn md5_of(path: &std::path::Path) -> io::Result<[u8; 16]> {
+    let (mut file, mut md5, mut piece) = (std::fs::File::open(path)?, Md5::new(), vec![0; 1 << 16]);
+    loop {
+        match io::Read::read(&mut file, &mut piece)? {
+            0 => return Ok(md5.end()),
+            n => md5.add(&piece[..n]),
+        }
+    }
+}
+
 impl Md5 {
     fn new() -> Self {
         Self { state: [0x6745_2301, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476], waiting: [0; 64], count: 0 }
@@ -599,7 +619,7 @@ mod tests {
 
     fn made(rate: u32, bits: u32, x: &Sound) -> Vec<u8> {
         let mut out = Cursor::new(Vec::new());
-        write(&mut out, rate, bits, x, |f| *f).unwrap();
+        write(&mut out, rate, bits, &[], x, |f| *f).unwrap();
         out.into_inner()
     }
 
@@ -704,7 +724,7 @@ mod tests {
             there_and_back("rates", rate, 24, &x);
         }
         for rate in [0, HIGHEST + 1, 1_536_000] {
-            assert!(write(&mut Cursor::new(Vec::new()), rate, 24, &x, |f| *f).is_err());
+            assert!(write(&mut Cursor::new(Vec::new()), rate, 24, &[], &x, |f| *f).is_err());
         }
     }
 
