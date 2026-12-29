@@ -12,6 +12,7 @@ What papers and commercial programs do to repair and improve sound, and what of 
 | [Taking a mix apart](research-source-separation.md) | Good, and possible on an ordinary processor | Treat drums, bass and voice each in its own way | A trial outside the program |
 | [Generative restoration](research-generative.md) | Impressive, but it makes things up | One principle: what is added stays a layer of its own | Not now |
 | [Making sounds again](research-recreating-sounds.md) | Works when the kind of synth is known | Samples from the old disks in full quality | A trial with drums and FM sounds |
+| [Which synths the musicians used](synths-of-musicians.md) | A register, not a method | Tells what is worth making again, and which songs have a known answer | Begun |
 
 ## What I would do, in order
 

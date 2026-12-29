@@ -158,6 +158,8 @@ Many composers wrote what they had sampled into the names of the samples. On 29 
 
 **Lizardking** (Gustaf Grefberg) is an example. Between 1991 and 1998 the songs name Korg Wavestation, 01/W, Yamaha SY22, SY77 and CS-5, Minimoog, Roland Alpha Juno II, Jupiter 8, TR-909 and R-8, Ensoniq VFX-SD and EPS, Kurzweil K2000, Fairlight and sample CDs. The Wavestation comes back most.
 
+Who used what, song by song, with what the musicians said elsewhere and what each machine would take, is in [synths-of-musicians.md](synths-of-musicians.md).
+
 ### Finding the oscillators in a sample
 
 This is done beforehand, for minutes if need be, and the player is to get only the result. The questions are how many oscillators there are, how far they are apart, and what moves: vibrato, chorus. Each way of answering has a rule that nothing else follows: **overtone k turns k times as far as the first.** So a few numbers have to explain all overtones, and the strengths follow by least squares (variable projection). Stretches of the sound are kept from the search, and it is judged by those.
