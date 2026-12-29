@@ -31,6 +31,7 @@ mod movement;
 pub mod patch;
 mod paula;
 mod polish;
+mod poly;
 pub mod rebuilt;
 mod recording;
 pub mod restore;

@@ -2826,7 +2826,12 @@ fn synths_here(ui: &mut Ui, all: &[Rebuilt], song: &wavelodia::Song, tune: usize
         }
     });
     ui.separator();
-    for (_, what) in [(false, text::ADDITIVE_WHAT), (true, text::FM_WHAT)].iter().filter(|k| mine.iter().any(|s| (s.known != Recipe::Overtones) == k.0)) {
+    let what = |s: &Rebuilt| match s.known {
+        Recipe::Overtones => text::ADDITIVE_WHAT,
+        Recipe::Numbers(..) => text::FM_WHAT,
+        Recipe::Oscillators(..) => text::ANALOGUE_WHAT,
+    };
+    for what in [text::ADDITIVE_WHAT, text::FM_WHAT, text::ANALOGUE_WHAT].iter().filter(|w| mine.iter().any(|s| what(s) == **w)) {
         ui.horizontal(|ui| {
             ui.add_space(10.0);
             ui.add(egui::Label::new(RichText::new(*what).size(11.5).color(colour::quiet())).wrap());

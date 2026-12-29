@@ -65,7 +65,9 @@ A first trial had only two such oscillators a little out of tune, an envelope, a
 
 - **Three can be made again:** Aligator, KorgString and AnalogString. A synthesizer with these numbers would keep the pace of the chorus at every pitch, and never come round. The other seven are not good enough or were not tried with this model.
 - **What did not help:** four poles in the filter instead of two, with feedback (0.9847 for 0.9844 in AnalogString, and the same in KorgString); a filter of its own for the chorus; one oscillator with two copies, which was worse; a delay or a pitch that moves freely. Finer envelopes helped a little.
-- **None is built in.** Of our 1754 songs one or two have AnalogString, and none has Aligator or KorgString. The disk is from 1987, and the songs that use it most are the first MODs with 15 samples, which Wavelodia cannot open yet.
+- **All three have the same chorus.** Fitted one by one, its delay changed by 0.0052, 0.0053 and 0.0050 points for each point. In AnalogString one hears it turn: from 197 to 241 points and back in 2 x 8508. With just that for all three they are alike by 0.998, 0.999 and 0.999, no worse than with a chorus of their own. The synth had a single chorus, so this speaks for the model, and tells how it goes on after the two short sounds have ended.
+- **All three are built in** (`src/engine/poly.rs`), with every overtone that the samples have: 744 numbers for each of the short ones, and 1488 for AnalogString. In the test a note at the usual pitch is within 0.1 dB of the sample in every band but the lowest for the two strings. Aligator gets 2.6 dB more in one band of its bass: its two oscillators need 14 000 points to come round, and a short loop holds on to one place in that.
+- **Few songs have them.** Of our 1754 songs one or two have AnalogString, and none has Aligator or KorgString. The disk is from 1987, and the songs that use it most should be the first MODs, with 15 samples.
 
 ### Other songs and disks
 

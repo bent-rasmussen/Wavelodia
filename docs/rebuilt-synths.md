@@ -7,12 +7,13 @@ its own pitch and strength. It changes the sound that the composer had, so it is
 
 ## How many sounds?
 
-There is no list of synthesizers that a sound must be on. There are two ways:
+There is no list of synthesizers that a sound must be on. There are three ways:
 
 | | How | Which sounds |
 |---|---|---|
 | **Additive synth** | Built from the sample's own overtones | Any with a clear tone. In a collection of 1754 songs those were 6962 different sounds, in 1560 of the songs |
 | **FM synth** | The settings of the instrument that was recorded were found | Two basses from the first sample disk of 1987: *DigDug* and *MonoBass*, said to be from a Yamaha DX27 and DX21 |
+| **Analogue synth** | The two oscillators, their overtones and the chorus were measured | Three from the same disk: *Aligator*, *AnalogString* and *KorgString*, which came from a Korg Poly-800 |
 
 The numbers are from one private collection, heard for at most 150 seconds a song. What they rest on is told in
 [research-recreating-sounds.md](research-recreating-sounds.md#all-our-songs).
@@ -45,9 +46,13 @@ something else than overtones.
 The two basses were found by trying the settings of a Yamaha until the calculated sound was the same as the recording, point by point. So
 they have neither the noise of 8 bits nor its dull top. No recording comes with Wavelodia, only the numbers.
 
+Three sounds came from a Korg Poly-800, and are alike by 0.998. There the gain is in long notes: a chorus moves slowly for as long as the
+key is down, but in a song it goes round with the loop. Now it goes on at its own pace, at every pitch. Its loop only closes after some
+15 000 points, about two seconds, where nothing jumps. Each overtone is as strong on average as in the composer's loop. A sample is
+recognised also if it is only a part of the sound, but not if it was changed or resampled.
+
 We tried more, and take a sound only when it is alike by 0.99 or more. 43 other sounds of that disk did not get there as FM or said too
-little to tell. Three from a Korg Poly-800 did, but hardly any song that Wavelodia opens has them, so they are not built in. All attempts
-are in [research-recreating-sounds.md](research-recreating-sounds.md).
+little to tell. All attempts are in [research-recreating-sounds.md](research-recreating-sounds.md).
 
 ## What it cannot do
 

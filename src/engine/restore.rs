@@ -15,7 +15,7 @@ use super::flow;
 use super::front::Stretch;
 use super::hiss;
 use super::instead::Synth;
-use super::rebuilt;
+use super::{poly, rebuilt};
 use super::{tail, tones};
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
@@ -89,6 +89,15 @@ impl Sample {
     /// With clean loops or without.
     pub fn choose(self: &Arc<Self>, clean: bool) -> Arc<Self> {
         self.mended.as_ref().filter(|_| clean).unwrap_or(self).clone()
+    }
+
+    /// With this one to play it, whether its loops are clean or not.
+    fn with(mut self, synth: &Arc<Synth>) -> Self {
+        self.synth = Some(synth.clone());
+        if let Some(m) = self.mended.as_mut().and_then(Arc::get_mut) {
+            m.synth = Some(synth.clone());
+        }
+        self
     }
 
     /// With somebody who can play notes of its own with it, if its pitch is clear. `x` and `looped` are what it was made
@@ -247,7 +256,11 @@ pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
         return restored(x, looped, care);
     }
     let Some(found) = rebuilt::find(x) else {
-        return restored(x, looped, care).played(x, looped, care);
+        let s = restored(x, looped, care);
+        return match longer(x, looped, care) {
+            Some(synth) => s.with(&synth),
+            None => s.played(x, looped, care),
+        };
     };
     let (new, turn) = found.instead(x, looped);
     let over = |s: &Sample| {
@@ -263,6 +276,17 @@ pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
         Some(synth) => Sample { synth: Some(Arc::new(Synth::numbers(synth, care.up))), ..all },
         None => all.played(x, looped, care),
     }
+}
+
+/// Who plays a sound of the Poly-800, with a loop much longer than the one it has.
+fn longer(x: &[f32], looped: Option<&[f32]>, care: Care) -> Option<Arc<Synth>> {
+    let looped = looped.filter(|l| !l.is_empty());
+    if looped.is_some_and(|l| !x.ends_with(l)) {
+        return None;
+    }
+    let (x, looped) = poly::find(x)?.longer(x.len(), looped.map(<[f32]>::len));
+    let made = restored(&x, looped.as_deref(), care);
+    Synth::of(&x, looped.as_deref(), &made.data, care.up).map(Arc::new)
 }
 
 /// A sample that somebody can play, if anybody can.
@@ -293,13 +317,16 @@ pub fn works(x: &[f32], looped: Option<&[f32]>, care: Care) -> [bool; 4] {
 pub enum Recipe {
     /// It is this famous sound, and made from its numbers. The second is the synthesizer that it came from, and its name there.
     Numbers(&'static str, &'static str),
+    /// It is this famous sound of two oscillators and a chorus, and made from its numbers.
+    Oscillators(&'static str, &'static str),
     /// Its own overtones.
     Overtones,
 }
 
 /// Whether a synthesizer can play it, and by what.
 pub fn playable(x: &[f32], looped: Option<&[f32]>) -> Option<Recipe> {
-    rebuilt::find(x).map(|f| Recipe::Numbers(f.name(), f.from())).or_else(|| tones::clear(x, looped.filter(|l| !l.is_empty())).then_some(Recipe::Overtones))
+    let famous = || poly::find(x).filter(|_| looped.is_none_or(|l| x.ends_with(l))).map(|f| Recipe::Oscillators(f.name(), "Korg Poly-800"));
+    rebuilt::find(x).map(|f| Recipe::Numbers(f.name(), f.from())).or_else(famous).or_else(|| tones::clear(x, looped.filter(|l| !l.is_empty())).then_some(Recipe::Overtones))
 }
 
 fn restored(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {

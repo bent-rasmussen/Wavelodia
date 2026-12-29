@@ -325,6 +325,7 @@ pub fn became(s: &Rebuilt) -> String {
     let Some(p) = s.patch.filter(|_| s.known == Recipe::Overtones) else {
         return match s.known {
             Recipe::Numbers(name, from) => format!("FM synth: {name} ({from})"),
+            Recipe::Oscillators(name, from) => format!("Analogue synth: {name} ({from})"),
             Recipe::Overtones => "Additive synth".to_owned(),
         };
     };
@@ -366,6 +367,7 @@ pub const SYNTHS_WHAT: &str = "A synthesizer plays these samples, each note for 
 pub const OVERTONES_WHAT: &str = "How strong the overtones are, the lowest on the left";
 pub const ADDITIVE_WHAT: &str = "Additive: put together from pure tones, as strong as they were in the sample.";
 pub const FM_WHAT: &str = "FM: waves that bend each other, as in the Yamaha synths of the 1980s. The sample was recognised as one of them.";
+pub const ANALOGUE_WHAT: &str = "Analogue: two oscillators a little out of tune, and a chorus that goes on for as long as the note lasts. The sample was recognised as one from this synth.";
 
 /// Where else a synth of this voice is heard. `which` are all its voices.
 pub fn also_in(which: Audible, here: usize, of: usize) -> String {
