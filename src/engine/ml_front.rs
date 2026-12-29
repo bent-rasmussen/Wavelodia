@@ -585,7 +585,7 @@ impl<'a> MlFront<'a> {
                         (now.map(|s| part(&restored.data, s)), then, own)
                     }
                 };
-                (Sound::Pcm { speed: speed * UP as f64, now, then, part: 0.0, own }, (self.ear[sample].bright * speed) as f32, (self.ear[sample].tone * speed) as f32)
+                (Sound::Pcm { speed: speed * UP as f64, now, then, part: 0.0, own, side: None }, (self.ear[sample].bright * speed) as f32, (self.ear[sample].tone * speed) as f32)
             }
         };
         Note { heard, tone, gain, start, sound, seat: None, who: v.instrument, struck: false }

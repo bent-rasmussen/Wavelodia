@@ -51,7 +51,7 @@ struct Tone {
 struct Ladder {
     /// How far it opens, and how little it rings.
     now: [f64; 2],
-    state: [[f64; 2]; 3],
+    state: [[f64; 2]; 4],
 }
 
 impl Ladder {
@@ -72,6 +72,20 @@ impl Ladder {
     }
 }
 
+/// Where a filter has the other side, behind the copies.
+const BESIDE: usize = 3;
+
+/// The same for a sound in up to three copies, and for what its right side lacks, if it has another.
+fn run_all(c: &mut Variation, s: &mut [f32; 3], lacks: &mut f32) {
+    if c.copies() == 2 {
+        let mut both = [s[0], *lacks];
+        c.run(&mut both);
+        [s[0], *lacks] = both;
+    } else {
+        c.run(s);
+    }
+}
+
 struct Voice {
     tone: Tone,
     /// How far from `from` to `to` the last tick ended.
@@ -79,8 +93,11 @@ struct Voice {
     /// Where in their turns the copies are to begin, if somebody else plays the same already.
     along: Option<[f64; 3]>,
     strand: Option<Strand>,
-    /// What the right side lacks, if a synthesizer with two outputs plays, and that of the note which is about to begin.
+    /// Half of what the right side lacks, if a sample in stereo or a synthesizer with two outputs plays, and that of the
+    /// synthesizer's note which is about to begin.
     half: Option<Strand>,
+    /// It is a sample. With no width at all, one hears both of its sides, and only the left output of a synthesizer.
+    stereo: bool,
     other: Option<Half>,
     speed: f64,
     synth: Option<Box<Fm>>,
@@ -291,6 +308,7 @@ impl Modern {
                 along: None,
                 strand: None,
                 half: None,
+                stereo: false,
                 other: None,
                 speed: 0.0,
                 synth: None,
@@ -682,7 +700,7 @@ impl Desk {
         let filter = own.or(had.map(|l| l.now));
         let comes = had.is_none() && !note.start && v.last.is_some();
         let through = [if comes { 0.0f32 } else { 1.0 }, if own.is_some() { 1.0 } else { 0.0 }];
-        v.ladder = filter.map(|now| had.unwrap_or(Ladder { now, state: [[0.0; 2]; 3] }));
+        v.ladder = filter.map(|now| had.unwrap_or(Ladder { now, state: [[0.0; 2]; 4] }));
         let (mut span, mut noise_on, mut speed) = ([1.0; 2], 0.0, v.speed);
         let (mut from_hz, mut hz) = (v.tone.hz, v.tone.hz);
         let was_silent = v.gain == 0.0;
@@ -715,19 +733,29 @@ impl Desk {
                     }
                 }
             }
-            Sound::Pcm { speed: new, now, then, part, .. } => {
+            Sound::Pcm { speed: new, now, then, part, side, .. } => {
+                let beside = |s: &Stretch| side.as_ref().map(|data| Stretch { data: data.clone(), ..*s });
                 (v.tone.from, v.tone.to) = (self.silence.clone(), self.silence.clone());
                 speed = *new;
                 fresh = now.is_some();
                 if let Some(now) = now {
                     let begin = |now: &Stretch, then: Option<Stretch>| Strand::new(now.clone(), then, &self.curve, speed / self.rate, *part);
                     old_strand = v.strand.replace(begin(now, then.clone()));
-                    old_half = std::mem::replace(&mut v.half, v.other.take().map(|(now, then)| begin(&now, then)));
+                    let other = v.other.take();
+                    if other.is_some() || side.is_some() {
+                        v.stereo = other.is_none();
+                    }
+                    let other = other.or_else(|| Some((beside(now)?, then.as_ref().and_then(beside))));
+                    old_half = std::mem::replace(&mut v.half, other.map(|(now, then)| begin(&now, then)));
                 } else if let Some(s) = &mut v.strand {
                     let place = |s: &Option<Stretch>| s.as_ref().map(|s| (Arc::as_ptr(&s.data).cast::<f32>(), s.start));
                     if place(&s.then) != place(then) {
-                        // The song goes on with something that the synthesizer does not play.
-                        old_half = v.half.take();
+                        match &mut v.half {
+                            // The key was let go, and both sides go on to another loop.
+                            Some(half) if v.stereo && side.is_some() => half.then = then.as_ref().and_then(beside),
+                            // The song goes on with something that the synthesizer does not play.
+                            _ => old_half = v.half.take(),
+                        }
                     }
                     s.then = then.clone();
                 }
@@ -772,7 +800,7 @@ impl Desk {
         if note.start {
             old_variation = v.variation.take();
             v.variation = v.hit.take().map(|stroke| {
-                let copies = if matches!(note.sound, Sound::Cycle { .. }) { 3 } else { 1 };
+                let copies = if matches!(note.sound, Sound::Cycle { .. }) { 3 } else if v.half.is_some() { 2 } else { 1 };
                 let made = |t: f64| synth.get((t * self.rate) as usize).copied().unwrap_or(0.0);
                 let sound = beginning(&note.sound, |table, phase| read(table, phase));
                 Variation::new(&stroke, copies, self.rate, |t| sound(t) + made(t))
@@ -807,6 +835,7 @@ impl Desk {
         // The usual width is that of the instrument, and with none at all both sides hear its left output.
         let apart = 2.0 * (self.width / 0.6).clamp(0.0, 1.0);
         let outputs = v.half.is_some();
+        let [over, apart] = if v.stereo { [1.0 - apart * 0.5, 1.0 + apart * 0.5] } else { [0.0, apart] };
 
         // Composers have heard their songs with the glides of their tracker, and it hides the clicks of samples that do
         // not begin in silence.
@@ -832,7 +861,8 @@ impl Desk {
             let gain = glide.at(i);
             let mut s = [0.0f32; 3];
             let mut under = [0.0f32; 3];
-            let mut lacks = 0.0f32;
+            // Half of what the right side lacks, and that of what fades. Whatever is done to the left one is done to it too.
+            let (mut lacks, mut lacked) = (0.0f32, 0.0f32);
             if toned {
                 let m = span[0] + (span[1] - span[0]) * ((i + 1) as f32 / n as f32);
                 for k in 0..count {
@@ -864,7 +894,7 @@ impl Desk {
                     }
                 } else {
                     if let Some(half) = &mut v.half {
-                        lacks += half.next(&self.curve, speed / self.rate) * gain * if sharing { t } else { 1.0 };
+                        lacks += half.next(&self.curve, speed / self.rate) * if sharing { t } else { 1.0 };
                     }
                     let x = strand.next(&self.curve, speed / self.rate);
                     // The same note from somewhere else comes in as the old one goes.
@@ -878,13 +908,14 @@ impl Desk {
                 under[0] += strand.next(&self.curve, old_speed / self.rate);
             }
             if let Some(half) = old_half.as_mut().filter(|_| fading) {
-                lacks += half.next(&self.curve, old_speed / self.rate) * if note.start { v.gain } else { gain } * (1.0 - t);
+                lacked += half.next(&self.curve, old_speed / self.rate);
             }
             // What is still the same note has only one filter to go through, which rings only once.
             if !note.start {
                 for (s, u) in s.iter_mut().zip(&mut under) {
                     *s += std::mem::take(u) * (1.0 - t);
                 }
+                lacks += std::mem::take(&mut lacked) * (1.0 - t);
             }
             if let (Some(ladder), Some(to)) = (&mut v.ladder, filter) {
                 let t = ((i + 1) as f64 / f64::from(if self.enhanced { whole } else { quick })).min(1.0);
@@ -898,33 +929,44 @@ impl Desk {
                     let out = ladder.run(*s, copy, now);
                     *s = if much < 1.0 { *s + (out - *s) * much } else { out };
                 }
+                if outputs {
+                    if comes && i == 0 {
+                        ladder.state[BESIDE][1] = f64::from(lacks);
+                    }
+                    lacks += (ladder.run(lacks, BESIDE, now) - lacks) * much;
+                }
             }
             if let Some(c) = &mut v.variation {
-                c.run(&mut s);
+                run_all(c, &mut s, &mut lacks);
             }
             if let Some(c) = old_variation.as_mut().filter(|_| fading) {
-                c.run(&mut under);
+                run_all(c, &mut under, &mut lacked);
             }
             if let Some(m) = &mut v.movement {
-                s[0] = m.run(s[0]);
+                (s[0], lacks) = m.run_both(s[0], outputs.then_some(lacks));
             }
             if let Some(ladder) = old_ladder.as_mut().filter(|_| fading) {
                 for (copy, s) in under.iter_mut().enumerate().take(if toned { count } else { 1 }) {
                     *s = ladder.run(*s, copy, ladder.now);
+                }
+                if old_half.is_some() {
+                    lacked = ladder.run(lacked, BESIDE, ladder.now);
                 }
             }
             // The old sound keeps its old volume while it goes.
             let old_gain = v.gain * (1.0 - t);
             let on = if hissing { v.noise_on + (noise_on - v.noise_on) * t } else { 0.0 };
             let h = if hissing { hiss[i] } else { [0.0; 2] };
-            plain[i] = (s[0] + h[0] * on) * gain + under[0] * old_gain;
+            let lacks = lacks * gain + lacked * old_gain;
+            // Alone it is heard in the middle.
+            plain[i] = (s[0] + h[0] * on) * gain + under[0] * old_gain - if v.stereo { lacks } else { 0.0 };
             if let Some(Buses { sum, send, wood, .. }) = to.as_deref_mut().filter(|_| self.placed) {
                 v.spot.turn(ramp(v.pan, pan, i, quick * turn));
                 let hit = if self.enhanced { 1.0 + self.punch * v.attack.run(plain[i], &self.pace) } else { 1.0 };
                 let beside = if self.enhanced && recorded && !outputs { 0.4 * spread * v.beside.run(plain[i]) } else { 0.0 };
                 let dry = [0, 1].map(|side| {
                     let x = (s[0] + wide * s[1 + side] + h[if self.enhanced { side } else { 0 }] * on) * gain + (under[0] + wide * under[1 + side]) * old_gain;
-                    let x = if side == 0 { x + beside } else { x - beside - apart * lacks } * hit;
+                    let x = if side == 0 { x + beside - over * lacks } else { x - beside - apart * lacks } * hit;
                     if self.enhanced { self.stage.run(x, &mut v.track[side]) } else { x }
                 });
                 let y = v.spot.run(dry);
@@ -1030,7 +1072,7 @@ mod tests {
             let rate = 384_000.0;
             let off = super::super::dsp::tests::rounding(rate, |x| {
                 let now = Ladder::numbers([hz, 4.0], rate);
-                let mut l = Ladder { now, state: [[0.0; 2]; 3] };
+                let mut l = Ladder { now, state: [[0.0; 2]; 4] };
                 x.iter().map(|&x| l.run(x, 0, now)).collect()
             });
             assert!(off < -135.0, "{hz} Hz: {off}");

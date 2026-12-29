@@ -222,8 +222,7 @@ and what is left are in [docs/accuracy.md](docs/accuracy.md).
 ## What it does not do yet
 
 - The many other Amiga formats ([some that might come](docs/formats.md)).
-- Samples in stereo are heard in mono: Impulse Tracker songs play their left side, as the original did, and Scream Tracker 3
-  and FastTracker 2 songs play both sides at once.
+- Samples in stereo in Scream Tracker 3 songs are heard in mono, with both sides at once.
 - The settings for Clean and Enhanced are tuned by measurement.
 - On Linux with Wayland, files cannot be dropped on the window. macOS has not been tried.
 

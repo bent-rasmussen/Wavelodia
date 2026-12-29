@@ -29,6 +29,7 @@ Most mistakes in Clean and Enhanced were found because somebody listened, or bec
 | `x-out (loader)` (TFMX) | Hardly any vibrato, in all modes | The song has the new layout and the old player | `an_old_song_may_have_its_tables_elsewhere` |
 | Skaven, `he has no face` (S3M); Quazar, `stars on earth` (XM) | Clicks at the end of notes with Rebuilt synths | Silence and the stop at the end of a sample were taken for parts of the sound | `a_synthesizer_lets_go_where_the_sound_ends`, `the_step_at_the_end_does_not_ring_on` |
 | Virgill, `fried funk` (MOD) | Two minutes into the song a change of sound stopped it for up to half a minute with Rebuilt synths on. *Heard by a listener* | Every note since the beginning was made, though nobody would hear it, and there was room for only six | `who_skips_makes_only_the_note_that_still_sounds`, `seeking_finds_rebuilt_notes_in_the_middle`, `a_leap_ends_where_single_steps_do` |
+| Skaven, `beyond the network`, and eight more (IT) | Half of the music was missing: only the left side of samples in stereo was heard | Impulse Tracker did so, and we followed it in all modes. Those songs were made in another program | `samples_in_stereo_have_both_sides`, `neither_side_of_a_sample_is_treated_differently` |
 
 Not solved: in our own `torture2.s3m`, which is made of chance, a voice goes on sounding on the Ultrasound after it was stopped, and is silent in Clean. No real song is known to do that.
 

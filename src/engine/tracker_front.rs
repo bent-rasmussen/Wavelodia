@@ -13,8 +13,9 @@ use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_4;
 use std::sync::Arc;
 
-/// Samples that are ready to play, by the way through them and what they get above their top.
-pub type Ready = Kept<(Path, Option<Top>)>;
+/// Samples that are ready to play, by the way through them, what they get above their top, and whether those in stereo have
+/// both sides.
+pub type Ready = Kept<(Path, Option<Top>, bool)>;
 
 /// Samples made at more than this many points per second need not become as much finer as the others.
 const FAST: f64 = 30_000.0;
@@ -38,6 +39,7 @@ pub struct TrackerFront {
     ear: HashMap<usize, Heard>,
     hands: Vec<Option<Hand>>,
     top: Option<Top>,
+    both: bool,
     /// Whether the tracker makes the sound itself.
     original: bool,
     clean: bool,
@@ -64,11 +66,21 @@ fn care(bank: &dyn Bank, sample: usize, top: Top) -> Care {
     Care { bits: if bank.fine(sample) { 16 } else { 8 }, up, top, rate }
 }
 
-fn make(bank: &dyn Bank, path: Path, top: Option<Top>) -> Sample {
-    let points = bank.points(path);
-    let around = round(&points, path);
+fn make(bank: &dyn Bank, (path, top, both): (Path, Option<Top>, bool)) -> Sample {
+    let Some(sides) = bank.sides(path) else { return one_side(bank, &bank.points(path), path, top) };
+    // Whether both are heard or not, the same is done to them.
+    let top = top.map(Top::for_both_sides);
+    if !both {
+        return one_side(bank, &bank.points(path), path, top);
+    }
+    let [left, right] = sides.map(|points| one_side(bank, &points, path, top));
+    left.beside(&right)
+}
+
+fn one_side(bank: &dyn Bank, points: &[f32], path: Path, top: Option<Top>) -> Sample {
+    let around = round(points, path);
     // The point where a loop turns around is only played if it does.
-    let first = if path.around == Loop::PingPong { &points[..] } else { &points[..path.end.min(points.len())] };
+    let first = if path.around == Loop::PingPong { points } else { &points[..path.end.min(points.len())] };
     if let Some(top) = top {
         return restore::restore_with(first, around.as_deref(), care(bank, path.sample, top));
     }
@@ -77,7 +89,7 @@ fn make(bank: &dyn Bank, path: Path, top: Option<Top>) -> Sample {
     let len = around.as_ref().map(Vec::len);
     data.extend(around.into_iter().flatten());
     let data: Arc<[f32]> = data.into();
-    Sample { looped: len.map(|len| Stretch { data: data.clone(), start, len }), first: start, data, mended: None, synth: None }
+    Sample { looped: len.map(|len| Stretch { data: data.clone(), start, len }), first: start, data, mended: None, synth: None, side: None }
 }
 
 /// How many points a waveform has once around.
@@ -114,9 +126,9 @@ impl TrackerFront {
         });
         let wanted = top.map(|_| {
             let (paths, bank) = (bank.paths().into_iter().filter(|p| !is_cycle(*p)), bank.clone());
-            ready.prepare(paths.map(|p| (p, top)).collect(), move |(p, top)| make(&*bank, p, top))
+            ready.prepare(paths.map(|p| (p, top, grade.both)).collect(), move |key| make(&*bank, key))
         });
-        Self { tracker, bank, ready, cycles: Cycles::new(grade.top_hz, grade.tables_per_octave), ear: HashMap::new(), hands: Vec::new(), top, original: mode == Mode::Original, clean: false, _wanted: wanted }
+        Self { tracker, bank, ready, cycles: Cycles::new(grade.top_hz, grade.tables_per_octave), ear: HashMap::new(), hands: Vec::new(), top, both: grade.both, original: mode == Mode::Original, clean: false, _wanted: wanted }
     }
 
     fn sound(&mut self, i: usize, v: &Voice) -> (Sound, [f64; 2]) {
@@ -134,7 +146,7 @@ impl TrackerFront {
             return (Sound::Cycle { hz, from, to, span: [1.0; 2] }, [hz; 2]);
         }
         self.hands[i] = Some(Hand { path: v.path, table: None });
-        let sample = self.ready.get((v.path, self.top), || make(&*self.bank, v.path, self.top)).choose(self.clean);
+        let sample = self.ready.get((v.path, self.top, self.both), || make(&*self.bank, (v.path, self.top, self.both))).choose(self.clean);
         let up = self.top.map_or(1, |top| care(&*self.bank, v.path.sample, top).up);
         let (then, mut part) = (sample.looped.clone(), 0.0);
         // From its first point and forwards.
@@ -149,7 +161,7 @@ impl TrackerFront {
         });
         let bank = &self.bank;
         let ear = *self.ear.entry(v.path.sample).or_insert_with(|| restore::listen(&bank.points(v.path)));
-        (Sound::Pcm { speed: v.hz * up as f64, now, then, part, own }, [ear.bright * v.hz, ear.tone * v.hz])
+        (Sound::Pcm { speed: v.hz * up as f64, now, then, part, own, side: sample.side.clone() }, [ear.bright * v.hz, ear.tone * v.hz])
     }
 }
 
@@ -230,7 +242,8 @@ impl Front for TrackerFront {
 
 #[cfg(test)]
 mod tests {
-    use crate::engine::{Block, Options, Player};
+    use super::Mode;
+    use crate::engine::{Block, Options, Player, Stage};
     use crate::song::Song;
 
     /// A module with one sound that begins at its loudest, held in the first voice.
@@ -243,6 +256,77 @@ mod tests {
         b[1084..1087].copy_from_slice(&[1, 0xac, 0x10]);
         b.extend((0..200).map(|i| (100.0 * (std::f64::consts::TAU * f64::from(i) / 200.0).cos()) as i8 as u8));
         b
+    }
+
+    fn play(song: &Song, mode: Mode, o: &Options) -> Vec<[f32; 2]> {
+        let (mut p, mut block, mut out) = (Player::new(song, mode, o), Block::default(), Vec::new());
+        while p.time() < 15.5 && p.next_block(&mut block) {
+            out.extend_from_slice(&block.frames);
+        }
+        out
+    }
+
+    /// How strong a tone is on each side for so many seconds from `from`, in dB.
+    fn strong(x: &[[f32; 2]], hz: f64, from: f64, long: f64) -> [f64; 2] {
+        let x = &x[(from * 48_000.0) as usize..][..(long * 48_000.0) as usize];
+        [0, 1].map(|side| {
+            let (mut a, mut b) = (0.0, 0.0);
+            for (i, f) in x.iter().enumerate() {
+                let (sin, cos) = (std::f64::consts::TAU * hz * i as f64 / 48_000.0).sin_cos();
+                let window = (std::f64::consts::PI * i as f64 / x.len() as f64).sin().powi(2);
+                (a, b) = (a + f64::from(f[side]) * sin * window, b + f64::from(f[side]) * cos * window);
+            }
+            10.0 * ((a * a + b * b) / (x.len() as f64).powi(2) + 1e-14).log10()
+        })
+    }
+
+    fn none() -> Options {
+        Options { movement: false, variation: false, placed: false, ringing: false, clean_loops: false, room: 0.0, depth: 0.0, bass: 0.0, body: 0.0, punch: 0.0, stage: Stage::Off, ..Options::default() }
+    }
+
+    /// The right side of samples in stereo was read from songs for Impulse Tracker and never played, in any mode, and those of
+    /// FastTracker 2 were heard in mono.
+    #[test]
+    fn samples_in_stereo_have_both_sides() {
+        let it = Song::load(include_bytes!("../../testdata/stereo.it")).unwrap();
+        // 10 turns in 1000 points on the left and 16 on the right, held, let go, and through a filter; and drums.
+        // Enhanced has its bass in the middle, whoever plays it, so there a high overtone of each is asked.
+        let hz = |mode: Mode, turns: f64| turns * 22.05 * if mode == Mode::Enhanced { 13.0 } else { 1.0 };
+        for (mode, o) in [(Mode::Clean, none()), (Mode::Enhanced, none()), (Mode::Enhanced, Options { movement: true, variation: true, less_hiss: true, flowing_loops: true, full_tails: true, rebuilt: true, ..none() })] {
+            let x = play(&it, mode, &o);
+            for (from, long, left, right) in [(0.5, 2.0, 10.0, 16.0), (3.1, 1.2, 10.0, 16.0), (5.0, 1.5, 10.0, 16.0), (7.7, 0.25, 22.0, 9.0), (8.6, 0.25, 22.0, 9.0)] {
+                let [l, r] = [strong(&x, hz(mode, left), from, long), strong(&x, hz(mode, right), from, long)];
+                assert!(l[0] > l[1] + 15.0 && r[1] > r[0] + 15.0 && (l[0] - r[1]).abs() < 10.0, "{mode:?} {from}: {l:.1?} {r:.1?}");
+            }
+        }
+        // Without them only the left one is heard, in the middle, and so does the old tracker. A width of nothing is both at once.
+        for (mode, both, width, there) in [(Mode::Original, true, 0.6, -60.0), (Mode::Enhanced, false, 0.6, -60.0), (Mode::Enhanced, true, 0.0, 0.0), (Mode::Clean, true, 0.0, 0.0)] {
+            let x = play(&it, mode, &Options { both_sides: both, width, ..none() });
+            let [l, r] = [strong(&x, hz(mode, 10.0), 0.5, 2.0), strong(&x, hz(mode, 16.0), 0.5, 2.0)];
+            // Enhanced spreads what has only one side a little by itself.
+            assert!((l[0] - l[1]).abs() < 6.0 && (r[0] - r[1]).abs() < 6.0, "{mode:?}: {l:.1?} {r:.1?}");
+            assert!(if there == 0.0 { (l[0] - r[0]).abs() < 6.0 } else { r[0] < l[0] - 30.0 }, "{mode:?}: {l:.1?} {r:.1?}");
+        }
+    }
+
+    /// Whatever happens to one side happens to the other: a song with its sides changed about sounds the same the other way round,
+    /// through loops, filters, and one note after the other.
+    #[test]
+    fn neither_side_of_a_sample_is_treated_differently() {
+        let bytes = include_bytes!("../../testdata/stereo.it");
+        let song = Song::load(bytes).unwrap();
+        let mut turned = crate::formats::it::Song::load(bytes).unwrap();
+        for s in turned.samples.iter_mut().filter(|s| s.length > 0 && s.right.points(s.length as usize, 10).iter().any(|v| *v != 0.0)) {
+            std::mem::swap(&mut s.data, &mut s.right);
+        }
+        let turned = Song::It(std::sync::Arc::new(turned));
+        for mode in [Mode::Clean, Mode::Enhanced] {
+            // Then comes a sample with one side, which Enhanced spreads by itself.
+            let [a, b] = [&song, &turned].map(|s| play(s, mode, &none())[..11 * 48_000].to_vec());
+            let apart = a.iter().zip(&b).map(|(a, b)| (a[0] - b[1]).abs().max((a[1] - b[0]).abs())).fold(0.0, f32::max);
+            let most = a.iter().flatten().fold(0.0f32, |m, v| m.max(v.abs()));
+            assert!(a.len() == b.len() && most > 0.05 && apart < most * 1e-3, "{mode:?}: {apart} of {most}");
+        }
     }
 
     /// Clean once began every sound at once, and those that do not begin in silence clicked where FastTracker 2 had none.

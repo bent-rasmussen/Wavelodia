@@ -83,12 +83,36 @@ pub struct Sample {
     pub mended: Option<Arc<Sample>>,
     /// Who can play notes of its own with it, instead of the sample at another speed.
     pub synth: Option<Arc<Synth>>,
+    /// Half of what the right side lacks of this one, for each point of `data`, if it is the left side of a sample in stereo.
+    pub side: Option<Arc<[f32]>>,
 }
 
 impl Sample {
     /// With clean loops or without.
     pub fn choose(self: &Arc<Self>, clean: bool) -> Arc<Self> {
         self.mended.as_ref().filter(|_| clean).unwrap_or(self).clone()
+    }
+
+    /// The left side of a sample in stereo, with what the right one lacks. Both were restored in the same way.
+    pub fn beside(self, right: &Self) -> Self {
+        // One of them may click where the other does not.
+        let mended = (self.mended.is_some() || right.mended.is_some()).then(|| {
+            let of = |s: &Self| s.mended.as_deref().unwrap_or(s).plain();
+            Arc::new(of(&self).with_side(&of(right)))
+        });
+        Self { mended, ..self.with_side(right) }
+    }
+
+    fn plain(&self) -> Self {
+        Self { data: self.data.clone(), first: self.first, looped: self.looped.clone(), mended: None, synth: None, side: None }
+    }
+
+    fn with_side(self, right: &Self) -> Self {
+        // They are laid out in the same way, or one of them would be heard at the wrong time.
+        let alike = |l: &Option<Stretch>| l.as_ref().map(|l| (l.start, l.len));
+        let same = self.data.len() == right.data.len() && self.first == right.first && alike(&self.looped) == alike(&right.looped);
+        let side = same.then(|| self.data.iter().zip(&*right.data).map(|(l, r)| (l - r) * 0.5).collect());
+        Self { side, ..self }
     }
 
     /// With this one to play it, whether its loops are clean or not.
@@ -207,6 +231,17 @@ impl Top {
         }
     }
 
+    /// For a sample in stereo: nothing that would make one side longer than the other, and no synthesizer, for those have
+    /// only learnt to play samples with one side.
+    pub fn for_both_sides(self) -> Self {
+        let more = |m: More| More { flow: false, tail: false, rebuilt: false, ..m };
+        match self {
+            Self::Heard(m) => Self::Heard(more(m)),
+            Self::Drawn(m) => Self::Drawn(more(m)),
+            Self::Steps | Self::Lines | Self::Held => self,
+        }
+    }
+
     /// How much weaker the image is at each of so many places than what it is an image of.
     ///
     /// The old players lost a little below the top of the sample as well, and here that is still there. The first image goes
@@ -267,7 +302,7 @@ pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
         let mut data = s.data.to_vec();
         found.over(&mut data, care.up, x.len(), looped.is_some());
         let data: Arc<[f32]> = data.into();
-        Sample { looped: s.looped.as_ref().map(|l| Stretch { data: data.clone(), ..*l }), first: s.first, data, mended: None, synth: None }
+        Sample { looped: s.looped.as_ref().map(|l| Stretch { data: data.clone(), ..*l }), first: s.first, data, mended: None, synth: None, side: None }
     };
     let s = restored(&new, turn.as_deref(), care);
     let all = Sample { mended: s.mended.as_ref().map(|m| Arc::new(over(m))), ..over(&s) };
@@ -297,7 +332,7 @@ pub fn rebuilt_for_a_test(x: &[f32], looped: Option<&[f32]>, care: Care) -> Samp
 fn held(x: &[f32], looped: Option<&[f32]>, up: usize) -> Sample {
     let data: Arc<[f32]> = x.iter().chain(looped.unwrap_or_default()).flat_map(|v| std::iter::repeat_n(*v, up)).collect();
     let first = x.len() * up;
-    Sample { looped: looped.map(|l| Stretch { data: data.clone(), start: first, len: l.len() * up }), first, data, mended: None, synth: None }
+    Sample { looped: looped.map(|l| Stretch { data: data.clone(), start: first, len: l.len() * up }), first, data, mended: None, synth: None, side: None }
 }
 
 /// Which of these have something to do on a sample and what it goes on with: clean loops, less hiss, full tails and flowing loops.
@@ -342,7 +377,7 @@ fn as_it_is(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
         let longer = Some(x).filter(|_| care.top.more().tail).and_then(|x| tail::after(x, care.rate)).map(|(n, tail)| [&x[..n], &tail].concat());
         let all = longer.as_deref().unwrap_or(x);
         // The tone is that of the sample itself, or a tail would change what comes before it.
-        return Sample { data: enhance(all, None, pitch(x), care).into(), first: all.len() * up, looped: None, mended: None, synth: None };
+        return Sample { data: enhance(all, None, pitch(x), care).into(), first: all.len() * up, looped: None, mended: None, synth: None, side: None };
     };
     let calm = Some(l).filter(|_| care.top.more().calm).and_then(|l| hiss::listen(l, up)).filter(|h| h.bothers()).map(|h| h.less(x, l));
     let (x, l) = calm.as_ref().map_or((x, l), |(x, l)| (x, l));
@@ -365,7 +400,7 @@ fn as_it_is(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
     }
     y.truncate(start + len);
     let data: Arc<[f32]> = y.into();
-    Sample { looped: Some(Stretch { data: data.clone(), start, len }), first: x.len() * up, data, mended: None, synth: None }
+    Sample { looped: Some(Stretch { data: data.clone(), start, len }), first: x.len() * up, data, mended: None, synth: None, side: None }
 }
 
 /// Restored samples of a song. It takes a while to make them, so they stay with the song and not with

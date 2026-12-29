@@ -22,6 +22,8 @@ pub struct Movement {
     rate: f64,
     voice: usize,
     line: Vec<f32>,
+    /// The same for what the right side lacks, once there is something.
+    beside: Vec<f32>,
     at: usize,
     late: [usize; LATE.len()],
     /// Strength of each echo at the beginning of the tick, and what it changes by in each sample.
@@ -46,7 +48,7 @@ fn strength(voice: usize, echo: usize, time: f64) -> f64 {
 impl Movement {
     pub fn new(rate: f64, voice: usize) -> Self {
         let late = LATE.map(|s| (s * rate).round() as usize);
-        Self { rate, voice, line: vec![0.0; (late[LATE.len() - 1] + 1).next_power_of_two()], at: 0, late, echoes: [[0.0; 2]; LATE.len()], amount: [0.0; 3], still: 0.0, power: [1e-9; 2], pace: 1.0 / (EVEN * rate) }
+        Self { rate, voice, line: vec![0.0; (late[LATE.len() - 1] + 1).next_power_of_two()], beside: Vec::new(), at: 0, late, echoes: [[0.0; 2]; LATE.len()], amount: [0.0; 3], still: 0.0, power: [1e-9; 2], pace: 1.0 / (EVEN * rate) }
     }
 
     /// Before a tick of `n` samples. If the note does not stand still, it gets back to what it was in `quick` samples.
@@ -68,15 +70,33 @@ impl Movement {
         }
     }
 
+    #[cfg(test)]
     pub fn run(&mut self, x: f32) -> f32 {
+        self.run_both(x, None).0
+    }
+
+    /// The next sample, and the same done to what the right side lacks, if it has another. The left one tells how loud.
+    pub fn run_both(&mut self, x: f32, lacks: Option<f32>) -> (f32, f32) {
         let around = self.line.len() - 1;
         self.line[self.at] = x;
+        if lacks.is_some() && self.beside.is_empty() {
+            self.beside.resize(self.line.len(), 0.0);
+        }
+        if let Some(v) = self.beside.get_mut(self.at) {
+            *v = lacks.unwrap_or(0.0);
+        }
+        let plain = lacks.unwrap_or(0.0);
+        let mut d = f64::from(plain);
         // What goes up or down by next to nothing in each sample has to be counted in 64 bits.
         let same = x;
         let x = f64::from(x);
         let mut y = x;
         for (echo, late) in self.echoes.iter_mut().zip(self.late) {
-            y += echo[0] * f64::from(self.line[(self.at + self.line.len() - late) & around]);
+            let from = (self.at + self.line.len() - late) & around;
+            y += echo[0] * f64::from(self.line[from]);
+            if lacks.is_some() {
+                d += echo[0] * f64::from(self.beside[from]);
+            }
             echo[0] += echo[1];
         }
         self.at = (self.at + 1) & around;
@@ -86,9 +106,11 @@ impl Movement {
         let [now, more, to] = &mut self.amount;
         *now = if (*to - *now).abs() <= more.abs() { *to } else { *now + *more };
         if *now == 0.0 {
-            return same;
+            return (same, plain);
         }
-        (x + (y * (self.power[0] / self.power[1]).sqrt().clamp(0.5, 2.0) - x) * *now) as f32
+        let even = (self.power[0] / self.power[1]).sqrt().clamp(0.5, 2.0);
+        let moved = |x: f64, y: f64| (x + (y * even - x) * *now) as f32;
+        (moved(x, y), if lacks.is_some() { moved(f64::from(plain), d) } else { 0.0 })
     }
 }
 

@@ -11,6 +11,11 @@ impl Bank for Song {
         self.sample(path.sample).data.points(path.end, path.end)
     }
 
+    fn sides(&self, path: Path) -> Option<[Vec<f32>; 2]> {
+        let sides = self.sample(path.sample).sides.as_ref()?;
+        Some([0, 1].map(|i| sides[i].points(path.end, path.end))).filter(|[l, r]| l != r)
+    }
+
     fn rate(&self, sample: usize) -> f64 {
         let s = self.sample(sample);
         8363.0 * (f64::from(s.relative) / 12.0 + f64::from(s.fine) / 1536.0).exp2()

@@ -22,6 +22,12 @@ impl Bank for Song {
         s.data.points(s.length as usize, path.end)
     }
 
+    fn sides(&self, path: Path) -> Option<[Vec<f32>; 2]> {
+        // A right side with nothing in it is one that the file has lost.
+        let s = &self.samples[path.sample];
+        (s.flags & flag::STEREO != 0).then(|| [&s.data, &s.right].map(|d| d.points(s.length as usize, path.end))).filter(|[l, r]| l != r && r.iter().any(|v| *v != 0.0))
+    }
+
     fn rate(&self, sample: usize) -> f64 {
         self.samples[sample].c5.into()
     }

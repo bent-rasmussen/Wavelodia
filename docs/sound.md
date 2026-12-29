@@ -38,7 +38,7 @@ colours the deepest bass.
 These need no knob, only a choice. The button **Enhancements** opens a list where each is turned on and off by itself while the
 song plays, and the button tells how many are on. The switch at the top is for all of them at once: turn all off and then
 one on, and you hear what that one does. The choice is remembered, and files are made with the same. All but Full tails, Flowing loops, Less hiss and Rebuilt synths are on from the beginning, and none
-does anything in Original and Clean. The three small steps beside each name tell how much it usually changes the sound, as
+does anything in Original and Clean, but for Both sides, which Clean always has. The three small steps beside each name tell how much it usually changes the sound, as
 [measured](techniques.md#how-much-each-enhancement-changes); what changes little in most songs may still be easy to hear in a few.
 
 | Enhancement | What it does | Command line |
@@ -55,6 +55,7 @@ does anything in Original and Clean. The three small steps beside each name tell
 | Flowing loops | Strings and choirs were often sampled for less than a second, and go round for as long as the note lasts. Where the end does not lead to the beginning, all tones jump at once, and you hear it stutter, even without a click. With this, the sound goes on from the middle of the loop to another place in it that swings the same way, and never over the join. It is made of the same sample and is as loud as before. Only for loops of 0.2 to 2 seconds where the join stands out and the rest is steady; more than half of 274 MODs have one or more. The beat of such a loop goes away with the stutter, and somebody may miss it, so it is off until you turn it on | `--flowing-loops` |
 | Less hiss | Many strings and choirs were sampled with hiss in them, and a loop repeats the same second of it for as long as the note lasts. With this, the hiss between the tones is turned down by up to 12 dB. Only in loops with clear tones, and never by so much that the treble goes with it. A flute's breath is hiss too and gets a little softer, so it is off until you turn it on | `--less-hiss` |
 | Rebuilt synths | A synthesizer plays the samples that have a clear tone, each note for its own pitch and strength: low notes keep more of their speed and bite, soft ones are darker, long ones go on without a jolt, and no two in a row are quite the same. The note that an instrument plays most in the song sounds as its sample does. Pitch and loudness stay as the composer wrote them, and drums, noise and speech stay samples. It changes the sound that the composer had, so it is off until you turn it on. [How it works](rebuilt-synths.md) | `--rebuilt-synths` |
+| Both sides | A few songs for Impulse Tracker and FastTracker 2 have samples in stereo, which the old trackers did not know. Impulse Tracker played their left side alone. With this, each side comes from its own loudspeaker, as in the programs that made those songs. Bass still comes from the middle. Rebuilt synths, Full tails and Flowing loops leave such samples alone. Clean always plays them so | `--both-sides` |
 | New treble | For recordings only; see below | `--treble` |
 
 ## The quality of files

@@ -96,6 +96,7 @@ pub const CLEAN_LOOPS: (&str, &str) = ("Clean loops", "Takes out clicks where th
 pub const FLOWING_LOOPS: (&str, &str) = ("Flowing loops", "Long strings and choirs go on without stuttering");
 pub const LESS_HISS: (&str, &str) = ("Less hiss", "Turns down the hiss in sampled strings and choirs");
 pub const REBUILT: (&str, &str) = ("Rebuilt synths", "A synthesizer plays the samples that have a clear tone");
+pub const BOTH_SIDES: (&str, &str) = ("Both sides", "Samples in stereo are heard in stereo, not only their left side");
 /// For all of them at once.
 pub const ALL: (&str, &str) = ("All of them", "Turn all off and then one on, to hear what it does");
 pub const TREBLE: (&str, &str) = ("New treble", "Grows a new top where the treble was cut off, as in small MP3s");

@@ -9,10 +9,10 @@ fn open(b: &[u8]) -> Option<(Box<dyn Tracker>, Arc<dyn Bank>)> {
 
 #[test]
 fn damaged_modules_never_panic() {
-    let goods = [&include_bytes!("../../../testdata/torture1.it")[..], include_bytes!("../../../testdata/torture2.it"), include_bytes!("../../../testdata/torture3.it"), include_bytes!("../../../testdata/torture4.it"), include_bytes!("../../../testdata/torture5.it"), include_bytes!("../../../testdata/demo.it"), include_bytes!("../../../testdata/outside.it")];
+    let goods = [&include_bytes!("../../../testdata/torture1.it")[..], include_bytes!("../../../testdata/torture2.it"), include_bytes!("../../../testdata/torture3.it"), include_bytes!("../../../testdata/torture4.it"), include_bytes!("../../../testdata/torture5.it"), include_bytes!("../../../testdata/demo.it"), include_bytes!("../../../testdata/outside.it"), include_bytes!("../../../testdata/stereo.it")];
     let goods = goods.map(|good| (good, u32::from_le_bytes(good[192 + usize::from(good[32])..][..4].try_into().unwrap()) as usize));
     let played = fuzz::damage(&goods, 4, open);
-    assert!(played > 700, "only {played} damaged modules still loaded");
+    assert!(played > 800, "only {played} damaged modules still loaded");
 }
 
 #[test]

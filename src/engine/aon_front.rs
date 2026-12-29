@@ -183,7 +183,7 @@ impl Front for AonFront<'_> {
                 Playing::Pcm => {
                     let (now, then, finer, own) = self.pcm(wave, end, now, looped);
                     let ear = self.ear.get(wave).copied().unwrap_or(Heard { bright: 0.1, tone: 0.0 });
-                    (Sound::Pcm { speed: speed * finer, now, then, part: 0.0, own }, (ear.bright * speed) as f32, (ear.tone * speed) as f32)
+                    (Sound::Pcm { speed: speed * finer, now, then, part: 0.0, own, side: None }, (ear.bright * speed) as f32, (ear.tone * speed) as f32)
                 }
             };
             let gain = if self.enhanced { v.fine_volume } else { f32::from(v.volume) / 64.0 };

@@ -108,7 +108,7 @@ impl Front for FcFront<'_> {
                     let ear = self.shelf.listen(first);
                     let (now, then, finer) = self.shelf.sample(first, looped);
                     let own = if start { self.shelf.synth(first, looped) } else { None };
-                    (Sound::Pcm { speed: speed * finer, now: start.then_some(now), then, part: 0.0, own }, (ear.bright * speed) as f32, (ear.tone * speed) as f32)
+                    (Sound::Pcm { speed: speed * finer, now: start.then_some(now), then, part: 0.0, own, side: None }, (ear.bright * speed) as f32, (ear.tone * speed) as f32)
                 }
             };
             out.push(Some(Note { heard, tone, gain: if self.enhanced { v.fine_volume } else { f32::from(v.volume) / 64.0 }, start, sound, seat: None, who: v.instrument, struck: false }));

@@ -19,7 +19,7 @@ const fn part(key: &'static str, (name, hint): (&'static str, &'static str), wor
     Part { key, name, hint, works, usual: true, weight }
 }
 
-pub const PARTS: [Part; 13] = [
+pub const PARTS: [Part; 14] = [
     part("balance", text::BALANCE, [true; 2], 3),
     part("movement", text::MOVEMENT, [true, false], 1),
     part("varied hits", text::VARIED_HITS, [true, false], 2),
@@ -36,6 +36,7 @@ pub const PARTS: [Part; 13] = [
     Part { usual: false, ..part("less hiss", text::LESS_HISS, [true, false], 1) },
     // Only a few songs have any of them.
     Part { usual: false, ..part("rebuilt synths", text::REBUILT, [true, false], 3) },
+    part("both sides", text::BOTH_SIDES, [true, false], 2),
     part("new treble", text::TREBLE, [false, true], 2),
 ];
 
@@ -55,7 +56,7 @@ pub enum Does {
 pub fn does(a: &Analysis, w: &Work, room: f32) -> [Does; PARTS.len()] {
     let some = |is: bool| if is { Does::Something } else { Does::Nothing };
     let of = |n: usize| if n > 0 { Does::In(n, w.sounds) } else { Does::Nothing };
-    [some(a.tone.iter().any(|t| t.abs() >= 0.5)), some(w.movement), some(w.varied), some(room > 0.0), some(!a.written.none()), some(w.ringing), of(w.tails), some(!a.chairs.none()), of(w.loops), of(w.flows), of(w.hiss), of(w.rebuilt), some(a.edge[0] > 0.0)]
+    [some(a.tone.iter().any(|t| t.abs() >= 0.5)), some(w.movement), some(w.varied), some(room > 0.0), some(!a.written.none()), some(w.ringing), of(w.tails), some(!a.chairs.none()), of(w.loops), of(w.flows), of(w.hiss), of(w.rebuilt), of(w.stereo), some(a.edge[0] > 0.0)]
 }
 
 /// The order they are shown in, column by column: what usually changes most comes first, and otherwise as above.
@@ -77,9 +78,9 @@ impl Default for Better {
 
 impl Better {
     pub fn on(self, o: Options, a: &Analysis) -> Options {
-        let [balance, movement, variation, placed, written, ringing, full_tails, places, clean_loops, flowing_loops, less_hiss, rebuilt, treble] = self.0;
+        let [balance, movement, variation, placed, written, ringing, full_tails, places, clean_loops, flowing_loops, less_hiss, rebuilt, both_sides, treble] = self.0;
         let nothing = Options { tone: [0.0; 5], edge: [0.0; 2], chairs: Chairs::default(), written: Written::default(), ..o };
-        Options { chairs: if places { a.chairs } else { nothing.chairs }, written: if written { a.written } else { nothing.written }, tone: if balance { a.tone } else { nothing.tone }, edge: if treble { a.edge } else { nothing.edge }, struck: a.struck, usual: a.usual, movement, variation, placed, ringing, full_tails, clean_loops, flowing_loops, less_hiss, rebuilt, ..o }
+        Options { chairs: if places { a.chairs } else { nothing.chairs }, written: if written { a.written } else { nothing.written }, tone: if balance { a.tone } else { nothing.tone }, edge: if treble { a.edge } else { nothing.edge }, struck: a.struck, usual: a.usual, movement, variation, placed, ringing, full_tails, clean_loops, flowing_loops, less_hiss, rebuilt, both_sides, ..o }
     }
 
     /// Why one of them does nothing to this kind of song, if so.
@@ -132,7 +133,7 @@ mod tests {
         for text in ["", "movement", "movement = maybe\n\n= off\n", "\u{0}==="] {
             assert_eq!(Better::read(text), Better::default());
         }
-        assert_eq!((Better::default().count(false), Better::default().count(true)), ((8, 12), (2, 2)));
+        assert_eq!((Better::default().count(false), Better::default().count(true)), ((9, 13), (2, 2)));
     }
 
     #[test]
@@ -146,14 +147,14 @@ mod tests {
         assert_eq!(working(does(&Analysis::default(), &Work::default(), 0.0)), [""; 0]);
         // Rebuilt synths are off until somebody turns them on.
         let mut b = Better::default();
-        assert_eq!((b.busy(false, &now), b.count(false).0, b.busy(true, &now)), (4, 8, 1));
+        assert_eq!((b.busy(false, &now), b.count(false).0, b.busy(true, &now)), (4, 9, 1));
         b.0[11] = true;
         assert_eq!(b.busy(false, &now), 5);
     }
 
     #[test]
     fn all_are_turned_off_and_on_at_once() {
-        for (recorded, able, others) in [(false, 12, 1), (true, 2, 11)] {
+        for (recorded, able, others) in [(false, 13, 1), (true, 2, 12)] {
             let before = Better::default();
             let mut b = before;
             for on in [0, able, 0] {
@@ -191,7 +192,7 @@ mod tests {
         assert!(!a.chairs.none() && !a.written.none());
         let told = |b: Better| {
             let o = b.on(Options::default(), &a);
-            [o.tone == a.tone, o.movement, o.variation, o.placed, o.written == a.written, o.ringing, o.full_tails, o.chairs == a.chairs, o.clean_loops, o.flowing_loops, o.less_hiss, o.rebuilt, o.edge == a.edge]
+            [o.tone == a.tone, o.movement, o.variation, o.placed, o.written == a.written, o.ringing, o.full_tails, o.chairs == a.chairs, o.clean_loops, o.flowing_loops, o.less_hiss, o.rebuilt, o.both_sides, o.edge == a.edge]
         };
         assert_eq!(told(Better::default()), Better::default().0);
         for i in 0..PARTS.len() {

@@ -30,6 +30,8 @@ pub struct Work {
     pub flows: usize,
     pub tails: usize,
     pub rebuilt: usize,
+    /// How many of them are in stereo.
+    pub stereo: usize,
     /// Those last ones, by the instrument they belong to.
     pub synths: Vec<Rebuilt>,
 }
@@ -57,6 +59,7 @@ struct Part {
     then: Option<Stretch>,
     care: Care,
     finer: usize,
+    stereo: bool,
     /// How long it was heard, louder for more, and whether it got as far as its end.
     loud: f64,
     ended: bool,
@@ -106,7 +109,7 @@ fn stands(old: &Note, new: &Note, at: f64) -> bool {
 }
 
 impl Listener {
-    fn part(&mut self, x: &Stretch, then: Option<&Stretch>, care: Care, finer: usize) -> Option<usize> {
+    fn part(&mut self, x: &Stretch, then: Option<&Stretch>, care: Care, finer: usize, stereo: bool) -> Option<usize> {
         // A sample that begins further on is the same one.
         let ([a, start, len], [_, from, long]) = (place(x), then.map_or([0; 3], place));
         let key = [a, start + len, from, long, 0];
@@ -120,7 +123,7 @@ impl Listener {
         if self.parts.len() == MOST {
             return None;
         }
-        self.parts.push(Part { who: 0, voices: Audible::NONE, x: x.clone(), then: then.cloned(), care, finer, loud: 0.0, ended: false });
+        self.parts.push(Part { who: 0, voices: Audible::NONE, x: x.clone(), then: then.cloned(), care, finer, stereo, loud: 0.0, ended: false });
         self.known.insert(key, self.parts.len() - 1);
         Some(self.parts.len() - 1)
     }
@@ -144,9 +147,9 @@ impl Listener {
             let mut part = v.part;
             let (mut at, mut whole) = (v.at, v.whole);
             // What the sound chip of the Atari plays is made of steps, and nobody restores those.
-            if let (Sound::Pcm { speed, now, then, .. }, true) = (&n.sound, !atari) {
+            if let (Sound::Pcm { speed, now, then, side, .. }, true) = (&n.sound, !atari) {
                 if let Some(x) = now {
-                    (part, at) = (self.part(x, then.as_ref(), front.care(i), front.finer() as usize), 0.0);
+                    (part, at) = (self.part(x, then.as_ref(), front.care(i), front.finer() as usize, side.is_some()), 0.0);
                     whole = part.is_some_and(|p| self.parts[p].x.len == x.len);
                 }
                 at += speed * long;
@@ -181,11 +184,16 @@ impl Listener {
             let (x, then) = p.points();
             let [loops, hiss, tails, flows] = restore::works(&x, then.as_deref(), p.care);
             all.sounds += 1;
+            if p.stereo {
+                // Nothing is done to them that could make one side longer than the other, and a synthesizer has only learnt to
+                // play samples with one.
+                all.stereo += 1;
+            }
             all.loops += usize::from(loops && p.ended);
             all.hiss += usize::from(hiss);
-            all.flows += usize::from(flows && p.ended);
-            all.tails += usize::from(tails && p.ended);
-            let Some(known) = restore::playable(&x, then.as_deref()) else { continue };
+            all.flows += usize::from(flows && p.ended && !p.stereo);
+            all.tails += usize::from(tails && p.ended && !p.stereo);
+            let Some(known) = restore::playable(&x, then.as_deref()).filter(|_| !p.stereo) else { continue };
             all.rebuilt += 1;
             match all.synths.iter_mut().find(|s| (s.who, s.known) == (p.who, known)) {
                 Some(s) => {
@@ -213,7 +221,7 @@ impl Listener {
             }
             left -= p.loud;
             let (x, then) = p.points();
-            wanting -= if restore::playable(&x, then.as_deref()).is_some() { p.loud } else { 0.0 };
+            wanting -= if !p.stereo && restore::playable(&x, then.as_deref()).is_some() { p.loud } else { 0.0 };
             if wanting <= 0.0 {
                 return true;
             }
@@ -319,7 +327,7 @@ mod tests {
             let song = Song::open(format!("{}/testdata/{name}", env!("CARGO_MANIFEST_DIR")).as_ref()).map_err(|e| e.to_string()).unwrap();
             let struck = analyse(&song, 0).struck;
             let w = work(&song, 0, LONG, &struck, &|| true);
-            let none = Options { max_seconds: LONG, movement: false, variation: false, placed: false, chairs: Chairs::default(), written: Written::default(), ringing: false, clean_loops: false, struck, room: 0.0, body: 0.0, stage: Stage::Off, ..Options::default() };
+            let none = Options { max_seconds: LONG, movement: false, variation: false, placed: false, chairs: Chairs::default(), written: Written::default(), ringing: false, clean_loops: false, both_sides: false, struck, room: 0.0, body: 0.0, stage: Stage::Off, ..Options::default() };
             // What dies away after them has other notes in it.
             let play = |o: &Options| render(&song, Mode::Enhanced, o).into_iter().take((LONG * 48_000.0) as usize).collect::<Vec<_>>();
             let plain = play(&none);
@@ -332,6 +340,7 @@ mod tests {
                 (w.flows > 0, Options { flowing_loops: true, ..none }),
                 (w.tails > 0, Options { full_tails: true, ..none }),
                 (w.rebuilt > 0, Options { rebuilt: true, ..none }),
+                (w.stereo > 0, Options { both_sides: true, ..none }),
             ];
             assert!(w.sounds > 0 || matches!(name, "demo.ahx" | "atari.tfx"), "{name}");
             for (n, (said, o)) in parts.into_iter().enumerate() {
@@ -343,12 +352,12 @@ mod tests {
             }
             parts.map(|p| p.0)
         };
-        let seen: Vec<[bool; 8]> = std::thread::scope(|s| {
-            let all = ["demo.mod", "demo.xm", "demo.it", "demo.ahx", "demo4.ml", "demo4.aon", "demo.fc", "demo.tfx"].map(|name| s.spawn(move || one(name)));
+        let seen: Vec<[bool; 9]> = std::thread::scope(|s| {
+            let all = ["demo.mod", "demo.xm", "demo.it", "demo.ahx", "demo4.ml", "demo4.aon", "demo.fc", "demo.tfx", "stereo.it"].map(|name| s.spawn(move || one(name)));
             all.into_iter().map(|t| t.join().unwrap()).collect()
         });
         // Most of them were tried both ways.
-        assert!((0..8).filter(|&n| [true, false].iter().all(|v| seen.iter().any(|s| s[n] == *v))).count() >= 5, "{seen:?}");
+        assert!((0..9).filter(|&n| [true, false].iter().all(|v| seen.iter().any(|s| s[n] == *v))).count() >= 6, "{seen:?}");
     }
 
     /// The voices in which a synthesizer is said to play are those in which it does. PLACE is a folder with more songs.

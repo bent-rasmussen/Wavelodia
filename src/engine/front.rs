@@ -78,8 +78,9 @@ pub enum Sound {
     /// Two different stretches of it, for left and right. `None` keeps the last.
     Noise { period: u16, buffers: Option<[Stretch; 2]> },
     /// `speed` is samples per second. `now` starts it, `part` of a sample after its first, and `then` follows
-    /// when it runs out. `own` can play a note of its own instead of all this.
-    Pcm { speed: f64, now: Option<Stretch>, then: Option<Stretch>, part: f64, own: Option<Arc<Synth>> },
+    /// when it runs out. `own` can play a note of its own instead of all this. If the sample is in stereo, those are its
+    /// left side, and `side` holds half of what the right one lacks of it, point for point as in their `data`.
+    Pcm { speed: f64, now: Option<Stretch>, then: Option<Stretch>, part: f64, own: Option<Arc<Synth>>, side: Option<Arc<[f32]>> },
     /// A channel of the synthesizer, as it is at the beginning of the tick.
     Synth(Box<Shot>),
 }

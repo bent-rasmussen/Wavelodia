@@ -244,6 +244,14 @@ The AI was clearly best on one bright bell (`notify`), but far from the right an
 
 **Reverb.** 16 delays that change their length a little all the time. The tail varies by 5.9 dB, and ideal noise gives 5.4 dB, so it is almost without metallic colour. *Kept.*
 
+**Samples in stereo** (`Bank::sides`, `Sample::beside`). Impulse Tracker knew only samples with one side, and plays the left one of those that have two. We did the same in all modes, though the right side was read. Clean and Enhanced play both now. A voice carries the left side, and beside it half of what the right one lacks. Whatever is done to a voice, such as a filter, a varied hit or movement, is done to both by the same numbers. Both sides are restored in the same way, and nothing is done that would make one of them longer than the other. As in the program that made most of these songs, left and right are each as loud as one side was.
+
+- **Nine songs, 30 seconds each,** all that have more than one such sample. How strong the difference between the sides is against what they share, in Clean: -2.8 to -8.2 dB, where Original has -6.6 to -17.8 and one song nothing at all. In Enhanced seven got wider, by 1.8 to 6.3 dB. `rama gardens` and `the goblin returns` got almost 2 dB narrower: until now Enhanced spread every sample a little by itself, and that is not done to one that has two sides of its own.
+- **Tones:** the right side has 0 to 4.5 dB more in some bands, mostly the high ones, for now it has what the composer gave it. The left side is as it was.
+- **Checked** with a song of our own whose samples have one tone on each side, held, let go, through a filter and as a drum; and with the same song with its sides changed about, which has to come out the other way round.
+
+*Kept as a switch, on, and always in Clean.*
+
 **Denser first echoes.** The measurement revealed a hole before the tail. The echoes are now spread as from a rough wall:
 
 | Time after the hit | 25 ms | 50 ms | 75 ms | 100 ms |
@@ -884,7 +892,7 @@ What could still be won, in sound in general and in what the formats hold. Count
 
 | | What | What was found | Work | Risk |
 |---|---|---|---|---|
-| 1 | **Both sides of samples in stereo** | 11 of the 436 IT songs have them (and 4 more files, made to test programs), and in 9 of these most samples are: `beyond the network`, `bookworm`, `rama gardens`, `the goblin returns`, `winterstar` and others. We read the right side and never play it, in any mode. In the widest samples of these songs the difference between the sides is as strong as what they share, so much of the music is missing. Impulse Tracker played the left side only, so Original stays | Medium | Small. How loud the two sides are together has to be settled |
+| 1 | **Both sides of samples in stereo.** *Built; see "Samples in stereo" in part 4* | 11 of the 436 IT songs have them (and 4 more files, made to test programs), and in 9 of these most samples are: `beyond the network`, `bookworm`, `rama gardens`, `the goblin returns`, `winterstar` and others. We read the right side and never play it, in any mode. In the widest samples of these songs the difference between the sides is as strong as what they share, so much of the music is missing. Impulse Tracker played the left side only, so Original stays | Medium | Small. How loud the two sides are together has to be settled |
 | 2 | **Songs that begin softly are too loud** | See idea 22: the limiter holds peaks down in 11 of 26 songs, by more than 5 dB in two. Listening to pieces from the whole song, and not the first 90 seconds, would mend most of it for all who do not turn on equal loudness | Small | The tone of Balance hangs on the same pieces, and must not change unnoticed |
 | 3 | **Hiss that never repeats** (ideas 8 and 15) | 1406 of 1861 long loops have steady hiss that comes round every 0.7 s in the middle one. In AHX, TFMX and MusicLine the drums are made of a short piece of hiss | Medium | Some use the pitch of it |
 | 4 | **Truer tuning on the Amiga** | Its notes are whole numbers, so 42 % of 1,868,297 notes in MODs are more than 3 cents off, 7 % more than 5, and a chord may be 8 cents out. Drawn to the right pitch, chords would beat less | Small | The composer heard it so. Off at first |

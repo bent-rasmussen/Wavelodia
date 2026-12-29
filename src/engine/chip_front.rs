@@ -257,7 +257,7 @@ impl ChipFront {
                         (Some(Stretch { data: a.data, start: a.start + skip, len: a.len - skip }), b, finer)
                     }
                 };
-                (Sound::Pcm { speed: speed * finer, now: start.filter(|_| now), then, part: 0.0, own }, [ear.bright * speed, ear.tone * speed])
+                (Sound::Pcm { speed: speed * finer, now: start.filter(|_| now), then, part: 0.0, own, side: None }, [ear.bright * speed, ear.tone * speed])
             }
         }
     }

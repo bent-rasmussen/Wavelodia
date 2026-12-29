@@ -97,6 +97,8 @@ pub struct Sample {
     /// Where the loop ends, or the sample if it has none.
     pub end: usize,
     pub data: Data,
+    /// Left and right, if it is in stereo. Then `data` is both at once.
+    pub sides: Option<Box<[Data; 2]>>,
 }
 
 pub struct Instrument {
@@ -189,11 +191,13 @@ fn sample(data: &[u8], length: usize, [begin, around]: [i32; 2], kind: u8, packe
         let side = |data| sample(data, even(length), [begin, around].map(|v| even(v.max(0) as usize) as i32), kind & !32, packed);
         let (left, right) = data.split_at(even(length).min(data.len()));
         let (mut both, right) = (side(left), side(right));
+        let one = both.data.clone();
         match (&mut both.data, &right.data) {
             (Data::Narrow(l), Data::Narrow(r)) if right.length > 0 => l.iter_mut().zip(r).for_each(|(l, r)| *l = ((i16::from(*l) + i16::from(*r)) / 2) as i8),
             (Data::Wide(l), Data::Wide(r)) if right.length > 0 => l.iter_mut().zip(r).for_each(|(l, r)| *l = ((i32::from(*l) + i32::from(*r)) / 2) as i16),
-            _ => {}
+            _ => return both,
         }
+        both.sides = Some(Box::new([one, right.data]));
         return both;
     }
     // A file that has been cut off: the sample stays where it was, but not if hardly any of it is there.

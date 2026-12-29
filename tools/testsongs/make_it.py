@@ -25,7 +25,7 @@ HAT = [math.exp(-k / 260) * (noise[k + 1] - noise[k]) / 2 for k in range(1200)]
 # A bright beginning that turns into a loop.
 PAD = [0.45 * sine(k / 84) + 0.25 * sine(k / 42 + 0.2) + 0.5 * math.exp(-k / 500) * saw(k / 42) for k in range(2520)]
 
-LOOP, SUSTAIN, PINGPONG, SUSTAIN_PINGPONG = 16, 32, 64, 128
+STEREO, LOOP, SUSTAIN, PINGPONG, SUSTAIN_PINGPONG = 4, 16, 32, 64, 128
 def sample(name, points, wide=False, flags=0, loop=(0, 0), held=(0, 0), c5=RATE, volume=64, whole=64, pan=32, vibrato=(0, 0, 0, 0)):
     return dict(name=name, data=i16(points) if wide else i8(points), n=len(points), flags=1 + 2 * wide + flags, loop=loop, held=held, c5=c5, volume=volume, whole=whole, pan=pan, vibrato=vibrato)
 
@@ -201,7 +201,23 @@ def outside():
     s = sounds()
     return module("Outside", random_instruments(16, len(s), midi=True), s, [scribble(len(s), 16, 12, 64, MOVING) for _ in range(2)], [0, 1])
 
+def stereo():
+    """Samples in stereo, as other programs wrote them: a tone on each side that the other does not have. One is held in a loop and
+    goes on to another, one goes through a filter, and one is a drum that comes again and again."""
+    def both(name, left, right, **more):
+        s = sample(name, left, **more); s["data"] += sample(name, right, **more)["data"]; s["flags"] |= STEREO; return s
+    def tones(turns, n): return [0.3 * sine(turns * k / 1000) + 0.2 * sine(turns * 5 * k / 1000 + 0.3) + 0.1 * sine(turns * 13 * k / 1000) for k in range(n)]
+    def drum(turns): return [math.exp(-k / 900) * v for k, v in enumerate(tones(turns, 5000))]
+    s = [both("held", tones(10, 6000), tones(16, 6000), wide=True, flags=LOOP | SUSTAIN, loop=(3000, 5000), held=(1000, 3000)), both("drum", drum(22), drum(9)), sample("one side", tones(12, 6000))]
+    i = [instrument("held", 1), instrument("filter", 1, cutoff=128 + 70, resonance=128 + 40, envelopes=(envelope(), envelope(), envelope([(-30, 0), (20, 60), (-20, 120)], on=True, filter=True))), instrument("drum", 2), instrument("one side", 3)]
+    first = [{} for _ in range(64)]
+    first[0][0] = cell("C-5", 1); first[24][0] = cell(255); first[40][0] = cell("C-5", 2); first[60][0] = cell(254)
+    second = [{} for _ in range(64)]
+    for r in range(0, 64, 8): second[r][1] = cell("C-5", 3)
+    second[32][2] = cell("E-5", 4)
+    return module("Both sides", i, s, [first, second], [0, 1], pans=[32] * 64)
+
 if __name__ == "__main__":
     os.makedirs(sys.argv[1], exist_ok=True)
-    for f in (demo, torture1, torture2, torture3, torture4, torture5, outside):
+    for f in (demo, torture1, torture2, torture3, torture4, torture5, outside, stereo):
         b = f(); open(os.path.join(sys.argv[1], f.__name__ + ".it"), "wb").write(b); print(f.__name__, len(b))

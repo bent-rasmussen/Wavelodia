@@ -19,6 +19,7 @@ pub enum Loop {
 }
 
 /// The points of a sample.
+#[derive(Clone)]
 pub enum Data {
     Narrow(Vec<i8>),
     Wide(Vec<i16>),
@@ -97,6 +98,10 @@ pub struct Voice {
 pub trait Bank: Send + Sync {
     /// A sample in -1..=1, up to and with the point at `path.end`, where it turns around.
     fn points(&self, path: Path) -> Vec<f32>;
+    /// Left and right of a sample in stereo, as `points` has the one that the tracker plays; `None` if both are the same.
+    fn sides(&self, _path: Path) -> Option<[Vec<f32>; 2]> {
+        None
+    }
     /// Points per second, at the pitch it was made at.
     fn rate(&self, sample: usize) -> f64;
     /// Whether it has more than 8 bits.

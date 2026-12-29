@@ -135,6 +135,8 @@ pub struct Grade {
     care: Care,
     /// What else is done to samples.
     more: restore::More,
+    /// Whether those in stereo have both sides.
+    both: bool,
     /// Only the notes are wanted and nobody will hear them, so samples may stay as they are.
     notes_only: bool,
     /// They have to.
@@ -175,9 +177,9 @@ impl Quality {
         let rate = f64::from(rate);
         match self {
             Self::Light => Grade { oversample: light, ..Self::Live.grade(rate as u32) },
-            Self::Live => Grade { step_taps: 64, curve_taps: 32, oversample: live, top_hz: (rate * 0.417).min(20_000.0), tables_per_octave: 6.0, care: Care::Usual, more: restore::More::NONE, notes_only: false, held: false },
-            Self::Best => Grade { step_taps: 256, curve_taps: 128, oversample: best, top_hz: (rate * 0.45).min(22_000.0), tables_per_octave: 24.0, care: Care::Usual, more: restore::More::NONE, notes_only: false, held: false },
-            Self::Utmost => Grade { step_taps: 512, curve_taps: 512, oversample: 2 * best, top_hz: (rate * 0.455).min(22_000.0), tables_per_octave: 24.0, care: Care::Utmost, more: restore::More::NONE, notes_only: false, held: false },
+            Self::Live => Grade { step_taps: 64, curve_taps: 32, oversample: live, top_hz: (rate * 0.417).min(20_000.0), tables_per_octave: 6.0, care: Care::Usual, more: restore::More::NONE, both: true, notes_only: false, held: false },
+            Self::Best => Grade { step_taps: 256, curve_taps: 128, oversample: best, top_hz: (rate * 0.45).min(22_000.0), tables_per_octave: 24.0, care: Care::Usual, more: restore::More::NONE, both: true, notes_only: false, held: false },
+            Self::Utmost => Grade { step_taps: 512, curve_taps: 512, oversample: 2 * best, top_hz: (rate * 0.455).min(22_000.0), tables_per_octave: 24.0, care: Care::Utmost, more: restore::More::NONE, both: true, notes_only: false, held: false },
         }
     }
 }
@@ -233,6 +235,8 @@ pub struct Options {
     pub full_tails: bool,
     /// Whether a synthesizer plays the sounds that it can in `Enhanced`, instead of their samples.
     pub rebuilt: bool,
+    /// Whether samples in stereo have both sides in `Enhanced`. In `Clean` they always do.
+    pub both_sides: bool,
     /// How high and how loud each instrument usually is, as `analyse` found. That synthesizer plays such a note as the
     /// sample has it.
     pub usual: Usual,
@@ -254,7 +258,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), ringing: true, struck: Struck::default(), clean_loops: true, flowing_loops: false, less_hiss: false, full_tails: false, rebuilt: false, usual: Usual::default(), tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false, heard: Audible::ALL }
+        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), ringing: true, struck: Struck::default(), clean_loops: true, flowing_loops: false, less_hiss: false, full_tails: false, rebuilt: false, both_sides: true, usual: Usual::default(), tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false, heard: Audible::ALL }
     }
 }
 
@@ -540,7 +544,7 @@ fn front<'a>(song: &'a Song, mode: Mode, grade: &Grade, subsong: usize, loops: u
 
 impl<'a> Player<'a> {
     pub fn new(song: &'a Song, mode: Mode, o: &Options) -> Self {
-        let grade = Grade { more: restore::More { flow: o.flowing_loops, calm: o.less_hiss, tail: o.full_tails, rebuilt: o.rebuilt }, ..o.quality.grade(o.rate) };
+        let grade = Grade { more: restore::More { flow: o.flowing_loops, calm: o.less_hiss, tail: o.full_tails, rebuilt: o.rebuilt }, both: mode == Mode::Clean || o.both_sides, ..o.quality.grade(o.rate) };
         let mut front = front(song, mode, &grade, o.subsong, o.loops);
         front.clean_loops(mode == Mode::Enhanced && o.clean_loops);
         front.hear(o.heard);
@@ -996,8 +1000,8 @@ mod tests {
     }
 
     /// Everything in Enhanced that has a switch, alone and all at once, with nothing else on.
-    const SWITCHES: [(&str, fn(Options) -> Options); 12] = [
-        ("nothing", |o| Options { movement: false, variation: false, placed: false, chairs: Chairs::default(), written: Written::default(), ringing: false, clean_loops: false, flowing_loops: false, less_hiss: false, full_tails: false, rebuilt: false, tone: [0.0; 5], room: 0.0, depth: 0.0, bass: 0.0, body: 0.0, punch: 0.0, stage: Stage::Off, ..o }),
+    const SWITCHES: [(&str, fn(Options) -> Options); 13] = [
+        ("nothing", |o| Options { movement: false, variation: false, placed: false, chairs: Chairs::default(), written: Written::default(), ringing: false, clean_loops: false, flowing_loops: false, less_hiss: false, full_tails: false, rebuilt: false, both_sides: false, tone: [0.0; 5], room: 0.0, depth: 0.0, bass: 0.0, body: 0.0, punch: 0.0, stage: Stage::Off, ..o }),
         ("movement", |o| Options { movement: true, ..SWITCHES[0].1(o) }),
         ("varied hits", |o| Options { variation: true, ..SWITCHES[0].1(o) }),
         ("placed echoes", |o| Options { placed: true, room: 1.0, ..SWITCHES[0].1(o) }),
@@ -1008,7 +1012,8 @@ mod tests {
         ("less hiss", |o| Options { less_hiss: true, ..SWITCHES[0].1(o) }),
         ("full tails", |o| Options { full_tails: true, ..SWITCHES[0].1(o) }),
         ("rebuilt synths", |o| Options { rebuilt: true, ..SWITCHES[0].1(o) }),
-        ("all", |o| Options { movement: true, variation: true, placed: true, ringing: true, clean_loops: true, flowing_loops: true, less_hiss: true, full_tails: true, rebuilt: true, ..o }),
+        ("both sides", |o| Options { both_sides: true, ..SWITCHES[0].1(o) }),
+        ("all", |o| Options { movement: true, variation: true, placed: true, ringing: true, clean_loops: true, flowing_loops: true, less_hiss: true, full_tails: true, rebuilt: true, both_sides: true, ..o }),
     ];
 
     /// By how many dB each band is stronger with each of `SWITCHES` than with none of them, as it comes, and not made

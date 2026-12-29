@@ -232,7 +232,7 @@ impl Instead {
         self.hands.resize(self.hands.len().max(notes.len()), Hand::default());
         for (hand, note) in self.hands.iter_mut().zip(notes) {
             hand.half = None;
-            let Some(Note { who, gain, sound: Sound::Pcm { speed, now, then, own, part }, .. }) = note else {
+            let Some(Note { who, gain, sound: Sound::Pcm { speed, now, then, own, part, side }, .. }) = note else {
                 (hand.looped, hand.late, hand.plays) = (None, None, false);
                 continue;
             };
@@ -253,6 +253,9 @@ impl Instead {
                 let Made { note, looped, half } = synth.note(speed, higher, touch, turn);
                 (*now, hand.half) = (Some(note), half);
                 hand.looped = then.clone().zip(looped);
+            }
+            if hand.plays {
+                *side = None;
             }
             if let Some((plain, new)) = &hand.looped {
                 // Until the song gives it something else to go on with.
@@ -299,7 +302,7 @@ mod tests {
     use super::*;
 
     fn note(who: u32, gain: f32, speed: f64, now: Option<Stretch>, then: Option<Stretch>, own: Option<Arc<Synth>>) -> Option<Note> {
-        Some(Note { heard: 200.0, tone: 200.0, gain, start: now.is_some(), sound: Sound::Pcm { speed, now, then, part: 0.0, own }, seat: None, who, struck: false })
+        Some(Note { heard: 200.0, tone: 200.0, gain, start: now.is_some(), sound: Sound::Pcm { speed, now, then, part: 0.0, own, side: None }, seat: None, who, struck: false })
     }
 
     fn sounds(n: &Option<Note>) -> (Option<&Stretch>, Option<&Stretch>) {
