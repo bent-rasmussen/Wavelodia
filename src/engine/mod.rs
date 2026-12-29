@@ -23,6 +23,7 @@ mod front;
 mod hands;
 pub mod hiss;
 pub mod instead;
+pub mod loudness;
 pub mod master;
 pub mod mixers;
 mod ml_front;

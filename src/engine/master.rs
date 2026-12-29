@@ -46,8 +46,8 @@ impl Limiter {
             let mut peak = 0.0f32;
             for side in 0..2 {
                 peak = peak.max(self.history[from + TAPS / 2 - 1][side].abs());
-                // Only loud places can hide a peak above the ceiling.
-                if peak > self.ceiling * 0.5 {
+                // Only loud places can hide a peak above the ceiling: beside the point before it, or the one behind it.
+                if peak.max(self.history[from + TAPS / 2][side].abs()) > self.ceiling * 0.5 {
                     for k in &self.kernels {
                         peak = peak.max(k.iter().enumerate().map(|(i, k)| k * self.history[from + i][side]).sum::<f32>().abs());
                     }
@@ -176,7 +176,7 @@ pub fn true_peak(x: &[[f32; 2]]) -> f32 {
     let floor = peak * 0.6;
     for w in x.windows(TAPS) {
         for side in 0..2 {
-            if w[TAPS / 2 - 1][side].abs() > floor {
+            if w[TAPS / 2 - 1][side].abs().max(w[TAPS / 2][side].abs()) > floor {
                 for k in &k {
                     peak = peak.max(k.iter().zip(w).map(|(k, f)| k * f[side]).sum::<f32>().abs());
                 }
@@ -189,6 +189,27 @@ pub fn true_peak(x: &[[f32; 2]]) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A stroke that jumps up from a low point has its peak behind that point, and was not looked at. Signal 21 of EBU Tech 3341 found it.
+    #[test]
+    fn a_peak_is_found_wherever_it_lies_between_two_points() {
+        // A tone of a quarter of the rate that begins at once, a little later each time, and its peak as a much finer look finds it.
+        let curve = |x: &[f64], at: f64| (0..x.len()).map(|i| x[i] * windowed_sinc(i as f64 - at, 40.0, 0.5)).sum::<f64>() / (-40..=40).map(|i| windowed_sinc(f64::from(i), 40.0, 0.5)).sum::<f64>();
+        for late in 0..16 {
+            let x: Vec<f64> = (0..200).map(|i| if i < 100 { 0.0 } else { (std::f64::consts::TAU * (f64::from(i) + f64::from(late) / 16.0) / 4.0).sin() * (-f64::from(i - 100) / 3.0).exp() }).collect();
+            let right = (96 * 32..108 * 32).map(|i| curve(&x, f64::from(i) / 32.0).abs()).fold(0.0, f64::max);
+            for x in [x.clone(), x.iter().rev().copied().collect()] {
+                let mut x: Vec<[f32; 2]> = x.iter().map(|v| [0.0, *v as f32]).collect();
+                let found = true_peak(&x);
+                assert!((20.0 * (f64::from(found) / right).log10()).abs() < 0.4, "{late}: {found} and not {right}");
+                // The limiter has to find it as well.
+                x.resize(2000, [0.0; 2]);
+                let ceiling = found / 1.5;
+                Limiter::new(48_000.0, ceiling).run(&mut x);
+                assert!(true_peak(&x) < 1.02 * ceiling, "{late}: {} and not {ceiling}", true_peak(&x));
+            }
+        }
+    }
 
     #[test]
     fn holds_the_ceiling_and_leaves_quiet_alone() {
