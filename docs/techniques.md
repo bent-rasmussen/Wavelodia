@@ -722,7 +722,10 @@ The MODs of 1987 and 1988 have 15 samples and no sign. Five groups of programs w
 - **How the program is told.** By the commands and their numbers, the length of the samples, and names such as `ST-01:strings`. A guess, and the name in the window is one.
 - **What differs.** In Ultimate SoundTracker 1xy is an arpeggio, and 2xy slides down by x or up by y. SoundTracker II to VI have a volume slide in D and one in E that goes on by itself. In IX and Master SoundTracker E is the filter. Only SoundTracker 2 has the jump B, and its D always goes to the top of the next pattern. The loop of a sample begins at a byte and not a word, and only the loop is played.
 - **Tempo.** Fifty ticks a second, and only Ultimate SoundTracker 1.8 and SoundTracker IX had another: (240 - tempo) x 122 steps of the timer. It counts only if all names are from the disks, for others wrote anything there.
-- **What is left:** songs from that time, and a comparison with another player.
+- **Held against the Amiga.** On 28 December 2026, the first 28 seconds (or all, if shorter) of 32 old songs by 13 composers were compared with the players that the emulator UADE has for them: 11 in Ultimate SoundTracker, 9 in SoundTracker II to VI, 8 in Master SoundTracker, 2 in SoundTracker IX and 2 in SoundTracker 2, as we tell them apart. Pitch and volume of all four voices are the same in all 32. `tools/compare/compare_old.py` does it. UADE does not play a 33rd, `operation wolf - wolf66`.
+- **What was wrong.** One thing: in Ultimate SoundTracker the last tone of a chord stays until something else is played. We went back to the first tone at every new row, which was heard in 2 of the 32. *Test:* `a_chord_stays_on_its_last_tone_in_the_first_program`.
+- **What is not agreed on.** At the usual tempo of 120 the player in UADE has 48.5 ticks a second. The loader of pt2-clone and NostalgicPlayer take it as 50, and so do we. Of two songs in SoundTracker IX, UADE takes no notice of the tempo. In one song with tempo 125 whose names are not from the disks we do not heed it, and UADE does: 1 % in speed.
+- **Whether the program is told rightly** cannot be seen from this alone, for UADE guesses too. But if the commands had been taken wrongly, pitch or volume would differ.
 
 ### Every voice by itself
 
@@ -858,7 +861,7 @@ The first seven were found on 26 December 2026, and all of them are to be tried,
 
 From reading the formats and the players once more, on 28 December 2026. Of them only number 14 is begun:
 
-14. **Soundtracker modules with 15 samples.** Built, and not yet tried with songs from that time: see [The first MODs](#the-first-mods).
+14. **Soundtracker modules with 15 samples.** Built, and the same as the players of the Amiga in 32 songs from that time: see [The first MODs](#the-first-mods).
 15. **Drums that never repeat in the synthesizers.** AHX, TFMX and MusicLine make drums of a short piece of hiss that goes round, and one hears it as a pitch. Longer hiss of the same colour would take that away. The same for the hiss in loops (point 8). *Risk:* some use the pitch.
 16. **Sweeps and slides without steps.** The volume glides already. Filters, pulse widths and pitch slides still move 50 times a second in some of the formats, as they did then. Drawn as lines through the same places they would not buzz. Needs one more tick of looking ahead.
 17. **An arpeggio as a chord.** Fast arpeggios stood in for chords in four voices. Each of the three notes could ring on a little when the next one comes. *Risk:* the buzz is what many love, so it must be a switch that is off.

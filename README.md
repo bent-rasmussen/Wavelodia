@@ -221,7 +221,6 @@ and what is left are in [docs/accuracy.md](docs/accuracy.md).
 
 ## What it does not do yet
 
-- MODs with 15 samples, the first ones there were, are played, but have not been tried with songs from that time yet.
 - The many other Amiga formats ([some that might come](docs/formats.md)).
 - Samples in stereo are heard in mono: Impulse Tracker songs play their left side, as the original did, and Scream Tracker 3
   and FastTracker 2 songs play both sides at once.

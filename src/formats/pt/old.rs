@@ -169,7 +169,11 @@ mod tests {
     }
 
     fn periods(rows: &[Row]) -> Vec<u16> {
-        played(rows, 6).iter().map(|p| p.0).collect()
+        first(rows, 6)
+    }
+
+    fn first(rows: &[Row], ticks: usize) -> Vec<u16> {
+        played(rows, ticks).iter().map(|p| p.0).collect()
     }
 
     #[test]
@@ -195,6 +199,16 @@ mod tests {
         assert_eq!(periods(&[(428, 1, 0x230), (0, 0, 0x137)]), [428, 431, 434, 437, 440, 443]);
         assert_eq!(periods(&[(428, 1, 0x103), (0, 0, 0xc10)]), [428, 425, 422, 419, 416, 413]);
         assert_eq!(periods(&[(428, 1, 0x037), (0, 0, 0xc10)]), [428, 360, 285, 428, 360, 285]);
+    }
+
+    /// Found with songs of that time, against the players of UADE.
+    #[test]
+    fn a_chord_stays_on_its_last_tone_in_the_first_program() {
+        // A chord, then the same without a note, and then a row with nothing at all.
+        let rows = [(428, 1, 0x137), (0, 0, 0x137), (0, 0, 0)];
+        assert_eq!(first(&rows, 14), [428, 360, 285, 428, 360, 285, 285, 360, 285, 428, 360, 285, 285, 285]);
+        let later = [(428, 1, 0x037), (0, 0, 0x037)];
+        assert_eq!(first(&later, 12), [428, 360, 285, 428, 360, 285, 428, 360, 285, 428, 360, 285]);
     }
 
     #[test]

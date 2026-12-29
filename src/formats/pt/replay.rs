@@ -208,7 +208,7 @@ impl Replayer {
 
     /// Reads a note and begins it.
     fn play(&mut self, v: usize) {
-        if self.channels[v].note == [0; 2] {
+        if self.channels[v].note == [0; 2] && self.song.made_with != Tracker::Ultimate {
             self.set_period(v);
         }
         // A command of the voice before may have moved `position` already.
@@ -321,6 +321,8 @@ impl Replayer {
                 // The timer runs to its end before it takes up the new number.
                 _ => self.timer = TEMPO / u32::from(value),
             },
+            // In the first program the last tone of a chord stays until something else is played.
+            _ if self.song.made_with == Tracker::Ultimate => {}
             _ => self.set_period(v),
         }
     }
@@ -619,7 +621,8 @@ impl Replay for Replayer {
         (self.board.now, self.due, self.board.log) = (first, first, Some(Vec::new()));
         // The player there waits longer, has a table without the zeros, does not get its first slide right, and
         // silences the first four bytes of every sample.
-        (self.wait, self.mask) = (10, 0);
+        // The one for the programs before ProTracker gets it right.
+        (self.wait, self.mask) = (10, if self.song.made_with.old() { 0xff } else { 0 });
         self.table = Table { all: PERIODS[..NOTES * 16].chunks(NOTES).flat_map(|r| &r[..NOTES - 1]).chain(&PERIODS[NOTES * 16..]).copied().collect(), width: NOTES - 1 };
         self.board.chips.iter_mut().for_each(|c| c.late = true);
         for s in self.song.samples.iter().filter(|s| s.words > 2) {
