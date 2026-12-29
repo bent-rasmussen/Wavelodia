@@ -60,7 +60,7 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
   --less-hiss on|off         turns down the hiss that goes round in the loops of sampled strings, choirs and the like,
                              in enhanced, default off; not for recordings
   --balance on|off           evens out the song's tone in enhanced, default on
-  --treble on|off            grows a new top on recordings that lost theirs, as MP3 does, in enhanced, default on
+  --treble on|off            grows a new top where the treble was cut off, as in small MP3s, in enhanced, default on
   --headphones on|off        sound around the head, clean and enhanced, default off
   --voices 1,3               only these voices of the song, all others silent";
 

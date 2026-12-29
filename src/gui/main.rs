@@ -1927,6 +1927,7 @@ impl App {
                                 ui.add_enabled_ui(idle.is_none(), |ui| {
                                     let does = does.filter(|_| idle.is_none()).map(|d| d[i]);
                                     let note = does.map(|d| match d {
+                                        Does::Nothing if (part.name, part.hint) == text::TREBLE => (text::NOT_CUT.to_owned(), false),
                                         Does::Nothing => (text::NOTHING_HERE.to_owned(), false),
                                         Does::Something => (text::WORKS.to_owned(), true),
                                         Does::In(some, all) => (text::in_samples(some, all), true),

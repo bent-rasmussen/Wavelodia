@@ -98,7 +98,7 @@ pub const LESS_HISS: (&str, &str) = ("Less hiss", "Turns down the hiss in sample
 pub const REBUILT: (&str, &str) = ("Rebuilt synths", "A synthesizer plays the samples that have a clear tone");
 /// For all of them at once.
 pub const ALL: (&str, &str) = ("All of them", "Turn all off and then one on, to hear what it does");
-pub const TREBLE: (&str, &str) = ("New treble", "Grows a new top on recordings that lost theirs, as MP3 does");
+pub const TREBLE: (&str, &str) = ("New treble", "Grows a new top where the treble was cut off, as in small MP3s");
 /// The same for a song in which some of it finds nothing to do.
 pub const DIM_ONES: &str = "The dim ones find nothing to do in this song";
 pub const RECORDINGS_ONLY: &str = "Only for recordings: WAV, FLAC, MP3 and OGG";
@@ -304,6 +304,8 @@ pub fn on_of(on: usize, of: usize, busy: Option<usize>) -> String {
 /// What an enhancement finds to do in this song, whether it is on or not.
 pub const WORKS: &str = "works here";
 pub const NOTHING_HERE: &str = "nothing to do here";
+/// The same for a new treble, or one might take it for broken.
+pub const NOT_CUT: &str = "treble not cut off here";
 
 /// The list of what a synthesizer can play in this song.
 pub const REBUILT_SHOW: &str = "Show which sounds in this song";
