@@ -6,6 +6,7 @@
 - [Comparing two sounds](#comparing-two-sounds)
 - [Soloing and muting voices](#soloing-and-muting-voices)
 - [What's on the screen](#whats-on-the-screen)
+- [Song info](#song-info)
 - [Headphones and other settings](#headphones-and-other-settings)
 - [If the sound stutters](#if-the-sound-stutters)
 - [Exporting](#exporting)
@@ -78,6 +79,18 @@ hold Ctrl to pick only one. If you export the song, the file has only the voices
 - **The meter at the end of the timeline** shows the overall level, left and right.
 - **The last line of the display** says what the song is made of. [More about that](songs.md#samples-or-synths).
 - **A bar in the display** appears if the computer needs time to get the sound ready. Amber is ready, and violet is still to come.
+
+## Song info
+
+Click the **i** next to the title to open a window about the song that's playing.
+
+- **Overview** shows which enhancements change this song, how the treble and bass differ between Original and Enhanced, and
+  facts like the tracker, the length and the number of samples.
+- **Samples** lists every sample with its waveform, length, loop and how fast it's played, and what Enhanced fixes in it. If
+  the composer left a message in the song, you can read it here.
+- **Sound** compares Original, Clean and Enhanced over the whole song: spectrum, loudness, peaks and stereo width. Measuring takes
+  a while, and it waits if the computer is busy. Louder or wider isn't always better.
+- **Patterns** isn't finished yet.
 
 ## Headphones and other settings
 

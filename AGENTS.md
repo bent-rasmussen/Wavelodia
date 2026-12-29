@@ -48,7 +48,7 @@ All tests can pass while strings lose their treble. That happened: Rebuilt synth
 
 ## The window
 
-- **Never start `wavelodia-gui` without `--shot` for a test.** It opens a window in front of whoever sits there, also with `--help`, `--version` or an unknown option. `--shot FILE.ppm`, right after the song, makes it silent and unseen. `--click X,Y` and `--press KEY` do as a user would, in points and not pixels. `--wait` counts only together with those; without them the picture comes after nine seconds. The comment at the arguments in `src/gui/main.rs` tells the rest.
+- **Never start `wavelodia-gui` without `--shot` for a test.** It opens a window in front of whoever sits there, also with `--help`, `--version` or an unknown option. `--shot FILE.ppm`, right after the song, makes it silent and unseen. `--click X,Y` and `--press KEY` do as a user would, in points and not pixels. `--wait` counts only together with those; without them the picture comes after nine seconds. `--inside` opens the window about the song: clicks, keys and `--size` after it are for that window, and `--measured` waits until it has measured all it shows. The comment at the arguments in `src/gui/main.rs` tells the rest.
 - Without `--shot` it also writes to the settings of the player that is in use: last song, history and switches.
 - **Look at the picture itself, enlarged.** Letters stand in the middle by what is seen of them (`widgets::level` for a line of words, `widgets::centred` for one letter), not by the box of the font. Numbers that count stand still (`widgets::count`). Things in one line share one number (`scope::head_line`), not one each.
 - Where a thing does nothing, the window says why.

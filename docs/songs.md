@@ -1,6 +1,7 @@
 # Your songs
 
 - [Opening songs and folders](#opening-songs-and-folders)
+- [Sorting and grouping](#sorting-and-grouping)
 - [Playlists](#playlists)
 - [Finding songs](#finding-songs)
 - [Stars](#stars)
@@ -29,6 +30,12 @@ a song that's playing plays to the end. To get the folder back, click `1 left ou
 
 Next time you start Wavelodia, it opens the same folders, song and filters, and waits for you to press Play. If you'd rather have
 it carry on where you stopped, you can choose that in the settings, behind the wheel next to the logo.
+
+## Sorting and grouping
+
+The button with three lines, next to **Filter**, sorts the list by name, age, format or size. Click the same choice again to reverse it.
+It can also group the songs by folder, by artist or not at all. Artists come from file names like `Artist - Title`, and songs
+without one are at the end. Playlists keep their own order when they're grouped by folder.
 
 ## Playlists
 
@@ -80,7 +87,8 @@ It's all saved in `history.txt`, next to your presets, and it stays on your comp
 ## Titles and artists
 
 The artist is shown next to the title when Wavelodia can find it. It looks in the file itself, in file names like
-`Artist - Title`, and for "composed by" in the sample names. If it isn't sure, it doesn't show anything.
+`Artist - Title`, and for "composed by" in the sample names. If it isn't sure, it doesn't show anything. The [Song info](manual.md#song-info) window
+says where it found the name.
 
 ## Samples or synths
 

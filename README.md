@@ -58,11 +58,17 @@ Save what you hear as FLAC or WAV, up to 24 bits and 96 kHz. The title and artis
 which song it was made from, when, and with which mode, preset, knobs and enhancements.
 [Everything a file tells](docs/sound.md#what-a-file-tells)
 
+### See what's inside a song
+
+The **Song info** window lists every sample with its waveform, shows what the enhancements do to each one, and lets you read the
+message if the composer left one. It also measures Original, Clean and Enhanced, so you can compare their spectrum, loudness
+and stereo width. [More about it](docs/manual.md#song-info)
+
 ### Keep track of a big collection
 
-Drop in whole folders and find songs by format, stars, what you've heard, or whether they use samples or synths. Wavelodia
-recognises a song by what's in the file, so its stars and history follow it when you move or rename it. Playlists are ordinary
-M3U8 files. [Your songs](docs/songs.md)
+Drop in whole folders and find songs by format, stars, what you've heard, or whether they use samples or synths. Sort
+and group them the way you like, for example by artist. Wavelodia recognises a song by what's in the file, so its stars and
+history follow it when you move or rename it. Playlists are ordinary M3U8 files. [Your songs](docs/songs.md)
 
 ## Download
 

@@ -4,6 +4,12 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 
 ## Next
 
+### Song info
+
+- **A window about the song.** Click the i next to the title. *Overview* shows which enhancements change this song, and how Original and Enhanced differ from bass to treble.
+- **Every sample in a song, in a list.** *Samples* shows its waveform, length, loop, how fast it's played, and what Enhanced fixes in it. If the composer left a message in the song, you can read it there.
+- **Measurements of a whole song.** *Sound* compares spectrum, loudness, peaks and stereo width in Original, Clean and Enhanced. *Patterns* isn't finished yet.
+
 ### The sound
 
 - **Filters of ModPlug Tracker in Clean and Enhanced.** Songs from there can ask for filters that reach up to 10.7 kHz instead of 5.1, and that ring half as much. Six by Skaven do, `beyond the network` and `bookworm` among them. Filtered sounds in them rang too much, up to 1.8 dB in the middle of the range. Original still plays them as Impulse Tracker did.
