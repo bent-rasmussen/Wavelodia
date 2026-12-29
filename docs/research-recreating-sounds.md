@@ -140,6 +140,37 @@ What it does not cover: only the first 150 seconds of each song and only its fir
 - **A name with a synth in it is rare.** In the first round, among the clear tones there is Korg in 27 songs, a Roland Juno or Jupiter in 12, Moog in 11, Roland's D series in 9, Yamaha in 7 and Oberheim in 2.
 - **The hole of the Poly-800** (first round only) is in 29 of the 4605 sounds that go high enough, in 35 songs. Under their old names there are KorgBeau, Squares, AnalogString and BigBow. Some of the rest will be chance, for "Piano1" is among them.
 
+### Which synths the songs name
+
+Many composers wrote what they had sampled into the names of the samples. On 29 December 2026 the words in all our songs were read: names of samples and instruments, and the message in IT songs. 4971 of 5258 files have such words. The number is that of songs that name the machine in some way.
+
+| | Songs |
+|---|---|
+| Drum machines | Roland TR-909 204, TR-808 138, R-8 13 |
+| Basses and acid | Roland TB-303 87, Minimoog and other Moogs 43, SH-101 and SH-09 9, Korg MS-10 and MS-20 9 |
+| Waves from memory, with filter | Roland JV and XP 62, Korg X3, X5 and N5 40, Korg M1 34, Korg Wavestation 30, Ensoniq VFX, SQ and TS 42, Kurzweil K2000 47, Korg 01/W 12, Roland JD-800 12 |
+| Analogue strings and pads | Roland Juno 6, 60 and 106 26, Alpha Juno 18, "Juno" alone 45, Korg Polysix and Poly-800 14, Oberheim 9, Jupiter 9 |
+| Half sample, half synth | Roland D-50 37, D-5 to D-110 12 |
+| FM and its kin | Yamaha DX and TX 14, SY77 and TG77 8, Casio CZ 7 |
+| Disks | ST-xx 216, patches of the Gravis Ultrasound 79 |
+
+*What this rests on:* a search for the names with patterns (`gear.py`), and only samples of each group of finds were read. Some finds are something else, such as "K303" of a composer or "303" as a style, and most songs name nothing. So it says which machines are worth knowing, not how often they were used.
+
+**Lizardking** (Gustaf Grefberg) is an example. Between 1991 and 1998 the songs name Korg Wavestation, 01/W, Yamaha SY22, SY77 and CS-5, Minimoog, Roland Alpha Juno II, Jupiter 8, TR-909 and R-8, Ensoniq VFX-SD and EPS, Kurzweil K2000, Fairlight and sample CDs. The Wavestation comes back most.
+
+### Finding the oscillators in a sample
+
+This is done beforehand, for minutes if need be, and the player is to get only the result. The questions are how many oscillators there are, how far they are apart, and what moves: vibrato, chorus. Each way of answering has a rule that nothing else follows: **overtone k turns k times as far as the first.** So a few numbers have to explain all overtones, and the strengths follow by least squares (variable projection). Stretches of the sound are kept from the search, and it is judged by those.
+
+| What | From | Tried on sounds with a known answer |
+|---|---|---|
+| One to four oscillators, vibrato, chorus | Our own, with variable projection ([O'Leary and Rust, 2013](http://www.cs.umd.edu/~oleary/software/varpro.pdf)) | All right |
+| Chorus of the Juno-60: triangle, 0.513 and 0.863 Hz, 1.66 to 5.35 ms, the right side against the left | [Measured by A. Harman](https://github.com/pendragon-andyh/Juno60/blob/master/Chorus) | All right, one side alone and both sides recorded as one |
+| Super Saw of the Roland JP-8000: seven sawtooths whose distances are fixed, so that one number tells all | [Measured by Szabo, 2010](https://www.adamszabo.com/internet/adam_szabo_how_to_emulate_the_super_saw.pdf) | The number was found to four digits |
+| Sawtooth of a real Moog: a cosine that rises for 99 % of the turn. Its fundamental is 2 to 2.5 dB stronger against the overtones than that of an ideal one | [Measured by Pekonen and others, 2011](https://mural.maynoothuniversity.ie/4185/1/VL_Discrete-time.pdf) | Told from an ideal sawtooth, a pulse and a triangle, with 0.5 dB of noise |
+
+*Strings8* of ST-01 is the first that was gone through to the end: two equal sawtooths, 13.5 cents apart and half a turn from each other, and one filter that stands still. On stretches that the search had not seen the likeness is 0.998, where 1 is the same.
+
 ## A. Finding the same sample again
 
 Before anything is made anew: is there a better copy? 13 % of the samples in our songs share a piece with one in another song, and a checksum misses nearly half.

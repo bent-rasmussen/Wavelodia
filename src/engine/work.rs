@@ -440,7 +440,7 @@ mod tests {
     }
 
     /// Every sample that is heard in the songs of LIST, a path in each line, and what can play it. OUT gets a line for each of them,
-    /// OUT.raw the points of those with a clear tone, and OUT.songs a line for every song, also when nothing was found in it or it
+    /// OUT.raw the points of those with a clear tone or a loop of few points, and OUT.songs a line for every song, also when nothing was found in it or it
     /// cannot be read. For the survey in docs/research-recreating-sounds.md.
     #[test]
     #[ignore = "needs a list of songs"]
@@ -460,6 +460,8 @@ mod tests {
                 Ok::<_, String>(l.parts.iter().filter(|p| p.loud > 0.0).map(|p| {
                     let (x, turns) = p.points();
                     let how = match restore::playable(&x, turns.as_deref()) {
+                        // One turn of a waveform or some, too little to follow a tone in, but often from a synthesizer.
+                        None if x.len() < 2048 && turns.as_ref().is_some_and(|t| t.len() > 7) => "short",
                         None => "-",
                         Some(restore::Recipe::Overtones) => "tone",
                         Some(restore::Recipe::Numbers(n, _) | restore::Recipe::Oscillators(n, _)) => n,
@@ -470,7 +472,7 @@ mod tests {
             })).unwrap_or_else(|_| Err("panicked".into()));
             let mut o = out.lock().unwrap();
             let told = match &found {
-                Ok(all) => format!("{}\t{}\t", all.len(), all.iter().filter(|a| a.4 != "-").count()),
+                Ok(all) => format!("{}\t{}\t", all.len(), all.iter().filter(|a| !["-", "short"].contains(&a.4)).count()),
                 Err(e) => format!("0\t0\t{}", e.replace(['\t', '\r', '\n'], " ")),
             };
             writeln!(o.2, "{f}\t{told}").unwrap();
