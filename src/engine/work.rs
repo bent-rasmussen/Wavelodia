@@ -441,7 +441,8 @@ mod tests {
 
     /// Every sample that is heard in the songs of LIST, a path in each line, and what can play it. OUT gets a line for each of them,
     /// OUT.raw the points of those with a clear tone or a loop of few points, and OUT.songs a line for every song, also when nothing was found in it or it
-    /// cannot be read. For the survey in docs/research-recreating-sounds.md.
+    /// cannot be read. Of each sound the first 16384 points are kept, and after them the first 4096 of its loop; with WHOLE set, all of both. For the
+    /// survey in docs/research-recreating-sounds.md.
     #[test]
     #[ignore = "needs a list of songs"]
     fn catalogue() {
@@ -452,6 +453,7 @@ mod tests {
         let to = std::env::var("OUT").unwrap();
         let out = Mutex::new((File::create(&to).unwrap(), File::create(to.clone() + ".raw").unwrap(), File::create(to + ".songs").unwrap(), 0usize));
         let next = AtomicUsize::new(0);
+        let whole = std::env::var_os("WHOLE").is_some();
         std::thread::scope(|s| for _ in 0..4 { s.spawn(|| while let Some(f) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
             let found = std::panic::catch_unwind(AssertUnwindSafe(|| {
                 let song = Song::open(f.as_ref()).map_err(|e| e.to_string())?;
@@ -477,7 +479,7 @@ mod tests {
             };
             writeln!(o.2, "{f}\t{told}").unwrap();
             for (n, name, loud, rate, how, x, turns) in found.unwrap_or_default() {
-                let kept = if how == "-" { (0, 0) } else { (16384, 4096) };
+                let kept = if how == "-" { (0, 0) } else if whole { (usize::MAX, usize::MAX) } else { (16384, 4096) };
                 let raw: Vec<u8> = x.iter().take(kept.0).chain(turns.iter().take(kept.1)).flat_map(|v| ((v * 32767.0) as i16).to_le_bytes()).collect();
                 let at = o.3;
                 o.1.write_all(&raw).unwrap();
