@@ -51,6 +51,8 @@ A [comment under the collector's page](https://www.polynominal.com/Commodore-Ami
 
 This matters, for the wave of a Poly-800 can be calculated: steps from four square waves, one filter and an envelope.
 
+A first trial had only two such oscillators a little out of tune, an envelope, and a filter that stands still. Aligator came to 0.973 alike and KorgString to 0.940, nine cents apart. The others lie between 0.71 and 0.96. *Still missing in it:* the chorus of the synth, and a filter that moves. 0.99 or more is what we ask before a sound is taken for a known one.
+
 ### Other songs and disks
 
 - **Turrican II**: "mainly Korg M1 and Ensoniq ESQ-1", perhaps with basses from a Waldorf Microwave and an Oberheim Matrix-1000. A comment, by ear. In three interviews and a note on a remake we found nothing that says so or denies it; what Chris Huelsbeck listed in 2001 was an SQ-80, a relative of the ESQ-1, and a Wavestation.
