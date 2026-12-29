@@ -95,6 +95,8 @@ pub const FIXED_PLACES: (&str, &str) = ("Fixed places", "Each instrument has its
 pub const CLEAN_LOOPS: (&str, &str) = ("Clean loops", "Takes out clicks where the loops of samples are joined");
 pub const FLOWING_LOOPS: (&str, &str) = ("Flowing loops", "Long strings and choirs go on without stuttering");
 pub const LESS_HISS: (&str, &str) = ("Less hiss", "Turns down the hiss in sampled strings and choirs");
+pub const FRESH_HISS: (&str, &str) = ("Fresh hiss", "Hiss in looped strings and choirs stays, but never repeats");
+pub const TRUE_TUNING: (&str, &str) = ("True tuning", "The Amiga's notes are up to 6 cents off; here they are right");
 pub const REBUILT: (&str, &str) = ("Rebuilt synths", "A synthesizer plays the samples that have a clear tone");
 pub const BOTH_SIDES: (&str, &str) = ("Both sides", "Samples in stereo are heard in stereo, not only their left side");
 /// For all of them at once.

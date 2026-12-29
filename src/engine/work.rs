@@ -18,6 +18,8 @@ use std::sync::Arc;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Work {
+    /// Whether its notes are the Amiga's and nearly right.
+    pub untrue: bool,
     /// Notes that stand still long enough to be moved.
     pub movement: bool,
     pub varied: bool,
@@ -27,6 +29,7 @@ pub struct Work {
     pub sounds: usize,
     pub loops: usize,
     pub hiss: usize,
+    pub fresh: usize,
     pub flows: usize,
     pub tails: usize,
     pub rebuilt: usize,
@@ -182,7 +185,7 @@ impl Listener {
         let mut all = self.found.clone();
         for p in self.parts.iter().filter(|p| p.loud > 0.0).take_while(|_| wanted()) {
             let (x, then) = p.points();
-            let [loops, hiss, tails, flows] = restore::works(&x, then.as_deref(), p.care);
+            let [loops, hiss, tails, flows, fresh] = restore::works(&x, then.as_deref(), p.care);
             all.sounds += 1;
             if p.stereo {
                 // Nothing is done to them that could make one side longer than the other, and a synthesizer has only learnt to
@@ -191,6 +194,7 @@ impl Listener {
             }
             all.loops += usize::from(loops && p.ended);
             all.hiss += usize::from(hiss);
+            all.fresh += usize::from(fresh && p.ended && !p.stereo);
             all.flows += usize::from(flows && p.ended && !p.stereo);
             all.tails += usize::from(tails && p.ended && !p.stereo);
             let Some(known) = restore::playable(&x, then.as_deref()).filter(|_| !p.stereo) else { continue };
@@ -270,6 +274,7 @@ pub fn work(song: &Song, tune: usize, seconds: f64, struck: &Struck, wanted: &dy
     }
     let mut all = Listener::default();
     all.follow(song, tune, seconds, struck, true, wanted);
+    all.found.untrue = matches!(song, Song::Pt(_) | Song::Ahx(_) | Song::Aon(_) | Song::Fc(_)) || matches!(song, Song::Tfmx(_)) && !song.atari();
     all.read(wanted)
 }
 
@@ -286,6 +291,34 @@ pub fn rebuildable(song: &Song, tune: usize, seconds: f64) -> bool {
 mod tests {
     use super::super::{Options, Stage, analyse, chairs::Chairs, render, written::Written};
     use super::*;
+
+    /// What Fresh hiss does to every loop it changes: how alike two times around are above 2 kHz before and after, how much each of
+    /// six bands changes, and how long it takes. SONGS is a file with one path in each line.
+    #[test]
+    #[ignore = "asks for songs"]
+    fn what_fresh_hiss_does_to_loops() {
+        let names = std::fs::read_to_string(std::env::var("SONGS").unwrap()).unwrap();
+        for name in names.lines() {
+            let Ok(song) = Song::open(name.as_ref()) else { continue };
+            let mut l = Listener::default();
+            l.follow(&song, 0, 120.0, &Struck::default(), false, &|| true);
+            for p in l.parts.iter().filter(|p| p.loud > 0.0 && p.ended && !p.stereo) {
+                let (x, Some(l)) = p.points() else { continue };
+                let begun = std::time::Instant::now();
+                let Some(h) = super::super::hiss::listen(&l, p.care.up).filter(|h| h.comes_round()) else { continue };
+                let new = h.renew(&x, &l, p.care.rate).1;
+                let took = begun.elapsed().as_secs_f64();
+                // The difference to the point before is a simple way to hear mostly what is high.
+                let high = |k: usize| (0..l.len()).map(|i| f64::from(new[(k * l.len() + i + 1) % new.len()] - new[k * l.len() + i])).collect::<Vec<_>>();
+                let (a, b) = (high(0), high(1));
+                let power = |x: &[f64]| x.iter().map(|v| v * v).sum::<f64>();
+                let alike = a.iter().zip(&b).map(|(a, b)| a * b).sum::<f64>() / (power(&a) * power(&b)).sqrt();
+                // Both as long, or a click where they are joined is not counted as often in one.
+                let by = super::super::tones::bands_against([&[], &l.repeat(new.len() / l.len())], [&[], &new], 1);
+                println!("FRESH alike {alike:5.2} against {:5.1} loop {:4.2} s by {by:5.1?} took {took:4.2} {} {}", h.against, l.len() as f64 / p.care.rate, p.who, name.rsplit('/').next().unwrap());
+            }
+        }
+    }
 
     /// How strong each band of every sample is when a synthesizer plays it, against the sample itself. SONGS is a file with
     /// one path in each line. The last lines are for those that lost most.
@@ -337,6 +370,7 @@ mod tests {
                 (w.ringing, Options { ringing: true, ..none }),
                 (w.loops > 0, Options { clean_loops: true, ..none }),
                 (w.hiss > 0, Options { less_hiss: true, ..none }),
+                (w.fresh > 0, Options { fresh_hiss: true, ..none }),
                 (w.flows > 0, Options { flowing_loops: true, ..none }),
                 (w.tails > 0, Options { full_tails: true, ..none }),
                 (w.rebuilt > 0, Options { rebuilt: true, ..none }),
@@ -352,12 +386,12 @@ mod tests {
             }
             parts.map(|p| p.0)
         };
-        let seen: Vec<[bool; 9]> = std::thread::scope(|s| {
+        let seen: Vec<[bool; 10]> = std::thread::scope(|s| {
             let all = ["demo.mod", "demo.xm", "demo.it", "demo.ahx", "demo4.ml", "demo4.aon", "demo.fc", "demo.tfx", "stereo.it"].map(|name| s.spawn(move || one(name)));
             all.into_iter().map(|t| t.join().unwrap()).collect()
         });
         // Most of them were tried both ways.
-        assert!((0..9).filter(|&n| [true, false].iter().all(|v| seen.iter().any(|s| s[n] == *v))).count() >= 6, "{seen:?}");
+        assert!((0..10).filter(|&n| [true, false].iter().all(|v| seen.iter().any(|s| s[n] == *v))).count() >= 6, "{seen:?}");
     }
 
     /// The voices in which a synthesizer is said to play are those in which it does. PLACE is a folder with more songs.

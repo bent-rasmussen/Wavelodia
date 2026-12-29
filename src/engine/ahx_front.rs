@@ -7,6 +7,7 @@
 //! every second to thirty-second point after that, so that what was left of an edge became as many times longer. So the
 //! overtones that the points can hold are as strong as they were there.
 use super::cycle::{Cycles, FINE, Table};
+use super::tuning::{self, Tuning};
 use super::dsp::{from_spectrum, spectrum};
 use super::front::{Action, Front, Note, Place, Regs, Sound, Stretch};
 use super::{Grade, Mode, PAULA_HZ};
@@ -93,6 +94,8 @@ pub struct AhxFront<'a> {
     noise: HashMap<u8, Arc<[f32]>>,
     glide: bool,
     last: [Option<WaveSel>; 4],
+    /// By which table the notes are put right, if they are.
+    tuning: Option<&'static Tuning>,
 }
 
 impl<'a> AhxFront<'a> {
@@ -106,6 +109,7 @@ impl<'a> AhxFront<'a> {
             noise: HashMap::new(),
             glide: mode == Mode::Enhanced,
             last: [None; 4],
+            tuning: None,
         }
     }
 
@@ -152,6 +156,10 @@ impl Front for AhxFront<'_> {
         }).collect()
     }
 
+    fn true_tuning(&mut self, on: bool) {
+        self.tuning = on.then(|| &*tuning::USUAL);
+    }
+
     fn notes(&mut self) -> Vec<Option<Note>> {
         let Some(tick) = self.tick else { return Vec::new() };
         let mut out = Vec::with_capacity(4);
@@ -162,7 +170,7 @@ impl Front for AhxFront<'_> {
                 let buffers = v.new_wave.then(|| [0, 960].map(|shift| self.noise(&v.wave, shift)));
                 (Sound::Noise { period: v.period, buffers }, 1000.0, 0.0)
             } else {
-                let hz = frequency(&v.wave, f64::from(v.period));
+                let hz = frequency(&v.wave, tuning::period(self.tuning, 0, v.period));
                 let to = table(&mut self.cycles, &v.wave, hz);
                 // A sweep glides across the whole tick; a new sound starts at once.
                 let sweep = last.filter(|w| self.glide && w.shape == v.wave.shape && w.wavelength == v.wave.wavelength);

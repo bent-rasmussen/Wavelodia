@@ -5,6 +5,7 @@
 use super::cycle::{self, Table};
 use super::front::{Front, Note, Place, Regs, Sound, Stretch};
 use super::shelf::{CYCLE, Part, Shelf};
+use super::tuning::{self, Tuning};
 use super::{Grade, Mode, PAULA_HZ};
 use crate::chips::amiga::{Replay, Segment, Voice};
 use crate::formats::{pt, tfmx};
@@ -69,6 +70,8 @@ pub struct ChipFront {
     hurry: bool,
     /// Whether there is nothing but samples, as in ProTracker. TFMX makes sounds of the shortest of them.
     plain: bool,
+    /// By which table the notes are put right, if they are.
+    tuning: Option<&'static Tuning>,
 }
 
 fn part(s: Segment) -> Part {
@@ -98,6 +101,7 @@ impl ChipFront {
             mode,
             hurry: false,
             plain: false,
+            tuning: None,
         }
     }
 
@@ -154,7 +158,7 @@ impl ChipFront {
     }
 
     fn sound(&mut self, v: usize, voice: &Voice, clocks: u64) -> (Sound, [f64; 2]) {
-        let speed = PAULA_HZ / f64::from(voice.period.max(1));
+        let speed = PAULA_HZ / tuning::period(self.tuning, voice.tuned, voice.period.max(1));
         let enhanced = self.mode == Mode::Enhanced;
         let next = if let Some(s) = voice.start { self.sequel(v, s, voice.next, voice.period, clocks) } else { voice.next };
         let looped = self.shelf.trim(part(next));
@@ -310,6 +314,10 @@ impl Front for ChipFront {
         self.shelf.clean = on;
     }
 
+    fn true_tuning(&mut self, on: bool) {
+        self.tuning = on.then(|| if self.plain { &*tuning::PROTRACKER } else { &*tuning::TFMX });
+    }
+
     fn notes(&mut self) -> Vec<Option<Note>> {
         let Some(tick) = self.now.take() else { return Vec::new() };
         let notes = tick.voices.iter().enumerate().map(|(v, voice)| {
@@ -371,7 +379,7 @@ mod tests {
 
     fn voice(period: u16, start: Option<(usize, usize)>, next: (usize, usize)) -> Voice {
         let s = |(start, len)| Segment { start, len };
-        Voice { period, volume: 1.0, start: start.map(s), next: s(next), on: true, made: None }
+        Voice { period, tuned: 0, volume: 1.0, start: start.map(s), next: s(next), on: true, made: None }
     }
 
     #[test]

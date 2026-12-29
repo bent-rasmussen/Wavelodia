@@ -15,6 +15,11 @@ pub use load::{LoadError, SIGNATURE, Song, Tracker, is_song};
 pub use old::is_old;
 pub use replay::Replayer;
 
+/// The numbers for the notes, a row for each way to tune a sample.
+pub fn periods() -> Vec<Vec<u16>> {
+    tables::PERIODS.chunks_exact(tables::NOTES).map(|r| r[..tables::NOTES - 1].iter().map(|&p| p as u16).collect()).collect()
+}
+
 /// The player of the program it was made with.
 pub fn replay(song: std::sync::Arc<Song>) -> Box<dyn crate::chips::amiga::Replay> {
     if song.made_with == Tracker::StarTrekker { Box::new(star::Star::new(song)) } else { Box::new(Replayer::new(song)) }

@@ -13,7 +13,7 @@ use super::cycle::FINE;
 use super::dsp::{fft, from_spectrum, windowed_sinc};
 use super::flow;
 use super::front::Stretch;
-use super::hiss;
+use super::hiss::{self, Hiss};
 use super::instead::Synth;
 use super::{poly, rebuilt};
 use super::{tail, tones};
@@ -195,6 +195,8 @@ pub struct More {
     pub flow: bool,
     /// Some of the hiss in its loop is taken out.
     pub calm: bool,
+    /// What is there of it does not come round with the loop.
+    pub fresh: bool,
     /// A hit that was cut short goes on dying away.
     pub tail: bool,
     /// A sound that is known by its numbers is made from them.
@@ -202,7 +204,7 @@ pub struct More {
 }
 
 impl More {
-    pub const NONE: Self = Self { flow: false, calm: false, tail: false, rebuilt: false };
+    pub const NONE: Self = Self { flow: false, calm: false, fresh: false, tail: false, rebuilt: false };
 }
 
 /// What a sample gets above its own top.
@@ -234,7 +236,7 @@ impl Top {
     /// For a sample in stereo: nothing that would make one side longer than the other, and no synthesizer, for those have
     /// only learnt to play samples with one side.
     pub fn for_both_sides(self) -> Self {
-        let more = |m: More| More { flow: false, tail: false, rebuilt: false, ..m };
+        let more = |m: More| More { flow: false, fresh: false, tail: false, rebuilt: false, ..m };
         match self {
             Self::Heard(m) => Self::Heard(more(m)),
             Self::Drawn(m) => Self::Drawn(more(m)),
@@ -335,14 +337,17 @@ fn held(x: &[f32], looped: Option<&[f32]>, up: usize) -> Sample {
     Sample { looped: looped.map(|l| Stretch { data: data.clone(), start: first, len: l.len() * up }), first, data, mended: None, synth: None, side: None }
 }
 
-/// Which of these have something to do on a sample and what it goes on with: clean loops, less hiss, full tails and flowing loops.
-pub fn works(x: &[f32], looped: Option<&[f32]>, care: Care) -> [bool; 4] {
+/// Which of these have something to do on a sample and what it goes on with: clean loops, less hiss, full tails, flowing loops and
+/// fresh hiss.
+pub fn works(x: &[f32], looped: Option<&[f32]>, care: Care) -> [bool; 5] {
     let looped = looped.filter(|l| !l.is_empty());
+    let hiss = looped.and_then(|l| hiss::listen(l, care.up));
     [
         looped.is_some_and(|l| mend(x, l, care.bits).is_some()),
-        looped.is_some_and(|l| hiss::listen(l, care.up).is_some_and(|h| h.bothers())),
+        hiss.as_ref().is_some_and(Hiss::bothers),
         looped.is_none() && tail::after(x, care.rate).is_some(),
         looped.is_some_and(|l| flow::flow(x, l, care.rate).is_some()),
+        hiss.is_some_and(|h| h.comes_round()),
     ]
 }
 
@@ -381,6 +386,8 @@ fn as_it_is(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
     };
     let calm = Some(l).filter(|_| care.top.more().calm).and_then(|l| hiss::listen(l, up)).filter(|h| h.bothers()).map(|h| h.less(x, l));
     let (x, l) = calm.as_ref().map_or((x, l), |(x, l)| (x, l));
+    let fresh = Some(l).filter(|_| care.top.more().fresh).and_then(|l| hiss::listen(l, up)).filter(Hiss::comes_round).map(|h| h.renew(x, l, care.rate));
+    let (x, l) = fresh.as_ref().map_or((x, l), |(x, l)| (x, l));
     // Room before the loop for the filters to settle, and after it for the seam.
     let turns = |len: usize| len.div_ceil(l.len());
     let (lead, body) = (turns(N), turns(N));

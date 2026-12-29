@@ -592,6 +592,7 @@ impl Replay for Replayer {
 
     fn voices(&mut self) -> Vec<Voice> {
         let mut all = self.board.voices();
+        all.iter_mut().zip(&self.channels).for_each(|(v, c)| v.tuned = c.finetune);
         if let Some(before) = &self.before {
             let part = |m: &[i8], s: Segment| m.get(s.start..s.start + s.len).map(<[i8]>::to_vec);
             for v in all.iter_mut().filter(|v| v.next.len <= SMALL && v.start.is_none()) {

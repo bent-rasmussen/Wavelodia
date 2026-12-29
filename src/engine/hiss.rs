@@ -6,6 +6,9 @@
 //!
 //! What does not stand out above its neighbours is turned down, never taken away, and only where there are clear tones
 //! to be found: a loop of a drum or of the wind is all hiss, and is left alone.
+//!
+//! Or it is as strong as it was, but new: then the loop becomes many times as long, with hiss of the same colour that does not come
+//! round with it.
 use super::dsp::fft;
 use std::collections::VecDeque;
 use std::f64::consts::TAU;
@@ -25,6 +28,12 @@ const MOMENTS: usize = 300;
 /// is little else than hiss, it is the treble of the sound.
 const MOST: f64 = 12.0;
 const LOSS: f64 = 4.0;
+
+/// The same for hiss that is put back again.
+const DEEP: f64 = 24.0;
+/// Hiss that is new comes round again after this many seconds at the least, if the loop does not get longer than that.
+const FRESH: f64 = 5.0;
+const LONGEST: usize = 240_000;
 
 /// What is known about the hiss of a loop.
 #[derive(Debug, Clone)]
@@ -122,8 +131,54 @@ impl Hiss {
         self.care() > 0.05
     }
 
+    /// Whether it can be made new: it is always there, and somebody could hear it. How much tone there is does not matter, for as
+    /// much is put back as is taken.
+    pub fn comes_round(&self) -> bool {
+        self.unsteady < 3.0 && self.against > -34.0
+    }
+
     /// `x`, which goes on into `l` for ever, and `l`, with less of it. Both stay as long as they were.
     pub fn less(&self, x: &[f32], l: &[f32]) -> (Vec<f32>, Vec<f32>) {
+        let power_of = |db: f64| 10f64.powf(-db * self.care() / 10.0);
+        let least: Vec<f64> = self.share.iter().map(|s| power_of(MOST).max((power_of(LOSS) - 1.0 + s) / (s + 1e-12))).collect();
+        self.down(x, l, &least)
+    }
+
+    /// `x`, which goes on into `l` for ever, and what it can go on into instead: many times the same, with hiss that is as strong as
+    /// before and never the same. `x` gets longer by one time around, in which one turns into the other. `rate` is points per second.
+    pub fn renew(&self, x: &[f32], l: &[f32], rate: f64) -> (Vec<f32>, Vec<f32>) {
+        let times = ((FRESH * rate.clamp(4000.0, 60_000.0)) as usize).min(LONGEST).div_ceil(l.len()).max(2);
+        let (_, tones) = self.down(&[], l, &vec![10f64.powf(-DEEP / 10.0); self.level.len()]);
+        let n = 2 * (self.level.len() - 1);
+        // As strong as what is missing now.
+        let (window, moments) = (window(n), l.len().div_ceil(n / 4).min(MOMENTS));
+        let mean = |x: &[f32]| (0..moments).fold(vec![0.0; n / 2 + 1], |mut sum: Vec<f64>, f| {
+            sum.iter_mut().zip(look(|i| x[(f * x.len() / moments + i) % x.len()], &window)).for_each(|(s, v)| *s += power(&v) / moments as f64);
+            sum
+        });
+        let gone: Vec<f64> = mean(l).iter().zip(mean(&tones)).map(|(was, is)| was - is).collect();
+        // Hiss is as strong between two frequencies as at them, so a single one says little. And what was taken beside a tone is not all
+        // hiss: the mean of that is 1.44 times what lies in the middle of it.
+        let near = |k: usize| &gone[k.saturating_sub(4)..(k + 5).min(gone.len())];
+        let hiss: Vec<f64> = self.level.iter().enumerate().map(|(k, level)| (near(k).iter().sum::<f64>() / near(k).len() as f64).clamp(0.0, 1.44 * level)).collect();
+        let fresh = coloured(&hiss, l.len() * times + n / 4, l.len() as u32);
+        // Its end turns into what came before its beginning.
+        let (seam, len) = (n / 4, l.len() * times);
+        let hiss = |i: usize| match i.checked_sub(len - seam) {
+            None => fresh[i + seam],
+            Some(k) => {
+                let turn = (k as f32 + 0.5) / seam as f32 * std::f32::consts::FRAC_PI_2;
+                fresh[i + seam] * turn.cos() + fresh[k] * turn.sin()
+            }
+        };
+        let new: Vec<f32> = (0..len).map(|i| tones[i % l.len()] + hiss(i)).collect();
+        let mut first = x.to_vec();
+        first.extend(l.iter().zip(&new).enumerate().map(|(i, (old, new))| old + (new - old) * ((i as f32 + 0.5) / seam as f32).min(1.0)));
+        (first, [&new[l.len()..], &new[..l.len()]].concat())
+    }
+
+    /// The same turned down to `least` of its power, where it is.
+    fn down(&self, x: &[f32], l: &[f32], least: &[f64]) -> (Vec<f32>, Vec<f32>) {
         let n = 2 * (self.level.len() - 1);
         let (hop, window) = (n / 4, window(n));
         // The loop is taken from where it has forgotten what came before it.
@@ -137,8 +192,6 @@ impl Hiss {
         let count = (whole + n).div_ceil(hop);
         let mut near: VecDeque<Wave> = (0..CALM.min(count)).map(|f| look(|i| at(f * hop + i), &window)).collect();
         let mut out = vec![0.0f64; whole + 3 * n];
-        let power_of = |db: f64| 10f64.powf(-db * self.care() / 10.0);
-        let least: Vec<f64> = self.share.iter().map(|s| power_of(MOST).max((power_of(LOSS) - 1.0 + s) / (s + 1e-12))).collect();
         for f in 0..count {
             if f + CALM < count {
                 near.push_back(look(|i| at((f + CALM) * hop + i), &window));
@@ -179,6 +232,32 @@ impl Hiss {
     }
 }
 
+/// So many points of hiss that has this power at each frequency, as `look` sees it.
+fn coloured(power: &[f64], len: usize, seed: u32) -> Vec<f32> {
+    let n = 2 * (power.len() - 1);
+    let (hop, window) = (n / 4, window(n));
+    let strong: Vec<f64> = power.iter().map(|p| (p * 0.5).sqrt()).collect();
+    let mut s = u64::from(seed) | 1 << 40;
+    let mut chance = move || {
+        s = s.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        ((s >> 11) as f64 + 0.5) / (1u64 << 53) as f64
+    };
+    let mut out = vec![0.0f64; len + 2 * n];
+    for f in 0..(len + n).div_ceil(hop) {
+        let mut a: Wave = vec![(0.0, 0.0); n];
+        for k in 1..n / 2 {
+            let (far, turn) = ((-2.0 * chance().ln()).sqrt(), TAU * chance());
+            a[k] = (strong[k] * far * turn.cos(), strong[k] * far * turn.sin());
+            a[n - k] = (a[k].0, -a[k].1);
+        }
+        fft(&mut a, true);
+        for (i, (v, w)) in a.iter().zip(&window).enumerate() {
+            out[f * hop + i] += v.0 * w / n as f64;
+        }
+    }
+    out[n..n + len].iter().map(|v| *v as f32).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,6 +292,47 @@ mod tests {
 
     fn apart(a: &[f32], b: &[f32]) -> f64 {
         10.0 * (power(b.iter().copied()) / power(a.iter().zip(b).map(|(a, b)| a - b))).log10()
+    }
+
+    /// A loop of 1.3 seconds once said the same hiss again and again. New hiss has the same strength in every octave, and the tones
+    /// are what they were.
+    #[test]
+    fn new_hiss_is_as_strong_and_does_not_come_round() {
+        let clean = chord();
+        // Among clear tones, nearly as strong as they are, and nothing but hiss.
+        for (tones, below) in [(1.0f32, 24.0), (1.0, 10.0), (0.0, 0.0)] {
+            let hiss = with_hiss(&clean, below).iter().zip(&clean).map(|(a, b)| a - b).collect::<Vec<_>>();
+            let l: Vec<f32> = clean.iter().zip(&hiss).map(|(c, h)| c * tones + h).collect();
+            let h = listen(&l, 4).unwrap();
+            assert!(h.comes_round(), "{h:?}");
+            let (first, round) = h.renew(&l, &l, 8000.0);
+            assert_eq!((first.len(), round.len() % LEN, &first[..LEN]), (2 * LEN, 0, &l[..]));
+            assert!(round.len() >= 4 * LEN, "{}", round.len());
+            // What two times around have in common once the tones are gone.
+            let without = |k: usize| round[k * LEN..][..LEN].iter().zip(&clean).map(|(v, c)| v - c * tones).collect::<Vec<_>>();
+            let (a, b) = (without(0), without(1));
+            let common = a.iter().zip(&b).map(|(a, b)| f64::from(a * b)).sum::<f64>() / (power(a.iter().copied()) * power(b.iter().copied())).sqrt();
+            assert!(common < 0.25, "{below}: {common}");
+            // As strong as it was in each octave, and the hiss by itself as well, but for what is close to a tone.
+            let bands = |x: &[f32]| {
+                let mut w = look(|i| x[i % x.len()], &window(16_384)).iter().map(power_).collect::<Vec<_>>();
+                w[0] = 0.0;
+                [200, 400, 800, 1600, 3200].map(|k| 10.0 * w[k..2 * k].iter().sum::<f64>().log10())
+            };
+            // One time around is stronger or weaker than another by chance, as hiss is.
+            let often = |x: &dyn Fn(usize) -> Vec<f32>| (0..4).map(|k| bands(&x(k))).fold([0.0; 5], |s, b| std::array::from_fn(|i| s[i] + b[i] / 4.0));
+            for (now, was, most) in [(often(&|k| round[k * LEN..][..LEN].to_vec()), bands(&l), 0.8), (often(&without), bands(&hiss), 3.0)] {
+                assert!(now.iter().zip(was).all(|(a, b)| (a - b).abs() < most), "{below}: {now:.1?} {was:.1?}");
+            }
+            // And nowhere does it jump, neither where it begins nor where it is joined.
+            let all: Vec<f32> = first.iter().chain(&round).chain(&round[..100]).copied().collect();
+            let steps = |x: &[f32]| x.windows(3).map(|w| (w[0] - 2.0 * w[1] + w[2]).abs()).fold(0.0, f32::max);
+            assert!(steps(&all) < 1.5 * steps(&l), "{below}: {} {}", steps(&all), steps(&l));
+        }
+    }
+
+    fn power_(v: &(f64, f64)) -> f64 {
+        super::power(v)
     }
 
     #[test]

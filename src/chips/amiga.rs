@@ -20,6 +20,8 @@ pub struct Segment {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Voice {
     pub period: u16,
+    /// Which row of the player's table of periods its sample is tuned by.
+    pub tuned: u8,
     /// 0..=1
     pub volume: f32,
     /// A sound began in this tick.
@@ -398,6 +400,7 @@ impl Board {
         self.chips.iter_mut().zip(self.regs).map(|(c, (period, volume, at, words))| Voice {
             // The chip counts down from nothing as from the highest number and one.
             period: if period == 0 { u16::MAX } else { period },
+            tuned: 0,
             volume: f32::from(volume) / 64.0,
             start: c.struck.take().map(|(at, words)| segment(at as usize, words)),
             next: segment(at, words),

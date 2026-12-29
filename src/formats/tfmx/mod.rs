@@ -16,6 +16,7 @@ mod tracks;
 
 pub use load::{Kind, LoadError, Song, is_song};
 pub use replay::{MADE, Replayer};
+pub(crate) use tracks::PERIODS;
 
 /// How loud a voice of the Atari's is, and how many we need for its three: each may be a tone, a noise and an
 /// envelope at once.

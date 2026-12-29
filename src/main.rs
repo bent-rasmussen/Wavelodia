@@ -63,6 +63,10 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
                              Tracker and FastTracker 2 have any, and clean always plays them so
   --less-hiss on|off         turns down the hiss that goes round in the loops of sampled strings, choirs and the like,
                              in enhanced, default off; not for recordings
+  --fresh-hiss on|off        that hiss stays as strong as it is, but does not come round with the loop, in enhanced,
+                             default off; not for recordings
+  --true-tuning on|off       notes that the Amiga could only play nearly right are right, in enhanced, default off;
+                             not for PC trackers, MusicLine and recordings
   --balance on|off           evens out the song's tone in enhanced, default on
   --treble on|off            grows a new top where the treble was cut off, as in small MP3s, in enhanced, default on
   --headphones on|off        sound around the head, clean and enhanced, default off
@@ -128,6 +132,8 @@ fn parse() -> Result<Args, Error> {
             "--both-sides" if matches!(value.as_str(), "on" | "off") => a.options.both_sides = value == "on",
             "--equal-loudness" if matches!(value.as_str(), "on" | "off") => a.equal = value == "on",
             "--less-hiss" if matches!(value.as_str(), "on" | "off") => a.options.less_hiss = value == "on",
+            "--fresh-hiss" if matches!(value.as_str(), "on" | "off") => a.options.fresh_hiss = value == "on",
+            "--true-tuning" if matches!(value.as_str(), "on" | "off") => a.options.true_tuning = value == "on",
             "--balance" if matches!(value.as_str(), "on" | "off") => a.balance = value == "on",
             "--treble" if matches!(value.as_str(), "on" | "off") => a.treble = value == "on",
             "--headphones" if matches!(value.as_str(), "on" | "off") => a.options.headphones = value == "on",

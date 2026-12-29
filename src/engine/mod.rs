@@ -49,6 +49,7 @@ mod tones;
 mod tracker_front;
 mod variation;
 pub mod work;
+mod tuning;
 mod walls;
 pub mod struck;
 pub mod written;
@@ -232,6 +233,10 @@ pub struct Options {
     pub flowing_loops: bool,
     /// Whether hiss that goes round in the loops of samples is turned down in `Enhanced`. Not unless it is asked for, since breath goes with it.
     pub less_hiss: bool,
+    /// Whether notes that the Amiga could only play nearly right are right in `Enhanced`.
+    pub true_tuning: bool,
+    /// Whether hiss in the loops of samples stays as strong as it is in `Enhanced`, but does not come round with them.
+    pub fresh_hiss: bool,
     /// Whether hits that were cut short go on dying away in `Enhanced`.
     pub full_tails: bool,
     /// Whether a synthesizer plays the sounds that it can in `Enhanced`, instead of their samples.
@@ -259,7 +264,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), ringing: true, struck: Struck::default(), clean_loops: true, flowing_loops: false, less_hiss: false, full_tails: false, rebuilt: false, both_sides: true, usual: Usual::default(), tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false, heard: Audible::ALL }
+        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), ringing: true, struck: Struck::default(), clean_loops: true, flowing_loops: false, less_hiss: false, fresh_hiss: false, true_tuning: false, full_tails: false, rebuilt: false, both_sides: true, usual: Usual::default(), tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false, heard: Audible::ALL }
     }
 }
 
@@ -545,9 +550,10 @@ fn front<'a>(song: &'a Song, mode: Mode, grade: &Grade, subsong: usize, loops: u
 
 impl<'a> Player<'a> {
     pub fn new(song: &'a Song, mode: Mode, o: &Options) -> Self {
-        let grade = Grade { more: restore::More { flow: o.flowing_loops, calm: o.less_hiss, tail: o.full_tails, rebuilt: o.rebuilt }, both: mode == Mode::Clean || o.both_sides, ..o.quality.grade(o.rate) };
+        let grade = Grade { more: restore::More { flow: o.flowing_loops, calm: o.less_hiss, fresh: o.fresh_hiss, tail: o.full_tails, rebuilt: o.rebuilt }, both: mode == Mode::Clean || o.both_sides, ..o.quality.grade(o.rate) };
         let mut front = front(song, mode, &grade, o.subsong, o.loops);
         front.clean_loops(mode == Mode::Enhanced && o.clean_loops);
+        front.true_tuning(mode == Mode::Enhanced && o.true_tuning);
         front.hear(o.heard);
         let engine = match mode {
             _ if let Song::Audio(s) = song => Engine::Recording(Box::new(Recording::new(s, mode, &grade, o))),
@@ -879,6 +885,28 @@ pub fn steady_tone(wave: ahx::WaveSel, period: u16, mode: Mode, o: &Options, n: 
 
 #[cfg(test)]
 mod tests {
+    /// Notes of the Amiga move by a few cents where it is asked for, in all formats that have them, and nowhere else.
+    #[test]
+    fn true_tuning_moves_the_notes_of_the_amiga() {
+        let pitches = |song: &Song, on: bool| {
+            let mut front = front(song, Mode::Enhanced, &Quality::Live.grade(48_000).for_notes(), 0, 0);
+            front.true_tuning(on);
+            (0..300).map_while(|_| front.advance()).for_each(drop);
+            (0..200).filter_map(|_| front.advance().map(|_| front.notes())).flatten().flatten().map(|n| match n.sound {
+                front::Sound::Cycle { hz, .. } => hz,
+                front::Sound::Pcm { speed, .. } => speed,
+                _ => 1.0,
+            }).collect::<Vec<f64>>()
+        };
+        for (name, moves) in [("demo.ahx", true), ("demo4.aon", true), ("demo.mod", true), ("demo.fc", true), ("demo.tfx", true), ("star.mod", true), ("demo4.ml", false), ("atari.tfx", false), ("demo.xm", false), ("demo.it", false), ("demo.s3m", false)] {
+            let song = Song::open(format!("testdata/{name}").as_ref()).map_err(|e| format!("{name}: {e}")).unwrap();
+            let (was, is) = (pitches(&song, false), pitches(&song, true));
+            assert!(!was.is_empty() && was.len() == is.len(), "{name}");
+            let most = was.iter().zip(&is).map(|(a, b)| (1200.0 * (a / b).log2()).abs()).fold(0.0, f64::max);
+            assert!(if moves { most > 1.0 && most < 10.0 } else { most == 0.0 }, "{name}: {most}");
+        }
+    }
+
     /// Measuring in parts at the same time gives what listening from one end to the other gives.
     #[test]
     fn a_song_is_measured_in_parts() {
@@ -1004,8 +1032,8 @@ mod tests {
     }
 
     /// Everything in Enhanced that has a switch, alone and all at once, with nothing else on.
-    const SWITCHES: [(&str, fn(Options) -> Options); 13] = [
-        ("nothing", |o| Options { movement: false, variation: false, placed: false, chairs: Chairs::default(), written: Written::default(), ringing: false, clean_loops: false, flowing_loops: false, less_hiss: false, full_tails: false, rebuilt: false, both_sides: false, tone: [0.0; 5], room: 0.0, depth: 0.0, bass: 0.0, body: 0.0, punch: 0.0, stage: Stage::Off, ..o }),
+    const SWITCHES: [(&str, fn(Options) -> Options); 15] = [
+        ("nothing", |o| Options { movement: false, variation: false, placed: false, chairs: Chairs::default(), written: Written::default(), ringing: false, clean_loops: false, flowing_loops: false, less_hiss: false, fresh_hiss: false, true_tuning: false, full_tails: false, rebuilt: false, both_sides: false, tone: [0.0; 5], room: 0.0, depth: 0.0, bass: 0.0, body: 0.0, punch: 0.0, stage: Stage::Off, ..o }),
         ("movement", |o| Options { movement: true, ..SWITCHES[0].1(o) }),
         ("varied hits", |o| Options { variation: true, ..SWITCHES[0].1(o) }),
         ("placed echoes", |o| Options { placed: true, room: 1.0, ..SWITCHES[0].1(o) }),
@@ -1014,10 +1042,12 @@ mod tests {
         ("clean loops", |o| Options { clean_loops: true, ..SWITCHES[0].1(o) }),
         ("flowing loops", |o| Options { flowing_loops: true, ..SWITCHES[0].1(o) }),
         ("less hiss", |o| Options { less_hiss: true, ..SWITCHES[0].1(o) }),
+        ("fresh hiss", |o| Options { fresh_hiss: true, ..SWITCHES[0].1(o) }),
+        ("true tuning", |o| Options { true_tuning: true, ..SWITCHES[0].1(o) }),
         ("full tails", |o| Options { full_tails: true, ..SWITCHES[0].1(o) }),
         ("rebuilt synths", |o| Options { rebuilt: true, ..SWITCHES[0].1(o) }),
         ("both sides", |o| Options { both_sides: true, ..SWITCHES[0].1(o) }),
-        ("all", |o| Options { movement: true, variation: true, placed: true, ringing: true, clean_loops: true, flowing_loops: true, less_hiss: true, full_tails: true, rebuilt: true, both_sides: true, ..o }),
+        ("all", |o| Options { movement: true, variation: true, placed: true, ringing: true, clean_loops: true, flowing_loops: true, less_hiss: true, fresh_hiss: true, true_tuning: true, full_tails: true, rebuilt: true, both_sides: true, ..o }),
     ];
 
     /// By how many dB each band is stronger with each of `SWITCHES` than with none of them, as it comes, and not made

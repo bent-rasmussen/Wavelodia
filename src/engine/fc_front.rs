@@ -1,6 +1,7 @@
 //! Future Composer for the engines.
 use super::front::{Action, Front, Note, Place, Regs, Sound};
 use super::shelf::{CYCLE, Part, Shelf};
+use super::tuning::{self, Tuning};
 use super::{Grade, Mode, PAULA_HZ};
 use crate::formats::fc::{Dma, Replayer, Segment, Song, TICK, Voice};
 
@@ -21,6 +22,8 @@ pub struct FcFront<'a> {
     voices: [Playing; 4],
     enhanced: bool,
     old: bool,
+    /// By which table the notes are put right, if they are.
+    tuning: Option<&'static Tuning>,
 }
 
 fn part(s: Segment) -> Part {
@@ -33,7 +36,7 @@ impl<'a> FcFront<'a> {
         let mut replayer = Replayer::new(song);
         // Nothing is asked for before the first `advance`; this only fills the space.
         let tick = replayer.tick();
-        Self { replayer: Replayer::new(song), tick, shelf: Shelf::new(&song.memory, song.end, grade, grade.top(mode)), voices: Default::default(), enhanced, old: song.old }
+        Self { replayer: Replayer::new(song), tick, shelf: Shelf::new(&song.memory, song.end, grade, grade.top(mode)), voices: Default::default(), enhanced, old: song.old, tuning: None }
     }
 }
 
@@ -72,10 +75,14 @@ impl Front for FcFront<'_> {
         self.shelf.clean = on;
     }
 
+    fn true_tuning(&mut self, on: bool) {
+        self.tuning = on.then(|| &*tuning::USUAL);
+    }
+
     fn notes(&mut self) -> Vec<Option<Note>> {
         let mut out = Vec::with_capacity(4);
         for (c, v) in self.tick.into_iter().enumerate() {
-            let speed = PAULA_HZ / f64::from(v.period);
+            let speed = PAULA_HZ / tuning::period(self.tuning, 0, v.period);
             let start = matches!(v.dma, Dma::Start(_));
             if let Playing::Cycle { age, .. } = &mut self.voices[c] {
                 *age = age.saturating_add(1);

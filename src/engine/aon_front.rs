@@ -4,6 +4,7 @@ use super::curve;
 use super::cycle::{Cycles, Table};
 use super::front::{Action, Front, Note, Place, Regs, Sound, Stretch};
 use super::mixers::AonMixer;
+use super::tuning::{self, Tuning};
 use super::restore::{self, Heard, Sample, Top, UP};
 use super::{Grade, Mode, PAULA_HZ};
 use crate::formats::aon::{Loop, Replayer, Segment, Song, Voice};
@@ -41,6 +42,10 @@ pub struct AonFront<'a> {
     even: bool,
     /// How the Amiga plays eight voices.
     mixer: Option<AonMixer>,
+    /// By which table the notes are put right, if they are.
+    tuning: Option<&'static Tuning>,
+    /// By which row of it, for each instrument.
+    tuned: Vec<u8>,
 }
 
 impl<'a> AonFront<'a> {
@@ -60,6 +65,8 @@ impl<'a> AonFront<'a> {
             enhanced: mode == Mode::Enhanced,
             top: grade.top(mode).unwrap_or(grade.plain()),
             even: mode == Mode::Original,
+            tuning: None,
+            tuned: song.instruments.iter().map(|i| i.fine_tune).collect(),
             mixer: (mode == Mode::Original && song.channels > 4).then(|| AonMixer::new(song)),
         }
     }
@@ -147,10 +154,14 @@ impl Front for AonFront<'_> {
         self.clean = on;
     }
 
+    fn true_tuning(&mut self, on: bool) {
+        self.tuning = on.then(|| &*tuning::AON);
+    }
+
     fn notes(&mut self) -> Vec<Option<Note>> {
         let mut out = Vec::with_capacity(self.tick.len());
         for (c, v) in std::mem::take(&mut self.tick).into_iter().enumerate() {
-            let speed = PAULA_HZ / f64::from(v.period);
+            let speed = PAULA_HZ / tuning::period(self.tuning, self.tuned.get((v.instrument as usize).wrapping_sub(1)).copied().unwrap_or(0), v.period);
             // A loop of a single word is only a level or a whine at the edge of the sample rate.
             let looped = if let Loop::To(r) = v.repeat { Some(r).filter(|r| r.len > 2) } else { None };
             let trigger = v.trigger.or(v.queued);

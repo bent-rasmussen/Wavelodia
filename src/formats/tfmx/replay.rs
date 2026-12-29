@@ -369,14 +369,14 @@ impl Replay for Replayer {
             let (period, volume, at, words, _) = self.desk.regs[v];
             let next = self.desk.segment(at, words);
             let start = self.desk.chips[v].struck.take().map(|(at, words)| self.desk.segment(at, words));
-            Voice { period, volume: f32::from(volume) / 64.0, start, next, on: self.desk.chips[v].sounds(), made: made(next, v, &self.desk) }
+            Voice { period, tuned: 0, volume: f32::from(volume) / 64.0, start, next, on: self.desk.chips[v].sounds(), made: made(next, v, &self.desk) }
         }).collect();
         for h in 0..if alone == 3 { 4 } else { 0 } {
             let Some(m) = &mut self.desk.mixer else { break };
             let (start, next) = m.sounds(h);
             let hand = &m.hands[h];
             let (period, volume, on) = (hand.period, sum * f32::from(hand.volume.min(64)) / 64.0, hand.on);
-            all.push(Voice { period, volume, start, next, on, made: made(next, h + 4, &self.desk) });
+            all.push(Voice { period, tuned: 0, volume, start, next, on, made: made(next, h + 4, &self.desk) });
         }
         all
     }

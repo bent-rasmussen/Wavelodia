@@ -9,4 +9,5 @@ mod replay;
 mod tables;
 
 pub use load::{LoadError, Song};
+pub use tables::PERIODS;
 pub use replay::{Loop, Replayer, Segment, Voice};

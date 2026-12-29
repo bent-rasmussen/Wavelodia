@@ -120,6 +120,8 @@ pub trait Front: Send {
     fn hurry(&mut self, _on: bool) {}
     /// Whether clicks where the loops of samples are joined are to be taken out.
     fn clean_loops(&mut self, _on: bool) {}
+    /// Whether notes that the Amiga could only play nearly right are to be right.
+    fn true_tuning(&mut self, _on: bool) {}
     /// Which voices are to be in what is `finished`. All others can be left out later.
     fn hear(&mut self, _only: Audible) {}
     /// Whether the song has switched the Amiga's filter on or off.
