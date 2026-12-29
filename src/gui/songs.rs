@@ -1141,6 +1141,7 @@ mod tests {
         s.set(Some(8));
         assert_eq!(seen(&s), [Song(8)]);
         s.find.clear();
+        s.stars = 2;
         // What is not here cannot be asked for.
         let mut other = all(&root.join("beta"), true, &loved);
         s.only = vec!["AHX", "AON"];
