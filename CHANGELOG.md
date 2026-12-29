@@ -8,6 +8,18 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 
 - **Filters of ModPlug Tracker in Clean and Enhanced.** Songs from there can ask for filters that reach up to 10.7 kHz instead of 5.1, and that ring half as much. Six by Skaven do, `beyond the network` and `bookworm` among them. Filtered sounds in them rang too much, up to 1.8 dB in the middle of the range. Original still plays them as Impulse Tracker did.
 
+### When the computer is busy
+
+- **The display tells when the sound drops out,** how often it did so in this song, why, and what helps. Point at the line to read it.
+- **Lower the quality when the computer is busy** is a switch in the settings now. It is on, as it was. When you turn it off, the quality stays, and the sound may drop out.
+
+### The song list
+
+- **Any folder can be left out of the list.** Point at it and click the cross at its right end. `1 left out` above the list then brings it back. Nothing on the disk is touched, and the program remembers it.
+- **A double click plays a song, and one click selects it.** The settings can change that back, so that one click plays. Then a click on the song that plays leaves it alone, where it used to begin again.
+- **The arrow keys, + and - follow what you see.** After a jump to the song that plays they went on from where they had been before, and a star could go to a song out of sight. Now + and - are for the song you selected, if you can see it, or else for the one that plays.
+- **Folders can be folded up while a filter is on,** or while you search. They were always open then, and a click on them did nothing that one could see.
+
 ## 0.8.0
 
 Rebuilt synths sound cleaner and about as bright as the song, and recognise three sounds of a Korg Poly-800. New switches let strings go on without a stutter, tune the Amiga, and make all songs equally loud. The first MODs of all are played, and the list shows what you have not heard yet.

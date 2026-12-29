@@ -74,6 +74,8 @@ pub struct Root {
     pub path: PathBuf,
     /// Whether the folders below it are opened too.
     pub deep: bool,
+    /// But not these.
+    pub out: Vec<PathBuf>,
 }
 
 /// The same for all ways to write it.
@@ -93,7 +95,20 @@ impl Root {
 
     /// Whether all that lies there is in it.
     pub fn holds(&self, path: &Path) -> bool {
-        self.deep && !self.list() && plain(path).starts_with(plain(&self.path))
+        self.deep && !self.list() && plain(path).starts_with(plain(&self.path)) && !self.leaves_out(path)
+    }
+
+    /// Nothing of this folder is wanted any more. What was left out in it needs no mention then.
+    pub fn leave_out(&mut self, path: &Path) {
+        if self.holds(path) {
+            self.out.retain(|o| !plain(o).starts_with(plain(path)));
+            self.out.push(path.to_path_buf());
+        }
+    }
+
+    /// Whether somebody wants to see nothing of that folder.
+    fn leaves_out(&self, path: &Path) -> bool {
+        !self.out.is_empty() && self.out.iter().any(|o| plain(path).starts_with(plain(o)))
     }
 
     pub fn name(&self) -> String {
@@ -106,6 +121,8 @@ impl Root {
 pub fn with(roots: &[Root], new: &[Root]) -> Vec<Root> {
     let mut all = roots.to_vec();
     for n in new {
+        // Whoever opens a folder that was left out wants it back.
+        all.iter_mut().for_each(|r| r.out.retain(|o| !n.is(o)));
         if all.iter().any(|r| r.is(&n.path) && (r.deep || !n.deep) || r.holds(&n.path) && !n.list()) {
             continue;
         }
@@ -293,7 +310,6 @@ fn way(place: usize, below: &Path) -> impl Iterator<Item = Step> {
 }
 
 /// All files of a root. Nothing if it cannot be read or nobody waits for it any more.
-/// `given_up` is told how many more files were found.
 fn list(n: usize, root: &Root, given_up: &dyn Fn() -> bool) -> Option<Listed> {
     if root.list() { songs_of(n, &root.path, given_up) } else { files_in(n, root, given_up) }
 }
@@ -314,7 +330,7 @@ fn files_in(root: usize, r: &Root, given_up: &dyn Fn() -> bool) -> Option<Listed
         for e in read.into_iter().flatten().flatten() {
             // Links are not followed, so this comes to an end.
             match e.file_type() {
-                Ok(t) if t.is_dir() => folders.extend(r.deep.then(|| folder.join(e.file_name()))),
+                Ok(t) if t.is_dir() => folders.extend(r.deep.then(|| folder.join(e.file_name())).filter(|f| !r.leaves_out(f))),
                 Ok(t) if t.is_file() => {
                     let about = e.metadata().ok();
                     let (size, time) = (about.as_ref().map_or(0, |m| m.len()), about.as_ref().and_then(|m| m.modified().ok()));
@@ -400,6 +416,8 @@ pub struct Folder {
     pub inside: Option<usize>,
     pub depth: usize,
     pub open: bool,
+    /// What is looked for is shown in folders that are closed too. This one was closed since then.
+    shut: bool,
     /// Its songs with all below it, and those that lie in it.
     files: Range<usize>,
     own: Range<usize>,
@@ -446,6 +464,8 @@ pub struct Songs {
     pub now: Option<usize>,
     /// Only songs and folders with this in their name are shown.
     pub find: String,
+    /// What was looked for the last time somebody asked, if anything was.
+    sought: Option<String>,
     /// Only these formats, if there are any here.
     pub only: Vec<&'static str>,
     /// Only those with so many stars or more.
@@ -519,7 +539,7 @@ impl Songs {
                 // Those that are called the same are told apart by where they lie.
                 let within = r.root.path.parent().and_then(Path::file_name).filter(|_| names.iter().filter(|m| **m == names[n]).count() > 1);
                 let name = within.map_or_else(|| names[n].clone(), |w| format!("{} ({})", names[n], w.to_string_lossy()));
-                out.folders.push(Folder { low: name.to_lowercase(), name, inside: None, depth: 0, open: true, files: r.files.clone(), own: by(&own), end: more + folders.len(), root: n, top: true });
+                out.folders.push(Folder { low: name.to_lowercase(), name, inside: None, depth: 0, open: true, shut: false, files: r.files.clone(), own: by(&own), end: more + folders.len(), root: n, top: true });
             } else {
                 out.own = own;
             }
@@ -547,6 +567,25 @@ impl Songs {
         for (_, r) in self.roots.iter().enumerate().filter(|(n, _)| *n != root) {
             found.extend(self.files[r.files.clone()].iter().map(|f| (roots.len(), f.clone())));
             roots.push(r.clone());
+        }
+        let mut new = Self { seen: self.seen.clone(), ..Self::sorted(roots, found, self.all) };
+        new.follow(self);
+        new
+    }
+
+    /// Where this folder is, if it lies in one that was opened. In a list the folders are only names.
+    pub fn path_of(&self, n: usize) -> Option<PathBuf> {
+        let (f, root) = (&self.folders[n], &self.roots[self.folders[n].root].root);
+        let below = self.files.get(f.files.start)?.path.strip_prefix(&root.path).ok().filter(|_| !f.top && !root.list())?;
+        Some(root.path.join(below.iter().take(f.low.split(" / ").count()).collect::<PathBuf>()))
+    }
+
+    /// The same without this folder.
+    pub fn leave_out(&self, path: &Path) -> Self {
+        let (mut roots, mut found) = (self.roots.clone(), Vec::new());
+        for (n, r) in roots.iter_mut().enumerate() {
+            r.root.leave_out(path);
+            found.extend(self.files[r.files.clone()].iter().filter(|f| r.root.list() || !r.root.leaves_out(&f.path)).map(|f| (n, f.clone())));
         }
         let mut new = Self { seen: self.seen.clone(), ..Self::sorted(roots, found, self.all) };
         new.follow(self);
@@ -593,7 +632,7 @@ impl Songs {
         self.at = Some(Row::Folder(n, files.len()));
         let mut open = Some(n);
         while let Some(n) = open {
-            self.folders[n].open = true;
+            (self.folders[n].open, self.folders[n].shut) = (true, false);
             open = self.folders[n].inside;
         }
     }
@@ -649,9 +688,10 @@ impl Songs {
         }
         self.find.clone_from(&before.find);
         self.choose_like(before);
-        let was: HashMap<_, bool> = before.folders.iter().map(|f| (before.place_in(f), f.open)).collect();
-        let open: Vec<bool> = self.folders.iter().map(|f| was.get(&self.place_in(f)).copied().unwrap_or(f.open)).collect();
-        self.folders.iter_mut().zip(open).for_each(|(f, open)| f.open = open);
+        let was: HashMap<_, _> = before.folders.iter().map(|f| (before.place_in(f), (f.open, f.shut))).collect();
+        let open: Vec<_> = self.folders.iter().map(|f| was.get(&self.place_in(f)).copied().unwrap_or((f.open, false))).collect();
+        self.folders.iter_mut().zip(open).for_each(|(f, open)| (f.open, f.shut) = open);
+        self.sought.clone_from(&before.sought);
         self.now = before.now.and_then(|i| self.place_of(before, i));
         self.guest = self.now.filter(|_| before.guest.is_some());
         // What plays may be gone. The next one is then the one that came after it.
@@ -712,12 +752,13 @@ impl Songs {
     }
 
     fn open_around(&mut self, i: usize) {
-        self.folders.iter_mut().filter(|f| f.files.contains(&i)).for_each(|f| f.open = true);
+        self.folders.iter_mut().filter(|f| f.files.contains(&i)).for_each(|f| (f.open, f.shut) = (true, false));
     }
 
     /// Sees to it that the song that plays has a line in the list, whatever is chosen and in whatever folder it is.
     pub fn show_now(&mut self) {
-        self.guest = self.now;
+        // The keys go on from there as well.
+        (self.guest, self.at) = (self.now, None);
         if let Some(i) = self.now {
             self.open_around(i);
         }
@@ -782,6 +823,27 @@ impl Songs {
         !self.find.trim().is_empty() || self.stars > 0 || self.filter.chooses()
     }
 
+    /// Whether what is in this folder is shown.
+    pub fn unfolded(&self, n: usize) -> bool {
+        if self.seeks() { !self.folders[n].shut } else { self.folders[n].open }
+    }
+
+    /// Opens or closes it. One that is closed while something is looked for is open again when that is over, if it was before.
+    pub fn turn(&mut self, n: usize, open: bool) {
+        let seeks = self.seeks();
+        let f = &mut self.folders[n];
+        if seeks { f.shut = !open } else { f.open = open }
+    }
+
+    /// Whoever looks for something else wants to see it, wherever it is.
+    pub fn sought(&mut self) {
+        let now = self.seeks().then(|| self.find.trim().to_owned());
+        if self.sought != now {
+            self.sought = now;
+            self.folders.iter_mut().for_each(|f| f.shut = false);
+        }
+    }
+
     /// Those from here on, one way or the other, that are wanted.
     pub fn from<'a>(&'a self, i: usize, by: isize, loved: &'a Favourites) -> impl Iterator<Item = usize> + 'a {
         std::iter::successors(Some(i), move |i| i.checked_add_signed(by)).take_while(|i| *i < self.files.len()).filter(move |i| self.wants(*i, loved))
@@ -817,19 +879,19 @@ impl Songs {
             hits[i + 1..].iter_mut().for_each(|h| *h += 1);
         }
         let mut rows = Vec::new();
-        self.fill(None, self.seeks(), tunes, &hits, &mut rows);
+        self.fill(None, tunes, &hits, &mut rows);
         rows
     }
 
-    fn fill(&self, inside: Option<usize>, all: bool, tunes: &[usize], hits: &[usize], rows: &mut Vec<Line>) {
+    fn fill(&self, inside: Option<usize>, tunes: &[usize], hits: &[usize], rows: &mut Vec<Line>) {
         let (mut next, end, own) = inside.map_or((0, self.folders.len(), &self.own), |n| (n + 1, self.folders[n].end, &self.folders[n].own));
         while let Some(f) = self.folders.get(next).filter(|_| next < end) {
             let count = hits[f.files.end] - hits[f.files.start];
             // One without songs is there too, or nobody could close it.
             if count > 0 || f.top && f.files.is_empty() {
                 rows.push(Line { row: Row::Folder(next, count), inside });
-                if f.open || all {
-                    self.fill(Some(next), all, tunes, hits, rows);
+                if self.unfolded(next) {
+                    self.fill(Some(next), tunes, hits, rows);
                 }
             }
             next = f.end;
@@ -935,7 +997,7 @@ fn tree(files: &[File], open: bool) -> (Vec<Folder>, Range<usize>) {
             let inside = around.last().copied();
             let low = inside.map_or_else(String::new, |n| folders[n].low.clone() + " / ") + low;
             around.push(folders.len());
-            folders.push(Folder { name: name.clone(), low, inside, depth, open, files: i..i, own: i..i, end: 0, root: 0, top: false });
+            folders.push(Folder { name: name.clone(), low, inside, depth, open, shut: false, files: i..i, own: i..i, end: 0, root: 0, top: false });
         }
         before = way;
     }
@@ -1076,7 +1138,7 @@ mod tests {
     }
 
     fn deep(path: &Path) -> Root {
-        Root { path: path.into(), deep: true }
+        Root { path: path.into(), deep: true, ..Root::default() }
     }
 
     fn open(roots: &[Root], loved: &Favourites) -> Songs {
@@ -1085,7 +1147,7 @@ mod tests {
     }
 
     fn all(root: &Path, deep: bool, loved: &Favourites) -> Songs {
-        open(&[Root { path: root.into(), deep }], loved)
+        open(&[Root { path: root.into(), deep, ..Root::default() }], loved)
     }
 
     fn rows(s: &Songs, tunes: usize) -> Vec<Row> {
@@ -1097,7 +1159,7 @@ mod tests {
     fn reading_tells_how_far_it_is() {
         let progress = Progress::default();
         let wanted = Arc::new(());
-        let songs = Songs::read(&[Root { path: "testdata".into(), deep: true }], &Favourites::default(), &Known::new(), &Arc::downgrade(&wanted), &progress, |_| {}).unwrap();
+        let songs = Songs::read(&[deep(Path::new("testdata"))], &Favourites::default(), &Known::new(), &Arc::downgrade(&wanted), &progress, |_| {}).unwrap();
         let reading = Reading { songs: mpsc::channel().1, roots: Vec::new(), progress: Arc::new(progress), since: Instant::now(), _wanted: wanted };
         let (words, count, part) = reading.how_far();
         assert_eq!((words, count, part), ("Looking for songs…", format!("{} songs", songs.files.len()), Some(1.0)));
@@ -1136,8 +1198,25 @@ mod tests {
         assert!(!s.play(&root.join("gone.ahx"), 0));
         for (find, found) in [("ALPHA", &[Folder(0, 2), Folder(1, 1), Song(0), Song(1)][..]), ("two", &[Folder(2, 1), Song(4)]), ("deep", &[Folder(0, 1), Folder(1, 1), Song(0), Folder(2, 1), Folder(3, 1), Song(2)]), ("nowhere", &[])] {
             s.find = find.into();
+            s.sought();
             assert_eq!(rows(&s, 1), found, "{find}");
         }
+        // What was found can be folded up, until something else is looked for. Then the folders
+        // are as they were before.
+        s.find = "two".into();
+        s.sought();
+        s.turn(2, false);
+        s.sought();
+        assert_eq!(rows(&s, 1), [Folder(2, 1)]);
+        s.turn(2, true);
+        assert_eq!(rows(&s, 1), [Folder(2, 1), Song(4)]);
+        s.turn(2, false);
+        (s.find, s.stars) = (String::new(), 1);
+        s.sought();
+        assert!(s.unfolded(2));
+        s.stars = 0;
+        s.sought();
+        assert_eq!([0, 2, 4].map(|n| s.unfolded(n)), [false, true, false]);
         // One file opened by itself brings only its neighbours.
         assert_eq!(all(&root.join("beta"), false, &Favourites::default()).files.len(), 3);
         let here = all(&root, false, &Favourites::default());
@@ -1169,7 +1248,11 @@ mod tests {
         s.folders.iter_mut().for_each(|f| f.open = false);
         let seen = |s: &Songs| s.rows(&[0], &loved).iter().map(|l| l.row).collect::<Vec<_>>();
         assert_eq!((seen(&s), s.is_guest(3, &loved)), (vec![], false));
+        // The keys were somewhere else.
+        s.at = Some(Song(8));
         s.show_now();
+        let rows = s.rows(&[0], &loved);
+        assert_eq!((s.go(-1, &rows), s.at), (Some(0), Some(Folder(2, 1))));
         assert_eq!((seen(&s), s.is_guest(3, &loved), next(&s, 0, 1), s.shown(&loved)), (vec![Folder(2, 1), Song(3)], true, vec![], vec![]));
         let mut fresh = all(&root, true, &loved);
         fresh.follow(&s);
@@ -1421,6 +1504,40 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_can_be_left_out_and_come_back() {
+        let root = folder();
+        let loved = Favourites::default();
+        for several in [false, true] {
+            let mut s = open(&if several { vec![deep(&root), Root { path: "testdata".into(), ..Root::default() }] } else { vec![deep(&root)] }, &loved);
+            let named = |s: &Songs, name: &str| s.folders.iter().position(|f| f.name == name).unwrap();
+            // The way to each of them is known, also to one that is shown together with another.
+            assert_eq!(s.path_of(named(&s, "beta")), Some(root.join("beta")));
+            assert_eq!(s.path_of(named(&s, "deep")), Some(root.join("beta").join("deep")));
+            assert_eq!(s.path_of(named(&s, "deep / er")), Some(root.join("Alpha").join("deep").join("er")));
+            assert!(!several || s.path_of(0).is_none());
+            assert!(s.play(&root.join("Zed.ahx"), 0));
+            let (all, beta) = (s.files.len(), s.folders[named(&s, "beta")].files.len());
+            // There may be so many songs that all folders are closed at first.
+            for (name, open) in [("games", false), ("Alpha", true)] {
+                let n = named(&s, name);
+                s.turn(n, open);
+            }
+            s = s.leave_out(&root.join("beta").join("deep")).leave_out(&root.join("beta"));
+            assert!(!s.unfolded(named(&s, "games")) && s.unfolded(named(&s, "Alpha")), "the others stay as they were");
+            assert_eq!((s.files.len(), &s.roots[0].root.out[..], s.now.map(|i| s.name(i).into_owned())), (all - beta, &[root.join("beta")][..], Some("Zed.ahx".into())));
+            // It stays away when all is read again, and nothing that happens in it is told.
+            let left = s.open();
+            assert_eq!(open(&left, &loved).files.len(), all - beta);
+            // A folder that begins with the same letters is another one.
+            assert!(left[0].holds(&root.join("beta2")) && !left[0].holds(&root.join("beta").join("two.ml")));
+            // Opened once more it is there again, and its neighbours are not there twice.
+            let back = with(&left, &[deep(&root.join("beta"))]);
+            assert_eq!((back.len(), back[0].out.len(), open(&back, &loved).files.len()), (left.len(), 0, all));
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn only_what_is_new_is_read_again() {
         let root = folder();
         let mut s = all(&root, true, &Favourites::default());
@@ -1488,7 +1605,7 @@ mod tests {
     #[test]
     fn a_folder_is_not_there_twice() {
         let base = std::env::temp_dir();
-        let at = |p: &str, deep| Root { path: base.join(p), deep };
+        let at = |p: &str, deep| Root { path: base.join(p), deep, ..Root::default() };
         let [a, ab, abc, list] = [at("a", true), at("a/b", true), at("a/b/c", false), at("a/x.m3u8", true)];
         assert_eq!(with(&[], &[ab.clone(), at("d", true)]), [ab.clone(), at("d", true)]);
         // It lies in one that is open.

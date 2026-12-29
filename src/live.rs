@@ -111,6 +111,8 @@ struct Queue {
     leaving: bool,
     /// Seconds computed ahead, if that has to be more than usual.
     lead: f64,
+    /// Nothing simpler is to take the place of what is too much.
+    firm: bool,
     /// Seconds before trying what was too much again.
     patience: f64,
     /// How often the sound has been changed on the way.
@@ -145,6 +147,8 @@ pub struct State {
     pub dry: u32,
     /// What was asked for takes longer than the song itself, so for now it is played in something simpler.
     pub eased: Option<Eased>,
+    /// What comes now takes longer to calculate than to play.
+    pub slow: bool,
     pub beside: Beside,
 }
 
@@ -531,6 +535,11 @@ impl Live {
         lock(&self.queue).fuller = on;
     }
 
+    /// Whether the sound is to stay as good as it was asked for, though it may drop out then. Counts from the next order on.
+    pub fn keep_quality(&self, on: bool) {
+        lock(&self.queue).firm = on;
+    }
+
     pub fn state(&self) -> State {
         lock(&self.queue).heard
     }
@@ -899,7 +908,8 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
         };
         let from = if from.is_finite() { from } else { 0.0 };
         // What was too much a moment ago still is, until somebody asks for something else.
-        let eased = if main(&q) { q.heard.eased } else { q.other.eased }.filter(|e| e.mode == asked.mode && e.asked == asked.options.quality);
+        let eased = if main(&q) { q.heard.eased } else { q.other.eased }.filter(|e| !q.firm && e.mode == asked.mode && e.asked == asked.options.quality);
+        let firm = q.firm;
         if main(&q) {
             q.heard.eased = eased;
             if !change || q.patience == 0.0 {
@@ -912,7 +922,7 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
             order.options.quality = e.to;
         }
         let quality = order.options.quality;
-        let simpler = easier(order.mode, quality);
+        let simpler = easier(order.mode, quality).filter(|_| !firm);
         let mut full = false;
         let mut late = false;
         // What it makes follows on what is ready.
@@ -1056,6 +1066,7 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
             }
             let bytes = f64::from(rate) * 4.0 * (ready.block.voices.len() + 2) as f64;
             q.add(ready, head_start(quality, &maker.pace) * f64::from(rate));
+            q.heard.slow = maker.pace.too_slow();
             late = (simpler.is_some() || q.double()) && q.started && maker.pace.too_slow() && (q.frames as f64) < low(quality) * f64::from(rate);
             if full && (q.frames as f64) < lead * 0.5 * f64::from(rate) {
                 // Something held us up. The next time it may take longer.
@@ -1735,11 +1746,11 @@ mod tests {
     }
 
     /// Plays by the clock of `takes` until `till` seconds, and tells what was heard on the way and how far ahead it was.
-    fn by_the_clock(gain: f32, till: f64) -> (Vec<State>, f64) {
+    fn by_the_clock(gain: f32, till: f64, firm: bool) -> (Vec<State>, f64) {
         const RATE: u32 = 48_000;
         let song = Arc::new(Song::load(include_bytes!("../testdata/demo4.aon")).unwrap());
         let options = Options { loops: 100, ..Options::default() };
-        let queue: Shared = Arc::new((Mutex::new(Queue { volume: 1.0, volume_now: 1.0, run: 1, ..Queue::default() }), Condvar::new()));
+        let queue: Shared = Arc::new((Mutex::new(Queue { firm, volume: 1.0, volume_now: 1.0, run: 1, ..Queue::default() }), Condvar::new()));
         let (commands, receive) = channel();
         let theirs = queue.clone();
         let worker = std::thread::spawn(move || {
@@ -1772,7 +1783,7 @@ mod tests {
 
     #[test]
     fn a_busy_computer_gets_something_simpler_until_it_has_time_again() {
-        let (all, _) = by_the_clock(BUSY, 40.0);
+        let (all, _) = by_the_clock(BUSY, 40.0, false);
         assert_eq!(all.last().unwrap().gaps, 0);
         let eased = Some(Eased { mode: Mode::Enhanced, asked: Quality::Live, to: Quality::Light });
         let mut seen: Vec<_> = all.iter().map(|s| s.eased).collect();
@@ -1784,8 +1795,17 @@ mod tests {
     }
 
     #[test]
+    fn the_quality_stays_if_somebody_wants_it_to() {
+        let (all, _) = by_the_clock(BUSY, 8.0, true);
+        let last = all.last().unwrap();
+        println!("{last:?}");
+        assert!(all.iter().all(|s| s.eased.is_none()) && all.iter().any(|s| s.slow));
+        assert!(last.stops > 0 && last.gaps > 0);
+    }
+
+    #[test]
     fn it_looks_further_ahead_after_a_hitch() {
-        let (all, lead) = by_the_clock(JERKY, 26.0);
+        let (all, lead) = by_the_clock(JERKY, 26.0, false);
         let last = all.last().unwrap();
         assert_eq!((last.gaps, last.eased), (0, None));
         assert!((4.0..=MOST).contains(&lead), "{lead}");

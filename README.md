@@ -57,7 +57,8 @@ It looks inside the files and does not rely on their names. Songs are best found
 with everything below it, and the list shows its folders as a tree. The folder you are in stays at the top while you scroll.
 
 **Several folders.** Drop one more, or several at once, and they lie beside each other in the list. The plus sign above the list does
-the same. Click the cross beside a folder to take it off the list; its files stay where they are, and a song that plays goes on to
+the same. Point at a folder and click the cross beside it to take it off the list. That works for the folders below it too, and
+`1 left out` above the list brings them back. Its files stay where they are, and a song that plays goes on to
 its end. **Open** and *A folder* put a new one in the place of all that is open.
 
 **Playlists.** The arrow above the list saves the songs that are shown there, and only those, as a playlist: choose what you want
@@ -182,7 +183,9 @@ studio.
 | 1, 2, 3 | Original, Clean, Enhanced |
 | B | Begin to compare two sounds, and then go from one to the other |
 | F | Favourite, or no longer one |
-| + and - | One star more or fewer |
+| + and - | One star more or fewer for the song you selected in the list, or else for the one that plays |
+| Click a song in the list | Select it |
+| Double-click a song in the list | Play it, or go back to its beginning if it plays already. A setting lets one click do |
 | Double-click a knob | Back to the value of the preset |
 | Shift while turning | Finer steps |
 

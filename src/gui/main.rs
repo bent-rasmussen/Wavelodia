@@ -6,6 +6,7 @@ mod details;
 mod ears;
 mod even;
 mod favourites;
+mod gaps;
 mod groups;
 mod history;
 mod keeper;
@@ -76,10 +77,14 @@ enum Wish {
 /// What a click in the list is for.
 #[derive(Clone, Copy)]
 enum Act {
+    /// The keys are to go on from this line, and + and - are for it.
+    Select(Row),
     /// Opens a folder or closes it.
     Turn(usize),
     /// One of those that are open is to go from the list.
     Close(usize),
+    /// Nothing of this folder is to be in the list any more.
+    Leave(usize),
     Play(usize),
     Tune(usize),
     /// A song is a favourite, or this tune of it, or no longer.
@@ -181,6 +186,7 @@ struct App {
     scribe: Option<Scribe>,
     /// Tells that the sound waits for the computer.
     waiting: waiting::Waiting,
+    gaps: gaps::Gaps,
     mode: Mode,
     options: Options,
     /// Those that came with the program, then the user's own.
@@ -209,6 +215,12 @@ struct App {
     resume: bool,
     /// Whether the old sound plays on until the new one is ready.
     steady: bool,
+    /// Whether it takes two clicks to play a song in the list. One only selects it then.
+    twice: bool,
+    /// Whether the line that is selected can be seen, and is not somewhere else in the list.
+    in_sight: bool,
+    /// Whether something simpler may play while the computer is too busy.
+    simpler: bool,
     /// Whether all songs are brought to the same loudness, how loud they are, what the one that plays is multiplied by for
     /// that, and when to look again for what there is to measure.
     even: bool,
@@ -321,6 +333,28 @@ fn pressed(ui: &Ui, button: &egui::Response, menu: Option<egui::Id>) -> bool {
         ui.memory_mut(|m| m.close_popup());
     }
     clicked
+}
+
+/// What a click in the list does to the song that plays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Again {
+    Nothing,
+    /// It goes on after a pause, or begins once more after its end.
+    Go,
+    Beginning,
+}
+
+/// A click leaves it alone and two bring it back to its beginning, unless the first of them has only just begun it.
+fn again(twice: bool, comes: bool, plays: bool, place: f64) -> Again {
+    if comes {
+        Again::Nothing
+    } else if twice && place > 1.0 {
+        Again::Beginning
+    } else if plays {
+        Again::Nothing
+    } else {
+        Again::Go
+    }
 }
 
 /// Whether the button for the song before goes to the beginning of this one instead: after three seconds of it, or if there
@@ -491,6 +525,7 @@ impl App {
             copies: std::sync::mpsc::channel(),
             scribe: None,
             waiting: waiting::Waiting::default(),
+            gaps: gaps::Gaps::default(),
             mode: Mode::Enhanced,
             options: preset::first(Options { rate, ..Options::default() }),
             presets: preset::built_in().into_iter().chain(preset::load()).collect(),
@@ -508,6 +543,9 @@ impl App {
             last_at: 0.0,
             resume: false,
             steady: false,
+            simpler: true,
+            twice: true,
+            in_sight: false,
             even: false,
             levels: Levels::default(),
             evened: 1.0,
@@ -554,7 +592,7 @@ impl App {
         // --click X,Y (or X,Y,SECONDS to hold it, or X,Y,-1 for the right button), --type TEXT and --press KEY do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
         // --wait SECONDS, after --shot and --click, is how long to wait before the picture. --last, after --shot, opens
         // what was played last and remembers what is played now, as without all these. --keep FILE saves the songs that
-        // are shown as a playlist before the picture.
+        // are shown as a playlist before the picture. --gaps N shows what is said when the sound dropped out so many times.
         let mut given = false;
         let mut args = std::env::args_os().skip(1);
         while let Some(a) = args.next() {
@@ -589,6 +627,8 @@ impl App {
                 if let [w, h] = size[..] {
                     cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(w, h)));
                 }
+            } else if a == "--gaps" {
+                app.gaps.pretend(args.next().and_then(|s| s.to_str()?.parse().ok()).unwrap_or(1));
             } else if a == "--keep" {
                 app.keep = args.next().map(PathBuf::from);
             } else if a == "--song" {
@@ -630,6 +670,7 @@ impl App {
         if let Ok(l) = &app.live {
             l.volume(app.loudness());
             l.fuller_bass(app.fuller);
+            l.keep_quality(!app.simpler);
             if l.rate < FULL_RATE {
                 app.message = Some((text::LOW_RATE.into(), 30.0));
             }
@@ -666,13 +707,13 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, resume: self.resume, remember: self.remembers, steady: self.steady, even: self.even, fuller: self.fuller, groups: self.groups }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, twice: self.twice, even: self.even, fuller: self.fuller, groups: self.groups }
     }
 
     fn turn(&mut self, k: Knobs) {
         self.options = k.on(self.options);
         self.preset = k.place(&self.presets);
-        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.resume, self.remembers, self.steady, self.even, self.fuller, self.groups) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.resume, k.remember, k.steady, k.even, k.fuller, k.groups);
+        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.resume, self.remembers, self.steady, self.simpler, self.twice, self.even, self.fuller, self.groups) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.resume, k.remember, k.steady, k.simpler, k.twice, k.even, k.fuller, k.groups);
     }
 
     /// Writes down how the knobs stand, when no hand is on them any more.
@@ -832,7 +873,7 @@ impl App {
             self.options.subsong = l.tune;
             if !self.songs.play(&l.path, l.tune) && !quiet {
                 // Those beside it. They take the place of those beside another one.
-                let beside = Root { path: l.path.parent().unwrap_or(Path::new("")).into(), deep: false };
+                let beside = Root { path: l.path.parent().unwrap_or(Path::new("")).into(), ..Root::default() };
                 let kept: Vec<Root> = self.roots().into_iter().filter(|r| r.deep).collect();
                 self.look(songs::with(&kept, &[beside]), false, ctx);
             }
@@ -845,6 +886,7 @@ impl App {
             let news = ctx.clone();
             self.work = Some(Working::begin(&l, move || news.request_repaint()));
             self.loaded = Some(l);
+            self.gaps.new_song();
             self.even_out();
             let go = self.go.take();
             let resume = quiet && go.unwrap_or(self.resume);
@@ -873,6 +915,11 @@ impl App {
     fn first_in(&self, path: &Path) -> Vec<usize> {
         let Some(within) = self.songs.within(path) else { return Vec::new() };
         self.songs.from(within.start, 1, &self.loved).take_while(|i| *i < within.end).take(100).collect()
+    }
+
+    /// Whether this one of the list plays, or is about to.
+    fn is_on(&self, i: usize) -> bool {
+        self.songs.now == Some(i) && (self.loading.is_some() || self.loaded.as_ref().is_some_and(|l| l.path == self.songs.files[i].path))
     }
 
     /// How far into the song we are.
@@ -909,6 +956,7 @@ impl App {
         if let Ok(l) = &self.live {
             l.volume(self.loudness());
             l.fuller_bass(self.fuller);
+            l.keep_quality(!self.simpler);
             self.options.rate = l.rate;
             let low = l.rate < FULL_RATE;
             if self.listen() && self.mode != Mode::Original {
@@ -1069,7 +1117,7 @@ impl App {
 
     /// Opens these beside the others, and maybe plays the first song in them.
     fn add(&mut self, roots: Vec<Root>, more: Vec<PathBuf>, play: bool, ctx: &egui::Context) {
-        let new: Vec<Root> = more.iter().map(|p| Root { path: p.clone(), deep: true }).collect();
+        let new: Vec<Root> = more.iter().map(|p| Root { path: p.clone(), deep: true, ..Root::default() }).collect();
         self.look(songs::with(&roots, &new), play, ctx);
         self.fresh.extend(more);
     }
@@ -1089,8 +1137,8 @@ impl App {
     /// Opens the folder that this one lies in instead of it.
     fn go_up(&mut self, ctx: &egui::Context) {
         let Some(path) = self.songs.above().filter(|_| self.reading.is_none()).map(Path::to_path_buf) else { return };
-        let from = self.songs.roots[0].root.path.clone();
-        self.look(vec![Root { path, deep: true }], false, ctx);
+        let Root { path: from, out, .. } = self.songs.roots[0].root.clone();
+        self.look(vec![Root { path, deep: true, out }], false, ctx);
         self.came = Some(from);
     }
 
@@ -1106,6 +1154,29 @@ impl App {
             None => self.keep_watch(ctx),
         }
         self.remember();
+    }
+
+    /// Takes a folder below one of those that are open from the list, until somebody wants it back.
+    fn leave_out(&mut self, folder: usize, ctx: &egui::Context) {
+        let Some(path) = self.songs.path_of(folder) else { return };
+        self.songs = self.songs.leave_out(&path);
+        (self.scan, self.next) = (None, None);
+        match self.reading.take() {
+            Some(mut r) => {
+                r.roots.iter_mut().for_each(|r| r.leave_out(&path));
+                self.look(r.roots, self.then_play, ctx);
+            }
+            None => self.keep_watch(ctx),
+        }
+        self.remember();
+    }
+
+    /// Shows this folder again, and goes to it.
+    fn bring_back(&mut self, path: PathBuf, ctx: &egui::Context) {
+        let mut roots = self.roots();
+        roots.iter_mut().for_each(|r| r.out.retain(|o| *o != path));
+        self.look(roots, false, ctx);
+        self.came = Some(path);
     }
 
     /// Something was read of what is open, or `None` if nothing of it can be.
@@ -1403,6 +1474,8 @@ impl App {
         let glow = colour::accent();
         let state = self.live.as_ref().map(Live::state).unwrap_or_default();
         let waits = self.waiting.look(state.waiting.filter(|_| self.playing), state.stops, || self.loaded.as_ref().map_or([0; 2], |l| l.song.prepared()), ui.input(|i| i.time));
+        let how = gaps::How { mode: self.mode, quality: self.options.quality, simpler: self.simpler };
+        let trouble = self.gaps.look(&state, self.playing, &how, ui.input(|i| i.time));
         let now = self.playing_now();
         let p = ui.painter();
         let clip = p.with_clip_rect(lcd.shrink(8.0));
@@ -1465,16 +1538,20 @@ impl App {
             let place_at = right - if place.is_empty() || waiting.is_some() { 0.0 } else { place.size().x + 12.0 };
             let [short, long] = match &self.live {
                 Ok(live) => {
-                    let [mut short, long] = text::sounds(&l.analysis.sounds, l.song.recorded(), live.rate);
-                    if live.state().eased.is_some() {
-                        short = format!("{short}  ·  {}", if self.options.quality == Quality::Best { text::EASED_SHORT } else { text::BUSY_SHORT });
-                    }
-                    [short, long]
+                    text::sounds(&l.analysis.sounds, l.song.recorded(), live.rate)
                 }
                 Err(_) => Default::default(),
             };
             let calm = waiting.is_none();
             match waiting {
+                // It is said while the sound is gone as well. The bar tells how much is ready again.
+                _ if let Some((short, long, loud)) = trouble => {
+                    let ink = if loud { glow } else { dim };
+                    let shown = write(lcd.left() + 35.0, 2, short, &[13.0, 12.0], ink, place_at);
+                    widgets::warning(&clip, pos2(lcd.left() + 23.0, shown.center().y), 6.5, glow);
+                    let whole = shown.with_min_x(lcd.left() + 16.0).expand2(vec2(4.0, 1.0));
+                    ui.interact(whole, ui.id().with("trouble"), Sense::hover()).on_hover_text(long);
+                }
                 Some(words) => drop(write(lcd.left() + 16.0, 2, &words, &[13.0], glow, place_at)),
                 None => {
                     let shown = write(lcd.left() + 16.0, 2, &short, &[13.0], dim, place_at);
@@ -1562,7 +1639,9 @@ impl App {
     }
 
     fn settings(&mut self, ctx: &egui::Context) {
-        const WIDTH: f32 = 440.0;
+        const WIDTH: f32 = 560.0;
+        // Of what is above and below what can be set. That goes by if there is not room for all of it.
+        const AROUND: f32 = 190.0;
         if !self.settings {
             return;
         }
@@ -1575,27 +1654,41 @@ impl App {
             let cross = r.right_center() - vec2(8.0, 0.0);
             let shut = ui.interact(Rect::from_center_size(cross, vec2(28.0, 28.0)), ui.id().with("cross"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             widgets::cross(ui.painter(), cross, 8.0, true, if shut.hovered() { colour::text() } else { colour::quiet() });
-            ui.add_space(20.0);
+            ui.add_space(15.0);
             line(ui);
-            ui.add_space(20.0);
-            self.resume ^= widgets::setting(ui, text::RESUME, text::RESUME_WHAT, self.resume).clicked();
-            ui.add_space(12.0);
-            self.steady ^= widgets::setting(ui, text::STEADY, text::STEADY_WHAT, self.steady).clicked();
-            ui.add_space(12.0);
-            if widgets::setting(ui, text::REMEMBER, text::REMEMBER_WHAT, self.remembers).clicked() {
-                self.remembers ^= true;
-                self.listening = None;
-            }
-            ui.add_space(12.0);
-            let mut enough = self.history.enough;
-            widgets::numbers(ui, text::ENOUGH, text::ENOUGH_WHAT, text::OR, [(&mut enough.seconds, knobs::SECONDS, "s"), (&mut enough.percent, knobs::PERCENT, "%")]);
-            if enough != self.history.enough {
-                self.history.enough = enough;
-                self.songs.told(&self.history);
-            }
-            ui.add_space(20.0);
+            ui.add_space(15.0);
+            let most = ui.ctx().screen_rect().height() - AROUND;
+            egui::ScrollArea::vertical().max_height(most).auto_shrink([false, true]).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                self.resume ^= widgets::setting(ui, text::RESUME, text::RESUME_WHAT, self.resume).clicked();
+                ui.add_space(9.0);
+                self.twice ^= widgets::setting(ui, text::TWICE, text::TWICE_WHAT, self.twice).clicked();
+                ui.add_space(9.0);
+                self.steady ^= widgets::setting(ui, text::STEADY, text::STEADY_WHAT, self.steady).clicked();
+                ui.add_space(9.0);
+                if widgets::setting(ui, text::SIMPLER, text::SIMPLER_WHAT, self.simpler).clicked() {
+                    self.simpler ^= true;
+                    if let Ok(l) = &self.live {
+                        l.keep_quality(!self.simpler);
+                    }
+                    self.change();
+                }
+                ui.add_space(9.0);
+                if widgets::setting(ui, text::REMEMBER, text::REMEMBER_WHAT, self.remembers).clicked() {
+                    self.remembers ^= true;
+                    self.listening = None;
+                }
+                ui.add_space(9.0);
+                let mut enough = self.history.enough;
+                widgets::numbers(ui, text::ENOUGH, text::ENOUGH_WHAT, text::OR, [(&mut enough.seconds, knobs::SECONDS, "s"), (&mut enough.percent, knobs::PERCENT, "%")]);
+                if enough != self.history.enough {
+                    self.history.enough = enough;
+                    self.songs.told(&self.history);
+                }
+            });
+            ui.add_space(15.0);
             line(ui);
-            ui.add_space(18.0);
+            ui.add_space(14.0);
             widgets::button(ui, text::CLOSE, 120.0, 34.0).clicked() || shut.clicked()
         });
     }
@@ -2406,6 +2499,7 @@ impl App {
             self.filters(ui);
         }
 
+        self.songs.sought();
         let tunes = self.loaded.as_ref().map_or(&[][..], |l| &l.tunes);
         let rows = self.songs.rows(&tunes.iter().map(|t| t.0).collect::<Vec<_>>(), &self.loved);
         self.list_head(ui, head, &rows);
@@ -2438,7 +2532,7 @@ impl App {
                 // The folder it was in may have been closed.
                 self.songs.at = Some(rows[line].row);
                 match rows[line].row {
-                    Row::Folder(n, _) if open != 0 => self.songs.folders[n].open = open > 0,
+                    Row::Folder(n, _) if open != 0 => self.songs.turn(n, open > 0),
                     row if enter => wanted = self.act(row, tunes),
                     _ => {}
                 }
@@ -2460,14 +2554,19 @@ impl App {
                 let (at, above) = (i as f32 * ROW, self.songs.depth(l) as f32 * ROW);
                 let top = self.list;
                 if at < top + above || at + ROW > top + height {
-                    area = area.vertical_scroll_offset((at - height * 0.4).max(0.0));
+                    let to = (at - height * 0.4).max(0.0);
+                    area = area.vertical_scroll_offset(to);
+                    // The keys go on from what one sees, and not from where they were before.
+                    if self.songs.at.and_then(|a| self.songs.line(a, &rows)).is_some_and(|n| !(to..to + height).contains(&(n as f32 * ROW))) {
+                        self.songs.at = None;
+                    }
                 }
             }
         }
         ui.spacing_mut().item_spacing.y = 2.0;
         // Otherwise the lines would be seen a little above and below their place.
         ui.visuals_mut().clip_rect_margin = 0.0;
-        let pressed = wanted.is_some();
+        let by_key = wanted.is_some();
         let (view, mut stays) = (ui.available_rect_before_wrap(), None);
         // Only what is in sight is drawn: there can be thousands.
         let seen = area.show_rows(ui, ROW - 2.0, rows.len(), |ui, range| {
@@ -2502,19 +2601,36 @@ impl App {
         self.list = seen.state.offset.y;
         self.jump = stays.or(self.jump);
         let ctx = ui.ctx().clone();
-        if wanted.is_some() && !pressed {
+        if wanted.is_some() && !by_key {
             // The mouse shows by itself where it is. The keys go on from there.
-            self.keys = false;
-            self.songs.at = if let Some(Act::Turn(n)) = wanted { Some(Row::Folder(n, 0)) } else { None };
+            (self.songs.at, self.keys) = match wanted {
+                Some(Act::Turn(n)) => (Some(Row::Folder(n, 0)), false),
+                Some(Act::Select(row)) => (Some(row), true),
+                // A star changes nothing about what is selected.
+                Some(Act::Star(..) | Act::Copy(_)) => (self.songs.at, self.keys),
+                _ => (None, false),
+            };
         }
+        let line = self.songs.at.and_then(|a| self.songs.line(a, &rows)).map(|n| n as f32 * ROW);
+        self.in_sight = line.is_some_and(|y| y + ROW * 0.5 > self.list && y + ROW * 0.5 < self.list + height);
         match wanted {
-            Some(Act::Turn(n)) => self.songs.folders[n].open ^= true,
+            Some(Act::Turn(n)) => self.songs.turn(n, !self.songs.unfolded(n)),
             Some(Act::Tune(n)) => self.choose(n, &ctx),
             Some(Act::Close(n)) => self.close(n, &ctx),
+            Some(Act::Leave(n)) => self.leave_out(n, &ctx),
+            Some(Act::Play(i)) if !by_key && self.is_on(i) => {
+                let twice = ctx.input(|i| i.pointer.button_double_clicked(egui::PointerButton::Primary));
+                let runs = self.playing && !self.live.as_ref().is_ok_and(|l| l.state().finished);
+                match again(twice, self.loading.is_some(), runs, self.place()) {
+                    Again::Nothing => {}
+                    Again::Go => self.toggle(),
+                    Again::Beginning => self.play(0.0),
+                }
+            }
             Some(Act::Play(i)) => self.open_from(vec![i], &ctx),
             Some(Act::Star(i, tune)) => self.mark(i, tune, Change::Turn, &ctx),
+            Some(Act::Select(_)) | None => {}
             Some(Act::Copy(i)) => self.copy(self.songs.files[i].path.clone(), self.songs.files[i].tune.unwrap_or_default(), &ctx),
-            None => {}
         }
         if up {
             self.go_up(&ctx);
@@ -2525,7 +2641,8 @@ impl App {
     fn filters(&mut self, ui: &mut Ui) {
         let tells = self.tells();
         let songs = &mut self.songs;
-        let mut clear = false;
+        let (mut clear, mut back) = (false, None);
+        let out: Vec<PathBuf> = songs.roots.iter().flat_map(|r| r.root.out.iter().cloned()).collect();
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
             songs.filter.open ^= widgets::fold(ui, text::FILTER, songs.filter.open, songs.filtered()).on_hover_text(text::FILTER_HINT).clicked();
@@ -2576,12 +2693,41 @@ impl App {
             if songs.filtered() {
                 clear = widgets::chip(ui, text::CLEAR, false).on_hover_text(text::CLEAR_HINT).clicked();
             }
+            if !out.is_empty() {
+                let menu = ui.make_persistent_id("left out");
+                let mut button = widgets::chip(ui, &text::left_out(out.len()), false);
+                if !ui.memory(|m| m.is_popup_open(menu)) {
+                    button = button.on_hover_text(text::LEFT_OUT);
+                }
+                if button.clicked() {
+                    ui.memory_mut(|m| m.toggle_popup(menu));
+                }
+                // It is wider than the button, and stays within the list.
+                button.rect.min.x = button.rect.left().min(ui.max_rect().right() - 250.0);
+                button.rect.max.x = button.rect.left() + 250.0;
+                egui::popup::popup_below_widget(ui, menu, &button, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.label(RichText::new(text::BRING_BACK).size(12.0).color(colour::quiet()));
+                    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                        for path in &out {
+                            let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
+                            if widgets::entry(ui, &name).on_hover_text(path.to_string_lossy()).clicked() {
+                                back = Some(path.clone());
+                            }
+                        }
+                    });
+                });
+            }
         });
         ui.add_space(6.0);
         if clear {
             songs.show_all();
         }
-        if songs.filter.open {
+        if let Some(path) = back {
+            let ctx = ui.ctx().clone();
+            self.bring_back(path, &ctx);
+        }
+        if self.songs.filter.open {
             egui::Frame::none().fill(colour::oklch(0.18, 0.02, 275.0)).rounding(6.0).inner_margin(8.0).show(ui, |ui| self.filter(ui));
             ui.add_space(6.0);
         } else if self.scan.is_some() {
@@ -2811,12 +2957,13 @@ impl App {
         }
         let ink = if guest { colour::accent().gamma_multiply(0.7) } else if now { colour::accent() } else if song || top.is_some() { colour::text() } else { colour::quiet() };
         let (mut end, mut star) = (inside.right(), None);
-        let margin = if top.is_some() { 24.0 } else { 8.0 };
+        // There is room for the cross of a folder always, so that the numbers stay where they are when it comes.
+        let margin = if folder { 24.0 } else { 8.0 };
         let aside = |t: String, ink| p.text(pos2(r.right() - margin, r.center().y + 1.0), Align2::RIGHT_CENTER, t, FontId::proportional(11.0), ink).left() - 6.0;
         match line.row {
             Row::Folder(n, count) => {
                 let c = pos2(left + 3.0, r.center().y);
-                let open = self.songs.folders[n].open || self.songs.seeks();
+                let open = self.songs.unfolded(n);
                 widgets::arrow(&p, c, open);
                 end = aside(text::number(count), colour::quiet());
             }
@@ -2873,6 +3020,11 @@ impl App {
             let at = response.hover_pos().is_some_and(|p| zone.contains(p));
             widgets::cross(ui.painter(), zone.center(), 5.0, true, if at { colour::accent() } else { colour::quiet() });
             star = Some((zone, at, Act::Close(n), if self.songs.roots[n].root.list() { text::CLOSE_LIST } else { text::CLOSE_FOLDER }));
+        } else if let Row::Folder(n, _) = line.row && response.hovered() && self.songs.path_of(n).is_some() {
+            let zone = Rect::from_center_size(pos2(r.right() - 13.0, r.center().y), vec2(20.0, r.height()));
+            let at = response.hover_pos().is_some_and(|p| zone.contains(p));
+            widgets::cross(ui.painter(), zone.center(), 5.0, true, if at { colour::accent() } else { colour::quiet() });
+            star = Some((zone, at, Act::Leave(n), text::LEAVE_OUT));
         }
         let mut copy = false;
         if song {
@@ -2910,12 +3062,13 @@ impl App {
         if !response.clicked() {
             return None;
         }
+        let star = star.filter(|s| response.interact_pointer_pos().is_some_and(|p| s.0.contains(p)));
         // The next one lies there as soon as this one is closed, and is not meant by the second click.
-        if top.is_some() && response.double_clicked() {
+        if response.double_clicked() && (top.is_some() || folder && star.is_some()) {
             return None;
         }
-        let star = star.filter(|s| response.interact_pointer_pos().is_some_and(|p| s.0.contains(p)));
-        star.map(|s| s.2).or_else(|| self.act(line.row, tunes))
+        let only = self.twice && !folder && !response.double_clicked();
+        star.map(|s| s.2).or_else(|| if only { Some(Act::Select(line.row)) } else { self.act(line.row, tunes) })
     }
 
     /// What a line of the list is for.
@@ -2995,9 +3148,9 @@ impl App {
         self.loved.stars(self.songs.files[i].print, tune)
     }
 
-    /// The song or tune that the frame of the keys is on, or else the song that plays.
+    /// The song or tune that is selected, or else the song that plays. Nothing happens to one that nobody sees.
     fn meant(&self) -> Option<(usize, Option<usize>)> {
-        match self.songs.at.filter(|_| self.keys) {
+        match self.songs.at.filter(|_| self.keys && self.in_sight) {
             Some(Row::Folder(..)) => None,
             Some(Row::Song(i)) => Some((i, None)),
             Some(Row::Tune(t)) => Some((self.songs.now?, Some(self.loaded.as_ref()?.tunes.get(t)?.0))),
@@ -3499,11 +3652,20 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{text, to_beginning};
+    use super::{Again, again, text, to_beginning};
 
     #[test]
     fn thousands_are_told_apart() {
         assert_eq!([0, 7, 170, 999, 1000, 5684, 123_456, 1_234_567].map(text::number), ["0", "7", "170", "999", "1,000", "5,684", "123,456", "1,234,567"]);
+    }
+
+    #[test]
+    fn a_click_leaves_the_song_that_plays_alone() {
+        assert_eq!(again(false, false, true, 60.0), Again::Nothing);
+        assert_eq!(again(true, false, true, 60.0), Again::Beginning);
+        assert_eq!(again(true, false, true, 0.2), Again::Nothing, "the first of the two has just begun it");
+        assert_eq!(again(false, false, false, 60.0), Again::Go, "after a pause");
+        assert_eq!([false, true].map(|twice| again(twice, true, true, 60.0)), [Again::Nothing; 2], "it is on its way");
     }
 
     #[test]

@@ -98,7 +98,7 @@ impl Glide {
 /// Where to draw a knob whose value is `to`: right there when `held`, else on its way.
 /// Something that can be on or off, with what that means below its name. The whole of it can be pressed.
 pub fn setting(ui: &mut Ui, name: &str, what: &str, on: bool) -> Response {
-    const EDGE: f32 = 16.0;
+    const EDGE: f32 = 13.0;
     let width = ui.available_width();
     let p = ui.painter().clone();
     let name = p.layout_no_wrap(name.into(), FontId::proportional(16.0), colour::text());
@@ -122,7 +122,7 @@ pub fn setting(ui: &mut Ui, name: &str, what: &str, on: bool) -> Response {
 
 /// Two numbers that belong together, in a frame like that of a switch. They can be written, or pulled to the side.
 pub fn numbers(ui: &mut Ui, name: &str, what: &str, between: &str, numbers: [(&mut f32, [f32; 2], &str); 2]) {
-    const EDGE: f32 = 16.0;
+    const EDGE: f32 = 13.0;
     const FIELD: Vec2 = vec2(62.0, 26.0);
     let width = ui.available_width();
     let p = ui.painter().clone();
@@ -753,6 +753,14 @@ pub fn left_out(p: &Painter, c: Pos2, size: f32, ink: Color32) {
     let line = Stroke::new(1.2_f32, ink);
     p.add(Shape::closed_line(vec![at(-1.0, -0.85), at(1.0, -0.85), at(0.25, 0.1), at(0.25, 0.95), at(-0.25, 0.7), at(-0.25, 0.1)], line));
     p.line_segment([at(-1.0, 1.0), at(1.0, -1.0) + vec2(0.0, size * 0.1)], line);
+}
+
+/// Something is not as it should be.
+pub fn warning(p: &Painter, c: Pos2, size: f32, ink: Color32) {
+    let line = Stroke::new(1.3_f32, ink);
+    p.add(Shape::closed_line([(-1.0, 0.8), (0.0, -1.0), (1.0, 0.8)].map(|(x, y)| c + vec2(x, y) * size).to_vec(), line));
+    p.vline(c.x, c.y - size * 0.35..=c.y + size * 0.25, line);
+    p.circle_filled(c + vec2(0.0, size * 0.52), 0.8, ink);
 }
 
 /// A wheel with teeth, for settings.

@@ -12,6 +12,8 @@ pub const FULLER: &str = "Fuller bass";
 pub const FULLER_WHAT: &str = "The ear hears less bass in quiet music. The further you turn down the volume in this window, the more bass is added. Saved files are not touched.";
 pub const STEADY: &str = "Keep playing while the sound changes";
 pub const STEADY_WHAT: &str = "When you turn a knob or a switch, play on in the old sound until the new one is buffered, and then go over to it. This avoids gaps when there is much to calculate, but the change is heard a little later.";
+pub const TWICE: &str = "Double-click a song to play it";
+pub const TWICE_WHAT: &str = "One click then selects it, for the arrow keys and for the stars of + and -. When this is off, one click plays it.";
 pub const RESUME: &str = "Resume playing on start";
 pub const ENOUGH: &str = "A song counts as heard after";
 pub const OR: &str = "or";
@@ -120,8 +122,23 @@ pub const AHEAD: &str = "Loudspeakers: the voices are placed in front of you aga
 pub const BEST: &str = "Best live";
 pub const BEST_HINT: &str = "Best quality while you listen; asks more of the computer. Files have a choice of their own.";
 pub const EASED: &str = "This song asks too much of the computer for Best live, so it plays in a simpler quality for now. Export still gives the best.";
-pub const EASED_SHORT: &str = "too heavy for Best live";
-pub const BUSY_SHORT: &str = "simpler while the computer is busy";
+pub const EASED_SHORT: &str = "simpler quality: too heavy for Best live";
+pub const BUSY_SHORT: &str = "simpler quality: the computer is busy";
+pub const BUSY: &str = "This takes longer to calculate than to play, so it plays in a simpler quality until there is time again. Export still gives the best.";
+pub const SIMPLER: &str = "Lower the quality when the computer is busy";
+pub const SIMPLER_WHAT: &str = "If a song takes longer to calculate than to play, play it in a simpler quality until there is time again. When this is off, the sound may drop out instead. The display always tells you if it does.";
+/// When the sound dropped out: how often, why, and what helps.
+pub const DROPPED: &str = "sound dropped out: the computer is too busy";
+pub fn dropped(times: u32) -> String {
+    let times = if times == 1 { "once".to_owned() } else { format!("{} times", number(times as usize)) };
+    format!("The sound dropped out {times} in this song.")
+}
+pub const NEEDS_MORE: &str = "needs more processor time than is free right now.";
+pub const HELD_UP: &str = "Something else kept the computer busy for a moment.";
+pub const HELP_BUSY: &str = "It helps to close other programs.";
+pub const HELP_CLEAN: &str = "It helps to close other programs, or to choose Clean, which needs less.";
+pub const HELP_BEST: &str = "It helps to turn off Best live, which needs the most.";
+pub const HELP_ALLOW: &str = "It helps to close other programs, or to allow a lower quality in Settings.";
 pub const REPEAT: [&str; 2] = ["Repeat this song: it goes on for ever", "The song repeats. Click to let it end"];
 pub const OPEN: &str = "Open";
 pub const OPEN_SONG: &str = "A song or a playlist…";
@@ -201,6 +218,13 @@ pub fn times(n: usize, last: &str) -> String {
 
 /// Above several folders.
 pub const CLOSE_FOLDER: &str = "Close this folder. Nothing on the disk is touched.";
+/// For a folder below one that was opened.
+pub const LEAVE_OUT: &str = "Leave this folder out of the list. Nothing on the disk is touched.";
+pub const LEFT_OUT: &str = "Folders that you left out of the list. Click to bring one back.";
+pub const BRING_BACK: &str = "Bring back:";
+pub fn left_out(n: usize) -> String {
+    format!("{} left out", number(n))
+}
 pub const CLOSE_LIST: &str = "Close this playlist. Nothing on the disk is touched.";
 
 /// How many of both are open.
