@@ -10,7 +10,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 
 ### When the computer is busy
 
-- **The display tells when the sound drops out,** how often it did so in this song, why, and what helps. Point at the line to read it.
+- **The display tells when the sound drops out,** how often it did so in this song, why, and what helps. Point at the line to read it. It says nothing of the short wait after a jump or another song.
 - **Lower the quality when the computer is busy** is a switch in the settings now. It is on, as it was. When you turn it off, the quality stays, and the sound may drop out.
 
 ### The song list

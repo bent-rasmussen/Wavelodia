@@ -886,7 +886,7 @@ impl App {
             let news = ctx.clone();
             self.work = Some(Working::begin(&l, move || news.request_repaint()));
             self.loaded = Some(l);
-            self.gaps.new_song();
+            self.gaps.new_song(self.live.as_ref().map_or(0, |l| l.state().drops));
             self.even_out();
             let go = self.go.take();
             let resume = quiet && go.unwrap_or(self.resume);

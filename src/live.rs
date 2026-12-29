@@ -67,6 +67,9 @@ struct Other {
     begins: usize,
 }
 
+/// Seconds after which a song is on its way, though there was never all of what it wants to have ready.
+const SETTLES: f64 = 3.0;
+
 #[derive(Default)]
 struct Queue {
     /// Which of the two workers makes what is heard. The other one makes `other`, or nothing.
@@ -113,6 +116,10 @@ struct Queue {
     lead: f64,
     /// Nothing simpler is to take the place of what is too much.
     firm: bool,
+    /// It had all that it wanted since somebody last asked for something, or has gone on for a while. Before that, it only begins.
+    settled: bool,
+    /// Frames heard since then.
+    since: usize,
     /// Seconds before trying what was too much again.
     patience: f64,
     /// How often the sound has been changed on the way.
@@ -145,6 +152,9 @@ pub struct State {
     pub stops: u32,
     /// How often the sound card ran out because we came too late with what we had.
     pub dry: u32,
+    /// How often either of the two happened while the song was well on its way. After a jump, or a change of the sound, it has to
+    /// begin anew, and one stop there is no sign of trouble.
+    pub drops: u32,
     /// What was asked for takes longer than the song itself, so for now it is played in something simpler.
     pub eased: Option<Eased>,
     /// What comes now takes longer to calculate than to play.
@@ -334,7 +344,9 @@ fn open<T: cpal::SizedSample + Send + 'static>(device: &cpal::Device, config: &c
             let mut q = lock(&watch.0);
             q.troubles = 0;
             if cfg!(windows) && frames >= room {
-                q.heard.dry += u32::from(room > 0 && q.started);
+                if room > 0 {
+                    q.came_late();
+                }
                 room = frames;
             }
             for frame in data.chunks_mut(channels) {
@@ -436,7 +448,8 @@ impl Live {
         q.ready.push_back(Ready { block: Block { frames: last, ..Block::default() }, start, faster });
         (q.frames, q.at, q.ended, q.paused, q.started) = (200, 0, false, false, false);
         (q.short, q.back) = (None, 1.0);
-        q.heard = State { time: from, gaps: q.heard.gaps, dry: q.heard.dry, waiting: Some(0.0), ..State::default() };
+        q.begins_anew();
+        q.heard = State { time: from, gaps: q.heard.gaps, dry: q.heard.dry, drops: q.heard.drops, waiting: Some(0.0), ..State::default() };
         let main = q.main;
         self.send(q, main, What::Play(from), order);
     }
@@ -473,6 +486,7 @@ impl Live {
         if q.over.take().is_some() {
             q.other = Other::default();
         }
+        q.begins_anew();
         let main = q.main;
         self.send(q, main, What::Change, order);
     }
@@ -628,6 +642,8 @@ impl Queue {
         if let Some(f) = self.short.is_none().then(|| self.take()).flatten() {
             self.heard.time = self.frame as f64 / f64::from(rate) * self.faster;
             self.back = (self.back + 0.004).min(1.0);
+            self.since += 1;
+            self.settled |= self.since as f64 > SETTLES * f64::from(rate);
             let f = self.bass.next(f, if self.fuller { self.volume } else { 1.0 }, rate);
             self.last = f.map(|s| s * self.volume_now * self.back);
             return self.last;
@@ -641,6 +657,8 @@ impl Queue {
             if self.short.is_none() {
                 self.short = Some(AGAIN[usize::from(self.heard.stops > 0)] * f64::from(rate));
                 self.heard.stops += 1;
+                // One is forgiven while it begins, and not the next.
+                self.heard.drops += u32::from(std::mem::replace(&mut self.settled, true));
                 self.heard.waiting = Some(0.0);
             }
             // Without a click, now and when it is back.
@@ -649,6 +667,17 @@ impl Queue {
             return self.last;
         }
         [0.0; 2]
+    }
+
+    /// Somebody asked for another place or another sound.
+    fn begins_anew(&mut self) {
+        (self.settled, self.since) = (false, 0);
+    }
+
+    /// The sound card had nothing left when it asked for more.
+    fn came_late(&mut self) {
+        self.heard.dry += u32::from(self.started);
+        self.heard.drops += u32::from(self.started && self.settled);
     }
 
     fn add(&mut self, r: Ready, enough: f64) {
@@ -739,6 +768,7 @@ impl Queue {
         self.other.frames = self.other.ready.iter().map(|r| r.block.frames.len()).sum();
         // There is enough of it to begin with, and who makes it may be ahead already and add nothing for a while.
         (self.ended, self.started, self.short, self.heard.waiting) = (ended, true, None, None);
+        self.begins_anew();
         self.main = 1 - self.main;
     }
 
@@ -956,6 +986,10 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
                 if over || made.last().is_some_and(|r: &Ready| r.start > enough) {
                     if main(&q) {
                         q.splice(made);
+                        if matches!(what, What::Change) {
+                            // The other sound was all that was wanted until now, and may have been there for long.
+                            q.begins_anew();
+                        }
                     } else {
                         q.other = Other { frames: made.iter().map(|r| r.block.frames.len()).sum(), ready: made.into(), ended: over, eased, begins };
                         if q.over.is_none() {
@@ -1037,6 +1071,9 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
             let lead = q.lead.max(ahead(quality));
             while wanted(&q) && if main(&q) { q.frames } else { q.other.frames } as f64 > lead * f64::from(rate) {
                 full = true;
+                if main(&q) {
+                    q.settled = true;
+                }
                 #[cfg(test)]
                 (q.resting = true);
                 q = queue.1.wait_timeout(q, Duration::from_millis(20)).map_or_else(|e| e.into_inner().0, |r| r.0);
@@ -1117,6 +1154,38 @@ mod tests {
         }
         let mut b = Bass::default();
         assert!((0..1000).all(|i| b.next([i as f32 * 1e-3, -0.7], 1.0, RATE) == [i as f32 * 1e-3, -0.7]));
+    }
+
+    #[test]
+    fn what_only_begins_is_no_trouble() {
+        const RATE: u32 = 1000;
+        let mut q = Queue { volume: 1.0, volume_now: 1.0, back: 1.0, ..Queue::default() };
+        let mut at = 0;
+        // As much as it needs to go on, all of which is heard, and then nothing for a while.
+        let mut runs_out = |q: &mut Queue, blocks: usize| {
+            for _ in 0..blocks {
+                q.add(Ready { block: Block { frames: vec![[0.5; 2]; 100], voices: vec![Vec::new()], ..Block::default() }, start: at, faster: 1.0 }, 200.0);
+                at += 100;
+            }
+            for _ in 0..blocks * 100 + 50 {
+                q.next(RATE);
+            }
+            q.heard.drops
+        };
+        // One stop at the beginning is forgiven, a second is not.
+        assert_eq!([runs_out(&mut q, 10), runs_out(&mut q, 10), runs_out(&mut q, 10)], [0, 1, 2]);
+        // After a jump or a change it begins anew. The sound card may come too late then, too.
+        q.begins_anew();
+        q.came_late();
+        assert_eq!((runs_out(&mut q, 10), q.heard.stops, q.heard.dry), (2, 4, 1));
+        // Once it had all it wanted, each of the two counts.
+        q.begins_anew();
+        q.settled = true;
+        q.came_late();
+        assert_eq!(runs_out(&mut q, 10), 4);
+        // So it does when it has gone on for a while, though there was never much to spare.
+        q.begins_anew();
+        assert_eq!(runs_out(&mut q, (SETTLES * 10.0) as usize + 10), 5);
     }
 
     #[test]
@@ -1800,7 +1869,7 @@ mod tests {
         let last = all.last().unwrap();
         println!("{last:?}");
         assert!(all.iter().all(|s| s.eased.is_none()) && all.iter().any(|s| s.slow));
-        assert!(last.stops > 0 && last.gaps > 0);
+        assert!(last.stops > 0 && last.gaps > 0 && last.drops > 0);
     }
 
     #[test]
@@ -1893,6 +1962,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(8));
         }
         assert_eq!(lock(&queue).heard.gaps, 0);
+        assert!(lock(&queue).since <= RATE as usize, "it begins anew with each change");
         let off = |range: std::ops::Range<usize>| range.map(|i| (heard[i][0] - wanted[i][0]).abs()).fold(0.0, f32::max);
         // Untouched before the change, different during it, and exactly back in place after.
         assert!(off(0..47_000) < 1e-6);
