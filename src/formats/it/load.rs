@@ -226,9 +226,19 @@ impl Song {
             ins.push(if at == 0 { Instrument::default() } else if compatible >= 0x200 { instrument(r.seek(at))? } else { old_instrument(r.seek(at))? });
         }
         ins.resize_with(SLOTS, Instrument::default);
-        let mut smp = Vec::with_capacity(SLOTS);
+        let (mut smp, mut places) = (Vec::with_capacity(SLOTS), Vec::new());
         for at in at_smp {
-            smp.push(if at == 0 { Sample::default() } else { sample(&mut r, at)? });
+            let (s, place) = if at == 0 { Default::default() } else { sample(&mut r, at)? };
+            smp.push(s);
+            places.push(place);
+        }
+        // Old versions left samples with one side marked as stereo. Then what should be the right side belongs to another, or is not
+        // there at all.
+        for (n, s) in smp.iter_mut().enumerate().filter(|(_, s)| s.flags & flag::STEREO != 0) {
+            let [_, right, end] = places[n];
+            if end > data.len() || places.iter().any(|p| (right..end).contains(&p[0])) {
+                (s.flags, s.right) = (s.flags & !flag::STEREO, Data::default());
+            }
         }
         smp.resize_with(SLOTS, Sample::default);
         let mut pats = Vec::with_capacity(200);
@@ -353,7 +363,8 @@ fn old_instrument(r: &mut Reader) -> Result<Instrument, LoadError> {
     Ok(i)
 }
 
-fn sample(r: &mut Reader, at: usize) -> Result<Sample, LoadError> {
+/// A sample, and where in the file it begins, where its right side does if it has one, and where that ends.
+fn sample(r: &mut Reader, at: usize) -> Result<(Sample, [usize; 3]), LoadError> {
     r.seek(at + 4 + 13);
     let mut s = Sample { global: r.byte()?, flags: r.byte()?, volume: r.byte()?, name: r.text(26)?, ..Sample::default() };
     let convert = r.byte()?;
@@ -364,14 +375,14 @@ fn sample(r: &mut Reader, at: usize) -> Result<Sample, LoadError> {
     // Twice added up only makes sense when it is packed, and a few of the others were never used.
     if from == 0 || !s.there() || s.length == 0 || convert & 0b1111_1010 != 0 || convert & 4 != 0 && !packed {
         s.length = 0;
-        return Ok(s);
+        return Ok((s, [0; 3]));
     }
     // Damaged files ask for gigabytes. Nothing packs better than eight to one.
     let there = r.data.len().saturating_sub(from);
     let n = (s.length as usize).min(if packed { 9 * there } else { there });
     r.seek(from);
     let wide = s.flags & flag::WIDE != 0;
-    let mut one = || {
+    let one = |r: &mut Reader| {
         let mut d = match (wide, packed) {
             (false, false) => Data::Narrow(r.most(n).iter().map(|&b| b as i8).collect()),
             (true, false) => Data::Wide(r.most(2 * n).chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect()),
@@ -390,9 +401,12 @@ fn sample(r: &mut Reader, at: usize) -> Result<Sample, LoadError> {
         }
         d
     };
-    s.data = one();
+    s.data = one(r);
+    let mut place = [from, r.at, r.at];
     if s.flags & flag::STEREO != 0 {
-        s.right = one();
+        s.right = one(r);
+        // One that is cut off ends where it should have ended.
+        place[2] = if packed { r.at } else { place[1] + (n << usize::from(wide)) };
     }
     s.length = n as u32;
     // A loop that ends where there is nothing.
@@ -403,7 +417,7 @@ fn sample(r: &mut Reader, at: usize) -> Result<Sample, LoadError> {
         }
     }
     super::mixer::finish(&mut s);
-    Ok(s)
+    Ok((s, place))
 }
 
 /// Bits from the lowest up.

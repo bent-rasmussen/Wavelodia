@@ -242,7 +242,7 @@ impl Front for TrackerFront {
 
 #[cfg(test)]
 mod tests {
-    use super::Mode;
+    use super::{Bank, Mode, Path};
     use crate::engine::{Block, Options, Player, Stage};
     use crate::song::Song;
 
@@ -307,6 +307,25 @@ mod tests {
             assert!((l[0] - l[1]).abs() < 6.0 && (r[0] - r[1]).abs() < 6.0, "{mode:?}: {l:.1?} {r:.1?}");
             assert!(if there == 0.0 { (l[0] - r[0]).abs() < 6.0 } else { r[0] < l[0] - 30.0 }, "{mode:?}: {l:.1?} {r:.1?}");
         }
+    }
+
+    /// Old versions of Impulse Tracker marked samples as stereo that were not, and what lies behind them belongs to another. One in
+    /// "cosmic disturbance" by Nemesis has that sample on its right side.
+    #[test]
+    fn a_right_side_that_belongs_to_another_sample_is_none() {
+        let good = include_bytes!("../../testdata/stereo.it");
+        let heads: Vec<usize> = good.windows(4).enumerate().filter(|(_, w)| *w == b"IMPS").map(|(i, _)| i).collect();
+        let place = |h: usize| u32::from_le_bytes(good[h + 72..][..4].try_into().unwrap());
+        let sides = |b: &[u8]| {
+            let song = crate::formats::it::Song::load(b).unwrap();
+            [0, 1].map(|n| Bank::sides(&song, Path { sample: n, end: 100, ..Path::default() }).is_some())
+        };
+        assert_eq!(sides(good), [true, true]);
+        // The other one begins in what would be the right side of the first, or its own right side is not all there.
+        let mut b = good.to_vec();
+        b[heads[1] + 72..][..4].copy_from_slice(&(place(heads[1]) - 2500).to_le_bytes());
+        assert_eq!(sides(&b), [false, true]);
+        assert_eq!(sides(&good[..place(heads[1]) as usize + 7000]), [true, false]);
     }
 
     /// Whatever happens to one side happens to the other: a song with its sides changed about sounds the same the other way round,
