@@ -1,7 +1,9 @@
 //! Knobs, lamps and plates.
 use super::colour;
-use eframe::egui::{Vec2, Align2, Color32, CursorIcon, FontId, Mesh, Painter, Pos2, Rect, Response, Rounding, Sense, Shape, Stroke, Ui, pos2, vec2};
+use eframe::egui::text::{CCursor, CCursorRange};
+use eframe::egui::{Align, Event, Galley, Margin, MouseWheelUnit, TextEdit, UiBuilder, Vec2, Align2, Color32, CursorIcon, FontId, Mesh, Painter, Pos2, Rect, Response, Rounding, Sense, Shape, Stroke, Ui, pos2, vec2};
 use std::f32::consts::{PI, TAU};
+use std::sync::Arc;
 
 fn arc(c: Pos2, r: f32, from: f32, to: f32) -> Vec<Pos2> {
     let n = ((to - from).abs() * r / 2.0).ceil().max(2.0) as usize;
@@ -116,6 +118,94 @@ pub fn setting(ui: &mut Ui, name: &str, what: &str, on: bool) -> Response {
     let knob = pos2(slot.left() + 11.5 + t * (slot.width() - 23.0), slot.center().y);
     p.circle_filled(knob, 8.5, if on { colour::text() } else { colour::quiet() });
     response.on_hover_cursor(eframe::egui::CursorIcon::PointingHand)
+}
+
+/// Two numbers that belong together, in a frame like that of a switch. They can be written, or pulled to the side.
+pub fn numbers(ui: &mut Ui, name: &str, what: &str, between: &str, numbers: [(&mut f32, [f32; 2], &str); 2]) {
+    const EDGE: f32 = 16.0;
+    const FIELD: Vec2 = vec2(62.0, 26.0);
+    let width = ui.available_width();
+    let p = ui.painter().clone();
+    let name = p.layout_no_wrap(name.into(), FontId::proportional(16.0), colour::text());
+    let between = p.layout_no_wrap(between.into(), FontId::proportional(14.0), colour::quiet());
+    let what = p.layout(what.into(), FontId::proportional(13.0), colour::quiet(), width - EDGE * 2.0);
+    let (r, _) = ui.allocate_exact_size(vec2(width, FIELD.y + what.size().y + 8.0 + EDGE * 2.0), Sense::hover());
+    p.rect_filled(r, 8.0, colour::oklch(0.245, 0.026, 270.0));
+    p.rect_stroke(r.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::line()));
+    // All in one line.
+    let middle = r.top() + EDGE + FIELD.y * 0.5;
+    let mut x = r.left() + EDGE;
+    let word = |x: &mut f32, words: Arc<Galley>| {
+        let wide = words.size().x;
+        p.galley(pos2(*x, centred(&words, pos2(0.0, middle)).y), words, colour::text());
+        *x += wide + 12.0;
+    };
+    word(&mut x, name);
+    for (i, (value, range, unit)) in numbers.into_iter().enumerate() {
+        if i > 0 {
+            word(&mut x, between.clone());
+        }
+        number(ui, i, Rect::from_min_size(pos2(x, middle - FIELD.y * 0.5), FIELD), value, range, unit);
+        x += FIELD.x + 12.0;
+    }
+    p.galley(pos2(r.left() + EDGE, r.top() + EDGE + FIELD.y + 8.0), what, colour::quiet());
+}
+
+/// One of them. It looks the same whether somebody writes in it or not.
+fn number(ui: &mut Ui, which: usize, r: Rect, value: &mut f32, [least, most]: [f32; 2], unit: &str) {
+    let id = ui.id().with(("number", which));
+    let written = ui.data(|d| d.get_temp::<String>(id));
+    let response = ui.interact(r, id.with("face"), if written.is_some() { Sense::hover() } else { Sense::click_and_drag() });
+    let edge = if written.is_some() { colour::accent() } else if response.hovered() { colour::quiet() } else { colour::line() };
+    ui.painter().rect_filled(r, 5.0, colour::well());
+    ui.painter().rect_stroke(r.shrink(0.5), 5.0, Stroke::new(1.0_f32, edge));
+    let font = FontId::proportional(14.0);
+    let Some(mut text) = written else {
+        let shown = ui.painter().layout_no_wrap(format!("{value:.0} {unit}"), font, colour::text());
+        ui.painter().galley(centred(&shown, r.center()), shown, colour::text());
+        if response.dragged() {
+            // Little steps add up.
+            let pulled = ui.data(|d| d.get_temp::<f32>(id)).filter(|_| !response.drag_started()).unwrap_or(*value) + response.drag_delta().x * 0.25;
+            let pulled = pulled.clamp(least, most);
+            ui.data_mut(|d| d.insert_temp(id, pulled));
+            *value = pulled.round();
+        }
+        // One for each notch of the wheel, and nothing behind it rolls along. A touch pad sends many small ones, which add up.
+        if response.hovered() {
+            let rolled = ui.input_mut(|i| {
+                i.smooth_scroll_delta = Vec2::ZERO;
+                i.events.iter().map(|e| if let Event::MouseWheel { unit, delta, .. } = e { if *unit == MouseWheelUnit::Point { delta.y / 40.0 } else { delta.y } } else { 0.0 }).sum::<f32>()
+            });
+            let rolled = rolled + ui.data(|d| d.get_temp::<f32>(id.with("rolled"))).unwrap_or(0.0);
+            ui.data_mut(|d| d.insert_temp(id.with("rolled"), rolled.fract()));
+            *value = (*value + rolled.trunc()).clamp(least, most);
+        }
+        if response.clicked() {
+            ui.data_mut(|d| d.insert_temp(id, format!("{value:.0}")));
+        }
+        response.on_hover_cursor(CursorIcon::ResizeHorizontal);
+        return;
+    };
+    let field = Rect::from_center_size(r.center() + vec2(0.0, 3.2), vec2(r.width() - 12.0, 18.0));
+    let line = TextEdit::singleline(&mut text).id(id).frame(false).font(font).margin(Margin::ZERO).horizontal_align(Align::Center).vertical_align(Align::Center).char_limit(format!("{most:.0}").len());
+    let line = line.show(&mut ui.new_child(UiBuilder::new().max_rect(field)));
+    // Nothing else can be written, and what is too much becomes the most there is.
+    text.retain(|c| c.is_ascii_digit());
+    if !line.response.has_focus() && !line.response.lost_focus() {
+        // It has just opened, with all of it chosen.
+        line.response.request_focus();
+        let mut state = line.state;
+        state.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(0), CCursor::new(text.chars().count()))));
+        state.store(ui.ctx(), id);
+    }
+    if line.response.lost_focus() {
+        if let Ok(n) = text.parse::<f32>() {
+            *value = n.clamp(least, most);
+        }
+        ui.data_mut(|d| d.remove::<String>(id));
+    } else {
+        ui.data_mut(|d| d.insert_temp(id, text));
+    }
 }
 
 /// A small key with a letter, as on a mixing desk. `tight` is for where there is little room.
@@ -355,12 +445,16 @@ pub fn folder(p: &Painter, c: Pos2, ink: Color32) {
     p.hline(c.x - 7.5..=c.x + 7.5, c.y - 1.5, Stroke::new(1.0_f32, colour::oklch(0.255, 0.025, 275.0)));
 }
 
-/// Something that leaves a box.
-pub fn out(p: &Painter, c: Pos2, ink: Color32) {
-    let line = Stroke::new(1.4_f32, ink);
-    p.add(Shape::line([(-3.0, -2.0), (-5.5, -2.0), (-5.5, 6.5), (5.5, 6.5), (5.5, -2.0), (3.0, -2.0)].map(|(x, y)| c + vec2(x, y)).to_vec(), line));
-    p.line_segment([c + vec2(0.0, 2.5), c + vec2(0.0, -7.0)], line);
-    p.add(Shape::line([(-3.0, -4.2), (0.0, -7.2), (3.0, -4.2)].map(|(x, y)| c + vec2(x, y)).to_vec(), line));
+/// A floppy disk, with its shutter and its label.
+pub fn disk(p: &Painter, c: Pos2, ink: Color32) {
+    let hole = colour::oklch(0.255, 0.025, 275.0);
+    let part = |from: (f32, f32), to: (f32, f32), round: f32, ink: Color32| p.rect_filled(Rect::from_min_max(c + vec2(from.0, from.1), c + vec2(to.0, to.1)), round, ink);
+    p.add(Shape::convex_polygon([(-6.0, -6.5), (4.0, -6.5), (6.5, -4.0), (6.5, 6.0), (6.0, 6.5), (-6.0, 6.5), (-6.5, 6.0), (-6.5, -6.0)].map(|(x, y)| c + vec2(x, y)).to_vec(), ink, Stroke::NONE));
+    part((-3.5, -6.5), (3.0, -2.0), 0.0, hole);
+    part((0.5, -5.8), (2.0, -2.8), 0.0, ink);
+    part((-4.5, 0.5), (4.5, 6.5), 0.0, hole);
+    part((-3.0, 2.0), (3.0, 3.0), 0.0, ink);
+    part((-3.0, 4.2), (3.0, 5.2), 0.0, ink);
 }
 
 /// A push button.
@@ -811,6 +905,7 @@ pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>, (warm, hi
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eframe::egui::{Context, Key, Modifiers, PointerButton, RawInput};
 
     #[test]
     fn a_click_takes_the_handle_that_can_go_there() {
@@ -833,5 +928,55 @@ mod tests {
         // Another preset while it still turns: it goes on from where it is.
         let next = Glide { from: g.at(5.1), to: 1.0, start: 5.1 };
         assert!((next.at(5.1) - g.at(5.1)).abs() < 1e-5);
+    }
+
+    /// A number as somebody at the computer gets it: what happens in each picture after the other.
+    fn after(events: &[Vec<Event>]) -> f32 {
+        let (ctx, mut value) = (Context::default(), 30.0);
+        let at = Rect::from_min_size(pos2(50.0, 50.0), vec2(62.0, 26.0));
+        for (i, events) in std::iter::once(&Vec::new()).chain(events).chain([&Vec::new(), &Vec::new()]).enumerate() {
+            let input = RawInput { time: Some(i as f64 * 0.1), events: events.clone(), focused: true, ..RawInput::default() };
+            let _ = ctx.run(input, |ctx| {
+                eframe::egui::CentralPanel::default().show(ctx, |ui| number(ui, 0, at, &mut value, [0.0, 100.0], "%"));
+            });
+        }
+        value
+    }
+
+    fn click(at: Pos2) -> Vec<Vec<Event>> {
+        let button = |pressed| vec![Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE }];
+        vec![vec![Event::PointerMoved(at)], button(true), button(false), Vec::new()]
+    }
+
+    #[test]
+    fn a_number_takes_nothing_but_numbers() {
+        let write = |text: &str| {
+            let enter = |pressed| Event::Key { key: Key::Enter, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+            let mut all = click(pos2(80.0, 60.0));
+            all.extend([vec![Event::Text(text.into())], vec![enter(true), enter(false)]]);
+            after(&all)
+        };
+        assert_eq!(["45", "0", "7x", "abc", "", "-5", "999", "1e9"].map(write), [45.0, 0.0, 7.0, 30.0, 30.0, 5.0, 100.0, 19.0]);
+        // A click beside it is as good as Enter.
+        let mut all = click(pos2(80.0, 60.0));
+        all.push(vec![Event::Text("12".into())]);
+        all.extend(click(pos2(300.0, 300.0)));
+        assert_eq!(after(&all), 12.0);
+    }
+
+    #[test]
+    fn the_wheel_turns_a_number_when_it_is_over_it() {
+        let roll = |at: Pos2, unit, delta: &[f32]| {
+            let mut all = vec![vec![Event::PointerMoved(at)], Vec::new()];
+            all.extend(delta.iter().map(|y| vec![Event::MouseWheel { unit, delta: vec2(0.0, *y), modifiers: Modifiers::NONE }]));
+            after(&all)
+        };
+        let (over, beside) = (pos2(80.0, 60.0), pos2(300.0, 300.0));
+        assert_eq!(roll(over, MouseWheelUnit::Line, &[1.0, 1.0, -1.0, 1.0]), 32.0);
+        assert_eq!(roll(over, MouseWheelUnit::Line, &[-20.0, -20.0]), 0.0);
+        assert_eq!(roll(over, MouseWheelUnit::Line, &[90.0]), 100.0);
+        assert_eq!(roll(beside, MouseWheelUnit::Line, &[1.0, 1.0]), 30.0);
+        // A touch pad.
+        assert_eq!(roll(over, MouseWheelUnit::Point, &[15.0; 8]), 33.0);
     }
 }

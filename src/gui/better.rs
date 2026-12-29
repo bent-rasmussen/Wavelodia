@@ -56,11 +56,13 @@ pub enum Does {
     In(usize, usize),
 }
 
-/// The same for all of `PARTS`, with so much room. Less than half a decibel of balance nobody hears.
-pub fn does(a: &Analysis, w: &Work, room: f32) -> [Does; PARTS.len()] {
+/// The same for all of `PARTS`, with so much room. Less than half a decibel of balance nobody hears. If synths are `rebuilt`, nothing
+/// is left to do in samples that they make from the beginning.
+pub fn does(a: &Analysis, w: &Work, room: f32, rebuilt: bool) -> [Does; PARTS.len()] {
     let some = |is: bool| if is { Does::Something } else { Does::Nothing };
     let of = |n: usize| if n > 0 { Does::In(n, w.sounds) } else { Does::Nothing };
-    [some(a.tone.iter().any(|t| t.abs() >= 0.5)), some(w.movement), some(w.varied), some(room > 0.0), some(!a.written.none()), some(w.ringing), of(w.tails), some(!a.chairs.none()), of(w.loops), of(w.flows), of(w.hiss), of(w.fresh), some(w.untrue), of(w.rebuilt), of(w.stereo), some(a.edge[0] > 0.0)]
+    let [loops, hiss, fresh, flows, tails] = w.gone.map(|n| if rebuilt { n } else { 0 });
+    [some(a.tone.iter().any(|t| t.abs() >= 0.5)), some(w.movement), some(w.varied), some(room > 0.0), some(!a.written.none()), some(w.ringing), of(w.tails - tails), some(!a.chairs.none()), of(w.loops - loops), of(w.flows - flows), of(w.hiss - hiss), of(w.fresh - fresh), some(w.untrue), of(w.rebuilt), of(w.stereo), some(a.edge[0] > 0.0)]
 }
 
 /// The order they are shown in, column by column: what usually changes most comes first, and otherwise as above.
@@ -145,11 +147,14 @@ mod tests {
     fn those_with_nothing_to_do_are_told_apart() {
         let a = Analysis { tone: [0.0, 0.4, 0.0, -0.6, 0.0], ..Analysis::default() };
         let w = Work { movement: true, sounds: 9, loops: 2, rebuilt: 9, ..Work::default() };
-        let now = does(&a, &w, 1.0);
+        let now = does(&a, &w, 1.0, false);
         let working = |now: [Does; PARTS.len()]| (0..PARTS.len()).filter(|&i| now[i] != Does::Nothing).map(|i| PARTS[i].key).collect::<Vec<_>>();
         assert_eq!(working(now), ["balance", "movement", "placed echoes", "clean loops", "rebuilt synths"]);
         assert_eq!((now[8], now[REBUILT]), (Does::In(2, 9), Does::In(9, 9)));
-        assert_eq!(working(does(&Analysis::default(), &Work::default(), 0.0)), [""; 0]);
+        assert_eq!(working(does(&Analysis::default(), &Work::default(), 0.0, true)), [""; 0]);
+        // Hiss of a sample that a synthesizer makes from the beginning.
+        let w = Work { sounds: 3, hiss: 2, rebuilt: 1, gone: [0, 1, 0, 0, 0], ..Work::default() };
+        assert_eq!([false, true].map(|on| does(&a, &w, 0.0, on)[10]), [Does::In(2, 3), Does::In(1, 3)]);
         // Rebuilt synths are off until somebody turns them on.
         let mut b = Better::default();
         assert_eq!((b.busy(false, &now), b.count(false).0, b.busy(true, &now)), (4, 9, 1));

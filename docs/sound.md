@@ -28,6 +28,8 @@ with 8 voices escape the Amiga's coarse mixer.
 | Stage and Warmth | What the sound passes through, and how hard it is driven |
 | Headphones | Places the voices around you with a model of a round head |
 | Best live | Calculates at 8 times the rate instead of 2 while you listen. If a song is too much for the computer, it goes back to the usual quality without a gap, and tries again when there is time |
+| Normalize | Brings each song to -18 LUFS, measured from beginning to end as EBU R 128 says, and presses no peaks together. Until a song has been measured, its loudness is estimated. Saved files get it too, also with `--equal-loudness on`. Works in all three modes, and is off at first |
+| Fuller bass | The ear hears less bass in quiet music. The further you turn down the volume in the window, the more bass is added to make up for it. The program does not know how loud your computer or your loudspeakers are set. Only while you listen, in all three modes, and off at first |
 
 The stages: *Tape* rounds the peaks, the treble first. *Triode* is one 12AX7 tube, which mostly gives the octave.
 *Push-pull* is two EL34 with feedback and a transformer, which gives odd harmonics. *Transformer* is the iron core alone, and
@@ -89,7 +91,7 @@ hear the difference between Best and Maximum. Maximum is for files only.
 
 **Save** keeps the knobs under a name of your own, as plain text in `%APPDATA%\wavelodia\presets.txt` on Windows and
 `~/.config/wavelodia/presets.txt` on Linux. Put an empty file named `wavelodia-presets.txt` beside the program, and they
-are kept there instead; good for a memory stick. Headphones, Volume, Best live and the
+are kept there instead; good for a memory stick. Headphones, Volume, Best live, Normalize, Fuller bass and the
 enhancements are not part of a preset.
 
 The program remembers how the knobs and switches stood, and begins with that the next time.

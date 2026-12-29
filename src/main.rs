@@ -19,6 +19,7 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
   --out PATH                 file for render, folder for compare, stages and presets
   --format wav|flac          for the same three, default wav
   --rate HZ                  44100..192000, default 48000 (files)
+  --bits 16|24               of the same files, default 24
   --equal-loudness on|off    files at -18 LUFS, measured as EBU R 128 says, or a little softer if their peaks are too
                              high for that; default off, which makes them as loud as their peaks allow
   --subsong N  --loops N
@@ -80,6 +81,7 @@ struct Args {
     mode: Mode,
     out: Option<PathBuf>,
     format: String,
+    bits: u16,
     volume: f32,
     balance: bool,
     treble: bool,
@@ -95,7 +97,7 @@ fn parse() -> Result<Args, Error> {
     let mut args = std::env::args().skip(1);
     let (Some(command), Some(song)) = (args.next(), args.next()) else { return Err(HELP.into()) };
     let quality = if command == "play" { Quality::Live } else { Quality::Best };
-    let mut a = Args { command, song: song.into(), mode: Mode::Enhanced, out: None, format: "wav".into(), volume: 1.0, balance: true, treble: true, fixed_places: true, written_echoes: true, equal: false, limited: false, options: preset::first(Options { quality, ..Options::default() }) };
+    let mut a = Args { command, song: song.into(), mode: Mode::Enhanced, out: None, format: "wav".into(), bits: 24, volume: 1.0, balance: true, treble: true, fixed_places: true, written_echoes: true, equal: false, limited: false, options: preset::first(Options { quality, ..Options::default() }) };
     while let Some(flag) = args.next() {
         let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
         match flag.as_str() {
@@ -144,6 +146,7 @@ fn parse() -> Result<Args, Error> {
             "--room" => a.options.room = value.parse::<f32>()?.clamp(0.0, 2.0),
             "--out" => a.out = Some(value.into()),
             "--rate" => a.options.rate = value.parse()?,
+            "--bits" => a.bits = value.parse()?,
             "--subsong" => a.options.subsong = value.parse()?,
             "--loops" => a.options.loops = value.parse()?,
             "--seconds" => {
@@ -164,6 +167,9 @@ fn parse() -> Result<Args, Error> {
     }
     if !(44_100..=192_000).contains(&a.options.rate) || !(0.0..=1.0).contains(&a.options.width) {
         return Err("--rate must be 44100..192000 and --width 0..1".into());
+    }
+    if ![16, 24].contains(&a.bits) {
+        return Err("--bits must be 16 or 24".into());
     }
     Ok(a)
 }
@@ -224,22 +230,22 @@ fn run() -> Result<(), Error> {
                 println!("loudness {:.1} LUFS, peak {:.1} dBTP, and {:+.1} dB for the file", l.loud, l.peak, 20.0 * gain.log10());
             }
             scale(&mut x, gain);
-            file::write(&out, a.options.rate, &x)?;
+            file::write(&out, a.options.rate, a.bits, &x)?;
             println!("{} ({:.1} s)", out.display(), x.len() as f64 / f64::from(a.options.rate));
         }
         "compare" => {
             let takes = Mode::ALL.map(|m| (m.name(), m, a.options));
-            compare(&song, &takes, &stem, a.out, &a.format)?;
+            compare(&song, &takes, &stem, a.out, &a.format, a.bits)?;
         }
         "stages" => {
             let takes = Stage::ALL.map(|stage| (stage.name(), Mode::Enhanced, Options { stage, ..a.options }));
-            compare(&song, &takes, &stem, a.out, &a.format)?;
+            compare(&song, &takes, &stem, a.out, &a.format, a.bits)?;
         }
         "presets" => {
             let all = preset::built_in();
             let names: Vec<String> = all.iter().map(|p| p.name.to_lowercase().replace(' ', "-")).collect();
             let takes: Vec<_> = all.iter().zip(&names).map(|(p, name)| (name.as_str(), Mode::Enhanced, p.sound.on(a.options))).collect();
-            compare(&song, &takes, &stem, a.out, &a.format)?;
+            compare(&song, &takes, &stem, a.out, &a.format, a.bits)?;
         }
         "play" => play(song, &a, analysis.gain)?,
         other => return Err(format!("unknown command {other}\n\n{HELP}").into()),
@@ -248,7 +254,7 @@ fn run() -> Result<(), Error> {
 }
 
 /// Writes several takes of a song that differ in nothing but their sound.
-fn compare(song: &Song, takes: &[(&str, Mode, Options)], stem: &str, dir: Option<PathBuf>, format: &str) -> Result<(), Error> {
+fn compare(song: &Song, takes: &[(&str, Mode, Options)], stem: &str, dir: Option<PathBuf>, format: &str, bits: u16) -> Result<(), Error> {
     let dir = dir.unwrap_or_else(|| ".".into());
     std::fs::create_dir_all(&dir)?;
     // Independent jobs.
@@ -266,7 +272,7 @@ fn compare(song: &Song, takes: &[(&str, Mode, Options)], stem: &str, dir: Option
     for (x, (name, _, o)) in all.iter_mut().zip(takes) {
         scale(x, common);
         let out = dir.join(format!("{stem}_{name}.{format}"));
-        file::write(&out, o.rate, x)?;
+        file::write(&out, o.rate, bits, x)?;
         println!("{} ({:.1} s, peak {:.2})", out.display(), x.len() as f64 / f64::from(o.rate), true_peak(x));
     }
     Ok(())

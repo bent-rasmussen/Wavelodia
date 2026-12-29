@@ -674,7 +674,7 @@ mod tests {
     fn a_flac_holds_what_was_put_in() {
         let frames: Vec<[f32; 2]> = (0..30_000).map(|i| tone(i).map(|v| v as f32)).collect();
         let path = std::env::temp_dir().join(format!("wavelodia-audio-{}.flac", std::process::id()));
-        crate::file::write(&path, 44_100, &frames).unwrap();
+        crate::file::write(&path, 44_100, 24, &frames).unwrap();
         let song = crate::Song::open(&path).map_err(|e| e.to_string()).unwrap();
         let crate::Song::Audio(s) = song else { panic!() };
         let back = all(&s);
@@ -893,7 +893,7 @@ mod tests {
     fn what_comes_after_a_long_gap_is_not_lost() {
         let path = std::env::temp_dir().join(format!("wavelodia-gap-{}.flac", std::process::id()));
         let x: Vec<[f32; 2]> = (0..44_100 * 30).map(|i| { let v = (i as f32 * 0.05).sin() * 0.3; [v, -v] }).collect();
-        crate::file::write(&path, 44_100, &x).unwrap();
+        crate::file::write(&path, 44_100, 24, &x).unwrap();
         let x = std::fs::read(&path).unwrap();
         std::fs::remove_file(&path).unwrap();
         let s = load(&[&x[..x.len() / 10], &x[x.len() * 9 / 10..]].concat()).unwrap();

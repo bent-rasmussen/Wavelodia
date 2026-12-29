@@ -4,25 +4,48 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 
 ## Next
 
-- **Voices are never too small to see.** Each has at least the size that shows its name, its waveform and its level, and if there is no room for all of them, they roll. A song can have 64.
-- **Flowing loops, a new enhancement with its own switch.** Many strings and choirs are less than a second long and go round for as long as the note lasts. In some of them all tones jump where the loop begins again, which sounds like a stutter. Enhanced can now go on from one place in the loop to another that sounds alike, so that the join is never heard and nothing repeats in step. Rhythms, sounds that change on their way round and short waveforms are left alone. It is off until you turn it on.
-- **See which synths are rebuilt.** The small *i* at Rebuilt synths opens a list for the song that plays: the number and name of each sound, what synth it became ("Additive synth: like a sawtooth, 32 overtones, gets darker"), and which voices play it. While Rebuilt synths is on, voices with such sounds have a key with a small keyboard on it beside their name, which is lit while the synthesizer plays there. Press it to see the synths of that voice, with a picture of their overtones.
-- **Rebuilt synths go round without a jolt.** Few loops were cut after whole turns of the tone, so a long note jumped several times a second, and one heard that it was a sample. The synthesizer now just plays on through that place. Rhythms and strokes that come again in a loop stay as they were.
-- **Rebuilt synths play the instrument, not the sample.** A sample on an old computer has mirror images of its bass where the treble should be. The synthesizer has overtones there instead, which fall as fast as they did below. That sounds cleaner, and less bright where the images were loud.
+Rebuilt synths sound cleaner and as bright as the song, and recognise three sounds of a Korg Poly-800. New switches let strings go on without a stutter, tune the Amiga, and make all songs equally loud. The first MODs of all are played.
+
+### The sound
+
+- **Rebuilt synths play the instrument, not the sample.** A sample on an old computer has mirror images of its bass where the treble should be. The synthesizer has overtones there instead, which fall as fast as they did below. That sounds cleaner, and it is about as bright as the song was.
 - **Three sounds of a Korg Poly-800 are recognised by Rebuilt synths.** Aligator, AnalogString and KorgString from the first sample disk are played by a synthesizer built like that one: two oscillators, a filter, and a chorus with two outputs. So they are in stereo and have their own treble, which the disk had no room for.
-- **The first MODs are played.** Those of 1987 and 1988 have 15 samples, and the programs of that time did not mean the same by the same command. In 32 songs, pitch and volume of all voices are the same as with the players on the Amiga.
-- **Samples in stereo are heard in stereo.** Some songs for Impulse Tracker and FastTracker 2 have them, `beyond the network` and `winterstar` among them. We played only the left side of the first, and the second in mono. Clean always has both sides now, and in Enhanced there is a switch, Both sides. Original still plays them as the old tracker did.
+- **Rebuilt synths go round without a jolt.** Few loops were cut after whole turns of the tone, so a long note jumped several times a second, and one heard that it was a sample. The synthesizer now just plays on through that place. Rhythms and strokes that come again in a loop stay as they were.
+- **Rebuilt synths keep the treble of strings.** Soft and high notes had become much darker than in the song.
+- **Rebuilt synths end without a click** where a sample was cut off in the middle of its sound.
+- **Flowing loops, a new enhancement with its own switch.** Many strings and choirs are less than a second long and go round for as long as the note lasts. In some of them all tones jump where the loop begins again, which sounds like a stutter. Enhanced can now go on from one place in the loop to another that sounds alike, so that the join is never heard and nothing repeats in step. Rhythms, sounds that change on their way round and short waveforms are left alone. It is off until you turn it on.
 - **Fresh hiss, a new enhancement with its own switch.** Hiss in the loop of a string or a choir stays as strong as it is, but does not come round again with the loop. It is off until you turn it on.
 - **True tuning, a new enhancement with its own switch.** The notes of the Amiga are up to 6 cents too high or too low, because its sound chip knows only whole numbers. Enhanced can now play them as they were meant. It is off until you turn it on.
+- **Samples in stereo are heard in stereo.** Some songs for Impulse Tracker and FastTracker 2 have them, `beyond the network` and `winterstar` among them. We played only the left side of the first, and the second in mono. Clean always has both sides now, and in Enhanced there is a switch, Both sides. Original still plays them as the old tracker did.
+- **The first MODs are played.** Those of 1987 and 1988 have 15 samples, and the programs of that time did not mean the same by the same command. In 32 songs, pitch and volume of all voices are the same as with the players on the Amiga.
+- **Clean loops finds more.** Loops that begin where the sample begins, and clicked each time round, are mended too. Loops that begin with the stroke of a drum stay as they are.
+- **Strong bass keeps its strength in Enhanced.** Balance took up to 3 dB off the bass of songs that have more than usual. Now it only lifts bass that is weak, as it already did with the treble.
+- **Punch adds no false tones.** With high tones the volume trembled a little, which gave false tones beside them, 55 to 79 dB below. They are now more than 100 dB below.
 - **Songs that begin softly are no longer too loud.** How loud a song is, and what Balance does, was judged from its first 90 seconds. Now pieces from all of it are heard. In 25 songs the worst one was 5 dB off, and is now less than 1.
 - **Peaks are measured where they are.** A stroke that jumps up from a low point has its highest place between two points, and it was not looked for there. So the loudest peaks could go a little over full scale.
-- **Rebuilt synths end without a click** where a sample was cut off in the middle of its sound.
+
+### Listen and compare
+
+- **All songs equally loud, if you want.** The switch Normalize beside the knobs, off at first, brings each song to -18 LUFS, measured from beginning to end as EBU R 128 says, and presses nothing together. A song is measured the first time it plays. Files are made equally loud too, in the window and with `--equal-loudness on`.
+- **Fuller bass when the volume is low.** The ear hears less bass in quiet music. A switch beside the knobs, off at first, adds as much as is missing for the volume in the window. Saved files are not touched.
+- **See which synths are rebuilt.** The small *i* at Rebuilt synths opens a list for the song that plays: the number and name of each sound, what synth it became ("Additive synth: like a sawtooth, 32 overtones, gets darker"), and which voices play it. While Rebuilt synths is on, voices with such sounds have a key with a small keyboard on it beside their name, which is lit while the synthesizer plays there. Press it to see the synths of that voice, with a picture of their overtones.
 - **No more silence after A/B.** Whoever turned to the other sound before the song had begun, for example right after a jump, heard nothing until something else was chosen.
-- **Rebuilt synths keep the treble of strings.** Soft and high notes had become much darker than in the song.
-- **Strong bass keeps its strength in Enhanced.** Balance took up to 3 dB off the bass of songs that have more than usual. Now it only lifts bass that is weak, as it already did with the treble.
+
+### Files
+
+- **Export in 16 bits, and at 44.1 kHz.** Files of 16 bits are about half as large. A little hiss (dither), far too soft to be heard at usual loudness, keeps soft notes clean. 24 bits are still the first choice. `--bits 16` does the same on the command line.
+
+### The song list
+
+- **What have I not heard yet?** A small dot in the list stands before each song that you have not heard, wherever the file lies. A song is heard after 30 seconds or a quarter of it, whichever comes first, and the settings let you choose. The history and the filter count in the same way.
+- **Filter on voices.** The filter can show only songs with 1–4, 5–8, 9–16, 17–32 or more voices. Voices that never play anything are not counted.
 - **Where is the song that plays?** A sign above the list, a ring with a dot in it, goes there and opens its folder. If the filter leaves the song out, it is shown all the same, with a dashed line around it.
 - **One folder up.** Click the path under the name of the folder, or press Alt and the up arrow. The folder you came from is open in the new list, and the music plays on.
-- **Filter on voices.** The filter can show only songs with 1–4, 5–8, 9–16, 17–32 or more voices. Voices that never play anything are not counted.
+- **Copy what the program knows about a song.** Click a song in the list or the display with the right button: file, folder, title, artist, format, length and size are copied as text.
+
+### The window
+
+- **Voices are never too small to see.** Each has at least the size that shows its name, its waveform and its level, and if there is no room for all of them, they roll. A song can have 64.
 
 ## 0.7.0
 

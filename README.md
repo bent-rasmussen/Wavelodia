@@ -41,7 +41,7 @@ Take the archive for your system from [Releases](../../releases) and unpack it. 
 | Future Composer 1.3 and 1.4 | `.fc` `.smod` |
 | TFMX, TFMX Pro and 7 voices | `mdat.*` with `smpl.*`, `.mdat` with `.smpl`, `.tfx` with `.sam` |
 | TFMX for the Atari ST | `mdat.*`, some with `smpl.*` |
-| ProTracker, 4 voices and 31 samples | `.mod` |
+| ProTracker and the trackers before it, 4 voices, 15 or 31 samples | `.mod` |
 | StarTrekker with synthetic sounds | `.mod` with `.mod.nt` or `.mod.as` beside it |
 | FastTracker 2, and MODs with up to 32 voices | `.xm` `.mod` |
 | Impulse Tracker | `.it` |
@@ -83,6 +83,9 @@ and by where the treble ends. *Chip* tells chiptunes from the rest by how they s
 shortest samples; if you want them gone, choose *none*. *Size* finds the very small and the very large files, and *For Rebuilt synths*
 the songs where a synthesizer can play at least half of what you hear. The first time it has to go through the songs, which it does in the background, and then it remembers them.
 
+**Copy details.** Click a song in the list, or the display, with the right button, and what the program knows about it is copied as text:
+file, folder, title, artist, format, length and size.
+
 **Stars.** Click the star beside a song, or press F, and it is a favourite. The keys + and - give it more stars or fewer, up to
 five; with none left it is a favourite no longer. They are for the song that you have gone to with the arrow keys, or else for the
 one that plays. The filter panel can show only songs with so many stars or more. The program knows a song by what is in the file,
@@ -95,7 +98,8 @@ and from there to the one before it. The button beside it goes to the song above
 to choose among the last ones.
 
 **What was played** is behind the clock above the list: which songs you heard, day by day, and a click plays one again. A song counts
-when half of it was heard, or four minutes, wherever in the song that was. Point at a song in the list to read how often you have
+after 30 seconds or a quarter of it, whichever comes first, and you can choose other numbers in the settings. A small dot in the list stands
+before each song that you have not heard yet. Point at a song in the list to read how often you have
 played it, and use the filter to find those you played today, lately or never. Under the time line a faint glow shows the parts you
 go back to. It is all in `history.txt`, beside your presets, and stays on your computer. You can turn it off in the settings.
 
@@ -150,7 +154,9 @@ one. A file you export has just the voices you hear.
 
 **The other switches.** *Headphones* places the voices around your head. On Windows it turns itself on when the sound comes out of
 headphones, and off again when it does not; if you choose otherwise, your choice is kept for each of the two. *Best live* calculates
-more finely while you listen, and asks more of the computer. The two arrows beside the play buttons repeat the song: one that goes
+more finely while you listen, and asks more of the computer. *Normalize* brings all songs to the same loudness, measured from beginning to
+end as EBU R 128 says, and presses nothing together. *Fuller bass* adds the bass that the ear misses when the volume in the window is low.
+Both are off until you turn them on. The two arrows beside the play buttons repeat the song: one that goes
 round then goes on for ever; otherwise it fades out.
 
 **Enhanced asks more of the processor.** Original and Clean ask for very little. Enhanced takes several times as much, and more the
@@ -159,8 +165,9 @@ more voices a song has. *Best live* takes several times as much again; with many
 so there can be a short wait. If the computer cannot keep up, the program goes over to a simpler quality by itself and says so in the
 display. On a slow computer, leave *Best live* off, or listen in Clean. Export is not in a hurry, and always has the quality you chose.
 
-**Export** saves what you hear as FLAC or WAV with 24 bits, for speakers or for headphones. *Best* is right for nearly everything.
-*Maximum* takes about twice as long. 96 kHz sounds the same, and is meant for further work in a studio.
+**Export** saves what you hear as FLAC or WAV, for speakers or for headphones. *Best* is right for nearly everything. *Maximum* takes about
+twice as long. 16 bits at 44.1 or 48 kHz are enough for listening. 24 bits and 96 kHz sound the same, and are meant for further work in a
+studio.
 
 <img src="docs/export.png" width="240" alt="The Export menu, with quality and kind of file">
 

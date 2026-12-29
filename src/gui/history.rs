@@ -9,9 +9,7 @@ use wavelodia::preset;
 const KEPT: &str = "history";
 /// A song is looked at in so many parts, whatever its length.
 pub const PARTS: usize = 100;
-/// So many seconds are enough of a long song, and half of a short one.
-const ENOUGH: f64 = 240.0;
-/// Less than this is no more than passing by, and is not written down at all.
+/// Less than this is no more than passing by, and is not written down unless it is enough.
 const LEAST: f64 = 10.0;
 /// Whoever stayed so long may want to come back to it.
 const NOTICED: f64 = 2.0;
@@ -22,6 +20,26 @@ const STAYS: f64 = 3.0;
 const PLACE: f64 = 20.0;
 const DAY: i64 = 86_400;
 
+/// How much of a song has to be heard: so many seconds or so much of it, whichever comes first. Nothing means that this does not count.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Enough {
+    pub seconds: f32,
+    pub percent: f32,
+}
+
+impl Default for Enough {
+    fn default() -> Self {
+        Self { seconds: 30.0, percent: 25.0 }
+    }
+}
+
+impl Enough {
+    /// So many seconds of a song of that length. The last notes may be missing from one that was heard to its end.
+    fn of(self, length: f64) -> f64 {
+        [f64::from(self.seconds), f64::from(self.percent) / 100.0 * length].into_iter().filter(|s| *s > 0.0).fold(length * 0.95, f64::min)
+    }
+}
+
 /// One time that a song was played.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Play {
@@ -29,8 +47,8 @@ pub struct Play {
     pub begun: i64,
     pub print: Print,
     pub tune: usize,
-    /// Whether enough of it was heard to count.
-    pub whole: bool,
+    /// How many seconds of it were heard, however often each was.
+    pub heard: f64,
     pub seconds: f64,
     /// How often each part was heard, and one more where somebody jumped to it. No more than 9.
     pub parts: [u8; PARTS],
@@ -44,7 +62,7 @@ impl Play {
         let (day, s) = (self.begun.div_euclid(DAY), self.begun.rem_euclid(DAY));
         let (y, m, d) = date(day);
         let parts: String = self.parts.iter().map(|p| char::from(b'0' + p.min(&9))).collect();
-        Some(format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z {} {:016x}#{} {} {:.0} {parts} {path}\n", s / 3600, s / 60 % 60, s % 60, self.print.size, self.print.sum, self.tune + 1, if self.whole { "yes" } else { "no" }, self.seconds))
+        Some(format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z {} {:016x}#{} {:.1} {:.0} {parts} {path}\n", s / 3600, s / 60 % 60, s % 60, self.print.size, self.print.sum, self.tune + 1, self.heard, self.seconds))
     }
 
     fn read(line: &str) -> Option<Self> {
@@ -54,10 +72,17 @@ impl Play {
         let size = word()?.parse().ok()?;
         let (sum, tune) = word()?.split_once('#')?;
         let print = Print { size, sum: u64::from_str_radix(sum, 16).ok()? };
-        let (tune, whole, seconds) = (tune.parse::<usize>().ok()?.checked_sub(1)?, word()? == "yes", word()?.parse().ok().filter(|s: &f64| s.is_finite())?);
+        let (tune, heard, seconds) = (tune.parse::<usize>().ok()?.checked_sub(1)?, word()?, word()?.parse().ok().filter(|s: &f64| s.is_finite())?);
         let mut parts = [0; PARTS];
         parts.iter_mut().zip(word()?.bytes()).for_each(|(p, b)| *p = b.saturating_sub(b'0').min(9));
-        Some(Self { begun, print, tune, whole, seconds, parts, path: word()?.into() })
+        // Up to version 0.7.0 it only said whether that was half of the song or four minutes.
+        let about = parts.iter().filter(|p| **p > 0).count() as f64 / PARTS as f64 * seconds;
+        let heard = match heard {
+            "yes" => about.max((seconds / 2.0).min(240.0)),
+            "no" => about,
+            h => h.parse().ok().filter(|h: &f64| h.is_finite())?,
+        };
+        Some(Self { begun, print, tune, heard, seconds, parts, path: word()?.into() })
     }
 }
 
@@ -125,18 +150,14 @@ impl Listening {
         self.heard.iter().map(|h| h.min(self.seconds / PARTS as f64)).sum()
     }
 
-    pub fn whole(&self) -> bool {
-        self.different() >= (self.seconds / 2.0).min(ENOUGH)
-    }
-
     /// Whether it was more than a click on the wrong song.
     pub fn noticed(&self) -> bool {
         self.again || self.heard.iter().sum::<f64>() >= NOTICED
     }
 
     /// Whether it is worth writing down.
-    pub fn matters(&self) -> bool {
-        self.whole() || self.heard.iter().sum::<f64>() >= LEAST
+    pub fn matters(&self, enough: Enough) -> bool {
+        self.different() >= enough.of(self.seconds) || self.heard.iter().sum::<f64>() >= LEAST
     }
 
     pub fn parts(&self) -> [u8; PARTS] {
@@ -145,7 +166,7 @@ impl Listening {
     }
 
     fn play(&self, print: Print) -> Play {
-        Play { begun: self.begun, print, tune: self.tune, whole: self.whole(), seconds: self.seconds, parts: self.parts(), path: self.path.clone() }
+        Play { begun: self.begun, print, tune: self.tune, heard: (self.different() * 10.0).round() / 10.0, seconds: self.seconds, parts: self.parts(), path: self.path.clone() }
     }
 }
 
@@ -163,6 +184,7 @@ pub struct History {
     /// The oldest first.
     pub plays: Vec<Play>,
     of: HashMap<Print, Vec<usize>>,
+    pub enough: Enough,
 }
 
 impl History {
@@ -191,9 +213,15 @@ impl History {
         names
     }
 
+    /// Whether enough was heard that time to count.
+    pub fn counts(&self, p: &Play) -> bool {
+        // It is written down with one decimal.
+        p.heard + 0.05 >= self.enough.of(p.seconds)
+    }
+
     /// The days on which enough of it was heard to count, one for each time.
     pub fn days(&self, p: Print) -> Vec<i64> {
-        self.all(p).filter(|p| p.whole).map(|p| local(p.begun).div_euclid(DAY)).collect()
+        self.all(p).filter(|p| self.counts(p)).map(|p| local(p.begun).div_euclid(DAY)).collect()
     }
 
     pub fn warm(&self, p: Print, tune: usize) -> [f32; PARTS] {
@@ -370,33 +398,39 @@ mod tests {
     }
 
     #[test]
-    fn enough_is_half_of_it_or_four_minutes_heard() {
+    fn enough_is_what_somebody_chose() {
+        let of = |seconds, percent, length| Enough { seconds, percent }.of(length);
+        assert_eq!([Enough::default().of(100.0), Enough::default().of(3600.0)], [25.0, 30.0]);
+        assert_eq!([of(30.0, 0.0, 200.0), of(0.0, 50.0, 200.0), of(0.0, 0.0, 200.0), of(30.0, 100.0, 10.0)], [30.0, 100.0, 190.0, 9.5]);
+        // As it was before anybody could choose.
+        let half = Enough { seconds: 240.0, percent: 50.0 };
+        let whole = |l: &Listening| l.different() >= half.of(l.seconds);
         let mut l = song(200.0);
         run(&mut l, 0.0, 9.0);
-        assert!(!l.matters() && l.noticed() && l.again().noticed() && !song(200.0).noticed());
+        assert!(!l.matters(half) && l.noticed() && l.again().noticed() && !song(200.0).noticed());
         run(&mut l, 9.0, 60.0);
-        assert!(l.matters() && !l.whole());
+        assert!(l.matters(half) && !whole(&l));
         // The same once more is nothing new.
         l.jump(0.0);
         run(&mut l, 0.0, 60.0);
-        assert!(!l.whole() && (l.different() - 60.0).abs() < 0.1);
+        assert!(!whole(&l) && (l.different() - 60.0).abs() < 0.1);
         // To jump over something is not to hear it, but all that is heard counts, wherever it is.
         l.jump(150.0);
-        assert!(!l.whole());
+        assert!(!whole(&l));
         run(&mut l, 150.0, 191.0);
-        assert!(l.whole());
+        assert!(whole(&l));
         let mut long = song(3600.0);
         run(&mut long, 0.0, 239.0);
-        assert!(!long.whole());
+        assert!(!whole(&long));
         run(&mut long, 239.0, 241.0);
-        assert!(long.whole());
+        assert!(whole(&long));
         // The window was asleep, and the song went on.
         let mut away = song(200.0);
-        assert!(!away.hear(120.0) && away.whole());
+        assert!(!away.hear(120.0) && whole(&away));
         // A very short one is over before that.
         let mut short = song(4.0);
         run(&mut short, 0.0, 4.0);
-        assert!(short.whole() && short.matters());
+        assert!(whole(&short) && short.matters(half));
         // It goes round.
         assert!(short.hear(0.1));
     }
@@ -435,14 +469,18 @@ mod tests {
         let print = Print { size: 1234, sum: 0xabc };
         let play = Play { begun: 1_798_420_507, path: "D:/two  words/æ song.mod".into(), ..l.play(print) };
         let line = play.write().unwrap();
-        assert!(line.starts_with("2026-12-28T01:15:07Z 1234 0000000000000abc#2 yes 120 1111"), "{line}");
+        assert!(line.starts_with("2026-12-28T01:15:07Z 1234 0000000000000abc#2 100.0 120 1111"), "{line}");
         assert_eq!(Play::read(line.trim_end()), Some(play.clone()));
         assert_eq!(Play { path: "a\nb".into(), ..play.clone() }.write(), None);
-        for bad in ["", " ", "x", "2026-13-28T01:15:07Z 1 2#1 yes 1 1 a", "2026-12-28T01:15:07Z 1 2#0 yes 1 1 a", "2026-12-28T01:15:07Z 1 2#1 yes NaN 1 a", "2026-12-28T01:15:07Z 1 2#1 yes 1 1"] {
+        for bad in ["", " ", "x", "2026-13-28T01:15:07Z 1 2#1 yes 1 1 a", "2026-12-28T01:15:07Z 1 2#0 yes 1 1 a", "2026-12-28T01:15:07Z 1 2#1 yes NaN 1 a", "2026-12-28T01:15:07Z 1 2#1 NaN 100 1 a", "2026-12-28T01:15:07Z 1 2#1 maybe 100 1 a", "2026-12-28T01:15:07Z 1 2#1 yes 1 1"] {
             assert_eq!(Play::read(bad), None, "{bad}");
         }
-        let h = History::read(&format!("{line}nonsense\n{}{}", Play { tune: 0, ..play.clone() }.write().unwrap(), Play { whole: false, parts: [3; PARTS], ..play.clone() }.write().unwrap()));
+        let h = History::read(&format!("{line}nonsense\n{}{}", Play { tune: 0, ..play.clone() }.write().unwrap(), Play { heard: 5.0, parts: [3; PARTS], ..play.clone() }.write().unwrap()));
         assert_eq!((h.plays.len(), h.days(print).len(), h.days(Print { size: 1, sum: 1 }).len()), (3, 2, 0));
+        // What older programs wrote: two parts of 100 were heard, and then half of it.
+        for (said, heard) in [("no", 4.0), ("yes", 100.0)] {
+            assert_eq!(Play::read(&format!("2026-12-28T01:15:07Z 1 2#1 {said} 200 11{:098} a", 0)).unwrap().heard, heard);
+        }
         assert_eq!((h.warm(print, 1)[5], h.warm(print, 0)[5]), (2.0, 0.0));
         assert_eq!(h.names()[&1234], [("æ song.mod".to_owned(), print)]);
     }

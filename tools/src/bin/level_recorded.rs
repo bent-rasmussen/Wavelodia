@@ -14,7 +14,7 @@ fn main() {
         let peak = x.iter().flatten().fold(1e-6f32, |m, s| m.max(s.abs()));
         x.iter_mut().flatten().for_each(|s| *s *= 0.9 / peak);
         let path = std::env::temp_dir().join(format!("wavelodia-level-{}.wav", std::process::id()));
-        file::write(&path, 48_000, &x).unwrap();
+        file::write(&path, 48_000, 24, &x).unwrap();
         let bytes = std::fs::read(&path).unwrap();
         std::fs::remove_file(&path).unwrap();
         Song::load(&bytes).unwrap_or_else(|e| panic!("{e}"))

@@ -87,6 +87,9 @@ struct Queue {
     run: u64,
     volume: f32,
     volume_now: f32,
+    /// Whether bass is to go down less than the rest.
+    fuller: bool,
+    bass: Bass,
     started: bool,
     /// The sound ran out, and waits until so many frames are ready again.
     short: Option<f64>,
@@ -523,6 +526,11 @@ impl Live {
         lock(&self.queue).volume = v.clamp(0.0, 1.0);
     }
 
+    /// Whether bass goes down less than the rest when the volume does, for the ear hears less of it then.
+    pub fn fuller_bass(&self, on: bool) {
+        lock(&self.queue).fuller = on;
+    }
+
     pub fn state(&self) -> State {
         lock(&self.queue).heard
     }
@@ -530,6 +538,41 @@ impl Live {
     /// Everything heard since last asked.
     pub fn take_shown(&self) -> Vec<Shown> {
         lock(&self.queue).shown.drain(..).collect()
+    }
+}
+
+/// More bass the further the volume is down, as much as makes up for the ear: by the curves of equal loudness in ISO 226, from 80
+/// phon at full volume. How loud that is in the room nobody knows here.
+#[derive(Default)]
+struct Bass {
+    low: [f32; 2],
+    /// How much more of it there is now.
+    more: f32,
+    /// For which volume, and what is wanted there.
+    of: (f32, f32),
+}
+
+impl Bass {
+    /// Below this it is lifted.
+    const EDGE: f32 = 80.0;
+
+    /// How many dB it is lifted when the volume is so many dB down. It is always less, so nothing gets louder than at full volume.
+    fn lift(down: f32) -> f32 {
+        let down = down.clamp(0.0, 40.0);
+        down * (0.6 - 0.0048 * down)
+    }
+
+    fn next(&mut self, f: [f32; 2], volume: f32, rate: u32) -> [f32; 2] {
+        if self.of.0 != volume {
+            self.of = (volume, 10f32.powf(Self::lift(-20.0 * volume.max(1e-4).log10()) / 20.0) - 1.0);
+        }
+        self.more += (self.of.1 - self.more) * 0.004;
+        let step = 1.0 - (-std::f32::consts::TAU * Self::EDGE / rate as f32).exp();
+        std::array::from_fn(|i| {
+            self.low[i] += (f[i] - self.low[i]) * step;
+            // As it is to the last bit when there is nothing to do.
+            if self.more.abs() < 1e-5 { f[i] } else { f[i] + self.low[i] * self.more }
+        })
     }
 }
 
@@ -576,6 +619,7 @@ impl Queue {
         if let Some(f) = self.short.is_none().then(|| self.take()).flatten() {
             self.heard.time = self.frame as f64 / f64::from(rate) * self.faster;
             self.back = (self.back + 0.004).min(1.0);
+            let f = self.bass.next(f, if self.fuller { self.volume } else { 1.0 }, rate);
             self.last = f.map(|s| s * self.volume_now * self.back);
             return self.last;
         }
@@ -1039,6 +1083,29 @@ mod tests {
         let soft = 0.2 / 32_768.0;
         let sum: i32 = (0..200_000).map(|_| i32::from(d.short(soft))).sum();
         assert!((f64::from(sum) / 200_000.0 - 0.2).abs() < 0.01, "{sum}");
+    }
+
+    /// 20 dB down, the ear wants 6 to 8 dB more of 50 to 63 Hz and nothing more of 1 kHz. Nothing gets louder than at full volume,
+    /// and there it is not touched.
+    #[test]
+    fn bass_goes_down_less_than_the_rest() {
+        const RATE: u32 = 48_000;
+        let level = |hz: f32, volume: f32| {
+            let mut b = Bass::default();
+            let x = |i: usize| (std::f32::consts::TAU * hz * i as f32 / RATE as f32).sin();
+            let y: Vec<f32> = (0..2 * RATE as usize).map(|i| b.next([x(i); 2], volume, RATE)[1] * volume).collect();
+            // Not by its highest point: at 8 kHz there are only six to a turn.
+            10.0 * (y[RATE as usize..].iter().map(|v| v * v).sum::<f32>() / RATE as f32 * 2.0).log10()
+        };
+        for (hz, down, more, off) in [(40.0, 0.1, 8.8, 1.5), (50.0, 0.1, 8.2, 1.5), (100.0, 0.1, 6.2, 1.5), (250.0, 0.1, 3.2, 1.6), (1000.0, 0.1, 0.0, 0.5), (50.0, 0.316, 4.5, 1.0), (8000.0, 0.01, 0.0, 0.3)] {
+            let is = level(hz, down) - 20.0 * f32::log10(down);
+            assert!((is - more).abs() < off, "{hz} at {down}: {is}");
+        }
+        for volume in [0.001, 0.03, 0.2, 0.5, 0.8, 0.95] {
+            assert!(level(20.0, volume) < 0.0, "{volume}");
+        }
+        let mut b = Bass::default();
+        assert!((0..1000).all(|i| b.next([i as f32 * 1e-3, -0.7], 1.0, RATE) == [i as f32 * 1e-3, -0.7]));
     }
 
     #[test]

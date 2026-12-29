@@ -144,7 +144,7 @@ fn main() {
                 let dir = std::path::Path::new(dir).join(kind);
                 std::fs::create_dir_all(&dir).unwrap();
                 let frames: Vec<[f32; 2]> = x.iter().map(|&v| [v * 0.7; 2]).collect();
-                wavelodia::file::write(&dir.join(format!("{name}.wav")), rate as u32, &frames).unwrap();
+                wavelodia::file::write(&dir.join(format!("{name}.wav")), rate as u32, 24, &frames).unwrap();
             }
         }
         let m = bands(&made);

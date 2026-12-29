@@ -37,6 +37,7 @@ All tests can pass while strings lose their treble. That happened: Rebuilt synth
 ## Tests
 
 - `cargo test --release` takes ten minutes or more. While you work, run those near the change by name, and all of them before a change to the sound is finished. A change to words or looks needs no test of the engine: build it, and look at a picture.
+- **After a change to a public function, `cargo check --workspace --all-targets`.** The measuring programs in `tools/` use them too, and the tests of the player alone do not build those.
 - **See that tests ran.** Read the line with the count. A filter that fits no test passes too.
 - Run no builds or measurements beside the whole suite. Some tests have time limits.
 - `SECONDS` is a variable of bash itself: write `env SECONDS=20 cargo test ...`.

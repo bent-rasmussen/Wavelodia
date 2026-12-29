@@ -2,10 +2,11 @@
 use wavelodia::engine::work::{Work, work};
 use wavelodia::engine::{Analysis, measure};
 use wavelodia::{Song, guarded, urgent};
-use crate::playlist::Entry;
+use crate::{favourites::Print, playlist::Entry};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, mpsc};
 
+#[derive(Clone)]
 pub struct Loaded {
     pub path: PathBuf,
     pub song: Arc<Song>,
@@ -16,6 +17,8 @@ pub struct Loaded {
     pub tune: usize,
     pub seconds: f64,
     pub analysis: Analysis,
+    /// By which it is known again, wherever it lies.
+    pub print: Option<Print>,
 }
 
 /// What came of it: a song if one could be played, and what was wrong with those before it.
@@ -29,6 +32,7 @@ pub struct Loading {
     /// The song that was asked for.
     pub first: Entry,
     outcome: mpsc::Receiver<Outcome>,
+    ahead: Arc<OnceLock<Loaded>>,
     _wanted: Arc<()>,
 }
 
@@ -58,9 +62,9 @@ impl Loading {
 
     /// Another tune of a song.
     pub fn tune(of: &Loaded, tune: usize, news: impl FnOnce() + Send + 'static) -> Self {
-        let (path, song, artist, tunes) = (of.path.clone(), of.song.clone(), of.artist.clone(), of.tunes.clone());
+        let (path, song, artist, tunes, print) = (of.path.clone(), of.song.clone(), of.artist.clone(), of.tunes.clone(), of.print);
         Self::start(Entry { path: path.clone(), tune: Some(tune) }, news, move |_| match guarded(|| measure(&song, tune)) {
-            Ok((seconds, analysis)) => Outcome { loaded: Some(Loaded { path, song, artist, tunes, tune, seconds, analysis }), trouble: None },
+            Ok((seconds, analysis)) => Outcome { loaded: Some(Loaded { path, song, artist, tunes, tune, seconds, analysis, print }), trouble: None },
             Err(e) => Outcome { loaded: None, trouble: Some(e) },
         })
     }
@@ -68,12 +72,17 @@ impl Loading {
     fn start(first: Entry, news: impl FnOnce() + Send + 'static, work: impl FnOnce(&dyn Fn() -> bool) -> Outcome + Send + 'static) -> Self {
         let (send, outcome) = mpsc::channel();
         let wanted = Arc::new(());
-        let weak = Arc::downgrade(&wanted);
+        let ahead = Arc::new(OnceLock::new());
+        let (weak, to) = (Arc::downgrade(&wanted), ahead.clone());
         std::thread::spawn(move || {
-            let _ = send.send(work(&|| weak.strong_count() > 0));
+            let o = work(&|| weak.strong_count() > 0);
+            if let Some(l) = &o.loaded {
+                let _ = to.set(l.clone());
+            }
+            let _ = send.send(o);
             news();
         });
-        Self { first, outcome, _wanted: wanted }
+        Self { first, outcome, ahead, _wanted: wanted }
     }
 
     /// Nothing as long as it is not ready.
@@ -83,6 +92,11 @@ impl Loading {
             // The thread is gone without a word; that ends it too.
             other => Some(other.unwrap_or_default()),
         }
+    }
+
+    /// The song as soon as it is there, for those who only want to know it. It is not taken away.
+    pub fn ahead(&self) -> Option<&Loaded> {
+        self.ahead.get()
     }
 
     pub fn wait(self) -> Outcome {
@@ -127,7 +141,7 @@ fn read(path: &Path, best: &dyn Fn(&Path) -> Option<usize>) -> Result<Loaded, St
         let best = if tunes.len() > 1 { best(path) } else { None };
         let tune = best.filter(|b| tunes.iter().any(|t| t.0 == *b)).or(tunes.first().map(|t| t.0)).unwrap_or(0);
         let (seconds, analysis) = measure(&song, tune);
-        Ok(Loaded { path: path.into(), artist: wavelodia::artist(&song, path), song: Arc::new(song), tunes, tune, seconds, analysis })
+        Ok(Loaded { path: path.into(), artist: wavelodia::artist(&song, path), song: Arc::new(song), tunes, tune, seconds, analysis, print: Print::of(path).ok() })
     })?
 }
 

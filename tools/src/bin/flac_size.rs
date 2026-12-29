@@ -12,7 +12,7 @@ fn main() {
         let Song::Audio(s) = &song else { panic!("{p} is not a recording") };
         let x = render(&song, Mode::Original, &Options { rate: s.rate, max_seconds: f64::MAX, ..Options::default() });
         let from = Instant::now();
-        file::write(&path, s.rate, &x).unwrap();
+        file::write(&path, s.rate, 24, &x).unwrap();
         let took = from.elapsed().as_secs_f64();
         let size = std::fs::metadata(&path).unwrap().len();
         std::fs::remove_file(&path).unwrap();

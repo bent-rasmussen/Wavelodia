@@ -2,7 +2,9 @@
 //! The window.
 mod better;
 mod colour;
+mod details;
 mod ears;
+mod even;
 mod favourites;
 mod groups;
 mod history;
@@ -27,7 +29,7 @@ mod widgets;
 
 use eframe::egui::{self, Align, Align2, Color32, FontFamily, FontId, Key, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use wavelodia::preset::{self, Preset, Sound};
-use wavelodia::engine::{restore::Recipe, work::{Rebuilt, Work}, Amiga, Mode, Stage, Options, Player, Block, Quality, file_gain};
+use wavelodia::engine::{restore::Recipe, work::{Rebuilt, Work}, Amiga, Mode, Stage, Options, Player, Block, Quality, file_gain, loudness::Level};
 use wavelodia::live::{Beside, FULL_RATE, Live, Order};
 use wavelodia::{Audible, file, guarded};
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
@@ -37,6 +39,7 @@ use std::sync::{Arc, Mutex};
 use better::{Better, Does, PARTS};
 use groups::{Group, Groups};
 use ears::Ears;
+use even::{Job, Levels};
 use favourites::{Change, Favourites, Known, Mark, Scribe};
 use history::{Historian, History, Listening};
 use trail::{Stop, Trail};
@@ -80,7 +83,12 @@ enum Act {
     Tune(usize),
     /// A song is a favourite, or this tune of it, or no longer.
     Star(usize, Option<usize>),
+    /// What is known about a song goes to the clipboard.
+    Copy(usize),
 }
+
+/// The name of a song, and what is known about it.
+type Copied = (String, Result<String, String>);
 
 /// What a song is called, and which tune of it.
 fn named(s: &Stop) -> String {
@@ -103,6 +111,7 @@ struct Render {
     from: PathBuf,
     mode: Mode,
     seconds: f64,
+    bits: u16,
     options: Options,
 }
 
@@ -165,6 +174,8 @@ struct App {
     warmed: Option<(favourites::Print, usize, usize)>,
     /// Songs whose stars are to change.
     marks: (Sender<Marking>, Receiver<Marking>),
+    /// What is known about songs that somebody asked for, and what each is called.
+    copies: (Sender<Copied>, Receiver<Copied>),
     /// Writes that down.
     scribe: Option<Scribe>,
     /// Tells that the sound waits for the computer.
@@ -195,6 +206,12 @@ struct App {
     resume: bool,
     /// Whether the old sound plays on until the new one is ready.
     steady: bool,
+    /// Whether all songs are brought to the same loudness, how loud they are, what the one that plays is multiplied by for
+    /// that, and when to look again for what there is to measure.
+    even: bool,
+    levels: Levels,
+    evened: f32,
+    measured: f64,
     /// Whether the settings are open.
     settings: bool,
     /// The scale of the screen that the window's icons were made for.
@@ -217,6 +234,8 @@ struct App {
     /// How many times a recording had been all through when Repeat was turned off. The time it is on is its last.
     passes: u32,
     volume: f32,
+    /// Whether there is more bass when it is down.
+    fuller: bool,
     playing: bool,
     held: Option<f32>,
     scopes: scope::Scopes,
@@ -225,6 +244,8 @@ struct App {
     export: Option<Arc<Export>>,
     /// The quality of files.
     finish: Quality,
+    /// And of how many bits.
+    bits: u16,
     message: Option<(String, f64)>,
     /// A file dialog to be opened when the window is at hand, and the one that is open.
     wish: Option<(rfd::FileDialog, Wish)>,
@@ -404,6 +425,7 @@ impl App {
             warm: [0.0; history::PARTS],
             warmed: None,
             marks: std::sync::mpsc::channel(),
+            copies: std::sync::mpsc::channel(),
             scribe: None,
             waiting: waiting::Waiting::default(),
             mode: Mode::Enhanced,
@@ -422,6 +444,10 @@ impl App {
             last_at: 0.0,
             resume: false,
             steady: false,
+            even: false,
+            levels: Levels::default(),
+            evened: 1.0,
+            measured: 0.0,
             settings: false,
             #[cfg(windows)]
             scale: 0.0,
@@ -436,12 +462,14 @@ impl App {
             repeat: false,
             passes: 0,
             volume: 0.8,
+            fuller: false,
             playing: false,
             held: None,
             scopes: scope::Scopes::new(4, rate, false),
             solo: Solo::default(),
             export: None,
             finish: Quality::Best,
+            bits: 24,
             message: None,
             wish: None,
             asked: None,
@@ -459,7 +487,7 @@ impl App {
             side: SIDE,
         };
         // To try the window without hands: --shot FILE saves a picture of it (PPM) and tells how long it stood still,
-        // --click X,Y (or X,Y,SECONDS to hold it), --type TEXT and --press KEY do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
+        // --click X,Y (or X,Y,SECONDS to hold it, or X,Y,-1 for the right button), --type TEXT and --press KEY do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
         // --wait SECONDS, after --shot and --click, is how long to wait before the picture. --last, after --shot, opens
         // what was played last and remembers what is played now, as without all these. --keep FILE saves the songs that
         // are shown as a playlist before the picture.
@@ -482,7 +510,7 @@ impl App {
                 if let Some(l) = app.loading.take() {
                     app.arrive(l.wait(), &cc.egui_ctx);
                 }
-                if let (Some(p), Some(r)) = (args.next(), app.render("flac", 96_000, true)) {
+                if let (Some(p), Some(r)) = (args.next(), app.render("flac", 96_000, 24, true)) {
                     app.export_to(p.into(), r, &cc.egui_ctx);
                 }
             } else if a == "--wait" {
@@ -521,6 +549,7 @@ impl App {
             app.recall(&cc.egui_ctx);
         }
         if app.keepers.is_some() {
+            app.levels = Levels::load();
             app.better = preset::kept(KEPT[1]).map(|t| Better::read(&t)).unwrap_or_default();
             app.ears = preset::kept(KEPT[2]).map(|t| Ears::read(&t)).unwrap_or_default();
             if let Ok(t) = preset::kept(KEPT[3]) {
@@ -531,6 +560,7 @@ impl App {
         app.listen();
         if let Ok(l) = &app.live {
             l.volume(app.loudness());
+            l.fuller_bass(app.fuller);
             if l.rate < FULL_RATE {
                 app.message = Some((text::LOW_RATE.into(), 30.0));
             }
@@ -567,13 +597,13 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, list: self.side, resume: self.resume, remember: self.remembers, steady: self.steady, groups: self.groups }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, resume: self.resume, remember: self.remembers, steady: self.steady, even: self.even, fuller: self.fuller, groups: self.groups }
     }
 
     fn turn(&mut self, k: Knobs) {
         self.options = k.on(self.options);
         self.preset = k.place(&self.presets);
-        (self.mode, self.repeat, self.volume, self.finish, self.side, self.resume, self.remembers, self.steady, self.groups) = (k.mode, k.repeat, k.volume, k.finish, k.list, k.resume, k.remember, k.steady, k.groups);
+        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.resume, self.remembers, self.steady, self.even, self.fuller, self.groups) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.resume, k.remember, k.steady, k.even, k.fuller, k.groups);
     }
 
     /// Writes down how the knobs stand, when no hand is on them any more.
@@ -613,7 +643,30 @@ impl App {
     fn order(&self, s: Choice) -> Option<Order> {
         let l = self.loaded.as_ref()?;
         let options = Options { loops: if self.repeat { u32::MAX } else { self.passes }, max_seconds: if self.repeat || l.song.recorded() { f64::MAX } else { 3600.0 }, ..self.sound(l, s) };
-        Some(Order { song: l.song.clone(), mode: s.mode, options, gain: l.analysis.gain })
+        Some(Order { song: l.song.clone(), mode: s.mode, options, gain: if self.even { self.evened } else { l.analysis.gain } })
+    }
+
+    /// A song as it is to be measured.
+    fn job(&self, l: &Loaded) -> Option<Job> {
+        let s = self.chosen();
+        Job::new(l, s.mode, Options { max_seconds: if l.song.recorded() { f64::MAX } else { 3600.0 }, ..self.sound(l, s) })
+    }
+
+    /// What the song that plays is multiplied by. It stays so for as long as the song plays, so that what is turned meanwhile can
+    /// be heard.
+    fn even_out(&mut self) {
+        if let Some(l) = self.loaded.as_ref().filter(|_| self.even) {
+            self.evened = self.levels.gain(self.job(l).as_ref(), l.analysis.gain);
+        }
+    }
+
+    /// Measures the song that plays and the one after it.
+    fn measure(&mut self, now: f64) {
+        if self.even && self.playing && now >= self.measured {
+            self.measured = now + 0.5;
+            let jobs: Vec<Job> = [self.loaded.as_ref(), self.next.as_ref().and_then(Loading::ahead)].into_iter().flatten().filter_map(|l| self.job(l)).collect();
+            self.levels.work(jobs);
+        }
     }
 
     fn sound(&self, l: &Loaded, s: Choice) -> Options {
@@ -718,6 +771,7 @@ impl App {
             let news = ctx.clone();
             self.work = Some(Working::begin(&l, move || news.request_repaint()));
             self.loaded = Some(l);
+            self.even_out();
             let go = self.go.take();
             let resume = quiet && go.unwrap_or(self.resume);
             // There is no point in the last moments of it.
@@ -780,6 +834,7 @@ impl App {
         self.live = Live::new().map_err(|e| e.to_string());
         if let Ok(l) = &self.live {
             l.volume(self.loudness());
+            l.fuller_bass(self.fuller);
             self.options.rate = l.rate;
             let low = l.rate < FULL_RATE;
             if self.listen() && self.mode != Mode::Original {
@@ -885,7 +940,7 @@ impl App {
 
     /// Writes down what was heard of the song that ends now.
     fn leave(&mut self) {
-        if let Some(l) = self.listening.take().filter(Listening::matters) {
+        if let Some(l) = self.listening.take().filter(|l| l.matters(self.history.enough)) {
             let print = self.playing_now().and_then(|i| self.songs.files[i].print);
             let keep = self.keepers.is_some();
             self.historian.get_or_insert_with(|| Historian::new(keep)).write(l, print);
@@ -1114,8 +1169,8 @@ impl App {
         }
     }
 
-    fn start_export(&mut self, kind: &'static str, rate: u32, headphones: bool) {
-        let (Some(l), Some(render)) = (&self.loaded, self.render(kind, rate, headphones)) else { return };
+    fn start_export(&mut self, kind: &'static str, rate: u32, bits: u16, headphones: bool) {
+        let (Some(l), Some(render)) = (&self.loaded, self.render(kind, rate, bits, headphones)) else { return };
         let stem = wavelodia::title(&l.path);
         let voices = self.solo.named(&self.scopes.shown(l.analysis.used)).map_or(String::new(), |v| format!(", {v}"));
         let name = format!("{stem} ({}{}{voices}).{kind}", self.mode.title(), if headphones { text::FOR_HEADPHONES } else { "" });
@@ -1157,10 +1212,10 @@ impl App {
         }
     }
 
-    fn render(&self, kind: &'static str, rate: u32, headphones: bool) -> Option<Render> {
+    fn render(&self, kind: &'static str, rate: u32, bits: u16, headphones: bool) -> Option<Render> {
         let l = self.loaded.as_ref()?;
         let options = Options { quality: self.finish, rate, headphones, loops: 0, ..self.sound(l, self.chosen()) };
-        Some(Render { kind, song: l.song.clone(), from: l.path.clone(), mode: self.mode, seconds: l.seconds, options })
+        Some(Render { kind, song: l.song.clone(), from: l.path.clone(), mode: self.mode, seconds: l.seconds, bits, options })
     }
 
     fn export_to(&mut self, mut path: PathBuf, r: Render, ctx: &egui::Context) {
@@ -1181,8 +1236,8 @@ impl App {
             self.say(ctx, e);
             return;
         }
-        let Render { song, mode, seconds, options, .. } = r;
-        let export = Arc::new(Export::default());
+        let Render { song, mode, seconds, bits, options, .. } = r;
+        let (export, even) = (Arc::new(Export::default()), self.even);
         self.export = Some(export.clone());
         let ctx = ctx.clone();
         std::thread::spawn(move || {
@@ -1200,9 +1255,9 @@ impl App {
             let result = made.and_then(|mut all| if export.stop.load(Ordering::Relaxed) {
                 Err(text::STOPPED.into())
             } else {
-                let gain = file_gain(&song, mode, &all);
+                let gain = Level::of(options.rate, &all).filter(|_| even).map_or_else(|| file_gain(&song, mode, &all), Level::gain);
                 all.iter_mut().flatten().for_each(|s| *s *= gain);
-                file::write(&path, options.rate, &all).map(|()| path).map_err(|e| e.to_string())
+                file::write(&path, options.rate, bits, &all).map(|()| path).map_err(|e| e.to_string())
             });
             *export.result.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
             ctx.request_repaint();
@@ -1244,6 +1299,14 @@ impl App {
         let lcd = Rect::from_min_max(pos2(left, r.top() + 2.0), pos2(r.right() - modes - 20.0, r.bottom() - 2.0));
         p.rect_filled(lcd, 7.0, colour::oklch(0.12, 0.03, 72.0));
         p.rect_stroke(lcd, 7.0, Stroke::new(1.0_f32, colour::line()));
+        if let Some((path, tune)) = self.loaded.as_ref().map(|l| (l.path.clone(), l.tune)) {
+            ui.interact(lcd, ui.id().with("display"), Sense::click()).context_menu(|ui| {
+                if ui.button(text::COPY).clicked() {
+                    self.copy(path, tune, ui.ctx());
+                    ui.close_menu();
+                }
+            });
+        }
         let glow = colour::accent();
         let state = self.live.as_ref().map(Live::state).unwrap_or_default();
         let waits = self.waiting.look(state.waiting.filter(|_| self.playing), state.stops, || self.loaded.as_ref().map_or([0; 2], |l| l.song.prepared()), ui.input(|i| i.time));
@@ -1424,6 +1487,13 @@ impl App {
                 self.remembers ^= true;
                 self.listening = None;
             }
+            ui.add_space(12.0);
+            let mut enough = self.history.enough;
+            widgets::numbers(ui, text::ENOUGH, text::ENOUGH_WHAT, text::OR, [(&mut enough.seconds, knobs::SECONDS, "s"), (&mut enough.percent, knobs::PERCENT, "%")]);
+            if enough != self.history.enough {
+                self.history.enough = enough;
+                self.songs.told(&self.history);
+            }
             ui.add_space(20.0);
             line(ui);
             ui.add_space(18.0);
@@ -1450,7 +1520,7 @@ impl App {
             ui.add_space(14.0);
             let plays = &self.history.plays;
             let (mut rows, mut before) = (Vec::new(), None);
-            for (i, p) in plays.iter().enumerate().rev().filter(|p| p.1.whole) {
+            for (i, p) in plays.iter().enumerate().rev().filter(|p| self.history.counts(p.1)) {
                 let (day, time) = history::when(p.begun);
                 if before != Some(day) {
                     rows.push(Entry::Day(day));
@@ -1719,6 +1789,7 @@ impl App {
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(body), |ui| changed |= self.knob_groups(ui));
         if let Ok(l) = &self.live {
             l.volume(self.loudness());
+            l.fuller_bass(self.fuller);
         }
         let now = self.options.headphones;
         if let (true, Ok(Live { worn: Some(worn), .. })) = (now != around, &self.live) {
@@ -1742,6 +1813,7 @@ impl App {
         let pc = self.loaded.as_ref().is_some_and(|l| l.song.level().is_some() || l.song.recorded());
         let recorded = self.loaded.as_ref().is_some_and(|l| l.song.recorded());
         let lamps = 110.0;
+        let was_even = self.even;
         let knobs = widgets::KNOB.x * 10.0 + 18.0;
         let gap = ((ui.available_width() - knobs - lamps) / 4.0).max(4.0);
         let (top, bottom) = (ui.max_rect().top(), ui.max_rect().bottom());
@@ -1855,25 +1927,30 @@ impl App {
 
             let from = ui.cursor().left();
             ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
-                ui.add_space(18.0);
-                let mut switch = |ui: &mut Ui, enabled: bool, name: &str, hint: &str, on: &mut bool| {
+                ui.spacing_mut().item_spacing.y = 1.0;
+                ui.add_space(17.0);
+                let switch = |ui: &mut Ui, enabled: bool, name: &str, hint: &str, on: &mut bool| {
                     ui.add_enabled_ui(enabled, |ui| {
                         let r = widgets::small_toggle(ui, name, *on, lamps, 20.0);
-                        if if hint.is_empty() { r } else { r.on_hover_text(hint) }.clicked() {
-                            *on ^= true;
-                            changed = true;
-                        }
-                    });
+                        let clicked = if hint.is_empty() { r } else { r.on_hover_text(hint) }.clicked();
+                        *on ^= clicked;
+                        clicked
+                    }).inner
                 };
-                switch(ui, self.mode != Mode::Original, text::HEADPHONES, text::HEADPHONES_HINT, &mut o.headphones);
+                changed |= switch(ui, self.mode != Mode::Original, text::HEADPHONES, text::HEADPHONES_HINT, &mut o.headphones);
                 let mut best = o.quality == Quality::Best;
                 let eased = self.live.as_ref().is_ok_and(|l| l.state().eased.is_some());
-                switch(ui, true, text::BEST, if eased { text::EASED } else { text::BEST_HINT }, &mut best);
+                changed |= switch(ui, true, text::BEST, if eased { text::EASED } else { text::BEST_HINT }, &mut best);
                 o.quality = if best { Quality::Best } else { Quality::Live };
+                changed |= switch(ui, true, text::EVEN, text::EVEN_WHAT, &mut self.even);
+                // This is done on the way out, and nothing has to be calculated anew.
+                switch(ui, true, text::FULLER, text::FULLER_WHAT, &mut self.fuller);
             });
             title(ui, from, text::LISTENING, None);
         });
+        if self.even != was_even {
+            self.even_out();
+        }
         changed
     }
 
@@ -1891,7 +1968,7 @@ impl App {
                 changed = true;
             }
             let (on, of) = self.better.count(recorded);
-            let does = self.work.as_ref().and_then(Working::found).zip(self.loaded.as_ref()).map(|(w, l)| better::does(&l.analysis, w, room));
+            let does = self.work.as_ref().and_then(Working::found).zip(self.loaded.as_ref()).map(|(w, l)| better::does(&l.analysis, w, room, self.better.0[better::REBUILT]));
             let busy = does.as_ref().map(|d| self.better.busy(recorded, d));
             let state = if lit { text::on_of(on, of, busy) } else { text::ALL_OFF.to_owned() };
             let button = widgets::told(ui, pos2(r.right() - 38.0, r.center().y), text::ENHANCEMENTS, &state, lit);
@@ -2057,7 +2134,7 @@ impl App {
             match self.export.clone() {
                 None => {
                     ui.add_enabled_ui(free && self.loaded.is_some(), |ui| {
-                        let button = widgets::pictured(ui, widgets::out, text::EXPORT, 118.0, 34.0);
+                        let button = widgets::pictured(ui, widgets::disk, text::EXPORT, 118.0, 34.0);
                         let menu = ui.make_persistent_id("export");
                         if button.clicked() {
                             ui.memory_mut(|m| m.toggle_popup(menu));
@@ -2080,6 +2157,15 @@ impl App {
                                     self.finish = quality;
                                 }
                             }
+                            ui.add_space(4.0);
+                            heading(ui, text::BITS);
+                            ui.horizontal(|ui| {
+                                for (bits, name, hint) in text::DEPTHS {
+                                    if ui.selectable_label(self.bits == bits, name).on_hover_text(hint).clicked() {
+                                        self.bits = bits;
+                                    }
+                                }
+                            });
                             // The Amiga's own sound is not placed around the head.
                             let ways: &[_] = if self.mode == Mode::Original { &[(false, text::FILE)] } else { &[(false, text::SPEAKERS), (true, text::HEADPHONES_ON)] };
                             for &(headphones, title) in ways {
@@ -2088,16 +2174,18 @@ impl App {
                                 // A recording that stays as it is keeps its rate too.
                                 let own = self.loaded.as_ref().and_then(|l| if self.mode == Mode::Original { l.song.rate() } else { None });
                                 let own = own.map(|r| [("flac", r, text::AS_RECORDED[0]), ("wav", r, text::AS_RECORDED[1])]);
-                                for (kind, rate, name) in own.into_iter().flatten().chain(text::EXPORTS) {
+                                // It may have had more than 16 bits, and is to lose nothing.
+                                let own = own.into_iter().flatten().map(|(kind, rate, name)| (kind, rate, name, 24));
+                                for (kind, rate, name, bits) in own.chain(text::EXPORTS.map(|(kind, rate, name)| (kind, rate, name, self.bits))) {
                                     if ui.selectable_label(false, name).clicked() {
-                                        chosen = Some((kind, rate, headphones));
+                                        chosen = Some((kind, rate, bits, headphones));
                                     }
                                 }
                             }
                         });
-                        if let Some((kind, rate, headphones)) = chosen {
+                        if let Some((kind, rate, bits, headphones)) = chosen {
                             ui.memory_mut(egui::Memory::close_popup);
-                            self.start_export(kind, rate, headphones);
+                            self.start_export(kind, rate, bits, headphones);
                         } else if !ui.memory(|m| m.is_popup_open(menu)) {
                             button.on_hover_text(text::EXPORT_HINT);
                         }
@@ -2272,6 +2360,7 @@ impl App {
             Some(Act::Close(n)) => self.close(n, &ctx),
             Some(Act::Play(i)) => self.open_from(vec![i], &ctx),
             Some(Act::Star(i, tune)) => self.mark(i, tune, Change::Turn, &ctx),
+            Some(Act::Copy(i)) => self.copy(self.songs.files[i].path.clone(), self.songs.files[i].tune.unwrap_or_default(), &ctx),
             None => {}
         }
         if up {
@@ -2497,7 +2586,8 @@ impl App {
         // However deep it is, there must be room for the name.
         let depth = self.songs.depth(line).min(8);
         let left = TEXT + depth as f32 * STEP;
-        let beside = if self.songs.folders.is_empty() { 0.0 } else { 12.0 };
+        // Room for the arrows, and for the dots of songs that were not heard.
+        let beside = if self.songs.folders.is_empty() && !self.tells() { 0.0 } else { 12.0 };
         let (name, indent, size, now) = match line.row {
             Row::Folder(n, _) => (self.songs.folders[n].name.clone(), 12.0, 13.0, false),
             Row::Song(i) => (self.songs.title(i).0, beside, 14.0, self.songs.now == Some(i)),
@@ -2556,6 +2646,12 @@ impl App {
             }
             Row::Tune(_) => {}
         }
+        // Quietly, for there are many of them.
+        let new = matches!(line.row, Row::Song(i) if self.unheard(i));
+        let dot = pos2(left + 3.0, r.center().y);
+        if new {
+            p.circle_filled(dot, 1.8, if now { ink } else { colour::quiet() });
+        }
         let whose = match line.row {
             Row::Folder(..) => None,
             Row::Song(i) => Some((i, None)),
@@ -2591,6 +2687,18 @@ impl App {
             widgets::cross(ui.painter(), zone.center(), 5.0, true, if at { colour::accent() } else { colour::quiet() });
             star = Some((zone, at, Act::Close(n), if self.songs.roots[n].root.list() { text::CLOSE_LIST } else { text::CLOSE_FOLDER }));
         }
+        let mut copy = false;
+        if song {
+            response.context_menu(|ui| {
+                if ui.button(text::COPY).clicked() {
+                    copy = true;
+                    ui.close_menu();
+                }
+            });
+        }
+        if let (true, Row::Song(i)) = (copy, line.row) {
+            return Some(Act::Copy(i));
+        }
         let mut response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
         if let Some((_, true, _, hint)) = star {
             response = response.on_hover_text(hint);
@@ -2606,7 +2714,8 @@ impl App {
             // What there is no room for, and how often it was played.
             let days = if let Row::Song(i) = line.row { &self.songs.files[i].days[..] } else { &[] };
             let played = days.last().map(|d| text::times(days.len(), &history::day_text(*d)));
-            let about: Vec<String> = Some(name).filter(|_| shown.right() > end).into_iter().chain(played).chain(guest.then(|| text::GUEST.to_owned())).collect();
+            let unheard = Some(text::UNHEARD.to_owned()).filter(|_| new && response.hover_pos().is_some_and(|h| (h.x - dot.x).abs() < 8.0));
+            let about: Vec<String> = Some(name).filter(|_| shown.right() > end).into_iter().chain(played).chain(unheard).chain(guest.then(|| text::GUEST.to_owned())).collect();
             if !about.is_empty() {
                 response = response.on_hover_text(about.join("\n"));
             }
@@ -2642,6 +2751,29 @@ impl App {
         });
     }
 
+    /// Puts what is known about a song on the clipboard, as soon as it has been read.
+    fn copy(&self, path: PathBuf, tune: usize, ctx: &egui::Context) {
+        let (send, ctx) = (self.copies.0.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let known = guarded(|| details::of(&path, tune)).unwrap_or_else(|e| Err(e.to_string()));
+            send.send((path.file_name().unwrap_or_default().to_string_lossy().into_owned(), known)).ok();
+            ctx.request_repaint();
+        });
+    }
+
+    fn copied(&mut self, ctx: &egui::Context) {
+        while let Ok((name, known)) = self.copies.1.try_recv() {
+            match known {
+                Ok(all) => {
+                    // Trying the window must not touch what somebody else has there.
+                    if self.shot.is_some() { println!("{all}") } else { ctx.copy_text(all) }
+                    self.say(ctx, format!("{} {name}", text::COPIED));
+                }
+                Err(e) => self.say(ctx, format!("{}: {e}", text::NOT_COPIED)),
+            }
+        }
+    }
+
     /// Those that are known by now get their stars.
     fn marked(&mut self, ctx: &egui::Context) {
         while let Ok((known, tune, change, name)) = self.marks.1.try_recv() {
@@ -2660,6 +2792,16 @@ impl App {
         if let Some(e) = self.scribe.as_ref().and_then(|s| s.trouble.try_recv().ok()) {
             self.say(ctx, format!("{}: {e}", text::NOT_MARKED));
         }
+    }
+
+    /// Whether anybody writes down what is heard, or has done so.
+    fn tells(&self) -> bool {
+        self.remembers || !self.history.plays.is_empty()
+    }
+
+    /// Whether this one was never heard, or not enough of it to count.
+    fn unheard(&self, i: usize) -> bool {
+        self.tells() && self.songs.files[i].days.is_empty()
     }
 
     fn stars(&self, i: usize, tune: Option<usize>) -> u8 {
@@ -2917,7 +3059,8 @@ impl eframe::App for App {
         };
         // Moves there first, presses a little later and then lets go.
         let beat = self.beat;
-        let click = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        let button = if long < 0.0 { egui::PointerButton::Secondary } else { egui::PointerButton::Primary };
+        let click = |pressed| egui::Event::PointerButton { pos: at, button, pressed, modifiers: egui::Modifiers::NONE };
         let next = match beat % 3 {
             0 => egui::Event::PointerMoved(at),
             1 => click(true),
@@ -2958,6 +3101,7 @@ impl eframe::App for App {
         }
         self.look_into(ctx);
         self.marked(ctx);
+        self.copied(ctx);
         self.listen_on();
         // Letters typed into a field are not commands.
         let typing = ctx.wants_keyboard_input();
@@ -3015,6 +3159,7 @@ impl eframe::App for App {
             }
             self.arrive(o, ctx);
         }
+        self.measure(ctx.input(|i| i.time));
         // Once this song is under way, so that it does not get in the way of its beginning.
         if self.playing && self.loading.is_none() && self.next.is_none() && self.live.as_ref().is_ok_and(|l| l.state().time > 3.0) {
             if let Some(songs) = self.songs.beside(1).map(|i| self.from(i, 1)).filter(|p| !p.is_empty()) {

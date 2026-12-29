@@ -6,9 +6,16 @@ pub const TAGLINE: &str = "Tracker music player";
 pub const ABOUT: &str = "About Wavelodia";
 pub const ABOUT_WHAT: &str = "Plays Amiga and PC tracker music\nas the original programs did, or takes it further.";
 pub const SETTINGS: &str = "Settings";
+pub const EVEN: &str = "Normalize";
+pub const EVEN_WHAT: &str = "Brings songs and saved files to -18 LUFS, measured as EBU R 128 says, without squeezing any peaks. New songs are estimated until they have been measured.";
+pub const FULLER: &str = "Fuller bass";
+pub const FULLER_WHAT: &str = "The ear hears less bass in quiet music. The further you turn down the volume in this window, the more bass is added. Saved files are not touched.";
 pub const STEADY: &str = "Keep playing while the sound changes";
 pub const STEADY_WHAT: &str = "When you turn a knob or a switch, play on in the old sound until the new one is buffered, and then go over to it. This avoids gaps when there is much to calculate, but the change is heard a little later.";
 pub const RESUME: &str = "Resume playing on start";
+pub const ENOUGH: &str = "A song counts as heard after";
+pub const OR: &str = "or";
+pub const ENOUGH_WHAT: &str = "Whichever comes first. The dot in the list then goes, and the history counts the song. Click a number or roll the wheel to change it. 0\u{a0}leaves it out; with 0 in both, the whole song must be heard.";
 pub const REMEMBER: &str = "Remember what is played";
 pub const REMEMBER_WHAT: &str = "Log played songs, times and the parts you go back to, in history.txt next to your presets. It stays on this computer.";
 pub const RESUME_WHAT: &str = "When the program opens, continue playback from where you left off. Otherwise, wait until play is pressed.";
@@ -144,9 +151,10 @@ pub const HISTORY: &str = "What was played";
 /// Where the song that plays is in the list.
 pub const SHOW_NOW: &str = "Show the song that plays";
 pub const NOT_IN_LIST: &str = "The song that plays is not in this list";
+pub const UNHEARD: &str = "Not heard yet";
 pub const GUEST: &str = "The filter leaves this song out. It is only shown because it plays.";
 pub const HISTORY_HINT: &str = "What was played, day by day";
-pub const NO_HISTORY: &str = "Nothing yet. A song counts when half of it was heard, or four minutes.";
+pub const NO_HISTORY: &str = "Nothing yet. How much of a song has to be heard is in the settings.";
 pub const BEFORE: &str = "Back to the song you heard before";
 pub const BEFORE_MORE: &str = "Hold it or right-click for the last ones";
 pub const LATEST: &str = "Heard before";
@@ -231,6 +239,9 @@ pub const TOPS_HINT: &str = "Songs where the treble of the samples ends between 
 pub const GONE_THROUGH: &str = "songs gone through";
 pub const FAVOURITE: &str = "Give it a star (key F for the song that plays). The keys + and - give 1 to 5";
 pub const NO_FAVOURITE: &str = "Take the stars away (key F for the song that plays). The keys + and - give 1 to 5";
+pub const COPY: &str = "Copy details";
+pub const COPIED: &str = "Copied:";
+pub const NOT_COPIED: &str = "The details could not be read";
 pub const NOT_MARKED: &str = "This could not be written down";
 /// While the sound waits for the computer.
 pub const BUFFERING: &str = "Buffering";
@@ -242,7 +253,12 @@ pub const SONG_FILES: &str = "Songs and recordings";
 pub const ALL_FILES: &str = "All files";
 pub const EXPORT: &str = "Export";
 pub const EXPORT_TITLE: &str = "Save the sound";
-pub const EXPORT_HINT: &str = "Save as a 24-bit file";
+pub const EXPORT_HINT: &str = "Save as a FLAC or WAV file";
+pub const BITS: &str = "BITS";
+pub const DEPTHS: [(u16, &str, &str); 2] = [
+    (24, "24 bit", "For keeping, and for further work"),
+    (16, "16 bit", "As on a CD, in files of half the size or less. What is left out becomes a hiss far too soft to be heard at usual loudness"),
+];
 pub const QUALITY: &str = "QUALITY";
 /// For files: what the menu says and what it means.
 pub const QUALITIES: [(&str, &str); 3] = [
@@ -251,13 +267,16 @@ pub const QUALITIES: [(&str, &str); 3] = [
     ("Maximum", "512-point sinc, and 16 times the rate inside. False tones are at least 115 dB down, and 145 dB in Original and Clean. Takes about twice as long as Best."),
 ];
 /// Above the files, where there is only one way to hear them.
-pub const FILE: &str = "FILE, 24 BIT";
-pub const SPEAKERS: &str = "FOR SPEAKERS, 24 BIT";
-pub const HEADPHONES_ON: &str = "FOR HEADPHONES, 24 BIT";
+pub const FILE: &str = "FILE";
+pub const SPEAKERS: &str = "FOR SPEAKERS";
+pub const HEADPHONES_ON: &str = "FOR HEADPHONES";
 /// Goes into the name of the file.
 pub const FOR_HEADPHONES: &str = ", headphones";
 /// File type, sample rate and what the menu says.
-pub const EXPORTS: [(&str, u32, &str); 4] = [("flac", 48_000, "FLAC, 48 kHz"), ("flac", 96_000, "FLAC, 96 kHz (studio)"), ("wav", 48_000, "WAV, 48 kHz"), ("wav", 96_000, "WAV, 96 kHz (studio)")];
+pub const EXPORTS: [(&str, u32, &str); 6] = [
+    ("flac", 44_100, "FLAC, 44.1 kHz (CD)"), ("flac", 48_000, "FLAC, 48 kHz"), ("flac", 96_000, "FLAC, 96 kHz (studio)"),
+    ("wav", 44_100, "WAV, 44.1 kHz (CD)"), ("wav", 48_000, "WAV, 48 kHz"), ("wav", 96_000, "WAV, 96 kHz (studio)"),
+];
 pub const AS_RECORDED: [&str; 2] = ["FLAC, unchanged", "WAV, unchanged"];
 pub const SAME_FILE: &str = "That is the recording itself. Choose another name.";
 pub const NO_DIALOG: &str = "This desktop has no file dialog for programs. Install xdg-desktop-portal or zenity, or start with a folder: wavelodia-gui FOLDER";
