@@ -162,6 +162,30 @@ impl Song {
         })
     }
 
+    /// How many samples and waveforms there may be, one after the other.
+    pub fn sounds(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Whether one of them is a waveform.
+    pub fn waves(&self, n: usize) -> bool {
+        n >= SAMPLES
+    }
+
+    /// Where one of them begins in `memory`, how many points it has, and which of them it goes round in. `None` if it is empty.
+    pub fn lies(&self, n: usize) -> Option<(usize, usize, Option<[usize; 2]>)> {
+        let e = self.entries.get(n).filter(|e| e.words > if self.waves(n) { 0 } else { 1 })?;
+        let s = self.segment(e.start, e.words);
+        let len = s.len.min(self.end.saturating_sub(s.start));
+        let from = usize::from(e.loop_start);
+        (len > 0).then_some((s.start, len, (e.loop_words > 1 && from < len).then(|| [from, (from + 2 * usize::from(e.loop_words)).min(len)])))
+    }
+
+    /// Which of them it is that has a sound that begins there.
+    pub fn at(&self, start: usize) -> Option<usize> {
+        (0..self.sounds()).find(|&n| self.lies(n).is_some_and(|(from, len, _)| (from..from + len).contains(&start)))
+    }
+
     pub fn samples(&self) -> usize {
         self.entries[..SAMPLES].iter().filter(|e| e.words > 1).count()
     }

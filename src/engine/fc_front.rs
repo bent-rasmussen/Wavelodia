@@ -1,5 +1,5 @@
 //! Future Composer for the engines.
-use super::front::{Action, Front, Note, Place, Regs, Sound};
+use super::front::{Action, Front, Note, Place, Played, Regs, Sound};
 use super::shelf::{CYCLE, Part, Shelf};
 use super::tuning::{self, Tuning};
 use super::{Grade, Mode, PAULA_HZ};
@@ -24,6 +24,7 @@ pub struct FcFront<'a> {
     old: bool,
     /// By which table the notes are put right, if they are.
     tuning: Option<&'static Tuning>,
+    song: &'a Song,
 }
 
 fn part(s: Segment) -> Part {
@@ -36,7 +37,7 @@ impl<'a> FcFront<'a> {
         let mut replayer = Replayer::new(song);
         // Nothing is asked for before the first `advance`; this only fills the space.
         let tick = replayer.tick();
-        Self { replayer: Replayer::new(song), tick, shelf: Shelf::new(&song.memory, song.end, grade, grade.top(mode)), voices: Default::default(), enhanced, old: song.old, tuning: None }
+        Self { replayer: Replayer::new(song), tick, shelf: Shelf::new(&song.memory, song.end, grade, grade.top(mode)), voices: Default::default(), enhanced, old: song.old, tuning: None, song }
     }
 }
 
@@ -52,6 +53,16 @@ impl Front for FcFront<'_> {
 
     fn place(&self) -> Place {
         self.replayer.place()
+    }
+
+    fn played(&self, voice: usize) -> Option<Played> {
+        let v = self.tick.get(voice).filter(|v| v.on)?;
+        let start = match self.voices[voice] {
+            Playing::Nothing => return None,
+            Playing::Cycle { to, .. } => to.start,
+            Playing::Pcm { first, .. } => first.start,
+        };
+        Some(Played { id: self.song.at(start)? as u32 + 1, rate: PAULA_HZ / f64::from(v.period.max(1)), lies: None })
     }
 
     fn regs(&mut self) -> Vec<Regs> {

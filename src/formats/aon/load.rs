@@ -74,6 +74,10 @@ pub struct Song {
     pub arpeggios: [[u8; 4]; 16],
     cells: Vec<Cell>,
     pub instruments: Vec<Instrument>,
+    /// What these are called, if the song says so.
+    pub names: Vec<String>,
+    /// What the composer has written, line by line.
+    pub remark: Vec<String>,
     /// The last one is not from the song: a silent word, which sounds without a loop end in.
     pub waves: Vec<Vec<i8>>,
     /// How far it is from the start of each wave to the end of the last. They lie in a row in the Amiga's
@@ -92,6 +96,12 @@ fn u32_at(b: &[u8], at: usize) -> u32 {
 
 fn text(b: &[u8]) -> String {
     b.iter().take_while(|&&c| c != 0).map(|&c| char::from(c)).collect::<String>().trim().to_owned()
+}
+
+/// All lines of a text, as they are. Rubbish behind its end is left out.
+fn lines(b: &[u8]) -> Vec<String> {
+    let all: String = b.iter().take_while(|&&c| c != 0).map(|&c| char::from(c)).collect();
+    all.split(['\n', '\r']).map(|l| l.trim_end().to_owned()).collect()
 }
 
 impl Song {
@@ -134,7 +144,7 @@ impl Song {
             return Err(LoadError::BadPattern(bad));
         }
 
-        let instruments = find("INST")?
+        let instruments: Vec<Instrument> = find("INST")?
             .chunks_exact(32)
             .enumerate()
             .map(|(n, b)| {
@@ -186,6 +196,8 @@ impl Song {
             positions,
             arpeggios,
             cells,
+            names: find("INAM").map(|b| b.chunks_exact(32).take(instruments.len()).map(text).collect()).unwrap_or_default(),
+            remark: find("RMRK").map(lines).unwrap_or_default(),
             instruments,
             waves,
             room,

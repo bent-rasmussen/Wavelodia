@@ -163,6 +163,8 @@ pub struct Song {
     pub patterns: Vec<Pattern>,
     pub midi: Vec<u8>,
     pub message: String,
+    /// The same, line by line.
+    pub letter: Vec<String>,
     /// How many of each the file has.
     pub counts: [usize; 3],
     /// Channels that have anything to do.
@@ -219,7 +221,10 @@ impl Song {
             let m = r.most(MIDI);
             macros[..m.len()].copy_from_slice(m);
         }
-        let message = if special & 1 != 0 { text(&r.seek(message_at as usize).most(message_length.into()).iter().map(|&c| if c == 13 { b' ' } else { c }).collect::<Vec<_>>()) } else { String::new() };
+        let written = if special & 1 != 0 { r.seek(message_at as usize).most(message_length.into()) } else { &[] };
+        let written = &written[..written.iter().position(|&c| c == 0).unwrap_or(written.len())];
+        let letter: Vec<String> = written.split(|&c| c == 13).map(text).collect();
+        let message = text(written);
         let mut pointers = |n: usize, from: usize| (0..n).map(|k| r.seek(lists + 4 * (from + k)).long().map(|v| v as usize)).collect::<Result<Vec<_>, _>>();
         let (at_ins, at_smp, at_pat) = (pointers(instruments, 0)?, pointers(samples, instruments)?, pointers(patterns, instruments + samples)?);
 
@@ -262,7 +267,7 @@ impl Song {
         let hosts = hosts(&pats, &order);
         Ok(Self {
             name, made_with, flags, global: global.min(128), mix: mix.min(128), speed: speed.max(1), tempo: tempo.max(31), separation: separation.min(128), pan, volume, orders: order,
-            instruments: ins, samples: smp, patterns: pats, midi: macros, message, counts: [instruments, samples, patterns], hosts, ready: Arc::default(),
+            instruments: ins, samples: smp, patterns: pats, midi: macros, message, letter, counts: [instruments, samples, patterns], hosts, ready: Arc::default(),
         })
     }
 

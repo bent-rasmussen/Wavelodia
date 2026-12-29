@@ -22,6 +22,7 @@ mod scan;
 mod scope;
 mod sieve;
 mod solo;
+mod song_samples;
 mod song_window;
 mod songs;
 #[cfg(windows)]
@@ -3407,6 +3408,15 @@ fn style(ctx: &egui::Context) {
         fonts.font_data.insert("panel".into(), egui::FontData::from_owned(b));
         fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "panel".into());
     }
+    // For what composers have written. Many drew something with letters that are all equally wide.
+    let plain = fonts.families.get(&FontFamily::Monospace).cloned().unwrap_or_default();
+    let mut names = Vec::new();
+    if let Ok(b) = std::fs::read("C:/Windows/Fonts/consola.ttf") {
+        fonts.font_data.insert("names".into(), egui::FontData::from_owned(b));
+        names.push("names".to_owned());
+    }
+    names.extend(plain);
+    fonts.families.insert(FontFamily::Name("names".into()), names);
     ctx.set_fonts(fonts);
     ctx.set_theme(egui::Theme::Dark);
     ctx.style_mut(|s| {
@@ -3426,7 +3436,8 @@ impl eframe::App for App {
     fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
         let t = raw.time.unwrap_or_default() - 2.0;
         let here = |inside: bool| inside == (raw.viewport_id == song_window::id());
-        if self.clicks.first().map(|c| c.2).or(self.presses.first().map(|p| p.1)).is_some_and(|inside| !here(inside)) {
+        if self.clicks.first().map(|c| c.2).or(self.presses.first().map(|p| p.1)).is_some_and(|inside| !here(inside) || inside && self.loading.is_some()) {
+            // Nor is there anything to press in the window about the song before there is a song.
             return;
         }
         let Some((at, long, _)) = self.clicks.first().copied() else {
@@ -3619,6 +3630,10 @@ impl App {
                 self.keep_list(path, ctx);
             }
         }
+        // A window that waits for something to change would let go of a button too late for a click.
+        if self.clicks.first().map(|c| c.2).or(self.presses.first().map(|p| p.1)) == Some(true) {
+            ctx.request_repaint_of(song_window::id());
+        }
         let Some((path, after)) = &mut self.shot else { return };
         if self.export.is_some() || !self.clicks.is_empty() || !self.presses.is_empty() {
             *after = after.max(ctx.input(|i| i.time) + self.wait);
@@ -3675,7 +3690,7 @@ impl App {
         }
         let view = self.loaded.as_ref().map(|l| self.view(l, curves));
         let title = SongWindow::title(view.as_ref());
-        self.song_window.show(ctx, view, self.shot.is_some());
+        self.song_window.show(ctx, view, self.loading.is_some(), self.shot.is_some());
         #[cfg(windows)]
         if !self.song_window.owned && self.song_window.drawn() {
             self.song_window.owned = taskbar::belongs(&title, frame, self.scale);
@@ -3712,6 +3727,10 @@ impl App {
             seconds: l.seconds,
             facts: l.facts.clone(),
             sounds: self.work.as_ref().and_then(Working::found).map_or(0, |w| w.sounds),
+            work: self.work.as_ref().and_then(Working::found).cloned(),
+            unlisted: self.work.as_ref().and_then(Working::listed).cloned().unwrap_or_default(),
+            on: better,
+            tunes: l.tunes.len() > 1,
         }
     }
 }

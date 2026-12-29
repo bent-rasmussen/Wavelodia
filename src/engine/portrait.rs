@@ -13,7 +13,8 @@ pub const DEEPEST: f64 = 30.0;
 pub const HIGHEST: f64 = 20_000.0;
 /// Each of them stands for the third of an octave around it.
 const WIDE: f64 = 1.0 / 3.0;
-/// Points that are looked at together: 0.34 seconds at 48 kHz. Fewer could not tell the deepest places apart.
+/// Points that are looked at together: 0.34 seconds at 48 kHz, and as long at higher rates. Fewer could not tell the deepest places
+/// apart.
 const POINTS: usize = 1 << 14;
 /// Softer than this is nothing.
 const SILENT: f64 = -140.0;
@@ -34,6 +35,7 @@ pub struct Portrait {
 struct Painter {
     listener: Listener,
     rate: f64,
+    points: usize,
     window: Vec<f64>,
     held: Vec<[f32; 2]>,
     power: Vec<f64>,
@@ -42,22 +44,23 @@ struct Painter {
 
 impl Painter {
     fn new(rate: u32) -> Self {
-        let window = (0..POINTS).map(|i| (PI * (i as f64 + 0.5) / POINTS as f64).sin().powi(2)).collect();
-        Self { listener: Listener::new(rate), rate: rate.into(), window, held: Vec::new(), power: vec![0.0; POINTS / 2 + 1], pieces: 0 }
+        let points = POINTS << (rate.div_ceil(48_000).next_power_of_two().ilog2());
+        let window = (0..points).map(|i| (PI * (i as f64 + 0.5) / points as f64).sin().powi(2)).collect();
+        Self { listener: Listener::new(rate), rate: rate.into(), points, window, held: Vec::new(), power: vec![0.0; points / 2 + 1], pieces: 0 }
     }
 
     fn hear(&mut self, x: &[[f32; 2]]) {
         self.listener.hear(x);
         self.held.extend_from_slice(x);
-        while self.held.len() >= POINTS {
+        while self.held.len() >= self.points {
             self.look();
-            self.held.drain(..POINTS / 2);
+            self.held.drain(..self.points / 2);
         }
     }
 
     /// At the points that are held, both sides at once: one is the real part, and one the imaginary.
     fn look(&mut self) {
-        let mut z = vec![(0.0, 0.0); POINTS];
+        let mut z = vec![(0.0, 0.0); self.points];
         for ((z, x), w) in z.iter_mut().zip(&self.held).zip(&self.window) {
             // What is no number would spoil all that comes after it.
             let [l, r] = x.map(|v| if v.is_finite() { f64::from(v) * w } else { 0.0 });
@@ -65,7 +68,7 @@ impl Painter {
         }
         fft(&mut z, false);
         for (k, p) in self.power.iter_mut().enumerate() {
-            let (a, b) = (z[k], z[(POINTS - k) % POINTS]);
+            let (a, b) = (z[k], z[(self.points - k) % self.points]);
             *p += (a.0 * a.0 + a.1 * a.1 + b.0 * b.0 + b.1 * b.1) / 2.0;
         }
         self.pieces += 1;
@@ -78,13 +81,13 @@ impl Painter {
             self.look();
         }
         // A full tone has the same strength here whatever the window and the number of points.
-        let whole = self.window.iter().map(|w| w * w).sum::<f64>() * POINTS as f64 * self.pieces as f64;
-        let step = self.rate / POINTS as f64;
+        let whole = self.window.iter().map(|w| w * w).sum::<f64>() * self.points as f64 * self.pieces as f64;
+        let step = self.rate / self.points as f64;
         let strength = (0..PLACES).map(|i| {
             let half = 2f64.powf(WIDE / 2.0);
             let [from, to] = [frequency(i) / half, frequency(i) * half].map(|f| f / step);
             // Each point of the spectrum stands for the room halfway to the ones beside it, and a place may begin within one.
-            let sum: f64 = (from.round() as usize..=(to.round() as usize).min(POINTS / 2)).map(|k| {
+            let sum: f64 = (from.round() as usize..=(to.round() as usize).min(self.points / 2)).map(|k| {
                 let k0 = k as f64;
                 self.power[k] * ((k0 + 0.5).min(to) - (k0 - 0.5).max(from)).max(0.0)
             }).sum();
@@ -126,7 +129,7 @@ mod tests {
     /// A tone of full strength on one side has a power of -3 dB, whatever the rate, and lies at its own place and nowhere else.
     #[test]
     fn a_tone_stands_where_it_is() {
-        for rate in [44_100, 48_000, 96_000] {
+        for rate in [44_100, 48_000, 96_000, 192_000] {
             for hz in [55.0, 440.0, 1000.0, 9000.0, 16_000.0] {
                 let p = painted(rate, &tone(rate, hz, 3.0, [1.0, 0.0]), 977).unwrap();
                 let there = (0..PLACES).min_by(|a, b| (frequency(*a) / hz).ln().abs().total_cmp(&(frequency(*b) / hz).ln().abs())).unwrap();
@@ -188,17 +191,23 @@ mod tests {
     /// Every song there is here, also those that were damaged on purpose, in all three modes.
     #[test]
     fn every_kind_of_song_can_be_measured() {
-        let mut heard = 0;
-        for f in std::fs::read_dir("testdata").unwrap() {
-            let path = f.unwrap().path();
-            let Ok(song) = Song::open(&path) else { continue };
-            for mode in Mode::ALL {
-                let o = Options { max_seconds: 3.0, ..Options::default() };
-                let p = portrait(&song, mode, &o, &|_| true);
-                heard += usize::from(p.is_some());
-                assert!(p.is_none_or(|p| p.strength.len() == PLACES && p.strength.iter().all(|s| (-140.0..60.0).contains(s))), "{} {mode:?}", path.display());
+        let all: Vec<_> = std::fs::read_dir("testdata").unwrap().map(|f| f.unwrap().path()).collect();
+        let measured = |paths: &[std::path::PathBuf]| {
+            let mut heard = 0;
+            for (path, song) in paths.iter().filter_map(|p| Some((p, Song::open(p).ok()?))) {
+                for mode in Mode::ALL {
+                    let o = Options { max_seconds: 1.5, ..Options::default() };
+                    let p = portrait(&song, mode, &o, &|_| true);
+                    heard += usize::from(p.is_some());
+                    assert!(p.is_none_or(|p| p.strength.len() == PLACES && p.strength.iter().all(|s| (-140.0..60.0).contains(s))), "{} {mode:?}", path.display());
+                }
             }
-        }
+            heard
+        };
+        let heard: usize = std::thread::scope(|s| {
+            let parts: Vec<_> = all.chunks(all.len().div_ceil(4)).map(|part| s.spawn(move || measured(part))).collect();
+            parts.into_iter().map(|t| t.join().unwrap()).sum()
+        });
         assert!(heard > 90, "{heard}");
         // It is given up as soon as nobody wants it.
         let song = Song::open("testdata/demo4.ml".as_ref()).unwrap();

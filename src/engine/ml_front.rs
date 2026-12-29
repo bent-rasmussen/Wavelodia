@@ -9,7 +9,7 @@
 use super::curve;
 use super::cycle::{self, Cycles, Table, through};
 use super::dsp::{fft, from_spectrum, spectrum};
-use super::front::{Action, Front, Note, Place, Regs, Sound, Stretch};
+use super::front::{Action, Front, Note, Place, Played, Regs, Sound, Stretch};
 use super::mixers::MlMixer;
 use super::restore::{self, Heard, Sample, Top, UP};
 use super::{Grade, Mode, PAULA_HZ};
@@ -58,6 +58,8 @@ struct Hand {
     held: Vec<f64>,
     /// Whether `Loop::Shaped` was playing already.
     shaped: usize,
+    /// For the list of its samples.
+    played: Option<Played>,
 }
 
 pub struct MlFront<'a> {
@@ -325,6 +327,7 @@ impl<'a> MlFront<'a> {
             held_last: [0.0; 2],
             held: Vec::new(),
             shaped: 0,
+            played: None,
         };
         Self {
             hands: (0..replayer.voices()).map(hand).collect(),
@@ -537,6 +540,14 @@ impl<'a> MlFront<'a> {
                 }
             }
         }
+        let sample = match (self.hands[i].playing, looped) {
+            (Playing::Nothing, _) => None,
+            (Playing::Cycle, Loop::To(r)) => Some(r.sample),
+            // A waveform that is made over and over begins as one of the song's.
+            (Playing::Cycle, _) => v.shape.as_ref().map(|s| s.base.sample),
+            (Playing::Pcm, _) => Some(self.hands[i].sample),
+        };
+        self.hands[i].played = sample.map(|n| Played { id: n as u32, rate: speed, lies: None });
         // The recipe is followed every tick, since the next one may build on it.
         let mut fresh = false;
         if let Some(s) = v.shape.as_ref().filter(|_| !self.hurry) {
@@ -628,6 +639,10 @@ impl Front for MlFront<'_> {
     fn mixed(&mut self) -> Vec<Vec<f32>> {
         let clocks = self.replayer.tick_clocks();
         self.mixer.as_mut().map_or_else(Vec::new, |m| m.tick(self.song, &self.tick, clocks))
+    }
+
+    fn played(&self, voice: usize) -> Option<Played> {
+        self.hands.get(voice)?.played
     }
 
     fn regs(&mut self) -> Vec<Regs> {

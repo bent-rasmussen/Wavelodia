@@ -461,7 +461,12 @@ fn face_of(p: &Painter, r: Rect, light: f32) {
 
 /// Pieces in one frame, of which one is chosen. Returns the one that was clicked.
 pub fn pieces(ui: &mut Ui, names: &[&str], chosen: usize, width: f32, height: f32, hint: impl Fn(usize) -> &'static str) -> Option<usize> {
-    let (r, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    pieces_with(ui, names, &[], chosen, vec2(width, height), hint)
+}
+
+/// The same with something quiet after some of the names.
+pub fn pieces_with(ui: &mut Ui, names: &[&str], notes: &[&str], chosen: usize, size: Vec2, hint: impl Fn(usize) -> &'static str) -> Option<usize> {
+    let (r, _) = ui.allocate_exact_size(size, Sense::hover());
     let p = ui.painter().clone();
     p.rect_filled(r, 7.0, colour::card());
     p.rect_stroke(r.shrink(0.5), 7.0, Stroke::new(1.0_f32, colour::line()));
@@ -477,8 +482,17 @@ pub fn pieces(ui: &mut Ui, names: &[&str], chosen: usize, width: f32, height: f3
             face_of(&p, piece, 0.34);
         }
         let ink = if i == chosen || response.hovered() { colour::text() } else { colour::quiet() };
-        level(&p, piece.center(), Align::Center, name, 14.0, ink);
-        if response.on_hover_text(hint(i)).clicked() {
+        match notes.get(i).filter(|n| !n.is_empty()) {
+            Some(note) => {
+                let after = p.layout_no_wrap((*note).to_owned(), FontId::proportional(12.0), colour::quiet());
+                let name = level(&p, piece.center() - vec2((after.size().x + 7.0) * 0.5, 0.0), Align::Center, name, 14.0, ink);
+                place(&p, pos2(name.right() + 7.0, piece.center().y), Align::Min, after, 12.0, colour::quiet());
+            }
+            None => drop(level(&p, piece.center(), Align::Center, name, 14.0, ink)),
+        }
+        let hint = hint(i);
+        let response = if hint.is_empty() { response } else { response.on_hover_text(hint) };
+        if response.clicked() {
             clicked = Some(i);
         }
     }

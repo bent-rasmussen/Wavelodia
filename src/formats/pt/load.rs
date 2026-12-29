@@ -258,6 +258,18 @@ impl Song {
         self.samples.iter().filter(|s| s.words > 0).count()
     }
 
+    /// Where the points of a sample begin in `memory`, how many there are, and which of them it goes round in.
+    pub fn lies(&self, n: usize) -> Option<(usize, usize, Option<[usize; 2]>)> {
+        let s = self.samples.get(n).filter(|s| s.words > 0)?;
+        let (len, from, round) = (2 * usize::from(s.words), 2 * usize::from(s.loop_start), 2 * usize::from(s.loop_words));
+        Some((s.start, len, (s.loop_words > 1 && from < len).then_some([from, (from + round).min(len)])))
+    }
+
+    /// Whether StarTrekker makes a sound itself, and of which wave: a sine, a sawtooth, a square or noise.
+    pub fn makes(&self, n: usize) -> Option<usize> {
+        self.synths.get(n)?.as_ref().map(|s| s.wave)
+    }
+
     /// How many sounds the program makes itself.
     pub fn made(&self) -> usize {
         self.synths.iter().flatten().count()

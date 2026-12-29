@@ -8,6 +8,7 @@ mod mixer;
 mod replay;
 mod tables;
 
+pub use bank::path;
 pub use load::{Data, LoadError, Sample, Song, flag, is_song};
 pub use mixer::VOICES;
 pub use replay::Replayer;

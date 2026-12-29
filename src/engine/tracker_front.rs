@@ -3,7 +3,7 @@
 //! `Original` gets what the tracker mixes. For the others, it only says which part of which sample each voice
 //! plays, and how. They get samples whose loops are laid out in one direction, and that have been restored.
 use super::cycle::{Cycles, Table, soften};
-use super::front::{Front, Note, Place, Regs, Seat, Sound, Stretch};
+use super::front::{Front, Note, Place, Played, Regs, Seat, Sound, Stretch};
 use super::restore::{self, Care, Heard, Kept, Sample, Top, UP};
 use super::shelf::CYCLE;
 use super::{Grade, Mode, curve};
@@ -205,6 +205,11 @@ impl Front for TrackerFront {
     fn points(&self, voice: usize) -> Option<usize> {
         let path = self.tracker.voices().get(voice)?.as_ref()?.path;
         is_cycle(path).then(|| turn(path))
+    }
+
+    fn played(&self, voice: usize) -> Option<Played> {
+        let v = self.tracker.voices().get(voice)?.as_ref()?;
+        Some(Played { id: v.path.sample as u32 + 1, rate: v.hz, lies: None })
     }
 
     fn care(&self, voice: usize) -> Care {

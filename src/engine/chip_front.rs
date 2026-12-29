@@ -3,7 +3,7 @@
 //! `Original` gets what the replayer's own sound chip puts out. For the others, the replayer runs a little
 //! ahead: a sound often begins before the Amiga is told what it goes on with, and here it is good to know.
 use super::cycle::{self, Table};
-use super::front::{Front, Note, Place, Regs, Sound, Stretch};
+use super::front::{Front, Note, Place, Played, Regs, Sound, Stretch};
 use super::shelf::{CYCLE, Part, Shelf};
 use super::tuning::{self, Tuning};
 use super::{Grade, Mode, PAULA_HZ};
@@ -55,6 +55,8 @@ struct Hand {
     restless: u8,
     /// Where in memory the sample it began with lies, which is as good as a number.
     who: u32,
+    /// Points in a second.
+    speed: f64,
 }
 
 pub struct ChipFront {
@@ -97,7 +99,7 @@ impl ChipFront {
             ahead,
             waiting,
             shelf: Shelf::new(&memory, memory.len(), grade, grade.top(mode)).with_whole(whole),
-            hands: (0..voices).map(|_| Hand { playing: Playing::Nothing, table: cycle::silence(), at: 0.0, restless: 0, who: 0 }).collect(),
+            hands: (0..voices).map(|_| Hand { playing: Playing::Nothing, table: cycle::silence(), at: 0.0, restless: 0, who: 0, speed: 0.0 }).collect(),
             mode,
             hurry: false,
             plain: false,
@@ -167,6 +169,7 @@ impl ChipFront {
             None => looped.filter(|l| l.len <= CYCLE).map(Wave::At),
         };
         let hand = &mut self.hands[v];
+        hand.speed = speed;
         let (mut moved, mut now) = (false, false);
         // Where in it a recording begins.
         let mut from = 0.0;
@@ -298,6 +301,17 @@ impl Front for ChipFront {
         }
     }
 
+    fn played(&self, voice: usize) -> Option<Played> {
+        let h = self.hands.get(voice).filter(|h| h.who > 0)?;
+        let ends = |p: Part| [p.start, p.start + p.len];
+        let lies = match h.playing {
+            Playing::Nothing | Playing::Cycle(Wave::Made(_)) => return None,
+            Playing::Cycle(Wave::At(p)) => ([p.start, p.len], Some(ends(p))),
+            Playing::Pcm { first, looped, .. } => ([first.start, first.len], looped.map(ends)),
+        };
+        Some(Played { id: h.who, rate: h.speed, lies: Some(lies) })
+    }
+
     fn regs(&mut self) -> Vec<Regs> {
         Vec::new()
     }
@@ -396,6 +410,24 @@ mod tests {
             }
         }
         assert_eq!(first, [Some(0), Some(0), Some(0), Some(MIXED), Some(MIXED), Some(MIXED), Some(MIXED)]);
+    }
+
+    /// The chip would begin again with all that it plays. What is given something else in time, or is silent by then, has no loop.
+    #[test]
+    fn a_loop_is_what_goes_round() {
+        let whole = (100, 2000);
+        // It takes a little less than six ticks.
+        let heard = |then: (usize, usize), ends: usize| {
+            let mut all: Vec<Vec<Voice>> = (0..10).map(|t| vec![voice(200, (t == 0).then_some(whole), if t < 4 { whole } else { then })]).collect();
+            all.iter_mut().skip(ends).for_each(|v| v[0].volume = 0.0);
+            let heard = super::super::work::heard_in(&mut told(all), 10);
+            assert_eq!(heard.len(), 1);
+            heard[0].lies.unwrap()
+        };
+        assert_eq!(heard(whole, 10), ([100, 2000], Some([100, 2100])));
+        assert_eq!(heard(whole, 5), ([100, 2000], None));
+        assert_eq!(heard((1500, 600), 10), ([100, 2000], Some([1500, 2100])));
+        assert_eq!(heard((1500, 600), 5), ([100, 2000], None));
     }
 
     #[test]

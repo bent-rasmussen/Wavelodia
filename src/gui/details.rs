@@ -3,6 +3,7 @@ use crate::{clock, text};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use wavelodia::formats::{s3m, tfmx};
+use wavelodia::listed::Listed;
 use wavelodia::{Song, Source, artist_from, engine::length, sounds_of};
 
 /// One line for each thing that is known. Reads the song, and that may take a while.
@@ -24,7 +25,7 @@ fn written(path: &Path, title: &str, artist: Option<&str>, format: &str, seconds
 }
 
 /// One thing that is known.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fact {
     pub what: &'static str,
     pub is: String,
@@ -45,12 +46,19 @@ impl Fact {
 }
 
 /// What it is, and how it is made. What is not known is left out.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Facts {
     pub left: Vec<Fact>,
     pub right: Vec<Fact>,
     /// How many samples the file has, where that can be counted.
     pub samples: usize,
+    /// All its sounds, one by one. Those of TFMX are only known when it has been listened to.
+    pub listed: Vec<Listed>,
+    /// What the composer wrote, if the format has room for that.
+    pub letter: Option<Vec<String>>,
+    /// What is worth knowing about this kind of list, and what is said if there is none: in short, and why.
+    pub aside: &'static str,
+    pub nothing: [&'static str; 2],
 }
 
 /// So many of something, and nothing if there are none.
@@ -91,7 +99,7 @@ impl Facts {
             Fact::new(text::FILE_SIZE, joined([size(path), Some(made_of(song)).filter(|m| !m.is_empty())])),
         ];
         let known = |all: &[Fact]| all.iter().filter(|f| !f.is.is_empty()).cloned().collect();
-        Self { left: known(&left), right: known(&right), samples: samples(song) }
+        Self { left: known(&left), right: known(&right), samples: samples(song), listed: song.listed(&[]), letter: song.letter(), aside: aside(song), nothing: nothing(song) }
     }
 }
 
@@ -142,6 +150,29 @@ fn order(song: &Song, tune: usize) -> String {
         Song::Ml(s) => joined([some(s.parts(), text::PARTS)]),
         Song::Tfmx(s) => places(s.tunes.get(tune).map_or(0, |t| usize::from(t.last.saturating_sub(t.first)) + 1), 0),
         Song::Audio(_) => String::new(),
+    }
+}
+
+fn aside(song: &Song) -> &'static str {
+    match song {
+        Song::Pt(_) => text::NO_ROOM_IN_MOD,
+        Song::Xm(s) if s.tracker().starts_with("MOD,") => text::NO_ROOM_IN_MOD,
+        Song::Xm(_) => text::NO_ROOM_IN_XM,
+        Song::S3m(_) => text::NO_ROOM_IN_S3M,
+        Song::Fc(_) => text::NO_NAMES_IN_FC,
+        Song::Tfmx(_) => text::NO_NAMES_IN_TFMX,
+        Song::Ahx(_) => text::NO_SAMPLES_IN_AHX,
+        Song::It(_) | Song::Ml(_) | Song::Aon(_) | Song::Audio(_) => "",
+    }
+}
+
+/// What is said where no sounds can be listed. Empty as long as there may be some.
+fn nothing(song: &Song) -> [&'static str; 2] {
+    match song {
+        Song::Audio(_) => text::NO_SAMPLES_RECORDED,
+        Song::Tfmx(s) if s.kind == tfmx::Kind::Atari => text::NO_SAMPLES_ATARI,
+        Song::Tfmx(_) => [""; 2],
+        _ => text::NO_SAMPLES,
     }
 }
 

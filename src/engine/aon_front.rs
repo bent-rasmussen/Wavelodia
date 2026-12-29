@@ -2,7 +2,7 @@
 use super::instead::Synth;
 use super::curve;
 use super::cycle::{Cycles, Table};
-use super::front::{Action, Front, Note, Place, Regs, Sound, Stretch};
+use super::front::{Action, Front, Note, Place, Played, Regs, Sound, Stretch};
 use super::mixers::AonMixer;
 use super::tuning::{self, Tuning};
 use super::restore::{self, Heard, Sample, Top, UP};
@@ -46,6 +46,8 @@ pub struct AonFront<'a> {
     tuning: Option<&'static Tuning>,
     /// By which row of it, for each instrument.
     tuned: Vec<u8>,
+    /// For the list of its instruments.
+    played: Vec<Option<Played>>,
 }
 
 impl<'a> AonFront<'a> {
@@ -67,6 +69,7 @@ impl<'a> AonFront<'a> {
             even: mode == Mode::Original,
             tuning: None,
             tuned: song.instruments.iter().map(|i| i.fine_tune).collect(),
+            played: vec![None; song.channels],
             mixer: (mode == Mode::Original && song.channels > 4).then(|| AonMixer::new(song)),
         }
     }
@@ -132,6 +135,10 @@ impl Front for AonFront<'_> {
         self.mixer.as_mut().map_or_else(Vec::new, |m| m.tick(&self.tick, clocks))
     }
 
+    fn played(&self, voice: usize) -> Option<Played> {
+        *self.played.get(voice)?
+    }
+
     fn regs(&mut self) -> Vec<Regs> {
         self.tick.iter().map(|v| {
             let part = |s: Option<Segment>| s.map(|s| self.stretch(s));
@@ -180,6 +187,7 @@ impl Front for AonFront<'_> {
                 (playing, now, wave, end) = (Playing::Pcm, Some(r), r.wave, r.start + r.len);
             }
             self.voices[c] = (playing, wave, end);
+            self.played[c] = (!matches!(playing, Playing::Nothing)).then_some(Played { id: v.instrument, rate: speed, lies: None });
             let (sound, heard, tone) = match playing {
                 Playing::Nothing => (Sound::Silence, 440.0, 0.0),
                 Playing::Cycle { from, to, age } => {

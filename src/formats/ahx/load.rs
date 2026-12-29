@@ -47,6 +47,19 @@ impl Instrument {
 
     pub const FIRST_ENTRY: usize = HEADER;
 
+    /// Whether its list takes a triangle, a sawtooth, a square and noise.
+    pub fn waves(&self) -> [bool; 4] {
+        let mut all = [false; 4];
+        for n in 0..usize::from(self.perf_length()) {
+            let e = self.entry(Self::FIRST_ENTRY + 4 * n);
+            match e[0] << 1 & 6 | e[1] >> 7 {
+                0 => {}
+                wave => all[if wave > 4 { 0 } else { usize::from(wave) - 1 }] = true,
+            }
+        }
+        all
+    }
+
     /// What AHX plays for an instrument number that does not exist.
     pub fn empty() -> Self {
         let mut b = Box::new([0; INSTRUMENT_BYTES]);
@@ -68,6 +81,8 @@ pub struct Song {
     pub subsongs: Vec<u16>,
     tracks: Vec<[u8; 3]>,
     pub instruments: Vec<Instrument>,
+    /// What these are called, which is where composers wrote to each other.
+    pub names: Vec<String>,
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -125,8 +140,9 @@ impl Song {
             b[HEADER..HEADER + list.len()].copy_from_slice(list);
             instruments.push(Instrument(b));
         }
-        let name = r.0.split(|&b| b == 0).next().unwrap_or_default();
-        let name = name.iter().map(|&b| char::from(b)).collect();
+        let mut names = r.0.split(|&b| b == 0).map(|n| n.iter().map(|&b| char::from(b)).collect::<String>());
+        let name = names.next().unwrap_or_default();
+        let names = names.take(instruments.len()).collect();
 
         if revision == 0 {
             strip_filter_commands(&mut tracks, &mut instruments);
@@ -141,6 +157,7 @@ impl Song {
             subsongs,
             tracks,
             instruments,
+            names,
         })
     }
 

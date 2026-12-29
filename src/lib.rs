@@ -7,6 +7,7 @@ pub mod engine;
 pub mod file;
 mod flac;
 pub mod formats;
+pub mod listed;
 #[cfg(feature = "play")]
 pub mod live;
 pub mod preset;

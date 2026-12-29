@@ -149,6 +149,8 @@ pub const OCTAVES: usize = 256 + 128 + 64 + 32 + 16;
 pub struct Song {
     pub name: String,
     pub author: String,
+    /// What the composer has written, line by line.
+    pub letter: Vec<String>,
     pub tunes: Vec<Tune>,
     parts: Vec<Option<Box<[Row; ROWS]>>>,
     arps: Vec<Option<Box<[Step; ROWS]>>>,
@@ -363,6 +365,7 @@ impl Song {
         let mut song = Self {
             name: String::new(),
             author: String::new(),
+            letter: Vec::new(),
             tunes: Vec::new(),
             parts: vec![None; 1024],
             arps: vec![None; 256],
@@ -415,6 +418,9 @@ impl Song {
                     let mut lines = c.rest.split(|&v| v == 0);
                     song.name = lines.next().map(text).unwrap_or_default();
                     song.author = lines.next().map(text).unwrap_or_default();
+                    // When it was made and how long it is, and then five lines for whatever there is to say.
+                    let plain = |l: &[u8]| l.iter().map(|&c| char::from(c)).filter(|c| !c.is_control()).collect::<String>();
+                    song.letter = lines.take(7).map(plain).collect();
                 }
                 _ => {}
             }

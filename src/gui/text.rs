@@ -1,6 +1,7 @@
 //! Every word in the window, so that another language is one more of these.
 use wavelodia::Audible;
-use wavelodia::engine::{Sounds, patch::{Colour, Wave}, restore::Recipe, work::Rebuilt};
+use wavelodia::engine::{Sounds, patch::{Colour, Patch, Wave}, restore::Recipe, work::Rebuilt};
+use wavelodia::listed::Maker;
 
 pub const TAGLINE: &str = "Tracker music player";
 pub const ABOUT: &str = "About Wavelodia";
@@ -368,6 +369,7 @@ pub const SONG_WINDOW: &str = "About this song: what Enhanced does to it, and wh
 pub const SONG_WINDOW_CLOSE: &str = "Close the window about this song";
 pub const PAGES: [&str; 4] = ["Overview", "Samples", "Sound", "Patterns"];
 pub const NO_SONG: &str = "No song is open";
+pub const OPENING: &str = "Opening the song\u{2026}";
 pub const NOT_MADE: &str = "This page is not made yet.";
 pub fn titled(song: &str) -> String {
     format!("{song} \u{2013} Wavelodia")
@@ -407,6 +409,66 @@ pub const OFF_NOW: &str = "Off now, but would find something to do";
 pub const LOOKING_THROUGH: &str = "Looking through the song\u{2026}";
 pub const NONE_AT_WORK: &str = "None of the enhancements that are on finds anything to do here. The knobs work all the same.";
 pub const NONE_AT_ALL: &str = "The enhancements find nothing to do in this song. The knobs work all the same.";
+
+/// The page with the sounds of a song.
+pub const LISTED_HEADS: [&str; 7] = ["No.", "Name", "Sample and loop", "Length, points", "Loop from", "Played at", "In Enhanced"];
+/// The same if none of them is a sample.
+pub const MADE_HEADS: [&str; 7] = ["No.", "Name", "Made of", "", "", "", ""];
+pub const INSTRUMENTS: &str = "Instruments";
+pub const NOT_HEARD: &str = "not heard";
+pub const NOT_IN_TUNE: &str = "not in this tune";
+/// What is done to a sample: to its loop, its hiss, the same without a repeat, long loops, its end and its other side.
+pub const FOUND_IN: [&str; 6] = ["Click in the loop taken out", "Less hiss", "Hiss that never repeats", "Loop flows on", "Dies away at the end", "Both sides heard"];
+/// So many waveforms with so many points each.
+pub fn waves(n: usize, each: usize) -> String {
+    format!("{} \u{d7} {}", number(n), number(each))
+}
+/// From the fewest to the most points in a second.
+pub fn played_at([low, high]: [f64; 2]) -> String {
+    let khz = |v: f64| format!("{:.1}", v / 1000.0);
+    if khz(low) == khz(high) { format!("{} kHz", khz(low)) } else { format!("{}\u{2013}{} kHz", khz(low), khz(high)) }
+}
+pub fn made_by(m: Maker) -> String {
+    let all = |is: &[bool], names: [&str; 4]| names.iter().zip(is).filter(|n| *n.1).map(|n| *n.0).collect::<Vec<_>>().join(", ");
+    match m {
+        Maker::Ahx(waves) => all(&waves, ["triangle", "sawtooth", "square", "noise"]),
+        Maker::StarTrekker(n) => format!("made by StarTrekker: {}", ["sine", "sawtooth", "square", "noise"][n % 4]),
+        Maker::Opl => "made by the FM chip of the sound card".to_owned(),
+    }
+}
+pub const ORANGE: &str = "Orange";
+/// What comes after that word, or stands alone if nothing is orange. `synths` is whether all that is grey are synthesizers.
+pub fn orange(lit: bool, grey: bool, synths: bool) -> String {
+    let now = if lit { "is at work now." } else { "Nothing here is at work now." };
+    let then = match (grey, synths) {
+        (false, _) => "",
+        (_, true) => "Grey would be, if Rebuilt synths were on.",
+        _ => "Grey would be, if it were on.",
+    };
+    [now, then].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+/// Whether something that is done to a sample is that a synthesizer plays it.
+pub fn is_synth(what: &str) -> bool {
+    !FOUND_IN.contains(&what)
+}
+pub fn grey_is(mode: &str, any: bool) -> String {
+    if any { format!("You hear {mode}. Grey is what Enhanced would do.") } else { format!("You hear {mode}.") }
+}
+pub const NOTHING_IN_SAMPLES: &str = "No click, hiss or synth was found in these samples.";
+pub const READ_LETTER: &str = "Read the message";
+pub const THE_LETTER: &str = "This is what the composer wrote in the file.";
+pub const TO_SAMPLES: &str = "Back to the samples";
+pub const NO_LETTER: &str = "This song has no message.";
+pub const NO_ROOM_IN_MOD: &str = "MOD has no room for a song message. Composers used the names.";
+pub const NO_ROOM_IN_XM: &str = "XM has no room for a song message. Composers used the names.";
+pub const NO_ROOM_IN_S3M: &str = "S3M has no room for a song message. Composers used the names.";
+pub const NO_NAMES_IN_FC: &str = "Future Composer has no names for its samples.";
+pub const NO_NAMES_IN_TFMX: &str = "TFMX has no names or numbers, so here is where each sample lies.";
+pub const NO_SAMPLES_IN_AHX: &str = "AHX has no samples. It makes its sounds as it plays.";
+/// Where there is nothing to list: what is missing, and why.
+pub const NO_SAMPLES_RECORDED: [&str; 2] = ["No samples to show", "A recording has no separate sounds. Its measurements are under Sound."];
+pub const NO_SAMPLES_ATARI: [&str; 2] = ["No samples to show", "The sound chip of the Atari ST makes what is heard, and its settings have no list."];
+pub const NO_SAMPLES: [&str; 2] = ["No samples to show", "There are none in this song."];
 
 pub const TWO_CURVES: &str = "Original and Enhanced";
 /// What the two curves show. `false_above` is where the samples of the song end, in kHz.
@@ -520,8 +582,12 @@ pub fn quoted(name: &str) -> String {
 
 /// The synthesizer that a sound became, and how it is set.
 pub fn became(s: &Rebuilt) -> String {
-    let Some(p) = s.patch.filter(|_| s.known == Recipe::Overtones) else {
-        return match s.known {
+    made_anew(s.known, s.patch.as_ref())
+}
+/// The same for what it goes by.
+pub fn made_anew(known: Recipe, patch: Option<&Patch>) -> String {
+    let Some(p) = patch.filter(|_| known == Recipe::Overtones) else {
+        return match known {
             Recipe::Numbers(name, from) => format!("FM synth: {name} ({from})"),
             Recipe::Oscillators(name, from) => format!("Analogue synth: {name} ({from})"),
             Recipe::Overtones => "Additive synth".to_owned(),

@@ -9,7 +9,7 @@
 use super::cycle::{Cycles, FINE, Table};
 use super::tuning::{self, Tuning};
 use super::dsp::{from_spectrum, spectrum};
-use super::front::{Action, Front, Note, Place, Regs, Sound, Stretch};
+use super::front::{Action, Front, Note, Place, Played, Regs, Sound, Stretch};
 use super::{Grade, Mode, PAULA_HZ};
 use crate::formats::ahx::waves::{NOISE_LEN, VOICE_LEN, Waves, noise};
 use crate::formats::ahx::{Replayer, Shape, Song, Tick, WaveSel};
@@ -140,6 +140,11 @@ impl Front for AhxFront<'_> {
 
     fn place(&self) -> Place {
         self.replayer.place()
+    }
+
+    fn played(&self, voice: usize) -> Option<Played> {
+        let v = self.tick.as_ref()?.get(voice)?;
+        Some(Played { id: v.instrument, rate: 0.0, lies: None })
     }
 
     fn regs(&mut self) -> Vec<Regs> {

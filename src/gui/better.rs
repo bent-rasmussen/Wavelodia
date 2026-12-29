@@ -4,7 +4,7 @@ use wavelodia::engine::{Analysis, Options, chairs::Chairs, work::Work, written::
 
 pub struct Part {
     /// What it is called where it is written down.
-    key: &'static str,
+    pub key: &'static str,
     pub name: &'static str,
     pub hint: &'static str,
     /// Whether it does anything to modules, and to recordings.

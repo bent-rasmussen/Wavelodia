@@ -3,7 +3,7 @@
 //! Each of them does nothing where it finds nothing: a song without long notes gets no movement, and one without a clear
 //! tone has nothing for a synthesizer to play. Here the notes are gone through as the engine gets them, with the points of
 //! the samples as they are, and each part is asked in turn. The tests hold that against what comes out with a part and without.
-use super::front::{Front, Note, Sound, Stretch};
+use super::front::{Front, Lies, Note, Sound, Stretch};
 use super::movement::{PATIENCE, SLOWEST};
 use super::patch::{patch, Patch};
 use super::restore::{self, Care, Recipe};
@@ -40,6 +40,26 @@ pub struct Work {
     pub gone: [usize; 5],
     /// Those last ones, by the instrument they belong to.
     pub synths: Vec<Rebuilt>,
+    /// All that is heard of what the song has brought along, one by one.
+    pub heard: Vec<Heard>,
+}
+
+/// Something of the song's own that is heard, and what there is to do in it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Heard {
+    /// See `Listed::id`.
+    pub id: u32,
+    /// Points in a second, the fewest and the most. Nought if it has none.
+    pub rates: [f64; 2],
+    /// Where it lies, for songs that have no list of their samples.
+    pub lies: Option<Lies>,
+    /// Loops, hiss, fresh, flows, tails and both sides, as they are counted in `Work`.
+    pub finds: [bool; 6],
+    pub synth: Option<(Recipe, Option<Patch>)>,
+    /// If the synthesizer is on, nothing is heard of the sample itself, and none of the others has anything to do.
+    pub alone: bool,
+    /// How much was heard of what `synth` is about.
+    pub loud: f64,
 }
 
 /// An instrument that a synthesizer can play.
@@ -60,6 +80,8 @@ pub struct Rebuilt {
 /// A sample and its loop, for whoever wants to look at them later.
 struct Part {
     who: u32,
+    /// In the list of `Heard`.
+    id: u32,
     voices: Audible,
     x: Stretch,
     then: Option<Stretch>,
@@ -91,6 +113,7 @@ struct Listener {
     parts: Vec<Part>,
     /// By where they lie. They stay, so that no other can come to lie in the same place.
     known: HashMap<[usize; 5], usize>,
+    heard: HashMap<u32, Heard>,
     all: f64,
 }
 
@@ -129,7 +152,7 @@ impl Listener {
         if self.parts.len() == MOST {
             return None;
         }
-        self.parts.push(Part { who: 0, voices: Audible::NONE, x: x.clone(), then: then.cloned(), care, finer, stereo, loud: 0.0, ended: false });
+        self.parts.push(Part { who: 0, id: 0, voices: Audible::NONE, x: x.clone(), then: then.cloned(), care, finer, stereo, loud: 0.0, ended: false });
         self.known.insert(key, self.parts.len() - 1);
         Some(self.parts.len() - 1)
     }
@@ -152,12 +175,14 @@ impl Listener {
             let loud = f64::from(n.gain.max(0.0)) * long;
             let mut part = v.part;
             let (mut at, mut whole) = (v.at, v.whole);
+            let mut turns = true;
             // What the sound chip of the Atari plays is made of steps, and nobody restores those.
             if let (Sound::Pcm { speed, now, then, side, .. }, true) = (&n.sound, !atari) {
                 if let Some(x) = now {
                     (part, at) = (self.part(x, then.as_ref(), front.care(i), front.finer() as usize, side.is_some()), 0.0);
                     whole = part.is_some_and(|p| self.parts[p].x.len == x.len);
                 }
+                turns = part.is_none_or(|p| at >= self.parts[p].x.len as f64);
                 at += speed * long;
                 if let Some(p) = part.map(|p| &mut self.parts[p]) {
                     p.loud += loud;
@@ -168,6 +193,21 @@ impl Listener {
                 }
             } else {
                 (part, whole) = (None, false);
+            }
+            if let Some(mut p) = front.played(i).filter(|p| loud > 0.0 && p.id > 0) {
+                // The chip begins again at the end of whatever it plays, unless it is told something else in time. That is only a
+                // loop where somebody lets it.
+                p.lies = p.lies.map(|(whole, around)| (whole, around.filter(|_| turns)));
+                let h = self.heard.entry(p.id).or_insert_with(|| Heard { id: p.id, rates: [p.rate; 2], lies: p.lies, ..Heard::default() });
+                h.rates = [h.rates[0].min(p.rate), h.rates[1].max(p.rate)];
+                // The longest that is heard of it. Its loop may be known only later.
+                let long = |l: &Option<Lies>| l.map_or((0, false), |l| (l.0[1], l.1.is_some()));
+                if long(&p.lies) > long(&h.lies) {
+                    h.lies = p.lies;
+                }
+                if let (Some(part), Sound::Pcm { .. }) = (part, &n.sound) {
+                    self.parts[part].id = p.id;
+                }
             }
             self.all += loud;
             let still = if still { self.voices[i].still + long } else { 0.0 };
@@ -186,6 +226,7 @@ impl Listener {
     /// Looks at the samples, for as long as they are wanted.
     fn read(&self, wanted: &dyn Fn() -> bool) -> Work {
         let mut all = self.found.clone();
+        let mut heard = self.heard.clone();
         for p in self.parts.iter().filter(|p| p.loud > 0.0).take_while(|_| wanted()) {
             let (x, then) = p.points();
             let [loops, hiss, tails, flows, fresh] = restore::works(&x, then.as_deref(), p.care);
@@ -200,9 +241,19 @@ impl Listener {
             all.fresh += usize::from(fresh && p.ended && !p.stereo);
             all.flows += usize::from(flows && p.ended && !p.stereo);
             all.tails += usize::from(tails && p.ended && !p.stereo);
+            let mut one = heard.get_mut(&p.id);
+            if let Some(h) = &mut one {
+                let finds = [loops && p.ended, hiss, fresh && p.ended && !p.stereo, flows && p.ended && !p.stereo, tails && p.ended && !p.stereo, p.stereo];
+                h.finds.iter_mut().zip(finds).for_each(|(old, new)| *old |= new);
+            }
             let Some(known) = restore::playable(&x, then.as_deref()).filter(|_| !p.stereo) else { continue };
             all.rebuilt += 1;
-            if matches!(known, Recipe::Oscillators(..)) || matches!(known, Recipe::Numbers(..)) && then.is_none() {
+            let set = patch(&x, then.as_deref());
+            let alone = matches!(known, Recipe::Oscillators(..)) || matches!(known, Recipe::Numbers(..)) && then.is_none();
+            if let Some(h) = one.filter(|h| p.loud > h.loud) {
+                (h.synth, h.alone, h.loud) = (Some((known, set)), alone, p.loud);
+            }
+            if alone {
                 let found = [loops && p.ended, hiss, fresh && p.ended, flows && p.ended, tails && p.ended];
                 all.gone.iter_mut().zip(found).for_each(|(n, is)| *n += usize::from(is));
             }
@@ -210,13 +261,15 @@ impl Listener {
                 Some(s) => {
                     (s.samples, s.voices) = (s.samples + 1, s.voices.or(p.voices));
                     if p.loud > s.loud {
-                        (s.patch, s.loud) = (patch(&x, then.as_deref()), p.loud);
+                        (s.patch, s.loud) = (set, p.loud);
                     }
                 }
-                None => all.synths.push(Rebuilt { who: p.who, known, patch: patch(&x, then.as_deref()), loud: p.loud, samples: 1, voices: p.voices }),
+                None => all.synths.push(Rebuilt { who: p.who, known, patch: set, loud: p.loud, samples: 1, voices: p.voices }),
             }
         }
         all.synths.sort_by_key(|s| s.who);
+        all.heard = heard.into_values().collect();
+        all.heard.sort_by_key(|h| h.id);
         all
     }
 
@@ -293,6 +346,17 @@ pub fn rebuildable(song: &Song, tune: usize, seconds: f64) -> bool {
         all.follow(song, tune, seconds, &Struck::default(), false, &|| true);
     }
     all.mostly()
+}
+
+/// What is heard of so many ticks.
+#[cfg(test)]
+pub(super) fn heard_in(front: &mut dyn Front, ticks: usize) -> Vec<Heard> {
+    let mut l = Listener::default();
+    for t in 0..ticks {
+        let Some(clocks) = front.advance() else { break };
+        l.hear(&front.notes(), front, false, &Struck::default(), t as f64 * 0.02, clocks as f64 / front.clock());
+    }
+    l.heard.into_values().collect()
 }
 
 #[cfg(test)]

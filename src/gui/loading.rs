@@ -1,7 +1,7 @@
 //! Getting a song ready to play, away from the window.
 use wavelodia::engine::work::{Work, work};
 use wavelodia::engine::{Analysis, measure};
-use wavelodia::{Song, guarded, urgent};
+use wavelodia::{Song, guarded, listed::Listed, urgent};
 use crate::{details::Facts, favourites::Print, playlist::Entry};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, mpsc};
@@ -117,7 +117,7 @@ impl Loading {
 /// Which enhancements find something to do in a song. That takes a second or two, so the song plays meanwhile. Dropping this
 /// gives it up.
 pub struct Working {
-    found: Arc<OnceLock<Work>>,
+    found: Arc<OnceLock<(Arc<Work>, Arc<Vec<Listed>>)>>,
     _wanted: Arc<()>,
 }
 
@@ -129,7 +129,13 @@ impl Working {
         std::thread::spawn(move || {
             urgent::give_way();
             let wanted = || weak.strong_count() > 0;
-            if let Ok(w) = guarded(|| work(&song, tune, LONG, &struck, &wanted)) && wanted() {
+            let listened = || {
+                let w = work(&song, tune, LONG, &struck, &wanted);
+                // Only the sounds of those that have no list of their own.
+                let listed = if matches!(*song, Song::Tfmx(_)) { song.listed(&w.heard) } else { Vec::new() };
+                (Arc::new(w), Arc::new(listed))
+            };
+            if let Ok(w) = guarded(listened) && wanted() {
                 let _ = to.set(w);
                 news();
             }
@@ -138,8 +144,13 @@ impl Working {
     }
 
     /// Nothing as long as it is not known.
-    pub fn found(&self) -> Option<&Work> {
-        self.found.get()
+    pub fn found(&self) -> Option<&Arc<Work>> {
+        self.found.get().map(|f| &f.0)
+    }
+
+    /// The sounds of a song that has no list of them.
+    pub fn listed(&self) -> Option<&Arc<Vec<Listed>>> {
+        self.found.get().map(|f| &f.1)
     }
 }
 

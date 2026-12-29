@@ -3,12 +3,13 @@
 use crate::better::{Better, Does, PARTS};
 use crate::details::Facts;
 use crate::portraits::Found;
-use crate::{clock, colour, text, widgets};
+use crate::{clock, colour, song_samples, text, widgets};
 use eframe::egui::{self, Align, Color32, ColorImage, FontId, Key, Layout, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, ViewportCommand, ViewportId, pos2, vec2};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 use wavelodia::engine::portrait::{DEEPEST, HIGHEST, PLACES, Portrait, frequency};
-use wavelodia::engine::{Mode, sounds::Sounds};
+use wavelodia::engine::{Mode, sounds::Sounds, work::Work};
+use wavelodia::listed::Listed;
 
 /// How large it is at first, and at least.
 const SIZE: Vec2 = vec2(920.0, 670.0);
@@ -17,7 +18,7 @@ const HEADER: f32 = 78.0;
 /// Around the plates, between them, and within them.
 const EDGE: Vec2 = vec2(16.0, 14.0);
 const GAP: f32 = 12.0;
-const INSIDE: f32 = 14.0;
+pub const INSIDE: f32 = 14.0;
 /// Where the name of a plate stands below its upper end.
 const NAME: f32 = 22.0;
 
@@ -53,6 +54,24 @@ pub struct View {
     pub facts: Arc<Facts>,
     /// How many samples are heard; none as long as that is not known.
     pub sounds: usize,
+    /// What was found in the song, and its sounds if only that tells them. Nothing as long as it is looked through.
+    pub work: Option<Arc<Work>>,
+    pub unlisted: Arc<Vec<Listed>>,
+    /// Which enhancements are on.
+    pub on: Better,
+    /// Whether there are others in the same file.
+    pub tunes: bool,
+}
+
+#[cfg(test)]
+impl View {
+    /// For tests, which fill in what they are about.
+    pub fn nothing() -> Self {
+        Self {
+            title: String::new(), artist: None, line: String::new(), mode: Mode::Enhanced, preset: String::new(), deeds: None, curves: Default::default(),
+            false_above: None, seconds: 0.0, facts: Default::default(), sounds: 0, work: None, unlisted: Default::default(), on: Better::default(), tunes: false,
+        }
+    }
 }
 
 /// What the main window is to do.
@@ -64,9 +83,13 @@ pub enum Ask {
 }
 
 #[derive(Default)]
-struct Inside {
+pub struct Inside {
     view: Option<View>,
+    /// Whether there will be one soon.
+    opening: bool,
     page: usize,
+    /// Whether the page with the samples shows what the composer wrote instead.
+    pub letter: bool,
     asks: Vec<Ask>,
     /// When the details were copied last. Not by the time of egui, for each window has its own.
     copied: Option<Instant>,
@@ -141,7 +164,7 @@ impl SongWindow {
     }
 
     /// Has to be told each time as long as it is open. `unseen` is for trying it while somebody does something else.
-    pub fn show(&self, ctx: &egui::Context, view: Option<View>, unseen: bool) {
+    pub fn show(&self, ctx: &egui::Context, view: Option<View>, opening: bool, unseen: bool) {
         let mut b = egui::ViewportBuilder::default().with_title(Self::title(view.as_ref())).with_min_inner_size(LEAST).with_icon(crate::icon());
         let (at, size) = self.place.map_or((None, SIZE), |(at, size)| (Some(at), size));
         b = b.with_inner_size(size.max(LEAST));
@@ -151,8 +174,8 @@ impl SongWindow {
             b = b.with_position(at);
         }
         let mut s = lock(&self.inside);
-        if s.view != view {
-            s.view = view;
+        if s.view != view || s.opening != opening {
+            (s.view, s.opening) = (view, opening);
             ctx.request_repaint_of(id());
         }
         drop(s);
@@ -218,13 +241,14 @@ fn draw(ctx: &egui::Context, inside: &Mutex<Inside>) {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         let r = ui.max_rect();
         let Some(view) = s.view.clone() else {
-            widgets::level(ui.painter(), r.center(), Align::Center, text::NO_SONG, 15.0, colour::quiet());
+            widgets::level(ui.painter(), r.center(), Align::Center, if s.opening { text::OPENING } else { text::NO_SONG }, 15.0, colour::quiet());
             return;
         };
         header(ui, r.with_max_y(r.top() + HEADER), &view, &mut s.page);
         let body = Rect::from_min_max(pos2(r.left(), r.top() + HEADER), r.max).shrink2(EDGE);
         match s.page {
             0 => overview(ui, body, &view, &mut s),
+            1 => song_samples::page(ui, body, &view, &mut s),
             _ => drop(widgets::level(ui.painter(), body.center(), Align::Center, text::NOT_MADE, 14.0, colour::quiet())),
         }
     });
@@ -261,18 +285,19 @@ fn header(ui: &mut Ui, r: Rect, view: &View, page: &mut usize) {
         ui.interact(lcd, ui.id().with("called"), Sense::hover()).on_hover_text(format!("{}\n{below}", view.title));
     }
     ui.allocate_new_ui(UiBuilder::new().max_rect(pages), |ui| {
-        if let Some(i) = widgets::pieces(ui, &text::PAGES, *page, pages.width(), pages.height(), |_| "") {
+        let samples = song_samples::count(view).map_or(String::new(), text::number);
+        if let Some(i) = widgets::pieces_with(ui, &text::PAGES, &["", &samples, "", ""], *page, pages.size(), |_| "") {
             *page = i;
         }
     });
 }
 
-fn wide(p: &Painter, words: &str, size: f32) -> f32 {
+pub fn wide(p: &Painter, words: &str, size: f32) -> f32 {
     p.layout_no_wrap(words.to_owned(), FontId::proportional(size), Color32::WHITE).size().x
 }
 
 /// One line that begins at `at` and has so much room, with the middle of its capitals there.
-fn line(p: &Painter, at: Pos2, words: &str, sizes: &[f32], ink: Color32, room: f32) -> Rect {
+pub fn line(p: &Painter, at: Pos2, words: &str, sizes: &[f32], ink: Color32, room: f32) -> Rect {
     let size = sizes.iter().copied().find(|s| wide(p, words, *s) <= room).unwrap_or(sizes[sizes.len() - 1]);
     widgets::place(p, at, Align::Min, widgets::fitted(p, words, &[size], ink, room), size, ink)
 }

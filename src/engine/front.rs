@@ -91,6 +91,20 @@ pub struct Place {
     pub row: usize,
 }
 
+/// What a voice plays of all that the song has brought along, for whoever makes a list of that.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Played {
+    /// See `Listed::id`.
+    pub id: u32,
+    /// How many of its points are gone through in a second. Nought for what has none.
+    pub rate: f64,
+    /// Where it begins and how long it is, and where what it goes round in begins and ends: for songs that have no list of
+    /// their samples.
+    pub lies: Option<Lies>,
+}
+
+pub type Lies = ([usize; 2], Option<[usize; 2]>);
+
 /// A replayer that can describe each tick to either kind of engine.
 pub trait Front: Send {
     /// Moves on a tick and returns its length in clocks; `None` once the song has stopped.
@@ -110,6 +124,10 @@ pub trait Front: Send {
     }
     /// How many points the waveform of a voice has, if it is a short sample and no synthesizer made it.
     fn points(&self, _voice: usize) -> Option<usize> {
+        None
+    }
+    /// What a voice plays after `notes` were asked for. `None` if it is nothing that the song has brought along, or if nobody knows.
+    fn played(&self, _voice: usize) -> Option<Played> {
         None
     }
     /// What is known about the sample that a voice plays.
