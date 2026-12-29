@@ -439,6 +439,52 @@ mod tests {
         assert!(more.is_some() || seen.iter().all(|s| s.0));
     }
 
+    /// Every sample that is heard in the songs of LIST, a path in each line, and what can play it. OUT gets a line for each of them,
+    /// OUT.raw the points of those with a clear tone, and OUT.songs a line for every song, also when nothing was found in it or it
+    /// cannot be read. For the survey in docs/research-recreating-sounds.md.
+    #[test]
+    #[ignore = "needs a list of songs"]
+    fn catalogue() {
+        use std::{fs::File, io::Write, panic::AssertUnwindSafe, sync::Mutex, sync::atomic::{AtomicUsize, Ordering}};
+        const SECONDS: f64 = 150.0;
+        let list = std::fs::read_to_string(std::env::var("LIST").unwrap()).unwrap();
+        let files: Vec<&str> = list.lines().collect();
+        let to = std::env::var("OUT").unwrap();
+        let out = Mutex::new((File::create(&to).unwrap(), File::create(to.clone() + ".raw").unwrap(), File::create(to + ".songs").unwrap(), 0usize));
+        let next = AtomicUsize::new(0);
+        std::thread::scope(|s| for _ in 0..4 { s.spawn(|| while let Some(f) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let found = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                let song = Song::open(f.as_ref()).map_err(|e| e.to_string())?;
+                let mut l = Listener::default();
+                l.follow(&song, song.tunes().first().map_or(0, |t| t.0), SECONDS, &Struck::default(), false, &|| true);
+                Ok::<_, String>(l.parts.iter().filter(|p| p.loud > 0.0).map(|p| {
+                    let (x, turns) = p.points();
+                    let how = match restore::playable(&x, turns.as_deref()) {
+                        None => "-",
+                        Some(restore::Recipe::Overtones) => "tone",
+                        Some(restore::Recipe::Numbers(n, _) | restore::Recipe::Oscillators(n, _)) => n,
+                    };
+                    let (n, name) = song.instrument(p.who);
+                    (n, name.replace(['\t', '\r', '\n'], " "), p.loud / l.all, p.care.rate, how, x, turns.unwrap_or_default())
+                }).collect::<Vec<_>>())
+            })).unwrap_or_else(|_| Err("panicked".into()));
+            let mut o = out.lock().unwrap();
+            let told = match &found {
+                Ok(all) => format!("{}\t{}\t", all.len(), all.iter().filter(|a| a.4 != "-").count()),
+                Err(e) => format!("0\t0\t{}", e.replace(['\t', '\r', '\n'], " ")),
+            };
+            writeln!(o.2, "{f}\t{told}").unwrap();
+            for (n, name, loud, rate, how, x, turns) in found.unwrap_or_default() {
+                let kept = if how == "-" { (0, 0) } else { (16384, 4096) };
+                let raw: Vec<u8> = x.iter().take(kept.0).chain(turns.iter().take(kept.1)).flat_map(|v| ((v * 32767.0) as i16).to_le_bytes()).collect();
+                let at = o.3;
+                o.1.write_all(&raw).unwrap();
+                o.3 += raw.len() / 2;
+                writeln!(o.0, "{f}\t{n}\t{name}\t{loud:.5}\t{rate:.0}\t{how}\t{at}\t{}\t{}", x.len(), turns.len()).unwrap();
+            }
+        }); });
+    }
+
     /// Nobody waits for what is not wanted any more, and a recording has no notes.
     #[test]
     fn gives_up_when_it_is_told_to() {

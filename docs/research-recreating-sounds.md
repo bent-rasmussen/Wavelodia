@@ -116,29 +116,29 @@ The number is how many of our songs have it:
 
 ### All our songs
 
-*Counted on 28 December 2026.* Every sample that is heard in our songs was looked at, not only those that are on the disk. **This is one collection, and no picture of all the modules there are:** well over 150 000 are said to exist, and these are about one in a hundred, chosen by taste and not by chance.
+*Counted on 28 and 29 December 2026, in two rounds.* Every sample that is heard in our songs was looked at, not only those that are on the disk. **This is one collection, and no picture of all the modules there are:** well over 150 000 are said to exist, and these are about one in fifty, chosen by taste and not by chance.
 
 | What was looked at | |
 |---|---|
-| Songs | 1754, from a private collection: 720 MOD, 455 XM, 202 IT, 174 S3M, 63 AHX, 59 MusicLine, 36 TFMX, 23 Art of Noise, 22 Future Composer |
-| Songs with samples in them | 1683. The AHX songs have none, and eight others |
-| Samples that are heard | 35 986 |
-| With a clear tone, so that a synth can play them | 9227, in 1560 songs |
-| Different ones among those | 6962 |
-| In more than one song | 1182 |
+| Songs | 3469, from a private collection: 1589 MOD, 924 XM, 464 IT, 289 S3M, 63 AHX, 59 MusicLine, 36 TFMX, 23 Art of Noise, 22 Future Composer |
+| Songs with samples in them | 3397. The AHX songs have none, and nine others |
+| Samples that are heard | 70 926 |
+| With a clear tone, so that a synth can play them | 17 492, in 3147 songs |
+| Different ones among those | 12 615 |
+| In more than one song | 2262 |
 
-What it does not cover: only the first 150 seconds of each song and only its first tune, no format that Wavelodia cannot open, and no MODs with 15 samples. Drums and hiss were counted and not compared.
+What it does not cover: only the first 150 seconds of each song and only its first tune, and no format that Wavelodia cannot open. Drums and hiss were counted and not compared.
 
 **The lists**, so that nobody needs to go the same way again:
 
-- [research-songs.tsv](research-songs.tsv) has every song with the MD5 of the file. A song is known by that, whatever its name or folder.
+- [research-songs.tsv](research-songs.tsv) has every song that was looked at, also those in which nothing was found, with the MD5 of the file and the print that Wavelodia itself uses for favourites: how long the file is, and its FNV-1a. A song is known by those, whatever its name or folder. `cargo test --release --lib catalogue -- --ignored`, with `LIST` and `OUT` set, looks at more songs.
 - [research-sounds.tsv](research-sounds.tsv) has the sounds that are in two songs or more, with a print of each: how strong 16 bands are, a third of an octave wide and the first at a 128th of the sample's rate, in dB below the strongest. Two recordings count as the same when they are alike by 0.985 wherever they fit best within 256 points. The names are those that say something about the sound.
 
 **What the lists tell:**
 
-- **Few sounds are everywhere.** The one that is used most, "HiStrings.HiQual", is in 40 songs, a second string in 22 and "BrassSynthLead.korg" in 19. 5780 of the 6962 are in one song only.
-- **A name with a synth in it is rare.** Among the clear tones there is Korg in 27 songs, a Roland Juno or Jupiter in 12, Moog in 11, Roland's D series in 9, Yamaha in 7 and Oberheim in 2.
-- **The hole of the Poly-800** is in 29 of the 4605 sounds that go high enough, in 35 songs. Under their old names there are KorgBeau, Squares, AnalogString and BigBow. Some of the rest will be chance, for "Piano1" is among them.
+- **Few sounds are everywhere.** The one that is used most, "HiStrings.HiQual", is in 89 songs, a second string in 42 and "BrassSynthLead.korg" in 23. 10 353 of the 12 615 are in one song only.
+- **A name with a synth in it is rare.** In the first round, among the clear tones there is Korg in 27 songs, a Roland Juno or Jupiter in 12, Moog in 11, Roland's D series in 9, Yamaha in 7 and Oberheim in 2.
+- **The hole of the Poly-800** (first round only) is in 29 of the 4605 sounds that go high enough, in 35 songs. Under their old names there are KorgBeau, Squares, AnalogString and BigBow. Some of the rest will be chance, for "Piano1" is among them.
 
 ## A. Finding the same sample again
 
