@@ -22,21 +22,41 @@ The kinds differ more than the methods do. **Only the first two give back what w
 - **Yamaha with four FM operators** (DX21, DX27, DX100): "Heifer", "FunkBass", "Koto", "DigDug" and more. Which of the machines it was cannot be told.
 - **Casio CZ**: named, but without examples.
 
-Which factory sound each one is, as far as anybody says. The collector gives a table and sound examples, but not how they compared. The [forum](https://remix64.com/community/viewtopic.php?t=5708) goes by ear and memory:
+Somebody else went through the disk in 2008 and wrote [a list of 40 sounds](https://remix64.com/community/viewtopic.php?t=5727) with the number and name that each has in the synth, "99 %" sure of it all. It was put on [another forum](https://modarchive.org/forums/index.php?topic=1577.0) too, where people have gone on until 2026. How each one was compared is not told.
 
-| Synth | Sound on the disk: the synth's own name for it | Who says so |
-|---|---|---|
-| Roland D-50 | Call: Living Calliope. Heaven: Staccato Heaven. JahrMarkt2: Metal Harp. Jetes: Jete Strings. Mechanic1: Intruder FX. NightMare: Nightmare. Pizza: Pizzagogo. TineWave: Tine Wave | The collector |
-| Roland D-50 | DigiHarp and Outlaw, without a name | The forum |
-| Yamaha DX21, or another with four operators | FunkBass: Elec Bass. HeavySynth: HeavySynth. Heifer: Heifer Bell. Horns: Horns. Koto: Kotokoto. MetalKeys: MetalKeys. SixTease: <6 Tease> | The collector |
-| Yamaha DX27 and DX100 | DigDug: Solid Bass, much the same as Lately Bass on the TX81Z | The collector |
-| Yamaha DX21 | MonoBass, without a name | The forum, called certain |
-| Yamaha TX81Z | DXBass, without a name | The forum |
-| Yamaha DX21 | Perco: Percopiano | The forum, a guess |
-| Roland Juno-106 | PingBells | The forum |
-| Roland Alpha Juno 2 or MKS-50 | Chink: near BellChime3. Klickorgan: near E Piano 1 | The forum, a lead |
-| Casio CZ, which one is not known | SineCZ | The forum |
-| Korg Poly-800, or something else from Korg | Dangerous and the strings | The forum, disputed |
+| Synth | Sound on the disk: what the synth calls it |
+|---|---|
+| Roland D-50 | Call and Touch: Living Calliope. DigiHarp and JahrMarkt2: Metal Harp. Heaven: Staccato Heaven. Hooman: Choir. Jetes: Jete Strings. Licks: Bones. Mechanic1: Intruder FX. NightMare: Nightmare. Outlaw: DigitalNativeDance. Pizza: Pizzagogo. PolySynth: Stereo Polysynth. RingPiano: Pianissimo. Shamus: Shamus Theme. SlapBass: Synth Bass. Stabs: Harpsichord Stabs. Strings7: Legato Strings. TineWave: Tine Wave. Voices: D50 Voices |
+| Yamaha DX21 | DigDug, DXBass and PopBass: Solid Bass. DxTom: Electro Tom. FunkBass: Elec Bass. HeavySynth: Heavy Synth. Heifer: Heifer Bell. Horns: Horns. Koto: Kotokoto. MetalKeys: Metal Keys. MonoBass: Mono Bass. MuteClav: Mute Clav. RichString: Richstring. SixTease: <6 Tease>. Steinway: Deep Grand. SynClaves: Breakin. SyntheBass: Synthe Bass |
+| Roland Juno-106 | Nice: Xylophone. PingBells: Pingbell |
+| Casio CZ-101 | FaeryTale: Fairytail |
+
+What others say, and where they differ:
+
+- **DigDug** is a sound of the DX27 for the collector, of the DX21 on the list, and "RubBass" of the FB-01 for a third. All of them have the same four operators.
+- **Marimba** is MARIMBA2 of the Fairlight CMI, say two. **Gato** is a D-50 sound called Wave, and strings6 may be its Glass Voices.
+- **Asia and PanFlute** come from a Yamaha DX, says one. **Chink and Klickorgan** are near two sounds of the Roland Alpha Juno 2, and **SineCZ** is a Casio.
+- **Some drums** (BassDrum2, Claves, Conga, HiHat2, PopSnare2) are said to be on Dynamic Drums, an Amiga program from 1987, and Snare1 and Claps2 in the Kawai R-50 and R-100.
+
+### The Korg Poly-800 can be measured
+
+A [comment under the collector's page](https://www.polynominal.com/Commodore-Amiga/soundtracker-st01-original-synthesizer-source.html) says that eleven sounds come from this synth, and that it is no guess: it adds up its waves from square waves an octave apart, and then **every 16th overtone is missing**. We looked at how far the 16th lies below those beside it, in every sound of the disk that has so many:
+
+| Sounds | How deep the hole is |
+|---|---|
+| Squares, Detune, AnalogString, KorgString, Aligator, Dangerous, WabberString, KorgBeau, KorgBass, BigBow | 18–31 dB |
+| All the others | 14 dB at most (SyntheBass), and most under 7 |
+
+**So it is right,** and BigBow belongs there too, which the comment did not name. KorgBow, KorgFilter and HallBrass were recorded too high to have a 16th overtone at all. For FilterBass and MonsterBass, which the same person names elsewhere, we found no hole (3 and 7 dB).
+
+This matters, for the wave of a Poly-800 can be calculated: steps from four square waves, one filter and an envelope.
+
+### Other songs and disks
+
+- **Turrican II**: "mainly Korg M1 and Ensoniq ESQ-1", perhaps with basses from a Waldorf Microwave and an Oberheim Matrix-1000. A comment, by ear. In three interviews and a note on a remake we found nothing that says so or denies it; what Chris Huelsbeck listed in 2001 was an SQ-80, a relative of the ESQ-1, and a Wavestation.
+- **The R-Type string on ST-09**: Korg M1, second hand from its musician; another thinks of the Wavestation.
+- **Crystal Hammer**: a D-50, says one who built it again with a D-50 in software and calls it "not completely matching".
+- **Heatbeat's Street Jungle II**: its samples are called Matrix_MSynBrass, matrix fatbase and m1r_miamipatch, so an Oberheim Matrix and a Korg M1R.
 
 What that means for us:
 
@@ -61,14 +81,41 @@ The number is how many of our songs have it:
 | The same | Told in the forum | Outlaw (1), DigiHarp |
 | Casio CZ | The name | SineCZ |
 | Roland Juno | Told in the forum | Chink, Klickorgan, PingBells |
-| Korg, which one is disputed | The name | KorgBass, KorgBeau, KorgBow, KorgFilter, KorgString |
+| Korg Poly-800 | [Measured](#the-korg-poly-800-can-be-measured) | AnalogString (1), Squares (1), Aligator, BigBow, Dangerous, Detune, KorgBass, KorgBeau, KorgString, WabberString |
+| Korg | The name | KorgBow, KorgFilter |
 | Strings, not known | | Strings2 (6), Strings3 (4), Strings8 (4), strings6 (3), Strings1 (1), Strings7 (1), Strings4, Strings5 |
-| Other tones, not known | | FunBass (3), SynBrass (3), Leader (2), Pulse (2), Shamus (2), AnalogString (1), Blast (1), Breath (1), DeepBass (1), Great (1), MonsterBass (1), PanFlute (1), RubberBass (1), SlapBass (1), SoftBass (1), Soundtrack (1), Squares (1), WowBass (1), Aligator, Asia, BigBow, Blubzing, Celeste, Cinema, Dangerous, Detune, DreamBells, EPiano, ExBells, FaeryTale, FilterBass, Gato, HallBrass, Hooman, JahrMarkt1, Licks, Magic, Marimba, Mechanic2, MuteClav, Nice, NoteMan, Organ, PolySynth, RichString, RingPiano, RoomBrass, Stabs, Steinway, Strange, Sweep, SynthPiano, SyntheBass, TechBass, Touch, TuneBass, Voices, WabberString |
+| Other tones, some of them [named above](#where-the-old-samples-came-from) | | FunBass (3), SynBrass (3), Leader (2), Pulse (2), Shamus (2), Blast (1), Breath (1), DeepBass (1), Great (1), MonsterBass (1), PanFlute (1), RubberBass (1), SlapBass (1), SoftBass (1), Soundtrack (1), WowBass (1), Asia, Blubzing, Celeste, Cinema, DreamBells, EPiano, ExBells, FaeryTale, FilterBass, Gato, HallBrass, Hooman, JahrMarkt1, Licks, Magic, Marimba, Mechanic2, MuteClav, Nice, NoteMan, Organ, PolySynth, RichString, RingPiano, RoomBrass, Stabs, Steinway, Strange, Sweep, SynthPiano, SyntheBass, TechBass, Touch, TuneBass, Voices |
 | Drums | | HiHat2 (4), Shaker (4), HiHat1 (2), PopSnare2 (2), BassDrum3 (1), Claps1 (1), Snare5 (1), BassDrum1, BassDrum2, BassDrum4, Claps2, Claves, CloseHiHat, Conga, CowBell, ElecTom, PopSnare1, PopSnare3, Smash1, Smash2, Snare1, Snare2, Snare3, Snare4, SynClaves, WoodBlock |
 
 - **What a synth can be calculated for** (FM and CZ) is in 5 of our songs, and what came from a D-50 in 4.
 - **The strings are used most,** in 17 songs, and nobody knows what made them. For them there is only [the way without a known synth](#d-held-tones-without-a-known-synth).
 - *What it does not say:* how it is in other people's songs. Ours are mostly from 1990 and later, and the disk is from 1987.
+
+### All our songs
+
+*Counted on 28 December 2026.* Every sample that is heard in our songs was looked at, not only those that are on the disk. **This is one collection, and no picture of all the modules there are:** well over 150 000 are said to exist, and these are about one in a hundred, chosen by taste and not by chance.
+
+| What was looked at | |
+|---|---|
+| Songs | 1754, from a private collection: 720 MOD, 455 XM, 202 IT, 174 S3M, 63 AHX, 59 MusicLine, 36 TFMX, 23 Art of Noise, 22 Future Composer |
+| Songs with samples in them | 1683. The AHX songs have none, and eight others |
+| Samples that are heard | 35 986 |
+| With a clear tone, so that a synth can play them | 9227, in 1560 songs |
+| Different ones among those | 6962 |
+| In more than one song | 1182 |
+
+What it does not cover: only the first 150 seconds of each song and only its first tune, no format that Wavelodia cannot open, and no MODs with 15 samples. Drums and hiss were counted and not compared.
+
+**The lists**, so that nobody needs to go the same way again:
+
+- [research-songs.tsv](research-songs.tsv) has every song with the MD5 of the file. A song is known by that, whatever its name or folder.
+- [research-sounds.tsv](research-sounds.tsv) has the sounds that are in two songs or more, with a print of each: how strong 16 bands are, a third of an octave wide and the first at a 128th of the sample's rate, in dB below the strongest. Two recordings count as the same when they are alike by 0.985 wherever they fit best within 256 points. The names are those that say something about the sound.
+
+**What the lists tell:**
+
+- **Few sounds are everywhere.** The one that is used most, "HiStrings.HiQual", is in 40 songs, a second string in 22 and "BrassSynthLead.korg" in 19. 5780 of the 6962 are in one song only.
+- **A name with a synth in it is rare.** Among the clear tones there is Korg in 27 songs, a Roland Juno or Jupiter in 12, Moog in 11, Roland's D series in 9, Yamaha in 7 and Oberheim in 2.
+- **The hole of the Poly-800** is in 29 of the 4605 sounds that go high enough, in 35 songs. Under their old names there are KorgBeau, Squares, AnalogString and BigBow. Some of the rest will be chance, for "Piano1" is among them.
 
 ## A. Finding the same sample again
 
