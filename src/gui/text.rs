@@ -367,7 +367,7 @@ pub const SYNTHS_WHAT: &str = "A synthesizer plays these samples, each note for 
 pub const OVERTONES_WHAT: &str = "How strong the overtones are, the lowest on the left";
 pub const ADDITIVE_WHAT: &str = "Additive: put together from pure tones, as strong as they were in the sample.";
 pub const FM_WHAT: &str = "FM: waves that bend each other, as in the Yamaha synths of the 1980s. The sample was recognised as one of them.";
-pub const ANALOGUE_WHAT: &str = "Analogue: two oscillators a little out of tune, and a chorus that goes on for as long as the note lasts. The sample was recognised as one from this synth.";
+pub const ANALOGUE_WHAT: &str = "Analogue: two oscillators, a filter and a stereo chorus, built as in the synth itself. The sample was recognised as one from it, and only tells how to set it.";
 
 /// Where else a synth of this voice is heard. `which` are all its voices.
 pub fn also_in(which: Audible, here: usize, of: usize) -> String {

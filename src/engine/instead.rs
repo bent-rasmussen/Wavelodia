@@ -4,6 +4,7 @@
 //! usually did with that instrument, for there the sample is as it was meant, and the synthesizer plays the rest as an
 //! instrument would.
 use super::front::{Note, Sound, Stretch};
+use super::poly;
 use super::rebuilt;
 use super::tones::{self, Freely, Tones};
 use std::collections::HashMap;
@@ -35,12 +36,25 @@ pub struct Synth {
 enum From {
     /// It is known by the numbers of the chip that made it.
     Numbers(rebuilt::Synth),
+    /// It is known from a synthesizer that has two outputs.
+    Poly800(poly::Synth),
     /// It was taken apart into its overtones.
     Tones(Box<Tones>, Mutex<Notes>),
 }
 
 /// By half tones above the usual, strength and turn: the note, and where its loop begins.
 type Notes = HashMap<(i8, u8, u8), (Arc<[f32]>, usize)>;
+
+/// Half of what the right output lacks of the left one, and the loop it goes on with.
+pub type Half = (Stretch, Option<Stretch>);
+
+/// What is played instead of a sample.
+struct Made {
+    note: Stretch,
+    looped: Option<Stretch>,
+    /// If the synthesizer has two outputs. Then `note` is the left one.
+    half: Option<Half>,
+}
 
 impl Synth {
     /// For a sample with `up` times as many points in `made`, see `tones::take_apart`.
@@ -51,13 +65,14 @@ impl Synth {
     /// A note and its loop, as `play` would have them.
     #[cfg(test)]
     pub fn whole(&self, speed: f64, higher: f64, touch: f32, turn: u32) -> (Stretch, Option<Stretch>) {
-        self.note(speed, higher, touch, turn)
+        let m = self.note(speed, higher, touch, turn);
+        (m.note, m.looped)
     }
 
     /// The points of a note.
     #[cfg(test)]
     pub fn usually(&self, speed: f64, higher: f64, touch: f32) -> Arc<[f32]> {
-        self.note(speed, higher, touch, 0).0.data
+        self.note(speed, higher, touch, 0).note.data
     }
 
     #[cfg(test)]
@@ -69,11 +84,25 @@ impl Synth {
         Self { up, from: From::Numbers(synth) }
     }
 
+    pub fn poly_800(synth: poly::Synth, up: usize) -> Self {
+        Self { up, from: From::Poly800(synth) }
+    }
+
     /// A note and the loop it goes on with. `speed` is points of the sample per second, `higher` how many times higher it is
     /// than usual, `touch` how strong against the usual, and `turn` counts them.
-    fn note(&self, speed: f64, higher: f64, touch: f32, turn: u32) -> (Stretch, Option<Stretch>) {
+    fn note(&self, speed: f64, higher: f64, touch: f32, turn: u32) -> Made {
         let (tones, made) = match &self.from {
-            From::Numbers(s) => return (s.note(speed, touch.min(1.0), turn), None),
+            From::Numbers(s) => return Made { note: s.note(speed, touch.min(1.0), turn), looped: None, half: None },
+            // It does not feel how hard a key is struck. Its notes are as loud as the song plays them, and no darker.
+            From::Poly800(s) => {
+                let (one, half, first) = s.note(speed, higher, turn);
+                let parts = |data: Arc<[f32]>| {
+                    let looped = (first < data.len()).then(|| Stretch { data: data.clone(), start: first, len: data.len() - first });
+                    (Stretch { start: 0, len: first, data }, looped)
+                };
+                let (note, looped) = parts(one);
+                return Made { note, looped, half: Some(parts(half)) };
+            }
             From::Tones(tones, made) => (tones, made),
         };
         let tone = (12.0 * higher.log2()).round().clamp(-REACH, REACH) as i8;
@@ -99,7 +128,7 @@ impl Synth {
             made.entry(key).or_insert(note).clone()
         });
         let looped = (first < data.len() && tones.loops()).then(|| Stretch { data: data.clone(), start: first, len: data.len() - first });
-        (Stretch { start: 0, len: if tones.loops() { first } else { data.len() }, data }, looped)
+        Made { note: Stretch { start: 0, len: if tones.loops() { first } else { data.len() }, data }, looped, half: None }
     }
 }
 
@@ -161,6 +190,8 @@ struct Hand {
     /// The loop of the sample, and that of the note which is played instead.
     looped: Option<(Stretch, Stretch)>,
     late: Option<Late>,
+    /// The other output of the synthesizer, for a note that has just begun.
+    half: Option<Half>,
     /// Its last note was one of these, and no sample.
     plays: bool,
 }
@@ -200,6 +231,7 @@ impl Instead {
     pub fn play(&mut self, notes: &mut [Option<Note>], skips: bool) {
         self.hands.resize(self.hands.len().max(notes.len()), Hand::default());
         for (hand, note) in self.hands.iter_mut().zip(notes) {
+            hand.half = None;
             let Some(Note { who, gain, sound: Sound::Pcm { speed, now, then, own, part }, .. }) = note else {
                 (hand.looped, hand.late, hand.plays) = (None, None, false);
                 continue;
@@ -218,8 +250,8 @@ impl Instead {
                     hand.late = Some(Late { synth: synth.clone(), speed, higher, touch, turn, then: then.clone(), passed: *part });
                     continue;
                 }
-                let (note, looped) = synth.note(speed, higher, touch, turn);
-                *now = Some(note);
+                let Made { note, looped, half } = synth.note(speed, higher, touch, turn);
+                (*now, hand.half) = (Some(note), half);
                 hand.looped = then.clone().zip(looped);
             }
             if let Some((plain, new)) = &hand.looped {
@@ -237,6 +269,11 @@ impl Instead {
         self.hands.get(voice).is_some_and(|h| h.plays)
     }
 
+    /// The other output of the note that has just begun, or was arrived at, if it has one.
+    pub fn half(&mut self, voice: usize) -> Option<Half> {
+        self.hands.get_mut(voice)?.half.take()
+    }
+
     /// So many points of this voice's sample are skipped.
     pub fn pass(&mut self, voice: usize, points: f64) {
         if let Some(l) = self.hands.get_mut(voice).and_then(|h| h.late.as_mut()) {
@@ -249,7 +286,8 @@ impl Instead {
     pub fn arrive(&mut self, voice: usize) -> Option<(Stretch, Option<Stretch>, f64)> {
         let hand = self.hands.get_mut(voice)?;
         let l = hand.late.take()?;
-        let (note, looped) = l.synth.note(l.speed, l.higher, l.touch, l.turn);
+        let Made { note, looped, half } = l.synth.note(l.speed, l.higher, l.touch, l.turn);
+        hand.half = half;
         hand.looped = l.then.zip(looped);
         Some((note, hand.looped.as_ref().map(|l| l.1.clone()), l.passed))
     }
@@ -346,7 +384,7 @@ mod tests {
         let s = restore(&x, Some(&x[2048..]), Top::Heard(More { rebuilt: true, ..Default::default() }));
         let (all, looped) = (Stretch { data: s.data.clone(), start: 0, len: s.first }, s.looped.clone());
         let synth = s.synth.clone().unwrap();
-        let made = || match &synth.from { From::Tones(_, made) => made.lock().unwrap().len(), From::Numbers(_) => panic!() };
+        let made = || match &synth.from { From::Tones(_, made) => made.lock().unwrap().len(), _ => panic!() };
         // The same with somebody listening, and without.
         let [heard, skipped] = [false, true].map(|skips| {
             let mut i = Instead::new(Usual(std::array::from_fn(|n| if n == 0 { (1, 8000.0, 1.0) } else { (0, 0.0, 0.0) })));
@@ -365,7 +403,7 @@ mod tests {
         assert!(same(&heard.0, &skipped.0) && same(&heard.1, &skipped.1) && heard.2 == skipped.2);
         // Once more without anything made before.
         let before = made();
-        match &synth.from { From::Tones(_, made) => made.lock().unwrap().clear(), From::Numbers(_) => panic!() }
+        match &synth.from { From::Tones(_, made) => made.lock().unwrap().clear(), _ => panic!() }
         let mut i = Instead::default();
         for _ in 0..40 {
             i.play(&mut [note(1, 1.0, 32_000.0, Some(all.clone()), looped.clone(), Some(synth.clone()))], true);
@@ -386,7 +424,7 @@ mod tests {
         for speed in [0.0, -1.0, 1e-300, 1e300, f64::NAN] {
             for higher in [1.0, 0.0, 1e9, f64::NAN] {
                 for touch in [-1.0, 1.0, 1e9, f32::NAN] {
-                    let (n, l) = s.note(speed, higher, touch, u32::MAX);
+                    let (n, l) = s.whole(speed, higher, touch, u32::MAX);
                     assert!(l.is_none() && n.len == n.data.len() && (1000..40_000).contains(&n.len) && n.data.iter().all(|v| v.abs() < 2.0), "{speed} {higher} {touch} {}", n.len);
                 }
             }

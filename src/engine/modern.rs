@@ -5,7 +5,7 @@ use super::chairs::Chairs;
 use super::cycle::{TABLE, Table, read, read_finely, silence};
 use super::dsp::{Care, Halver, smoothstep};
 use super::master::Eq;
-use super::front::{Note, Place, Sound};
+use super::front::{Note, Place, Sound, Stretch};
 use crate::Audible;
 use crate::formats::tracker::Ease;
 use super::hands::Hands;
@@ -16,7 +16,7 @@ use super::space::Spot;
 use super::stage::{self, Iron};
 use super::strand::{Curve, Strand};
 use super::strings::Strings;
-use super::instead::Instead;
+use super::instead::{Half, Instead};
 use super::struck::Struck;
 use super::variation::{Hits, Stroke, Variation, beginning};
 use super::walls::{Walls, reach};
@@ -79,6 +79,9 @@ struct Voice {
     /// Where in their turns the copies are to begin, if somebody else plays the same already.
     along: Option<[f64; 3]>,
     strand: Option<Strand>,
+    /// What the right side lacks, if a synthesizer with two outputs plays, and that of the note which is about to begin.
+    half: Option<Strand>,
+    other: Option<Half>,
     speed: f64,
     synth: Option<Box<Fm>>,
     noise: [Paula; 2],
@@ -287,6 +290,8 @@ impl Modern {
                 morph: 1.0,
                 along: None,
                 strand: None,
+                half: None,
+                other: None,
                 speed: 0.0,
                 synth: None,
                 noise: std::array::from_fn(|_| Paula::new(rate, &kind)),
@@ -399,7 +404,7 @@ impl Modern {
             let mut last = v.last.clone()?;
             if v.gain == 0.0 && v.noise_on == 0.0 {
                 // It has.
-                (v.last, v.strand, v.ladder, v.synth) = (None, None, None, None);
+                (v.last, v.strand, v.half, v.ladder, v.synth) = (None, None, None, None, None);
                 return None;
             }
             (last.gain, last.start) = (0.0, false);
@@ -413,6 +418,7 @@ impl Modern {
             Some(last)
         })).collect();
         self.let_ring(&mut voices, &notes);
+        voices.iter_mut().enumerate().for_each(|(c, v)| v.other = self.instead.half(c));
         let echoes = self.echoes.as_mut().map(|e| e.hear(&notes, self.place));
         desk.seat(&mut voices, &notes, echoes.as_deref());
         if let Some(hits) = &mut self.hits {
@@ -586,7 +592,7 @@ impl Modern {
             for (phase, ratio) in v.tone.phases.iter_mut().zip([1.0, desk.detune, 1.0 / desk.detune]) {
                 *phase = (*phase + turns * ratio).fract();
             }
-            if let Some(s) = &mut v.strand {
+            for s in v.strand.iter_mut().chain(&mut v.half) {
                 s.skip(v.speed / desk.rate * made as f64);
             }
             if v.noise_on > 0.0 {
@@ -607,9 +613,13 @@ impl Modern {
             let Some((note, looped, passed)) = self.instead.arrive(c) else { continue };
             let Some(old) = &mut v.strand else { continue };
             let then = looped.or(old.then.take());
-            let mut s = Strand::new(note, then, &self.desk.curve, v.speed / self.desk.rate, 0.0);
-            s.skip(passed);
-            *old = s;
+            let there = |now, then| {
+                let mut s = Strand::new(now, then, &self.desk.curve, v.speed / self.desk.rate, 0.0);
+                s.skip(passed);
+                s
+            };
+            *old = there(note, then);
+            v.half = self.instead.half(c).map(|(now, then)| there(now, then));
         }
     }
 }
@@ -661,6 +671,7 @@ impl Desk {
         let old_tone = v.tone.clone();
         let old_morph = std::mem::replace(&mut v.morph, 1.0);
         let mut old_strand = None;
+        let mut old_half = if matches!(note.sound, Sound::Pcm { .. }) { None } else { v.half.take() };
         // A sample begins, and not just goes on.
         let mut fresh = false;
         // The filter that the old note goes out through, and the one of this.
@@ -709,8 +720,15 @@ impl Desk {
                 speed = *new;
                 fresh = now.is_some();
                 if let Some(now) = now {
-                    old_strand = v.strand.replace(Strand::new(now.clone(), then.clone(), &self.curve, speed / self.rate, *part));
+                    let begin = |now: &Stretch, then: Option<Stretch>| Strand::new(now.clone(), then, &self.curve, speed / self.rate, *part);
+                    old_strand = v.strand.replace(begin(now, then.clone()));
+                    old_half = std::mem::replace(&mut v.half, v.other.take().map(|(now, then)| begin(&now, then)));
                 } else if let Some(s) = &mut v.strand {
+                    let place = |s: &Option<Stretch>| s.as_ref().map(|s| (Arc::as_ptr(&s.data).cast::<f32>(), s.start));
+                    if place(&s.then) != place(then) {
+                        // The song goes on with something that the synthesizer does not play.
+                        old_half = v.half.take();
+                    }
                     s.then = then.clone();
                 }
             }
@@ -786,6 +804,9 @@ impl Desk {
         let loud = [louder, if note.seat.is_some_and(|s| s.behind) { -louder } else { louder }];
         let outer = sent * note.seat.map_or(1.0, |s| s.after);
         let sharing = old_strand.is_some() && !note.start;
+        // The usual width is that of the instrument, and with none at all both sides hear its left output.
+        let apart = 2.0 * (self.width / 0.6).clamp(0.0, 1.0);
+        let outputs = v.half.is_some();
 
         // Composers have heard their songs with the glides of their tracker, and it hides the clicks of samples that do
         // not begin in silence.
@@ -811,6 +832,7 @@ impl Desk {
             let gain = glide.at(i);
             let mut s = [0.0f32; 3];
             let mut under = [0.0f32; 3];
+            let mut lacks = 0.0f32;
             if toned {
                 let m = span[0] + (span[1] - span[0]) * ((i + 1) as f32 / n as f32);
                 for k in 0..count {
@@ -837,7 +859,13 @@ impl Desk {
                 let speed = from_speed + (speed - from_speed) * f64::from(((i + 1) as f32 / whole).min(1.0));
                 if gain == 0.0 {
                     strand.skip(speed / self.rate);
+                    if let Some(half) = &mut v.half {
+                        half.skip(speed / self.rate);
+                    }
                 } else {
+                    if let Some(half) = &mut v.half {
+                        lacks += half.next(&self.curve, speed / self.rate) * gain * if sharing { t } else { 1.0 };
+                    }
                     let x = strand.next(&self.curve, speed / self.rate);
                     // The same note from somewhere else comes in as the old one goes.
                     s[0] += if sharing { x * t } else { x };
@@ -848,6 +876,9 @@ impl Desk {
             }
             if let Some(strand) = old_strand.as_mut().filter(|_| fading) {
                 under[0] += strand.next(&self.curve, old_speed / self.rate);
+            }
+            if let Some(half) = old_half.as_mut().filter(|_| fading) {
+                lacks += half.next(&self.curve, old_speed / self.rate) * if note.start { v.gain } else { gain } * (1.0 - t);
             }
             // What is still the same note has only one filter to go through, which rings only once.
             if !note.start {
@@ -890,10 +921,10 @@ impl Desk {
             if let Some(Buses { sum, send, wood, .. }) = to.as_deref_mut().filter(|_| self.placed) {
                 v.spot.turn(ramp(v.pan, pan, i, quick * turn));
                 let hit = if self.enhanced { 1.0 + self.punch * v.attack.run(plain[i], &self.pace) } else { 1.0 };
-                let beside = if self.enhanced && recorded { 0.4 * spread * v.beside.run(plain[i]) } else { 0.0 };
+                let beside = if self.enhanced && recorded && !outputs { 0.4 * spread * v.beside.run(plain[i]) } else { 0.0 };
                 let dry = [0, 1].map(|side| {
                     let x = (s[0] + wide * s[1 + side] + h[if self.enhanced { side } else { 0 }] * on) * gain + (under[0] + wide * under[1 + side]) * old_gain;
-                    let x = if side == 0 { x + beside } else { x - beside } * hit;
+                    let x = if side == 0 { x + beside } else { x - beside - apart * lacks } * hit;
                     if self.enhanced { self.stage.run(x, &mut v.track[side]) } else { x }
                 });
                 let y = v.spot.run(dry);

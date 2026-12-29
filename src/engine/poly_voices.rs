@@ -4,9 +4,9 @@
 const CHORUS: [f64; 3] = [196.700, 241.347, 8507.6];
 
 const VOICES: [Voice; 3] = [
-    Voice { name: "Aligator", points: 2700, cycle: 0.0158281601, apart: 0.00441474, begins: [0.407714, 0.461066], chorus: 1.440509, loud: 1.051687e-05, overtones: &ALIGATOR },
-    Voice { name: "KorgString", points: 4000, cycle: 0.0157010206, apart: 0.00811575, begins: [0.893290, 0.514331], chorus: 0.325136, loud: 1.981680e-06, overtones: &KORG_STRING },
-    Voice { name: "AnalogString", points: 8800, cycle: 0.0078923013, apart: 0.00807587, begins: [0.484498, 0.660575], chorus: 1.966384, loud: 1.300036e-05, overtones: &ANALOG_STRING },
+    Voice { name: "Aligator", points: 2700, cycle: 0.0158281601, apart: 0.00441474, begins: [0.407714, 0.461066], chorus: 1.440509, loud: 1.051687e-05, overtones: &ALIGATOR, key: 130.81, strong: [-15.5, -0.1], loudness: [-9.7, -12.9, -16.1], open: [4360.0, 4669.0, 6440.0], knee: 0.2, bass: 26.0 },
+    Voice { name: "KorgString", points: 4000, cycle: 0.0157010206, apart: 0.00811575, begins: [0.893290, 0.514331], chorus: 0.325136, loud: 1.981680e-06, overtones: &KORG_STRING, key: 130.81, strong: [-0.4, -10.8], loudness: [-13.8, -17.4, -15.8], open: [4559.0, 8180.0, 5779.0], knee: -1.5, bass: 151.0 },
+    Voice { name: "AnalogString", points: 8800, cycle: 0.0078923013, apart: 0.00807587, begins: [0.484498, 0.660575], chorus: 1.966384, loud: 1.300036e-05, overtones: &ANALOG_STRING, key: 65.41, strong: [-1.1, -6.5], loudness: [-16.9, -8.3, -8.3], open: [1086.0, 1309.0, 1313.0], knee: -2.6, bass: 35.0 },
 ];
 
 #[rustfmt::skip]

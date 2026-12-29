@@ -29,6 +29,7 @@ All tests can pass while strings lose their treble. That happened: Rebuilt synth
 - **Overall loudness says nothing about treble.** Look at bands, at one voice alone, and at notes that are soft, high and low, not only the usual one.
 - **Pitch and volume may match while the waveform does not.**
 - **What is wrong in time shows in no average.** Clicks, jumps at a loop and late drums need to be looked for by themselves.
+- **Playing live fails when the computer is busy,** and tests run on a quiet one. After a change to `src/live.rs`, or to anything that takes longer, let several `a_song_goes_on_while_somebody_compares` run at once, with `SONG` set, and look for STUCK.
 - **Numbers for speed count only if nothing else was running.**
 - **Say what a count rests on**: which songs, how many, and what was missing.
 

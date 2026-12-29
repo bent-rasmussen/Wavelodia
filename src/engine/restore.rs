@@ -257,7 +257,7 @@ pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
     }
     let Some(found) = rebuilt::find(x) else {
         let s = restored(x, looped, care);
-        return match longer(x, looped, care) {
+        return match poly_800(x, looped, care) {
             Some(synth) => s.with(&synth),
             None => s.played(x, looped, care),
         };
@@ -278,15 +278,14 @@ pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
     }
 }
 
-/// Who plays a sound of the Poly-800, with a loop much longer than the one it has.
-fn longer(x: &[f32], looped: Option<&[f32]>, care: Care) -> Option<Arc<Synth>> {
+/// Who plays a sound of the Poly-800, if it is one.
+fn poly_800(x: &[f32], looped: Option<&[f32]>, care: Care) -> Option<Arc<Synth>> {
     let looped = looped.filter(|l| !l.is_empty());
     if looped.is_some_and(|l| !x.ends_with(l)) {
         return None;
     }
-    let (x, looped) = poly::find(x)?.longer(x.len(), looped.map(<[f32]>::len));
-    let made = restored(&x, looped.as_deref(), care);
-    Synth::of(&x, looped.as_deref(), &made.data, care.up).map(Arc::new)
+    let found = poly::find(x)?;
+    Some(Arc::new(Synth::poly_800(found.synth(x.len(), looped.map(<[f32]>::len), care.up), care.up)))
 }
 
 /// A sample that somebody can play, if anybody can.

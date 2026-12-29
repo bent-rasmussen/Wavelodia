@@ -34,8 +34,8 @@ something else than overtones.
 - **Time** follows the pitch only a quarter of the way, where a sample goes all of it.
 - **Colour:** low notes keep more of their bite, and soft ones are a little darker than strong ones. Pitch and loudness stay as the composer
   wrote them.
-- **The usual note is the sample.** At the pitch and strength that an instrument has most often in the song the note sounds as its sample
-  does, and the others go from there.
+- **The instrument, not the sample.** The sample tells how strong the overtones were, as far up as it goes. Above that, an old computer
+  adds mirror images of the bass. Here the overtones go on instead, and fall as fast as they did below.
 - **Two in a row** differ a little.
 - **Long notes** go on where the sample would jump back to the beginning of its loop. A loop that changes a lot in loudness stays as it
   was, for that may be a rhythm.
@@ -46,10 +46,11 @@ something else than overtones.
 The two basses were found by trying the settings of a Yamaha until the calculated sound was the same as the recording, point by point. So
 they have neither the noise of 8 bits nor its dull top. No recording comes with Wavelodia, only the numbers.
 
-Three sounds came from a Korg Poly-800, and are alike by 0.998. There the gain is in long notes: a chorus moves slowly for as long as the
-key is down, but in a song it goes round with the loop. Now it goes on at its own pace, at every pitch. Its loop only closes after some
-15 000 points, about two seconds, where nothing jumps. Each overtone is as strong on average as in the composer's loop. A sample is
-recognised also if it is only a part of the sound, but not if it was changed or resampled.
+Three sounds came from a Korg Poly-800. That synth is built as its service manual shows it: each of two oscillators adds four square
+waves an octave apart, all go through one filter with four poles, and a chorus with a slowly moving delay is added for the left output
+and taken away for the right one. From the samples come only the settings: how loud and how open it was at three moments. With these the
+synth is as strong as the recording within 1.3 to 2 dB on average, in ten bands and three parts of the sound. The recordings had one of
+the two outputs and stopped at 4 kHz.
 
 We tried more, and take a sound only when it is alike by 0.99 or more. 43 other sounds of that disk did not get there as FM or said too
 little to tell. All attempts are in [research-recreating-sounds.md](research-recreating-sounds.md).

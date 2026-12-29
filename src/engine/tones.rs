@@ -23,6 +23,8 @@ const DARKER: f64 = 0.8;
 const BRIGHTER: f64 = 2.0;
 /// Points over which something small ends.
 const SOFT: f32 = 256.0;
+/// So many points before a sample stops suddenly, its treble already rings from that.
+const STOPS: f32 = 1024.0;
 /// Points under one turn of the highest overtone.
 const FINE: usize = 16;
 
@@ -374,7 +376,73 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
             }
         }
     }
+    t.go_on_above((period / up as f64 / 2.0) as usize, n, whole);
     Some(t)
+}
+
+/// The share of the sample's own overtones that no recorder has dulled, and from which share on they tell how it goes on.
+const SURE: f64 = 0.8;
+const TELLS: f64 = 0.4;
+/// How fast overtones fall above that, as a power of their number: at least as in a sawtooth, at most as after a filter with
+/// four poles, and if there are too few to tell.
+const FALLS: std::ops::RangeInclusive<f64> = 1.0..=5.0;
+const USUALLY: f64 = 2.0;
+
+/// The overtones that the instrument had above the first `own`, up to the one with number `most`. What a sample played on the
+/// old computers has there are mirror images of its bass. `falls` tells how fast they fall.
+fn above(row: &mut Row, own: usize, most: usize, falls: f64) {
+    let sure = ((own as f64 * SURE) as usize).max(1);
+    let size = |c: &(f32, f32)| f64::from(c.0).hypot(f64::from(c.1));
+    // How strong it is around an overtone.
+    let near = |row: &Row, k: usize| {
+        let (from, to) = (((k as f64 * 0.75) as usize).max(1), ((k as f64 * 1.25) as usize).clamp(1, sure));
+        let from = from.min(to);
+        (row[from..=to].iter().enumerate().map(|(i, c)| (size(c) * ((from + i) as f64 / k as f64).powf(falls)).powi(2)).sum::<f64>() / (to - from + 1) as f64).sqrt()
+    };
+    row.resize(most + 1, (0.0, 0.0));
+    let edge = near(row, sure);
+    let level: Vec<f64> = (0..=sure).map(|k| if k == 0 { 1.0 } else { near(row, k).max(1e-12) }).collect();
+    let plain: Vec<(f64, f64)> = row[..=sure].iter().zip(&level).map(|(c, l)| (f64::from(c.0) / l, f64::from(c.1) / l)).collect();
+    // Two overtones turn together as fast as the one whose number is their sum. So it stays in tune, and beats as they do.
+    let mut all = plain;
+    for k in sure + 1..=most {
+        let (a, b) = (all[k / 2], all[k - k / 2]);
+        let (re, im) = (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0);
+        let much = re.hypot(im).max(1e-12);
+        // As strong as either, and never far from the usual.
+        let by = much.sqrt().min(1.5) / much;
+        all.push((re * by, im * by));
+        let loud = edge * (k as f64 / sure as f64).powf(-falls);
+        row[k] = ((re * by * loud) as f32, (im * by * loud) as f32);
+    }
+}
+
+impl Tones {
+    /// Gives it the overtones above the sample's `own`, up to `most`. The sound ends after `whole` rows.
+    fn go_on_above(&mut self, own: usize, most: usize, whole: usize) {
+        if most <= own + 1 || own < 1 {
+            return;
+        }
+        let power = |k: usize| {
+            let all = || self.first.rows.iter().chain(self.looped.iter().flat_map(|l| &l.0.rows));
+            all().map(|r| r.get(k).map_or(0.0, |c| f64::from(c.0 * c.0 + c.1 * c.1))).sum::<f64>().max(1e-18)
+        };
+        // A straight line through what is known, in octaves.
+        let [from, to] = [TELLS, SURE].map(|s| ((own as f64 * s) as usize).max(1));
+        let falls = if to < from + 3 { USUALLY } else {
+            let points: Vec<(f64, f64)> = (from..=to).map(|k| ((k as f64).ln(), 0.5 * power(k).ln())).collect();
+            let n = points.len() as f64;
+            let (x, y) = points.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0 / n, s.1 + p.1 / n));
+            let (up, wide) = points.iter().fold((0.0, 0.0), |s, p| (s.0 + (p.0 - x) * (p.1 - y), s.1 + (p.0 - x).powi(2)));
+            (-up / wide).clamp(*FALLS.start(), *FALLS.end())
+        };
+        let count = self.looped.as_ref().map_or(1, |l| l.0.rows.len()) as f64;
+        self.first.rows.iter_mut().chain(self.looped.iter_mut().flat_map(|l| &mut l.0.rows)).for_each(|r| above(r, own, most, falls));
+        self.drift = drift(&self.first.rows[..=whole]);
+        if let (Some((_, steady)), Some((r, _))) = (&mut self.joined, &self.looped) {
+            *steady = drift(&r.rows).iter().map(|d| TAU * (d * count / TAU).round() / count).collect();
+        }
+    }
 }
 
 /// How loud `x` is around a place, within a turn to each side, if it goes on there for at least half a turn.
@@ -590,7 +658,7 @@ impl Tones {
         };
         let rest = |i: usize, away: f64| {
             let from = (i as f64 + away).round().max(0.0) as usize;
-            let end = if ring == 0 { 1.0 } else { (old.saturating_sub(from) as f32 / SOFT).min(1.0) };
+            let end = if ring == 0 { 1.0 } else { ((old.saturating_sub(from) as f32 - STOPS) / SOFT).clamp(0.0, 1.0) };
             self.first.rest.get(from).map_or(0.0, |r| r * end)
         };
         let (mut turn, mut now, mut next) = (0, away(0), away(1));
@@ -704,6 +772,31 @@ mod tests {
 
     /// Something steady that swirls, cut into a loop where its overtones are not where they began. After that no overtone
     /// leaps, and each stays as high as it was, whatever the speed of the note.
+    /// Above the sample's own top there is what the instrument had, and not the mirror of its bass.
+    #[test]
+    fn above_the_sample_it_goes_on_as_it_falls() {
+        const UP: usize = 8;
+        for falls in [1.0f64, 2.0, 3.0] {
+            let sound = |len: usize, up: usize, most: usize| -> Vec<f32> {
+                (0..len * up).map(|i| (1..=most).map(|k| (TAU * (k as f64 * i as f64 / (80.0 * up as f64) + 0.1 * k as f64)).sin() * 0.3 * (k as f64).powf(-falls)).sum::<f64>() as f32).collect()
+            };
+            // With the mirror images that the old computers added, eighty points to a turn: overtone k comes back as 80 - k, 80 + k and so on.
+            let x = sound(4000, 1, 39);
+            let images = |i: usize| (1..=39).flat_map(|k| [(80 - k, k), (80 + k, k), (160 - k, k)]).map(|(at, k)| (TAU * at as f64 * i as f64 / (80.0 * UP as f64)).sin() * 0.3 * (k as f64).powf(1.0 - falls) / at as f64).sum::<f64>();
+            let old: Vec<f32> = sound(4000, UP, 39).into_iter().enumerate().map(|(i, v)| v + images(i) as f32).collect();
+            let t = take_apart(&x, None, &old, UP).unwrap();
+            let y = t.note(&Freely::NOT).0;
+            let right = sound(4000, UP, 312);
+            // By octaves above its top.
+            for (from, to) in [(40, 80), (80, 160), (160, 300)] {
+                let strong = |x: &[f32]| around(x, 16_000.0, 8.0, 80.0 * UP as f64, 310)[from..to].iter().map(|c| c.0 * c.0 + c.1 * c.1).sum::<f64>();
+                let off = db(strong(&y), strong(&right));
+                println!("{falls} from {from}: {off:.1} dB, and with images {:.1}", db(strong(&old), strong(&right)));
+                assert!(off.abs() < 3.0, "{falls} {from}: {off}");
+            }
+        }
+    }
+
     #[test]
     fn a_loop_goes_round_without_a_leap() {
         let long = 61.3 * 40.0;
