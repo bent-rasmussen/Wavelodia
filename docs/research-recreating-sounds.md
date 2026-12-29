@@ -116,18 +116,18 @@ The number is how many of our songs have it:
 
 ### All our songs
 
-*Counted on 28 and 29 December 2026, in two rounds.* Every sample that is heard in our songs was looked at, not only those that are on the disk. **This is one collection, and no picture of all the modules there are:** well over 150 000 are said to exist, and these are about one in fifty, chosen by taste and not by chance.
+*Counted on 28 and 29 December 2026, in three rounds.* Every sample that is heard in our songs was looked at, not only those that are on the disk. **This is one collection, and no picture of all the modules there are:** well over 150 000 are said to exist, and these are about one in thirty, chosen by taste and not by chance.
 
 | What was looked at | |
 |---|---|
-| Songs | 3469, from a private collection: 1589 MOD, 924 XM, 464 IT, 289 S3M, 63 AHX, 59 MusicLine, 36 TFMX, 23 Art of Noise, 22 Future Composer |
-| Songs with samples in them | 3397. The AHX songs have none, and nine others |
-| Samples that are heard | 70 926 |
-| With a clear tone, so that a synth can play them | 17 492, in 3147 songs |
-| Different ones among those | 12 615 |
-| In more than one song | 2262 |
+| Songs | 5189, from a private collection: 2619 MOD, 1389 XM, 638 IT, 340 S3M, 63 AHX, 59 MusicLine, 36 TFMX, 23 Art of Noise, 22 Future Composer |
+| Songs with samples in them | 5117. The AHX songs have none, and nine others |
+| Samples that are heard | 105 920 |
+| With a clear tone, so that a synth can play them | 25 207, in 4709 songs |
+| Different ones among those | 17 701 |
+| In more than one song | 3169 |
 
-What it does not cover: only the first 150 seconds of each song and only its first tune, and no format that Wavelodia cannot open. Drums and hiss were counted and not compared.
+What it does not cover: only the first 150 seconds of each song and only its first tune, and no format that Wavelodia cannot open. Drums and hiss were counted and not compared. Loops of fewer than 2048 points, with which many tracker songs make simple waves, are not among the clear tones.
 
 **The lists**, so that nobody needs to go the same way again:
 
@@ -136,7 +136,7 @@ What it does not cover: only the first 150 seconds of each song and only its fir
 
 **What the lists tell:**
 
-- **Few sounds are everywhere.** The one that is used most, "HiStrings.HiQual", is in 89 songs, a second string in 42 and "BrassSynthLead.korg" in 23. 10 353 of the 12 615 are in one song only.
+- **Few sounds are everywhere.** The one that is used most, a string that goes by "NiceStrings", "Great string" and many other names, is in 121 songs, a second string in 52 and "BrassSynthLead.korg" in 27. 14 532 of the 17 701 are in one song only.
 - **A name with a synth in it is rare.** In the first round, among the clear tones there is Korg in 27 songs, a Roland Juno or Jupiter in 12, Moog in 11, Roland's D series in 9, Yamaha in 7 and Oberheim in 2.
 - **The hole of the Poly-800** (first round only) is in 29 of the 4605 sounds that go high enough, in 35 songs. Under their old names there are KorgBeau, Squares, AnalogString and BigBow. Some of the rest will be chance, for "Piano1" is among them.
 
