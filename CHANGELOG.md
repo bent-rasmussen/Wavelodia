@@ -2,6 +2,10 @@
 
 What GitHub shows for a release is the part below its number here. Keep each point on one line, for GitHub keeps the line breaks.
 
+## Next
+
+- **Voices are never too small to see.** Each has at least the size that shows its name, its waveform and its level, and if there is no room for all of them, they roll. A song can have 64.
+
 ## 0.7.0
 
 The window has a new look, with solo, mute and A/B. New enhancements can play samples on a synthesizer, and take the hiss out of strings. The song list has filters, stars, playlists and several folders.

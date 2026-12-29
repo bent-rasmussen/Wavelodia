@@ -13,6 +13,7 @@ mod loading;
 mod logo;
 mod oklch;
 mod playlist;
+mod rack;
 mod scan;
 mod scope;
 mod solo;
@@ -43,6 +44,7 @@ use keeper::Keeper;
 use knobs::Knobs;
 use loading::{Loaded, Loading, Outcome, Working};
 use playlist::Entry;
+use rack::Rack;
 use logo::Picture;
 use solo::Solo;
 use songs::{Line, Played, Reading, Root, Row, Songs, TOPS, Watch};
@@ -2629,18 +2631,9 @@ impl App {
         // Those that the song never uses have nothing to show. The others keep their numbers.
         let shown = self.scopes.shown(self.loaded.as_ref().map_or(Audible::ALL, |l| l.analysis.used));
         let voices = shown.len();
-        // Trackers for the PC have up to 64 of them.
-        let rows = match voices {
-            ..=4 => 1,
-            ..=16 => 2,
-            ..=24 => 3,
-            ..=40 => 4,
-            _ => 6,
-        };
-        let across = voices.max(1).div_ceil(rows);
         let bottom = widgets::HEAD + 118.0;
         let rest = r.height() - bottom - gap * 2.0;
-        let scopes = (rest * if rows > 1 { 0.5 } else { 0.38 }).max(60.0);
+        let Rack { across, rows, close, height: scopes, one: egui::Vec2 { x: w, y: h }, rolls } = Rack::new(voices, r.width(), rest);
         let p = ui.painter().clone();
         let top = Rect::from_min_size(r.min, vec2(r.width(), rest - scopes));
         // All three are as wide.
@@ -2655,14 +2648,27 @@ impl App {
         self.scopes.stereo(&p, square);
         ui.interact(square, ui.id().with("stereo"), Sense::hover()).on_hover_text(text::STEREO_WHAT);
         let y = top.bottom() + gap;
-        let close = if across > 4 { 6.0 } else { gap };
-        let (w, h) = ((r.width() - close * (across - 1) as f32) / across as f32, (scopes - close * (rows - 1) as f32) / rows as f32);
         let mut pressed = false;
-        for (i, voice) in shown.into_iter().enumerate() {
-            let at = pos2(r.left() + (i % across) as f32 * (w + close), y + (i / across) as f32 * (h + close));
-            let r = Rect::from_min_size(at, vec2(w, h));
-            self.scopes.voice(&p, r, voice, (i, voices), self.solo.has(voice));
+        let mut rack = |ui: &Ui, from: egui::Pos2| for (i, voice) in shown.iter().copied().enumerate() {
+            let r = Rect::from_min_size(from + vec2((i % across) as f32 * (w + close), (i / across) as f32 * (h + close)), vec2(w, h));
+            if !ui.is_rect_visible(r) {
+                continue;
+            }
+            self.scopes.voice(ui.painter(), r, voice, (i, voices), self.solo.has(voice));
             pressed |= self.loaded.is_some() && self.solo_keys(ui, r, voice);
+        };
+        let place = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), scopes));
+        if rolls {
+            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(place));
+            // One must see that there are more.
+            let bar = &mut inside.spacing_mut().scroll;
+            (bar.dormant_handle_opacity, bar.dormant_background_opacity, bar.floating_width) = (0.7, 0.4, 5.0);
+            egui::ScrollArea::vertical().id_salt(("voices", voices)).auto_shrink(false).show(&mut inside, |ui| {
+                let (all, _) = ui.allocate_exact_size(vec2(r.width() - Rack::BAR, rows as f32 * (h + close) - close), Sense::hover());
+                rack(ui, all.min);
+            });
+        } else {
+            rack(ui, place.min);
         }
         if pressed {
             self.change();
