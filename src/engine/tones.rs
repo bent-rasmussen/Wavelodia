@@ -54,6 +54,116 @@ fn drift(rows: &[Row]) -> Vec<f64> {
     (0..rows[0].len()).map(of).collect()
 }
 
+/// Rows to each side of the join of a loop that see it, and so many a loop must have for something to be done about it.
+const SEES: usize = 2;
+const ROWS: usize = 12;
+
+/// How much louder one row of a loop is than another, at most, and one side of its join than the other, in dB. A stroke that
+/// comes again, or a rhythm, is the composer's own.
+const EVEN: [f64; 2] = [8.0, 2.5];
+
+/// How a loop goes round without a leap.
+struct Round {
+    /// Turns of the tone on the way, which need not be whole ones.
+    turns: f64,
+    /// What each overtone has to do so that it ends where it began: how much further it turns, and by how much it gets
+    /// louder, as a logarithm.
+    turn: Vec<f64>,
+    louder: Vec<f64>,
+    /// How far it turns by itself from one row to the next.
+    steady: Vec<f64>,
+}
+
+fn polar(c: (f32, f32)) -> (f64, f64) {
+    (f64::from(c.0).hypot(f64::from(c.1)), f64::from(c.1).atan2(f64::from(c.0)))
+}
+
+/// Turns each overtone by so many turns of the tone.
+fn turned(row: &mut Row, by: f64) {
+    for (k, c) in row.iter_mut().enumerate() {
+        let (s, r) = (TAU * (by * k as f64).fract()).sin_cos();
+        let (a, b) = (f64::from(c.0), f64::from(c.1));
+        *c = ((a * r - b * s) as f32, (a * s + b * r) as f32);
+    }
+}
+
+/// The parts of a turn by which the whole tone `b` is ahead of `a`, near a guess, if there are `apart` rows between them.
+fn ahead(a: &Row, b: &Row, steady: &[f64], apart: f64, guess: f64) -> f64 {
+    let all: Vec<(f64, f64, f64)> = a.iter().zip(b).zip(steady).enumerate().skip(1).map(|(k, ((a, b), d))| {
+        let ((a, from), (b, to)) = (polar(*a), polar(*b));
+        (k as f64, (a * b).sqrt(), to - from - apart * d)
+    }).collect();
+    let fits = |by: f64| all.iter().map(|(k, size, off)| size * (off - TAU * k * by).cos()).sum::<f64>();
+    (-300..=300).map(|i| guess + f64::from(i) / 2000.0).max_by(|a, b| fits(*a).total_cmp(&fits(*b))).unwrap_or(guess)
+}
+
+/// On the way from one row to another that is `apart` rows further on.
+fn between(a: &Row, b: &Row, part: f64, apart: f64, steady: &[f64]) -> Row {
+    a.iter().zip(b).zip(steady).enumerate().map(|(k, ((a, b), d))| {
+        if k == 0 { return (a.0 + (b.0 - a.0) * part as f32, 0.0) }
+        let ((a, from), (b, to)) = (polar(*a), polar(*b));
+        let off = (to - from - apart * d) / TAU;
+        let size = a.max(1e-9).powf(1.0 - part) * b.max(1e-9).powf(part);
+        let (s, c) = (from + part * (apart * d + TAU * (off - off.round()))).sin_cos();
+        ((size * c) as f32, (size * s) as f32)
+    }).collect()
+}
+
+impl Round {
+    /// Does so much of it, `at` rows after the beginning of a loop that has `count`. It gets louder from its middle on, and
+    /// `some` of that.
+    fn go(&self, row: &mut Row, at: f64, count: f64, some: f64) {
+        let way = ((at - SEES as f64) / count).max(0.0);
+        for ((c, turn), louder) in row.iter_mut().zip(&self.turn).zip(&self.louder).skip(1) {
+            let (s, r) = (turn * way).sin_cos();
+            let by = (louder * (way - 0.5) * some).exp();
+            let (a, b) = (f64::from(c.0) * by, f64::from(c.1) * by);
+            *c = ((a * r - b * s) as f32, (a * s + b * r) as f32);
+        }
+    }
+}
+
+/// Joins a loop. Few were cut after whole turns, so the tone leaps with each round, and one hears that: it is what tells a
+/// sample from an instrument. Here the tone just turns on, and what else has changed on the way changes back little by little.
+/// The rows are for `turns` turns, but `really` so many go by.
+fn join(rows: &mut [Row], turns: f64, really: f64) -> Option<Round> {
+    const MOST: f64 = 1.4;
+    let count = rows.len();
+    if count < ROWS {
+        return None;
+    }
+    let (last, first) = (count - SEES, SEES);
+    let loud: Vec<f64> = rows[first..=last].iter().map(|r| 10.0 * (r.iter().skip(1).map(|c| f64::from(c.0 * c.0 + c.1 * c.1)).sum::<f64>() + 1e-12).log10()).collect();
+    let (low, high) = loud.iter().fold((f64::MAX, f64::MIN), |(l, h), v| (l.min(*v), h.max(*v)));
+    if !(high - low <= EVEN[0]) || (loud[0] - loud[loud.len() - 1]).abs() > EVEN[1] {
+        return None;
+    }
+    let across = 2.0 * SEES as f64;
+    let mut slow = |by: f64| rows.iter_mut().enumerate().for_each(|(j, r)| turned(r, by * j as f64 / count as f64));
+    slow(turns - really);
+    let more = {
+        let steady = drift(&rows[first..=last]);
+        ahead(&rows[last], &rows[first], &steady, across, 0.0)
+    };
+    let mut slow = |by: f64| rows.iter_mut().enumerate().for_each(|(j, r)| turned(r, by * j as f64 / count as f64));
+    slow(more);
+    let steady = drift(&rows[first..=last]);
+    let (turn, louder) = steady.iter().enumerate().map(|(k, d)| {
+        let ((a, from), (b, to)) = (polar(rows[last][k]), polar(rows[first][k]));
+        if k == 0 || a.min(b) < 1e-7 { return (0.0, 0.0) }
+        let off = (to - from - across * d) / TAU;
+        (TAU * (off - off.round()), (b / a).ln().clamp(-MOST, MOST))
+    }).unzip();
+    let round = Round { turns: really - more, turn, louder, steady };
+    (first..=last).for_each(|j| round.go(&mut rows[j], j as f64, count as f64, 1.0));
+    // Those that saw the join are on the way from one side to the other.
+    let sides = [rows[last].clone(), rows[first].clone()];
+    for i in 1..2 * SEES {
+        rows[(last + i) % count] = between(&sides[0], &sides[1], i as f64 / across, across, &round.steady);
+    }
+    Some(round)
+}
+
 pub struct Tones {
     /// Points in a turn.
     period: f64,
@@ -65,6 +175,8 @@ pub struct Tones {
     drift: Vec<f64>,
     /// The loop and how many turns it has. Its rows lie evenly, and after the last comes the first.
     looped: Option<(Reel, usize)>,
+    /// If the loop was joined anew: how many turns of the tone it has, and how far each overtone turns by itself between two rows.
+    joined: Option<(f64, Vec<f64>)>,
 }
 
 /// What a note does otherwise than the sample.
@@ -221,7 +333,7 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
     let last = (1..=n).rev().find(|&k| share(k) > WEAK * all).unwrap_or(1);
     rows.iter_mut().chain(turning.iter_mut().flat_map(|t| &mut t.0)).for_each(|r| r.truncate(last + 1));
     let reel = |rows: Vec<Row>| Reel { rows, rest: Vec::new() };
-    let mut t = Tones { period, start: made[..hop as usize].to_vec(), drift: drift(&rows[..=whole]), first: reel(rows), looped: turning.map(|(rows, turns)| (reel(rows), turns)) };
+    let mut t = Tones { period, start: made[..hop as usize].to_vec(), drift: drift(&rows[..=whole]), first: reel(rows), looped: turning.map(|(rows, turns)| (reel(rows), turns)), joined: None };
     // Whatever that did not catch.
     let gains = vec![1.0; last + 1];
     let same = t.beginning(end, 1.0, 0.0, &gains);
@@ -230,6 +342,12 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
         let same = t.turning(around_loop * up, end, &gains);
         if let Some((r, _)) = &mut t.looped {
             r.rest = made[end..].iter().zip(same).map(|(v, y)| v - y).collect();
+        }
+        // The sample has gone round once before, or the loop is another sound. What was made of the two may differ in its top.
+        let all = |v: &[f32]| v.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>();
+        let l = looped.unwrap_or_default();
+        if x.len() >= l.len() && x[x.len() - l.len()..].iter().zip(l).map(|(a, b)| f64::from(a - b).powi(2)).sum::<f64>() < LEFT * all(l) {
+            t.join(end);
         }
     }
     Some(t)
@@ -330,6 +448,71 @@ impl Tones {
         play(&self.first.rows, false, n, gains, &ahead, |i| (i * hurry / hop).min(last), |i| i * turn)
     }
 
+    /// Joins the loop anew, and lets the sample, which has `end` points, lead there.
+    fn join(&mut self, end: usize) {
+        let Some((looped, turns)) = &mut self.looped else { return };
+        let (len, count, hop) = (looped.rest.len(), looped.rows.len(), self.period / 2.0);
+        let Some(round) = join(&mut looped.rows, *turns as f64, len as f64 / self.period) else { return };
+        let place = |i: usize| (i as f64 * hop - (end - len) as f64) / len as f64 * count as f64;
+        let rows = &mut self.first.rows;
+        let Some(last) = (0..rows.len()).rev().find(|i| place(*i) <= (count - SEES) as f64) else { return };
+        for (i, row) in rows.iter_mut().enumerate().take(last + 1).filter(|(i, _)| place(*i) > 0.0) {
+            round.go(row, place(i), count as f64, place(i) / count as f64);
+        }
+        // The loop begins where the tone is by then, and what saw the end is on the way there.
+        let there = (count + SEES) as f64;
+        let apart = there - place(last);
+        let by = ahead(&rows[last], &looped.rows[SEES], &round.steady, apart, *turns as f64 - len as f64 / self.period);
+        looped.rows.iter_mut().for_each(|r| turned(r, -by));
+        for i in last + 1..rows.len() {
+            rows[i] = between(&rows[last], &looped.rows[SEES], ((place(i) - place(last)) / apart).min(1.0), apart, &round.steady);
+        }
+        // What is no overtone comes from the middle of the loop while the join goes by.
+        let wide = (1.5 * self.period).min(len as f64 / 4.0);
+        let near = |i: f64| (std::f64::consts::FRAC_PI_2 * (i / wide).min(1.0)).sin_cos();
+        let rest = std::mem::take(&mut looped.rest);
+        looped.rest = (0..len).map(|i| {
+            let (own, other) = near(i.min(len - i) as f64);
+            rest[i] * own as f32 + rest[(i + len / 2) % len] * other as f32
+        }).collect();
+        let there = self.first.rest.len().min(end);
+        for i in there.saturating_sub(wide as usize)..there {
+            let (own, other) = near((there - i) as f64);
+            self.first.rest[i] = self.first.rest[i] * own as f32 + rest[len / 2 + i - there] * other as f32;
+        }
+        self.joined = Some((round.turns, drift(&looped.rows).iter().map(|d| TAU * (d * count as f64 / TAU).round() / count as f64).collect()));
+    }
+
+    /// Its loop as it goes on in a note, at the note's own speed. Where a sample is played higher, its rounds come faster.
+    fn rounds(&self, end: usize, hurry: f64, gains: &[f32]) -> Vec<f32> {
+        /// Turns that are enough, for with whole ones no speed fits exactly, and the most rounds for that.
+        const ENOUGH: f64 = 200.0;
+        const MOST: f64 = 8.0;
+        let Some((r, turns)) = &self.looped else { return Vec::new() };
+        let len = r.rest.len();
+        let Some((really, steady)) = &self.joined else {
+            return self.turning(len, end, gains).iter().zip(&r.rest).map(|(y, r)| y + r).collect();
+        };
+        let own = len as f64 / really;
+        let many = (ENOUGH / *turns as f64).ceil().clamp(1.0, MOST);
+        let turns = (many * really / hurry).round().max(1.0);
+        let n = (turns * own).round() as usize;
+        let rows = many * r.rows.len() as f64;
+        // No overtone gets higher or lower by that.
+        let ahead: Vec<f64> = steady.iter().map(|d| TAU * (d * (n as f64 / (many * len as f64) - 1.0) * rows / TAU).round() / rows).collect();
+        let before = (end as f64 / self.period).fract();
+        let mut y = play(&r.rows, true, n, gains, &ahead, |i| i * rows / n as f64, |i| before + i * turns / n as f64);
+        let soft = (2.0 * own).min(n as f64 / 2.0);
+        for (i, y) in y.iter_mut().enumerate() {
+            let to = (n - i) as f64;
+            *y += if to >= soft { r.rest[i % len] } else {
+                let (own, other) = (std::f64::consts::FRAC_PI_2 * to / soft).sin_cos();
+                r.rest[i % len] * own as f32 + r.rest[(i as isize - n as isize).rem_euclid(len as isize) as usize] * other as f32
+            };
+        }
+        y
+    }
+
     /// Its loop, after `end` points of the sample.
     fn turning(&self, n: usize, end: usize, gains: &[f32]) -> Vec<f32> {
         let Some((r, turns)) = &self.looped else { return Vec::new() };
@@ -397,9 +580,7 @@ impl Tones {
             loud *= by;
             *y *= (loud * (10.0 * (1.0 - i as f64 / ring as f64)).clamp(0.0, 1.0)) as f32;
         }
-        if let Some((r, _)) = &self.looped {
-            y.extend(self.turning(r.rest.len(), old, &gains).iter().zip(&r.rest).map(|(y, r)| y + r));
-        }
+        y.extend(self.rounds(old, how.hurry, &gains));
         (y, held)
     }
 }
@@ -452,6 +633,43 @@ mod tests {
             let t = take_apart(&x, Some(&x[from..]), &made, 1).unwrap();
             let (y, first) = t.note(&Freely::NOT);
             assert!((y.len(), first) == (6000 + 6000 - from, 6000) && off(&y, &made[..y.len()]) < -110.0, "{}", off(&y, &made[..y.len()]));
+        }
+    }
+
+    /// Something steady that swirls, cut into a loop where its overtones are not where they began. After that no overtone
+    /// leaps, and each stays as high as it was, whatever the speed of the note.
+    #[test]
+    fn a_loop_goes_round_without_a_leap() {
+        let long = 61.3 * 40.0;
+        let from = 2500;
+        let x: Vec<f32> = (0..from + long as usize).map(|i| (1..9).map(|k| {
+            let (k, i) = (f64::from(k), i as f64);
+            // Two voices that are a little apart beat, faster for the higher ones.
+            ((TAU * k * i / 61.3).sin() + 0.5 * (TAU * k * i / 61.3 * 1.0011 + k * k).sin()) * 0.25 / k
+        }).sum::<f64>() as f32).collect();
+        let made = [&x[..], &x[from..], &x[from..], &x[from..]].concat();
+        let t = take_apart(&x, Some(&x[from..]), &made, 1).unwrap();
+        assert!(t.joined.is_some());
+        // Also if its new treble came out differently the second time, as it did in checknobankh.
+        let topped: Vec<f32> = made.iter().enumerate().map(|(i, v)| v + 0.1 * (TAU * 25.0 * i as f64 / 61.3 + if i < x.len() { 0.0 } else { 2.0 }).sin() as f32).collect();
+        assert!(take_apart(&x, Some(&x[from..]), &topped, 1).unwrap().joined.is_some());
+        // The most that the overtones change from one half turn to the next, against what is usual.
+        let leap = |y: &[f32], at: std::ops::Range<usize>| {
+            let rows: Vec<Row> = at.step_by(31).map(|i| short(around(y, i as f64, 2.0, 61.3, 9))).collect();
+            rows.windows(2).map(|w| w[0].iter().zip(&w[1]).skip(1).map(|(a, b)| {
+                f64::from((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2))
+            }).sum::<f64>().sqrt()).fold(0.0, f64::max)
+        };
+        let was = leap(&made, x.len() - 300..x.len() + 300) / leap(&made, 700..2200);
+        for hurry in [1.0, 0.8, 1.3] {
+            let (y, first) = t.note(&Freely { hurry, tilt: 0.0, ring: 0.0 });
+            let twice = [&y[..], &y[first..]].concat();
+            let usual = leap(&twice, 700..(2200.0 / hurry) as usize);
+            let (enters, again) = (leap(&twice, first - 300..first + 300) / usual, leap(&twice, y.len() - 300..y.len() + 300) / usual);
+            println!("{hurry}: {enters:.2} and {again:.2} of what is usual, it was {was:.2}");
+            assert!(was > 20.0 && enters < 3.5 && again < 3.5, "{hurry}");
+            let level = db(power(&y[first..]) / (y.len() - first) as f64, power(&x) / x.len() as f64);
+            assert!(level.abs() < 1.0, "{hurry} {level}");
         }
     }
 
