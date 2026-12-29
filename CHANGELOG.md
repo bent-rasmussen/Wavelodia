@@ -9,6 +9,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **See which synths are rebuilt.** The small *i* at Rebuilt synths opens a list for the song that plays: the number and name of each sound, what synth it became ("Additive synth: like a sawtooth, 32 overtones, gets darker"), and which voices play it. While Rebuilt synths is on, voices with such sounds have a small keyboard beside their name, which tells the same and is lit while the synthesizer plays there.
 - **Rebuilt synths go round without a jolt.** Few loops were cut after whole turns of the tone, so a long note jumped several times a second, and one heard that it was a sample. The synthesizer now just plays on through that place. Rhythms and strokes that come again in a loop stay as they were.
 - **Strong bass keeps its strength in Enhanced.** Balance took up to 3 dB off the bass of songs that have more than usual. Now it only lifts bass that is weak, as it already did with the treble.
+- **One folder up.** Click the path under the name of the folder, or press Alt and the up arrow. The folder you came from is open in the new list, and the music plays on.
 - **Filter on voices.** The filter can show only songs with 1–4, 5–8, 9–16, 17–32 or more voices. Voices that never play anything are not counted.
 
 ## 0.7.0

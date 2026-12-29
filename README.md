@@ -68,7 +68,8 @@ written in lines that other players pass over. Songs below the folder of the pla
 **Find** above a long list searches it, and **Filter** opens a panel to show only some songs: those with stars, formats, or what they
 are made of. Closed, it shows only the filters that are on; click one to take it off. Of a song with several tunes each is looked at by
 itself, and only those that fit are shown below it and played. The list's right edge can be dragged. Files
-that come or go while the program is open come and go in the list too; F5 or the round arrow looks again at once. Next time the
+that come or go while the program is open come and go in the list too; F5 or the round arrow looks again at once.
+A click on the path under the name of the folder, or Alt and the up arrow, goes one folder up. Next time the
 program opens the same folders and song again, and waits until you press Play. In the settings, behind the wheel beside the logo,
 you can let it go on by itself from where you left it.
 

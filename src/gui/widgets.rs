@@ -493,6 +493,14 @@ pub fn again(p: &Painter, c: Pos2, size: f32, ink: Color32) {
     p.add(Shape::convex_polygon(vec![at(end, size - head), at(end, size + head), at(end + 0.85, size)], ink, Stroke::NONE));
 }
 
+/// An arrow that points up.
+pub fn up(p: &Painter, c: Pos2, size: f32, ink: Color32) {
+    let line = Stroke::new(1.3_f32, ink);
+    let top = c - vec2(0.0, size);
+    p.line_segment([top, c + vec2(0.0, size)], line);
+    p.add(Shape::line(vec![top + vec2(-0.75 * size, 0.75 * size), top, top + vec2(0.75 * size, 0.75 * size)], line));
+}
+
 /// Something more, or with `turn` nothing more of it: a cross that lies on its side.
 pub fn cross(p: &Painter, c: Pos2, size: f32, turn: bool, ink: Color32) {
     let arms = if turn { [vec2(0.72, 0.72), vec2(0.72, -0.72)] } else { [vec2(1.0, 0.0), vec2(0.0, 1.0)] };

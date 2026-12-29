@@ -573,6 +573,25 @@ impl Songs {
         Some(within.clone().find(lies)?..within.rev().find(lies)? + 1)
     }
 
+    /// The folder that what is open lies in. A whole drive is none, for it would take long to look through.
+    pub fn above(&self) -> Option<&Path> {
+        let [one] = &self.roots[..] else { return None };
+        one.root.path.parent().filter(|p| p.parent().is_some())
+    }
+
+    /// Opens this folder in the list, and goes on from there.
+    pub fn stand_on(&mut self, path: &Path) {
+        let Some((files, name)) = self.within(path).zip(path.file_name()) else { return };
+        let name = plain(name.as_ref());
+        let Some(n) = self.folders.iter().position(|f| f.files == files && Path::new(&f.name).components().next_back().is_some_and(|c| plain(c.as_os_str().as_ref()) == name)) else { return };
+        self.at = Some(Row::Folder(n, files.len()));
+        let mut open = Some(n);
+        while let Some(n) = open {
+            self.folders[n].open = true;
+            open = self.folders[n].inside;
+        }
+    }
+
     /// The folder to begin in when something is to be opened.
     pub fn near(&self) -> &Path {
         let root = self.now.and_then(|i| self.root_of(i)).or(self.roots.first()).map(|r| &r.root);
@@ -1365,6 +1384,22 @@ mod tests {
         gone.follow(&s);
         assert_eq!((gone.files.len(), gone.now, gone.folders[0].open), (6, Some(4), false));
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn one_can_go_a_folder_up() {
+        let (root, loved) = (folder(), Favourites::default());
+        let from = root.join("beta").join("deep");
+        let s = open(&[deep(&from)], &loved);
+        assert_eq!(s.above(), Some(&*root.join("beta")));
+        let mut up = open(&[deep(s.above().unwrap())], &loved);
+        up.stand_on(&from);
+        let Some(Row::Folder(n, _)) = up.at else { panic!("{:?}", up.at) };
+        assert_eq!((&*up.folders[n].name, up.folders[n].open), ("deep", true));
+        // Not to a whole drive, and not from several at once.
+        let top = root.ancestors().filter(|a| a.parent().is_some()).last().unwrap();
+        let of = |roots: &[&Path]| Songs { roots: roots.iter().map(|r| Opened { root: deep(r), ..Opened::default() }).collect(), ..Songs::default() }.above().map(Path::to_path_buf);
+        assert_eq!((of(&[top]), of(&[&top.join("music")]), of(&[&root, &from])), (None, Some(top.into()), None));
     }
 
     #[test]

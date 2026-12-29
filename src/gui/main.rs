@@ -132,6 +132,8 @@ struct App {
     /// What was opened last and is being looked through, and whether to play the first song in it.
     fresh: Vec<PathBuf>,
     then_play: bool,
+    /// The folder that was open before the one above it, and where the list goes on.
+    came: Option<PathBuf>,
     /// What was asked for when the program was started: which song of the list, which tune of it, and whether to play it.
     called: Option<String>,
     tune: Option<usize>,
@@ -381,6 +383,7 @@ impl App {
             scan: None,
             fresh: Vec::new(),
             then_play: false,
+            came: None,
             called: None,
             tune: None,
             go: None,
@@ -950,8 +953,16 @@ impl App {
     /// Looks for songs in all of these.
     fn look(&mut self, roots: Vec<Root>, play: bool, ctx: &egui::Context) {
         let ctx = ctx.clone();
-        (self.then_play, self.watch) = (play, None);
+        (self.then_play, self.watch, self.came) = (play, None, None);
         self.reading = Some(self.songs.look(roots, self.loved.clone(), move || ctx.request_repaint()));
+    }
+
+    /// Opens the folder that this one lies in instead of it.
+    fn go_up(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.songs.above().filter(|_| self.reading.is_none()).map(Path::to_path_buf) else { return };
+        let from = self.songs.roots[0].root.path.clone();
+        self.look(vec![Root { path, deep: true }], false, ctx);
+        self.came = Some(from);
     }
 
     /// Takes one of those that are open from the list. The files stay, and a song that plays goes on to its end.
@@ -1007,6 +1018,10 @@ impl App {
         } else {
             songs.choose_like(&self.songs);
             (self.list, self.reveal) = (0.0, true);
+        }
+        if let Some(from) = &self.came {
+            songs.stand_on(from);
+            self.keys = true;
         }
         self.songs = songs;
         self.songs.told(&self.history);
@@ -2130,7 +2145,7 @@ impl App {
         if (self.remembers || !self.history.plays.is_empty()) && sign(ui, 3, text::HISTORY_HINT, &|p, c, ink| widgets::past(p, c, 6.0, ink)) {
             self.past = true;
         }
-        let mut wanted = None;
+        let (mut wanted, mut up) = (None, false);
         // What is typed into a field is not for the list, but down leads from the search to what it found.
         let (typing, mut found) = (ui.ctx().wants_keyboard_input(), false);
         if self.songs.files.len() > 20 {
@@ -2150,7 +2165,9 @@ impl App {
 
         let tunes = self.loaded.as_ref().map_or(&[][..], |l| &l.tunes);
         let rows = self.songs.rows(&tunes.iter().map(|t| t.0).collect::<Vec<_>>(), &self.loved);
-        self.list_head(ui, head, &rows);
+        if self.list_head(ui, head, &rows) || !typing && ui.input(|i| i.modifiers.alt && i.key_pressed(Key::ArrowUp)) {
+            up = true;
+        }
         if rows.is_empty() {
             ui.painter().text(pos2(TEXT, ui.cursor().top() + 8.0), Align2::LEFT_TOP, text::NOTHING, FontId::proportional(13.0), colour::quiet());
         }
@@ -2162,6 +2179,9 @@ impl App {
             (self.songs.at, self.keys, moved) = (Some(rows[0].row), true, Some(0));
         } else if !typing {
             let (by, enter, open) = ui.input(|i| {
+                if i.modifiers.alt {
+                    return (0, false, 0);
+                }
                 let n = |k| i.num_presses(k) as isize;
                 let page = ((height / ROW) as isize - 1).max(1);
                 let ends = (n(Key::End) - n(Key::Home)) * rows.len() as isize;
@@ -2188,7 +2208,9 @@ impl App {
         } else if let Some(to) = self.jump.take() {
             area = area.vertical_scroll_offset(to);
         } else if std::mem::take(&mut self.reveal) {
-            if let Some((i, l)) = rows.iter().enumerate().find(|(_, l)| matches!(l.row, Row::Song(i) if self.songs.now == Some(i))) {
+            let plays = rows.iter().position(|l| matches!(l.row, Row::Song(i) if self.songs.now == Some(i)));
+            let line = plays.or_else(|| self.songs.line(self.songs.at.filter(|_| self.keys)?, &rows));
+            if let Some((i, l)) = line.map(|i| (i, &rows[i])) {
                 // Not under the folders that stay at the top.
                 let (at, above) = (i as f32 * ROW, self.songs.depth(l) as f32 * ROW);
                 let top = self.list;
@@ -2242,6 +2264,9 @@ impl App {
             Some(Act::Play(i)) => self.open_from(vec![i], &ctx),
             Some(Act::Star(i, tune)) => self.mark(i, tune, Change::Turn, &ctx),
             None => {}
+        }
+        if up {
+            self.go_up(&ctx);
         }
     }
 
@@ -2413,7 +2438,8 @@ impl App {
     }
 
     /// Which folder it is or how many there are, and how many songs are shown.
-    fn list_head(&self, ui: &Ui, r: Rect, rows: &[Line]) {
+    /// Tells whether somebody wants to go one folder up.
+    fn list_head(&self, ui: &Ui, r: Rect, rows: &[Line]) -> bool {
         let p = ui.painter().with_clip_rect(r);
         let right = r.right() - 8.0;
         let all = self.songs.files.len();
@@ -2427,18 +2453,31 @@ impl App {
         let Some(root) = one.map(|r| &r.path) else {
             let lists = roots.iter().filter(|r| r.root.list()).count();
             p.text(pos2(TEXT, r.top() + 20.0), Align2::LEFT_TOP, text::open(roots.len() - lists, lists), FontId::proportional(12.0), colour::quiet());
-            return;
+            return false;
         };
+        let over = self.songs.above();
+        let left = if over.is_some() { TEXT + 14.0 } else { TEXT };
         // Of a long path the end says most.
         let parts: Vec<_> = root.parent().into_iter().flat_map(Path::iter).map(|p| p.to_string_lossy()).filter(|p| !p.chars().all(|c| "\\/".contains(c))).collect();
         let above = (0..=parts.len()).map(|from| {
             let path = parts[from..].join(MAIN_SEPARATOR_STR);
             let start = if from > 0 && !path.is_empty() { "…" } else { "" };
             p.layout_no_wrap(if from > 0 && path.is_empty() || from == 0 && (cfg!(windows) || root.is_relative()) { path } else { format!("{start}{MAIN_SEPARATOR_STR}{path}") }, FontId::proportional(12.0), colour::quiet())
-        }).find(|g| g.size().x <= right - 20.0 - SIGN * 3.0 - TEXT);
-        if let Some(g) = above {
-            p.galley(pos2(TEXT, r.top() + 20.0), g, colour::quiet());
+        }).find(|g| g.size().x <= right - 20.0 - SIGN * 3.0 - left);
+        let wide = above.as_ref().map_or(0.0, |g| g.size().x);
+        let way = over.map(|o| {
+            let zone = Rect::from_min_max(pos2(TEXT - 4.0, r.top() + 18.0), pos2(left + wide + 4.0, r.top() + 37.0));
+            let name = o.file_name().map_or_else(|| o.display().to_string(), |n| n.to_string_lossy().into_owned());
+            ui.interact(zone, ui.id().with("up"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("{} {name}", text::UP))
+        });
+        let ink = if way.as_ref().is_some_and(egui::Response::hovered) { colour::accent() } else { colour::quiet() };
+        if way.is_some() {
+            widgets::up(&p, pos2(TEXT + 4.0, r.top() + 27.5), 4.5, ink);
         }
+        if let Some(g) = above {
+            p.galley_with_override_text_color(pos2(left, r.top() + 20.0), g, ink);
+        }
+        way.is_some_and(|w| w.clicked())
     }
 
     /// Draws one line of the list, and tells what a click on it is for.

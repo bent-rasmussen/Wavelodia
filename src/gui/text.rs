@@ -127,6 +127,8 @@ pub const ALL_HIDDEN: &str = "The filter lets no song through from";
 pub const MISSING: &str = "Songs that are not there:";
 pub const AWAY: &str = "It cannot be read now.";
 pub const REFRESH: &str = "Look for new songs in what is open (F5). The list also does it by itself.";
+/// Before the name of the folder.
+pub const UP: &str = "One folder up (Alt and up), to";
 pub const ADD: &str = "Open one more folder beside this one. You can also drop folders on the window.";
 pub const KEEP: &str = "Save the songs shown here as a playlist. It holds just these, whatever the filter is later.";
 pub const KEEP_TITLE: &str = "Save the songs that are shown as a playlist";
