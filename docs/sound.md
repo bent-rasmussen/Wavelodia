@@ -43,7 +43,7 @@ does anything in Original and Clean. The three small steps beside each name tell
 
 | Enhancement | What it does | Command line |
 |---|---|---|
-| Balance | Measures the song and corrects its tone by 3 dB at most. It never takes treble away | `--balance` |
+| Balance | Measures the song and corrects its tone by 3 dB at most. It never takes bass or treble away | `--balance` |
 | Movement | Long notes that stand still slowly change their colour a little, never their pitch. Mostly heard in songs with few and simple sounds; many composers moved their long notes themselves | `--movement` |
 | Varied hits | A sample is the same every time, and no stroke on a drum is. A note that is repeated gets a slightly different colour, with habits like those of a player. Its time, pitch and loudness stay as the composer wrote them. Turn it off if you like the machine to be a machine | `--varied-hits` |
 | Placed echoes | The first echoes from the walls are worked out for the place of each voice, and not once for all of them | `--placed-echoes` |

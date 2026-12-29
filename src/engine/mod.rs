@@ -967,6 +967,44 @@ mod tests {
         }
     }
 
+    /// By how many dB each band is stronger in Enhanced than in Clean, both as they come from the program and equally loud.
+    fn against_clean(song: &Song, seconds: f64, change: impl Fn(Options) -> Options + Sync) -> [f64; 5] {
+        let a = analyse(song, 0);
+        let usual = Options { quality: Quality::Live, max_seconds: seconds, ..Options::default() };
+        let better = change(Options { tone: a.tone, chairs: a.chairs, written: a.written, struck: a.struck, usual: a.usual, level: a.level, ..usual });
+        let [clean, enhanced] = std::thread::scope(|s| {
+            [(Mode::Clean, &usual), (Mode::Enhanced, &better)].map(|(mode, o)| s.spawn(move || {
+                let all = render(song, mode, o);
+                (master::balance(&all, 48_000.0), dsp::loudness(&all, 48_000.0))
+            })).map(|h| h.join().unwrap())
+        });
+        std::array::from_fn(|i| enhanced.0[i] - clean.0[i] - (enhanced.1 - clean.1))
+    }
+
+    /// Twice Balance took something away that the composer had put there: first the treble, then the bass. Whatever does it,
+    /// no part of a song may lose its strength in Enhanced.
+    #[test]
+    fn enhanced_takes_nothing_from_any_band() {
+        for name in ["demo.mod", "demo.xm", "demo.it", "demo.s3m", "demo.ahx", "demo8.ml"] {
+            let song = Song::open(format!("{}/testdata/{name}", env!("CARGO_MANIFEST_DIR")).as_ref()).map_err(|e| e.to_string()).unwrap();
+            let off = against_clean(&song, 8.0, |o| o);
+            println!("{name}: {off:.1?} dB from bass to treble");
+            assert!(off.iter().all(|d| *d > -2.5), "{name}: {off:?}");
+        }
+    }
+
+    /// The same for songs of one's own: SONGS is a file with one path in each line.
+    #[test]
+    #[ignore = "asks for songs"]
+    fn what_enhanced_does_to_the_bands() {
+        let names = std::fs::read_to_string(std::env::var("SONGS").unwrap()).unwrap();
+        for name in names.lines() {
+            let Ok(song) = Song::open(name.as_ref()) else { continue };
+            let a = analyse(&song, 0);
+            println!("{:.1?}\t{:.1?}\t{:.1?}\t{name}", against_clean(&song, 45.0, |o| o), against_clean(&song, 45.0, |o| Options { tone: [0.0; 5], ..o }), a.tone);
+        }
+    }
+
     #[test]
     fn the_inner_rate_hardly_depends_on_the_outer_one() {
         let over = |q: Quality| [44_100, 48_000, 96_000, 192_000].map(|r| q.grade(r).oversample);

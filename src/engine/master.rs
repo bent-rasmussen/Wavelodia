@@ -108,14 +108,15 @@ pub fn balance(x: &[[f32; 2]], rate: f64) -> [f64; 5] {
     std::array::from_fn(|i| 10.0 * (power[i] / (BANDS[i].1 / BANDS[i].0).log2()).log10())
 }
 
-/// Half the way to the usual balance, and never more than 3 dB. The top is lifted when it is weak, but never lowered: the
-/// treble of a tracker song is most of what makes it sound open, and half of them have more of it than other music.
+/// Half the way to the usual balance, and never more than 3 dB. Bass and top are lifted when they are weak, but never
+/// lowered: the treble of a tracker song is most of what makes it sound open, half of them have more of it than other music,
+/// and who wrote a strong bass wanted one.
 pub fn correction(x: &[[f32; 2]], rate: f64) -> [f32; 5] {
     let now = balance(x, rate);
     let off: [f64; 5] = std::array::from_fn(|i| USUAL[i] - now[i]);
     // The middle bands carry the music; they decide what is loud and what is soft.
     let middle = (off[1] + off[2] + off[3]) / 3.0;
-    std::array::from_fn(|i| ((off[i] - middle) * 0.5).clamp(if i == 4 { 0.0 } else { -3.0 }, 3.0) as f32)
+    std::array::from_fn(|i| ((off[i] - middle) * 0.5).clamp(if i == 0 || i == 4 { 0.0 } else { -3.0 }, 3.0) as f32)
 }
 
 /// Five gentle tone controls.
@@ -200,6 +201,21 @@ mod tests {
         assert!(true_peak(&x) < 0.905, "{}", true_peak(&x));
         let d = l.delay();
         assert!((1000..9000).all(|i| (x[i + d][0] - src[i][0]).abs() < 1e-5));
+    }
+
+    /// In wavecoast the bass lost its strength in Enhanced: it was stronger than usual, so Balance took 3 dB off it.
+    #[test]
+    fn bass_is_given_but_never_taken() {
+        let song = |bass: f64| {
+            let x: Vec<[f32; 2]> = (0..48_000).map(|i| {
+                let t = i as f64 / 48_000.0 * std::f64::consts::TAU;
+                let s = [(60.0, bass), (240.0, 0.12), (700.0, 0.08), (2000.0, 0.05), (5600.0, 0.03)];
+                [s.iter().map(|(hz, a)| (t * hz).sin() * a).sum::<f64>() as f32; 2]
+            }).collect();
+            correction(&x, 48_000.0)[0]
+        };
+        assert_eq!(song(0.7), 0.0);
+        assert!(song(0.03) > 1.5);
     }
 
     /// Balance used to take up to 3 dB off the treble of every other song, which made Enhanced duller than Clean.
