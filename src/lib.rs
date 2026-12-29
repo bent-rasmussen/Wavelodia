@@ -16,7 +16,7 @@ pub mod tags;
 pub mod urgent;
 mod wide;
 
-pub use artist::{Source, artist, artist_from};
+pub use artist::{Source, artist, artist_and_title, artist_from};
 pub use audible::Audible;
 pub use song::{HEAD, Song, companion, sounds_of, title, typed};
 

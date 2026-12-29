@@ -21,6 +21,9 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 
 ### The song list
 
+- **The list can be sorted and grouped.** The button with three lines beside the filter sorts it by name, by the age of the files, by format or by size, each both ways round. It groups the songs by folder as before, by artist, or not at all. The artist is taken from file names such as `Artist - Title`, and songs without one come last. The program remembers it.
+- **Songs stand in the order that one reads.** The type of a file counted too, so `desert dream tune 4` came before `desert dream`, and `mod.zebra` stood under m. And 2 comes before 10 now.
+- **Nothing pushes the songs down any more.** While folders were looked through a bar came above the list and went away again, also when a file changed there that was no music. Now the round arrow turns if you asked for it, and tells how far it is when you point at it. If no song changed, the list stays as it is.
 - **Any folder can be left out of the list.** Point at it and click the cross at its right end. `1 left out` above the list then brings it back. Nothing on the disk is touched, and the program remembers it.
 - **A double click plays a song, and one click selects it.** The settings can change that back, so that one click plays. Then a click on the song that plays leaves it alone, where it used to begin again.
 - **The arrow keys, + and - follow what you see.** After a jump to the song that plays they went on from where they had been before, and a star could go to a song out of sight. Now + and - are for the song you selected, if you can see it, or else for the one that plays.

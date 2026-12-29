@@ -59,7 +59,7 @@ use rack::Rack;
 use logo::Picture;
 use solo::Solo;
 use song_window::{Ask, SongWindow, View};
-use songs::{Line, Played, Reading, Root, Row, Songs, TOPS, Watch};
+use songs::{Arranged, Line, Played, Reading, Root, Row, Songs, Sort, TOPS, Under, Watch};
 use widgets::Sign;
 
 /// Where it is written down what played last, which enhancements are on, for whom the voices are around the head, and how
@@ -147,6 +147,8 @@ struct App {
     songs: Songs,
     /// Tells when files come or go there.
     watch: Option<Watch>,
+    /// What is read now was asked for by nobody: something came or went in the folders.
+    unasked: bool,
     /// A folder that is being looked through.
     reading: Option<Reading>,
     /// Finds out what the songs are made of, while somebody looks for that.
@@ -328,6 +330,52 @@ const SIDE: f32 = 380.0;
 /// How far down the letters of a line stand. Two sizes and two fonts beside each other only look right on one line.
 fn foot(g: &egui::Galley) -> f32 {
     g.rows.first().and_then(|r| r.glyphs.first()).map_or(g.size().y, |c| c.pos.y)
+}
+
+/// The button and the menu for how the list is arranged.
+fn arrangement(ui: &mut Ui, now: &mut Arranged, lists: bool) {
+    let (under, sort) = (now.under as usize, now.sort as usize);
+    let words: Vec<&str> = [text::UNDER[under].1, text::SORTED[sort][usize::from(now.turned)]].into_iter().filter(|w| !w.is_empty()).collect();
+    let words = words.join(" \u{b7} ");
+    // In a narrow list they would need a line of their own. It can be seen by its light then.
+    let fits = widgets::counted_width(ui.painter(), &words, 12.0) + 32.0 <= ui.available_size_before_wrap().x;
+    let menu = ui.make_persistent_id("arranged");
+    let mut button = widgets::arranged(ui, if fits { &words } else { "" }, *now != Arranged::default());
+    if button.clicked() {
+        ui.memory_mut(|m| m.toggle_popup(menu));
+    }
+    if !ui.memory(|m| m.is_popup_open(menu)) {
+        button = button.on_hover_text(if fits { text::ARRANGE.to_owned() } else { format!("{}: {words}", text::ARRANGE) });
+    }
+    const WIDE: f32 = 196.0;
+    // It is wider than the button, and stays within the list.
+    button.rect.min.x = button.rect.left().min(ui.max_rect().right() - WIDE);
+    button.rect.max.x = button.rect.left() + WIDE;
+    egui::popup::popup_below_widget(ui, menu, &button, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+        ui.set_min_width(WIDE - 14.0);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        widgets::heading(ui, text::GROUP, true);
+        for ((name, _), it) in text::UNDER.into_iter().zip([Under::Folders, Under::Artists, Under::Nothing]) {
+            if widgets::one_of(ui, name, now.under == it).clicked() {
+                now.under = it;
+            }
+        }
+        widgets::heading(ui, text::SORT, false);
+        for (names, it) in text::SORTS.into_iter().zip([Sort::Name, Sort::Newest, Sort::Format, Sort::Largest]) {
+            let on = now.sort == it;
+            let mut line = widgets::one_of(ui, names[usize::from(on && now.turned)], on);
+            if on {
+                line = line.on_hover_text(text::TURN_ROUND);
+            }
+            if line.clicked() {
+                (now.sort, now.turned) = (it, on && !now.turned);
+            }
+        }
+        if lists && now.under == Under::Folders {
+            ui.add_space(4.0);
+            ui.label(RichText::new(text::OWN_ORDER).size(12.0).color(colour::quiet()));
+        }
+    });
 }
 
 /// Whether this button was clicked. Holding it down for a moment, or the right button, opens a menu instead if there is one:
@@ -512,6 +560,7 @@ impl App {
             next: None,
             songs: Songs::default(),
             watch: None,
+            unasked: false,
             reading: None,
             scan: None,
             fresh: Vec::new(),
@@ -737,13 +786,13 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, twice: self.twice, even: self.even, fuller: self.fuller, groups: self.groups }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, twice: self.twice, even: self.even, fuller: self.fuller, groups: self.groups }
     }
 
     fn turn(&mut self, k: Knobs) {
         self.options = k.on(self.options);
         self.preset = k.place(&self.presets);
-        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.resume, self.remembers, self.steady, self.simpler, self.twice, self.even, self.fuller, self.groups) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.resume, k.remember, k.steady, k.simpler, k.twice, k.even, k.fuller, k.groups);
+        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.resume, self.remembers, self.steady, self.simpler, self.twice, self.even, self.fuller, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.resume, k.remember, k.steady, k.simpler, k.twice, k.even, k.fuller, k.groups, k.arranged);
     }
 
     /// Writes down how the knobs stand, when no hand is on them any more.
@@ -944,7 +993,7 @@ impl App {
     /// Those from the first on that is let through in this folder or list.
     fn first_in(&self, path: &Path) -> Vec<usize> {
         let Some(within) = self.songs.within(path) else { return Vec::new() };
-        self.songs.from(within.start, 1, &self.loved).take_while(|i| *i < within.end).take(100).collect()
+        self.songs.from(within[0], 1, &self.loved).filter(|i| within.binary_search(i).is_ok()).take(100).collect()
     }
 
     /// Whether this one of the list plays, or is about to.
@@ -1160,7 +1209,7 @@ impl App {
     /// Looks for songs in all of these.
     fn look(&mut self, roots: Vec<Root>, play: bool, ctx: &egui::Context) {
         let ctx = ctx.clone();
-        (self.then_play, self.watch, self.came) = (play, None, None);
+        (self.then_play, self.watch, self.came, self.unasked) = (play, None, None, false);
         self.reading = Some(self.songs.look(roots, self.loved.clone(), move || ctx.request_repaint()));
     }
 
@@ -1221,6 +1270,11 @@ impl App {
             self.keep_watch(ctx);
             return;
         };
+        // Most of what comes and goes in a folder is no music. The list stays as it is then, and so does the next song.
+        if self.unasked && self.called.is_none() && self.fresh.is_empty() && self.songs.renew(&songs) {
+            self.keep_watch(ctx);
+            return;
+        }
         let fresh = if songs.all { std::mem::take(&mut self.fresh) } else { self.fresh.clone() };
         if songs.all {
             for path in &fresh {
@@ -1288,6 +1342,16 @@ impl App {
         if self.reading.is_none() && self.songs.is_open() {
             self.look(self.songs.open(), false, ctx);
         }
+    }
+
+    /// Shows the list in another order. Whoever sorts all songs wants to see which come first; otherwise it goes to the one that
+    /// plays, wherever that stands now.
+    fn arrange(&mut self, arranged: Arranged) {
+        let first = self.songs.now.is_none() || arranged.under == Under::Nothing && self.songs.arranged.under == Under::Nothing;
+        self.songs.arrange(arranged);
+        // The places in the list are others now.
+        (self.scan, self.next) = (None, None);
+        (self.jump, self.reveal) = (first.then_some(0.0), !first);
     }
 
     /// Notices what happens in the folders from now on.
@@ -2493,7 +2557,9 @@ impl App {
             let zone = Rect::from_center_size(pos2(head.right() - 14.0 - SIGN * n as f32, head.top() + HEAD_LINE + if tight { 21.0 } else { 0.0 }), vec2(22.0, 22.0));
             widgets::icon(ui, zone, ui.id().with(("sign", n)), able, draw).on_hover_text(hint).clicked()
         };
-        if sign(ui, 0, true, text::REFRESH, &|p, c, ink| widgets::again(p, c, 5.0, ink)) {
+        let (hint, busy) = self.at_work(ui);
+        let turned = if busy { ui.input(|i| i.time * 4.0 % std::f64::consts::TAU) as f32 } else { 0.0 };
+        if sign(ui, 0, true, &hint, &|p, c, ink| widgets::again(p, c, 5.0, turned, if busy { colour::accent() } else { ink })) {
             let ctx = ui.ctx().clone();
             self.refresh(&ctx);
         }
@@ -2537,7 +2603,7 @@ impl App {
             }
             ui.add_space(6.0);
         }
-        if self.songs.formats.len() > 1 || self.songs.files.len() > 20 || self.songs.filtered() || self.songs.files.iter().any(|f| self.loved.most(f.print) > 0) {
+        if self.songs.formats.len() > 1 || self.songs.files.len() > 20 || self.songs.filtered() || self.songs.arranged != Arranged::default() || self.songs.files.iter().any(|f| self.loved.most(f.print) > 0) {
             self.filters(ui);
         }
 
@@ -2683,7 +2749,7 @@ impl App {
     fn filters(&mut self, ui: &mut Ui) {
         let tells = self.tells();
         let songs = &mut self.songs;
-        let (mut clear, mut back) = (false, None);
+        let (mut clear, mut back, mut arranged) = (false, None, songs.arranged);
         let out: Vec<PathBuf> = songs.roots.iter().flat_map(|r| r.root.out.iter().cloned()).collect();
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
@@ -2715,6 +2781,7 @@ impl App {
             if (tells || new) && widgets::dot(ui, new).on_hover_text(if new { text::ALL_HEARD } else { text::ONLY_NEW }).clicked() {
                 songs.filter.played = if new { Played::Any } else { Played::Never };
             }
+            arrangement(ui, &mut arranged, songs.roots.iter().any(|r| r.root.list()));
             if !songs.filter.open {
                 songs.only.retain(|format| !widgets::chip(ui, format, true).on_hover_text(text::NOT_THIS).clicked());
                 for ((name, _), on) in text::KINDS.into_iter().zip(&mut songs.filter.kinds).filter(|k| *k.1) {
@@ -2765,6 +2832,9 @@ impl App {
         if clear {
             songs.show_all();
         }
+        if arranged != songs.arranged {
+            self.arrange(arranged);
+        }
         if let Some(path) = back {
             let ctx = ui.ctx().clone();
             self.bring_back(path, &ctx);
@@ -2772,21 +2842,34 @@ impl App {
         if self.songs.filter.open {
             egui::Frame::none().fill(colour::oklch(0.18, 0.02, 275.0)).rounding(6.0).inner_margin(8.0).show(ui, |ui| self.filter(ui));
             ui.add_space(6.0);
-        } else if self.scan.is_some() {
-            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 15.0), Sense::hover());
-            self.scanned(ui, pos2(r.left() + TEXT - LIST, r.center().y));
-            ui.add_space(4.0);
         }
     }
 
-    /// How far the reading of the folders is. What takes no time is not worth a line that comes and goes.
-    fn reads(&self, ui: &mut Ui) {
+    /// What the arrow for looking again says, and whether it turns, for something is being looked through. A line of its own
+    /// for that would push the songs down each time and let them up again.
+    fn at_work(&self, ui: &Ui) -> (String, bool) {
         const SOON: std::time::Duration = std::time::Duration::from_millis(500);
-        let Some(reading) = &self.reading else { return };
-        if !self.songs.files.is_empty() && reading.since.elapsed() < SOON {
-            ui.ctx().request_repaint_after(SOON);
-            return;
-        }
+        // What nobody asked for is no news, and what takes no time is none either.
+        let reading = self.reading.as_ref().filter(|_| !self.unasked && !self.songs.files.is_empty());
+        let hint = match (reading, &self.scan) {
+            (Some(r), _) if r.since.elapsed() < SOON => {
+                ui.ctx().request_repaint_after(SOON);
+                return (text::REFRESH.to_owned(), false);
+            }
+            (Some(r), _) => {
+                let (words, count, _) = r.how_far();
+                format!("{words} {count}").trim_end().to_owned()
+            }
+            (None, Some(s)) => format!("{} {}", text::part_of(s.done, s.of), text::GONE_THROUGH),
+            (None, None) => return (text::REFRESH.to_owned(), false),
+        };
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+        (hint, true)
+    }
+
+    /// How far the first reading of the folders is, while there is nothing else to show.
+    fn reads(&self, ui: &mut Ui) {
+        let Some(reading) = self.reading.as_ref().filter(|_| self.songs.files.is_empty()) else { return };
         let (words, count, part) = reading.how_far();
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
         let p = ui.painter();
@@ -2964,7 +3047,7 @@ impl App {
         let beside = if self.songs.folders.is_empty() && !self.tells() { 0.0 } else { 12.0 };
         let (name, indent, size, now) = match line.row {
             Row::Folder(n, _) => (self.songs.folders[n].name.clone(), 12.0, 13.0, false),
-            Row::Song(i) => (self.songs.title(i).0, beside, 14.0, self.songs.now == Some(i)),
+            Row::Song(i) => (self.songs.line_of(i), beside, 14.0, self.songs.now == Some(i)),
             Row::Tune(i) => {
                 let (n, name) = &tunes[i];
                 (if name.is_empty() { format!("{} {}", text::TUNE, n + 1) } else { name.clone() }, beside + 14.0, 13.0, *n == self.options.subsong)
@@ -3491,6 +3574,7 @@ impl eframe::App for App {
         }
         if self.watch.as_ref().is_some_and(Watch::changed) {
             self.refresh(ctx);
+            self.unasked = self.reading.is_some();
         }
         if let Some(read) = self.reading.as_ref().and_then(|r| r.songs.try_recv().ok()) {
             if read.as_ref().is_none_or(|s| s.all) {

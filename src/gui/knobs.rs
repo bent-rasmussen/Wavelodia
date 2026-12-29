@@ -3,6 +3,7 @@
 use crate::SIDES;
 use crate::groups::Groups;
 use crate::history::Enough;
+use crate::songs::{Arranged, Sort, Under};
 use wavelodia::engine::{Amiga, Mode, Options, Quality};
 use wavelodia::preset::{Preset, Sound};
 
@@ -38,6 +39,8 @@ pub struct Knobs {
     pub enough: Enough,
     /// How wide the list of songs is.
     pub list: f32,
+    /// How it is arranged.
+    pub arranged: Arranged,
     /// Which groups of knobs are on.
     pub groups: Groups,
 }
@@ -49,6 +52,8 @@ const FILES: [(&str, Quality); 3] = [("quick", Quality::Live), ("best", Quality:
 pub const SECONDS: [f32; 2] = [0.0, 3600.0];
 pub const PERCENT: [f32; 2] = [0.0, 100.0];
 const BITS: [(&str, u16); 2] = [("16", 16), ("24", 24)];
+const UNDER: [(&str, Under); 3] = [("folder", Under::Folders), ("artist", Under::Artists), ("nothing", Under::Nothing)];
+const SORTS: [(&str, Sort); 4] = [("name", Sort::Name), ("newest", Sort::Newest), ("format", Sort::Format), ("largest", Sort::Largest)];
 const ANSWERS: [(&str, bool); 2] = [("on", true), ("off", false)];
 
 fn called<T: Copy + PartialEq>(all: &[(&'static str, T)], what: T) -> &'static str {
@@ -58,9 +63,9 @@ fn called<T: Copy + PartialEq>(all: &[(&'static str, T)], what: T) -> &'static s
 impl Knobs {
     pub fn write(&self) -> String {
         format!(
-            "mode = {}\npreset = {}\nsound = {}\namiga = {}\namiga width = {:.3}\nbest live = {}\nrepeat = {}\nvolume = {:.3}\nfiles = {}\nbits = {}\nheard after = {}\nheard percent = {}\nlist = {:.0}\nplay at start = {}\nremember = {}\nkeep playing = {}\nsimpler when busy = {}\ndouble click = {}\nequally loud = {}\nfuller bass = {}\noff = {}\n",
+            "mode = {}\npreset = {}\nsound = {}\namiga = {}\namiga width = {:.3}\nbest live = {}\nrepeat = {}\nvolume = {:.3}\nfiles = {}\nbits = {}\nheard after = {}\nheard percent = {}\nlist = {:.0}\nplay at start = {}\nremember = {}\nkeep playing = {}\nsimpler when busy = {}\ndouble click = {}\nequally loud = {}\nfuller bass = {}\ngrouped by = {}\nsorted by = {}\nturned round = {}\noff = {}\n",
             self.mode.name(), self.preset, self.sound.write(), called(&AMIGAS, self.amiga), self.amiga_width, called(&ANSWERS, self.best),
-            called(&ANSWERS, self.repeat), self.volume, called(&FILES, self.finish), called(&BITS, self.bits), self.enough.seconds, self.enough.percent, self.list, called(&ANSWERS, self.resume), called(&ANSWERS, self.remember), called(&ANSWERS, self.steady), called(&ANSWERS, self.simpler), called(&ANSWERS, self.twice), called(&ANSWERS, self.even), called(&ANSWERS, self.fuller), self.groups.write(),
+            called(&ANSWERS, self.repeat), self.volume, called(&FILES, self.finish), called(&BITS, self.bits), self.enough.seconds, self.enough.percent, self.list, called(&ANSWERS, self.resume), called(&ANSWERS, self.remember), called(&ANSWERS, self.steady), called(&ANSWERS, self.simpler), called(&ANSWERS, self.twice), called(&ANSWERS, self.even), called(&ANSWERS, self.fuller), called(&UNDER, self.arranged.under), called(&SORTS, self.arranged.sort), called(&ANSWERS, self.arranged.turned), self.groups.write(),
         )
     }
 
@@ -92,6 +97,7 @@ impl Knobs {
             enough: Enough { seconds: number("heard after", SECONDS, self.enough.seconds), percent: number("heard percent", PERCENT, self.enough.percent) },
             groups: value("off").map_or(self.groups, Groups::read),
             list: number("list", SIDES, self.list),
+            arranged: Arranged { under: one(&UNDER, value("grouped by"), self.arranged.under), sort: one(&SORTS, value("sorted by"), self.arranged.sort), turned: one(&ANSWERS, value("turned round"), self.arranged.turned) },
             preset: value("preset").map_or(self.preset, str::to_owned),
         }
     }
@@ -113,7 +119,7 @@ mod tests {
 
     fn usual() -> Knobs {
         let o = preset::first(Options::default());
-        Knobs { mode: Mode::Enhanced, preset: "Neutral".into(), sound: Sound::of(&o), amiga: o.amiga, amiga_width: 1.0, best: false, resume: false, remember: true, steady: false, simpler: true, twice: true, even: false, fuller: false, repeat: false, volume: 0.8, finish: Quality::Best, bits: 24, enough: Enough::default(), list: 380.0, groups: Groups::default() }
+        Knobs { mode: Mode::Enhanced, preset: "Neutral".into(), sound: Sound::of(&o), amiga: o.amiga, amiga_width: 1.0, best: false, resume: false, remember: true, steady: false, simpler: true, twice: true, even: false, fuller: false, repeat: false, volume: 0.8, finish: Quality::Best, bits: 24, enough: Enough::default(), list: 380.0, arranged: Arranged::default(), groups: Groups::default() }
     }
 
     #[test]
@@ -121,7 +127,7 @@ mod tests {
         let presets = preset::built_in();
         for (i, p) in presets.iter().enumerate() {
             for (n, mode) in MODES.into_iter().enumerate() {
-                let k = Knobs { mode, preset: p.name.clone(), sound: p.sound, amiga: AMIGAS[i % 2].1, amiga_width: 0.25, best: i % 3 == 0, resume: i % 2 == 0, remember: i % 2 == 1, steady: i % 3 == 1, simpler: i % 4 > 1, twice: i % 5 > 2, even: i % 3 == 2, fuller: i % 4 == 1, repeat: i % 2 == 1, volume: 0.125 * i as f32, finish: FILES[n].1, bits: BITS[i % 2].1, enough: Enough { seconds: 7.0 * i as f32, percent: i as f32 }, list: 200.0 + 40.0 * i as f32, groups: Groups::read(["", "tone", "space, stage"][n]) };
+                let k = Knobs { mode, preset: p.name.clone(), sound: p.sound, amiga: AMIGAS[i % 2].1, amiga_width: 0.25, best: i % 3 == 0, resume: i % 2 == 0, remember: i % 2 == 1, steady: i % 3 == 1, simpler: i % 4 > 1, twice: i % 5 > 2, even: i % 3 == 2, fuller: i % 4 == 1, repeat: i % 2 == 1, volume: 0.125 * i as f32, finish: FILES[n].1, bits: BITS[i % 2].1, enough: Enough { seconds: 7.0 * i as f32, percent: i as f32 }, list: 200.0 + 40.0 * i as f32, arranged: Arranged { under: UNDER[n].1, sort: SORTS[i % 4].1, turned: i % 2 == 1 }, groups: Groups::read(["", "tone", "space, stage"][n]) };
                 let again = usual().read(&k.write());
                 assert_eq!((again.place(&presets), &again), (i, &k));
                 let o = again.on(Options::default());

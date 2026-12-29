@@ -510,6 +510,13 @@ pub fn entry(ui: &mut Ui, name: &str) -> Response {
     response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
+/// The same for one of several, of which one is chosen.
+pub fn one_of(ui: &mut Ui, name: &str, on: bool) -> Response {
+    let response = entry(ui, "");
+    level(ui.painter(), pos2(response.rect.left() + INDENT, response.rect.center().y), Align::Min, name, 14.0, if on { colour::accent() } else { colour::text() });
+    response
+}
+
 /// The same with stars before the words.
 pub fn so_many_stars(ui: &mut Ui, n: u8, words: &str, on: bool) -> Response {
     let response = entry(ui, "");
@@ -724,9 +731,9 @@ pub fn lamp(ui: &mut Ui, text: &str, on: bool, width: f32, height: f32) -> Respo
     response
 }
 
-/// An arrow that goes round, for looking once more.
-pub fn again(p: &Painter, c: Pos2, size: f32, ink: Color32) {
-    let at = |a: f32, r: f32| c + vec2(a.sin(), -a.cos()) * r;
+/// An arrow that goes round, for looking once more. While that goes on it is turned further and further.
+pub fn again(p: &Painter, c: Pos2, size: f32, turned: f32, ink: Color32) {
+    let at = |a: f32, r: f32| c + vec2((a + turned).sin(), -(a + turned).cos()) * r;
     let end = TAU * 0.86;
     p.add(Shape::line((0..=24).map(|i| at(TAU * 0.12 + (end - TAU * 0.12) * i as f32 / 24.0, size)).collect(), Stroke::new(1.3_f32, ink)));
     let head = size * 0.62;
@@ -830,6 +837,20 @@ pub fn stars(ui: &mut Ui, text: &str, on: bool) -> Response {
     let beside = if text.is_empty() { 0.0 } else { words.size().x + 4.0 };
     let (r, response) = pill(ui, 12.0 + beside, on);
     star(ui.painter(), pos2(r.left() + 13.0, r.center().y + 0.5), 5.5, ink, on);
+    place(ui.painter(), pos2(r.left() + 23.0, r.center().y), Align::Min, words, 12.0, ink);
+    response
+}
+
+/// The same with three lines before the text, each shorter than the one above it: for how a list is arranged.
+pub fn arranged(ui: &mut Ui, text: &str, on: bool) -> Response {
+    let ink = if on { colour::accent() } else { colour::quiet() };
+    let words = ui.painter().layout_no_wrap(text.into(), FontId::proportional(12.0), ink);
+    let beside = if text.is_empty() { 0.0 } else { words.size().x + 4.0 };
+    let (r, response) = pill(ui, 12.0 + beside, on);
+    for (y, wide) in [(-4.0, 11.0), (0.0, 7.5), (4.0, 4.0)] {
+        let left = pos2(r.left() + 7.5, r.center().y + y);
+        ui.painter().line_segment([left, left + vec2(wide, 0.0)], Stroke::new(1.5_f32, ink));
+    }
     place(ui.painter(), pos2(r.left() + 23.0, r.center().y), Align::Min, words, 12.0, ink);
     response
 }

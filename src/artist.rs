@@ -49,18 +49,32 @@ fn letters(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
+/// Who made it and what it is called, if the name of the file is "Artist - Title". This does not look into the song, which
+/// might tell that it is the other way round.
+pub fn artist_and_title(path: &Path) -> Option<(String, String)> {
+    let (who, what) = halves(&title(path))?;
+    (who.chars().any(char::is_alphabetic) && who.chars().count() <= LONGEST).then_some((who, what))
+}
+
 /// "Artist - Title", with or without a number in front.
 fn named(file: &str, own: &str) -> Option<String> {
+    let (first, rest) = halves(file)?;
+    let second = rest.split(" - ").next()?;
+    let own = letters(own);
+    // Some have it the other way round.
+    let who = if !own.is_empty() && own == letters(&first) && own != letters(second) { second } else { &first };
+    (who.chars().any(char::is_alphabetic) && who.chars().count() <= LONGEST).then(|| who.to_owned())
+}
+
+/// What stands before the first dash and what comes after it. Numbers alone do not count.
+fn halves(file: &str) -> Option<(String, String)> {
     let file = if file.contains(' ') { file.to_owned() } else { file.replace('_', " ") };
-    let mut parts = file.split(" - ").map(str::trim).filter(|p| !p.is_empty() && !p.chars().all(|c| c.is_ascii_digit() || c == '.')).peekable();
-    let (first, second) = (parts.next()?, parts.next()?);
+    let mut parts = file.split(" - ").map(str::trim).filter(|p| !p.is_empty() && !p.chars().all(|c| c.is_ascii_digit() || c == '.'));
+    let (first, rest) = (parts.next()?, parts.collect::<Vec<_>>().join(" - "));
     // "03. Artist", but not "4-Mat" or "808 State".
     let bare = first.trim_start_matches(|c: char| c.is_ascii_digit());
     let first = if bare.len() < first.len() { bare.strip_prefix(". ").or(bare.strip_prefix(") ")).unwrap_or(first) } else { first };
-    let own = letters(own);
-    // Some have it the other way round.
-    let who = if !own.is_empty() && own == letters(first) && own != letters(second) { second } else { first };
-    (who.chars().any(char::is_alphabetic) && who.chars().count() <= LONGEST).then(|| who.to_owned())
+    (!rest.is_empty()).then(|| (first.to_owned(), rest))
 }
 
 /// "composed by", with the name behind it or in the next line that has one.
