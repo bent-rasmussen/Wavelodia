@@ -51,7 +51,21 @@ A [comment under the collector's page](https://www.polynominal.com/Commodore-Ami
 
 This matters, for the wave of a Poly-800 can be calculated: steps from four square waves, one filter and an envelope.
 
-A first trial had only two such oscillators a little out of tune, an envelope, and a filter that stands still. Aligator came to 0.973 alike and KorgString to 0.940, nine cents apart. The others lie between 0.71 and 0.96. *Still missing in it:* the chorus of the synth, and a filter that moves. 0.99 or more is what we ask before a sound is taken for a known one.
+A first trial had only two such oscillators a little out of tune, an envelope, and a filter that stands still. Aligator came to 0.973 alike and KorgString to 0.940, nine cents apart. The others lie between 0.71 and 0.96. 0.99 or more is what we ask before a sound is taken for a known one.
+
+**Then with the chorus** (28 December 2026). The overtones beat along straight lines that bend, which is a chorus whose delay goes up and down as a triangle. The table has the model with two oscillators of four squares, one copy through the chorus and a filter that moves, and beside it one where every overtone has a strength and a turn of its own on each of the four ways: two oscillators, straight and through the chorus. That one has many more numbers, so it could just have learned them by heart. Therefore a tenth of the sound was kept from it, in four places, and it had to tell what was there:
+
+| Sound | Four squares, 32-48 numbers | Own overtones, 720 numbers | What was kept from it |
+|---|---|---|---|
+| Aligator | 0.994 | 0.998 | 0.999 |
+| KorgString | 0.977 | 0.999 | 0.996 |
+| AnalogString | 0.984 | 0.999 | 0.993 |
+| Squares | 0.934 | 0.980 | 0.959 |
+| Detune | 0.900 | not tried | |
+
+- **Three can be made again:** Aligator, KorgString and AnalogString. A synthesizer with these numbers would keep the pace of the chorus at every pitch, and never come round. The other seven are not good enough or were not tried with this model.
+- **What did not help:** four poles in the filter instead of two, with feedback (0.9847 for 0.9844 in AnalogString, and the same in KorgString); a filter of its own for the chorus; one oscillator with two copies, which was worse; a delay or a pitch that moves freely. Finer envelopes helped a little.
+- **None is built in.** Of our 1754 songs one or two have AnalogString, and none has Aligator or KorgString. The disk is from 1987, and the songs that use it most are the first MODs with 15 samples, which Wavelodia cannot open yet.
 
 ### Other songs and disks
 

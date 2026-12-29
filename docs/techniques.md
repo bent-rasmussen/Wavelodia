@@ -854,6 +854,7 @@ From reading the formats and the players once more, on 28 December 2026. None of
     - **Measured** as how much the sound changes from one look of 1024 points to the next, 128 points on. In the two strings of `checknobankh` the join had 5.2 and 6.1 dB where 2.7-2.8 is usual, and now the most anywhere is 3.3 and 3.5.
     - **Which loops.** 0.18-2 seconds, loudness steady within 4 dB, the join at least 1.25 times as sudden as anything else, and no slow change on the way round. In a first trial on 917 loops of 2000-22000 points it took 311, and in 288 of them the greatest change fell by more than 15 %; the program leaves the others as they are. It finds something in 160 of 274 MODs, 62 of 209 XMs and 48 of 186 ITs.
     - **Not tried:** several readers at once, which would be broader, like a chorus.
+21. **An analogue filter for Rebuilt synths,** as a switch below that one, off by default. A listener's idea. The colour of a rebuilt note comes from the strengths of its overtones, as measured in the sample, so a filter adds nothing to a note played as the sample was. It could do what fixed overtones cannot: open with a hard touch, follow the pitch, ring at its corner and distort a little when it is driven, as a ladder of transistors does. *Risk:* it is a guess about an instrument that nobody knows, so it needs listening.
 
 ### Others
 

@@ -135,6 +135,10 @@ anything to do in the song that plays, and in how many of its samples. The butto
 
 <img src="docs/enhancements.png" width="820" alt="The list of enhancements, each with a switch and with steps for how much it changes">
 
+**Rebuilt synths** is one of them, and off until you turn it on. A synthesizer then plays the samples that have a clear tone, each
+note for its own pitch and strength, instead of the same recording faster or slower. In our own collection nine songs of ten have such
+samples. How it works, and what it cannot do, is in [docs/rebuilt-synths.md](docs/rebuilt-synths.md).
+
 **A/B**, beside the modes, compares two sounds. Press it, and what you hear now is A. What you change from then on is B, whether that is a knob, an
 enhancement, the preset or the mode. Then go back and forth with the two buttons or the B key. Both sounds are made at the same
 time, so there is no break between them. The cross ends it, and the sound you hear stays.
