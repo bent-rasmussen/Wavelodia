@@ -1,5 +1,5 @@
 //! Tick by tick what ProTracker 2.3 does, with its mistakes.
-use super::load::{ROWS, Song};
+use super::load::{ROWS, Song, Tracker};
 use super::tables::{INVERT, NOTES, PERIODS, SINE};
 use crate::chips::amiga::{Board, Register, Replay, Segment, Voice};
 use crate::engine::Place;
@@ -45,6 +45,8 @@ struct Channel {
     up: bool,
     offset: u8,
     loop_row: usize,
+    /// A volume slide that goes on by itself, which only the early programs had.
+    fade: u8,
     loop_count: u8,
 }
 
@@ -147,6 +149,7 @@ pub struct Replayer {
 impl Replayer {
     pub fn new(song: Arc<Song>) -> Self {
         let board = Board::new(FIRST, song.memory.clone());
+        let timer = song.timer;
         Self {
             board,
             song,
@@ -156,7 +159,7 @@ impl Replayer {
             wait: WAIT,
             table: Table { all: PERIODS.to_vec(), width: NOTES },
             mask: 0xff,
-            timer: TEMPO / 125,
+            timer,
             speed: 6,
             // The first row comes at once.
             count: 5,
@@ -224,6 +227,13 @@ impl Replayer {
         if c.pitch() == 0 {
             return self.more(v);
         }
+        if self.song.made_with == Tracker::Early {
+            if c.command() == 0xe {
+                c.fade = c.value();
+            } else if c.value() == 0 {
+                c.fade = 0;
+            }
+        }
         match c.command() {
             0xe if c.value() >> 4 == 5 => {
                 c.finetune = c.low();
@@ -244,7 +254,7 @@ impl Replayer {
     fn begin(&mut self, v: usize) {
         let c = &mut self.channels[v];
         // One that is too high for all notes finds the zero.
-        c.period = self.table.period(c.finetune, self.table.find(0, c.pitch()).unwrap_or(NOTES));
+        c.period = if self.song.made_with.old() { c.pitch() } else { self.table.period(c.finetune, self.table.find(0, c.pitch()).unwrap_or(NOTES)) };
         // A note that is to come later.
         if c.note[1] & 0xff0 != 0xed0 {
             if c.waves & 4 == 0 {
@@ -304,7 +314,7 @@ impl Replayer {
                 let row = 10 * usize::from(value >> 4) + usize::from(value & 15);
                 (self.break_row, self.jump) = (if row < ROWS { row } else { 0 }, true);
             }
-            0xe => self.extended(v),
+            0xe if self.song.made_with != Tracker::Early => self.extended(v),
             0xf => match value {
                 0 => self.stopped = true,
                 ..32 => (self.speed, self.count) = (value, 0),
@@ -427,6 +437,11 @@ impl Replayer {
         let c = &mut self.channels[v];
         if c.note[1] & 0xfff != 0 {
             let value = c.value();
+            if c.fade != 0 {
+                let by = c.fade;
+                self.volume_slide(v, by);
+            }
+            let c = &mut self.channels[v];
             match c.command() {
                 0 => {
                     let up = if self.count % 3 == 1 { value >> 4 } else { value & 15 };
@@ -451,11 +466,11 @@ impl Replayer {
                 }
                 5 => {
                     self.glide(v);
-                    self.volume_slide(v);
+                    self.volume_slide(v, value);
                 }
                 6 => {
                     self.vibrato(v);
-                    self.volume_slide(v);
+                    self.volume_slide(v, value);
                 }
                 7 => {
                     self.set_period(v);
@@ -464,9 +479,9 @@ impl Replayer {
                 }
                 0xa => {
                     self.set_period(v);
-                    self.volume_slide(v);
+                    self.volume_slide(v, value);
                 }
-                0xe => self.extended(v),
+                0xe if self.song.made_with != Tracker::Early => self.extended(v),
                 _ => self.set_period(v),
             }
         }
@@ -507,9 +522,8 @@ impl Replayer {
         self.board.volume(v, heard);
     }
 
-    fn volume_slide(&mut self, v: usize) {
+    fn volume_slide(&mut self, v: usize, value: u8) {
         let c = &mut self.channels[v];
-        let value = c.value();
         c.volume = if value >> 4 != 0 { (c.volume + (value >> 4)).min(64) } else { c.volume.saturating_sub(value & 15) };
     }
 

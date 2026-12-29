@@ -7,6 +7,7 @@ that others wrote, and those parts keep the licence they had:
 |---|---|---|
 | `src/formats/ahx/` | ahx2play by Olav Sørensen | BSD-3-Clause, [ahx2play.txt](ahx2play.txt) |
 | `src/formats/pt/` | pt2-clone and PT2.3F by Olav Sørensen | BSD-3-Clause, [pt2-clone.txt](pt2-clone.txt) |
+| What the programs before ProTracker did, in `src/formats/pt/old.rs` | NostalgicPlayer by Thomas Neumann | MIT, [nostalgicplayer.txt](nostalgicplayer.txt) |
 | `src/formats/xm/` | ft2play by Olav Sørensen | BSD-3-Clause, [ft2play.txt](ft2play.txt) |
 | `src/formats/it/` | it2play by Olav Sørensen, after Impulse Tracker by Jeffrey Lim | BSD-3-Clause, [it2play.txt](it2play.txt) and [impulse-tracker.txt](impulse-tracker.txt) |
 | `src/formats/s3m/` | st3play by Olav Sørensen | BSD-3-Clause, [st3play.txt](st3play.txt) |

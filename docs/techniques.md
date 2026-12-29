@@ -611,7 +611,7 @@ Other things worth knowing:
 
 - **Old loops.** Some programs wrote the beginning of the loop in bytes instead of words. We discover that for each sample by itself, when the loop would otherwise lie outside the sound.
 - **Restored samples stay with the song.** Restoring a long sample takes 0.2 seconds. It used to happen all over again each time one turned a knob. Now they are made once, in the background, when the song is opened.
-- **Not included yet:** the oldest songs with 15 samples, which have nothing to be recognised by. Modules with 6, 8 and more voices are played as FastTracker 2 does it.
+- **The oldest songs, with 15 samples,** have nothing to be recognised by: see [The first MODs](#the-first-mods). Modules with 6, 8 and more voices are played as FastTracker 2 does it.
 
 **Impulse Tracker: a PC that works it all out by itself**
 
@@ -710,6 +710,16 @@ What we learned:
 - **Changes in the middle of a note** of waveform, feedback or the way the two parts are connected clicked as loudly as on the chip. Now they glide over 1.3 ms and are 7-34 dB weaker.
 - **Clicks.** Changes of volume glide over 1.3 ms, and a note that is interrupted by a new one fades out in the same time.
 - **Energy in 24 bands** against Original in a song with both samples and synthesizer: 0.26 dB difference as the median of all measurements.
+
+### The first MODs
+
+The MODs of 1987 and 1988 have 15 samples and no sign. Five groups of programs wrote them, and did not mean the same by the same command.
+
+- **How they are recognised.** Everything has to make sense: volumes up to 64, 1 to 128 positions, patterns below 64, readable names, periods within reach, and three of four of them notes. It is asked last, when no other format fits. On one computer, 28 December 2026, none of 56 007 files was taken for one by mistake: 30 196 in folders of music and its sources, and 25 811 of Windows. None of them was such a song either, so this says nothing yet about how many real ones are missed.
+- **How the program is told.** By the commands and their numbers, the length of the samples, and names such as `ST-01:strings`. A guess, and the name in the window is one.
+- **What differs.** In Ultimate SoundTracker 1xy is an arpeggio, and 2xy slides down by x or up by y. SoundTracker II to VI have a volume slide in D and one in E that goes on by itself. In IX and Master SoundTracker E is the filter. Only SoundTracker 2 has the jump B, and its D always goes to the top of the next pattern. The loop of a sample begins at a byte and not a word, and only the loop is played.
+- **Tempo.** Fifty ticks a second, and only Ultimate SoundTracker 1.8 and SoundTracker IX had another: (240 - tempo) x 122 steps of the timer. It counts only if all names are from the disks, for others wrote anything there.
+- **What is left:** songs from that time, and a comparison with another player.
 
 ### Every voice by itself
 
@@ -843,9 +853,9 @@ The first seven were found on 26 December 2026, and all of them are to be tried,
 12. **Better filters for the synths of MusicLine and AHX.** What did the slow computers make them do without? MusicLine shapes each waveform once a tick, about 50 times in a second, and the filter of AHX is a very simple sum. The 8 bits, the few points and the steps in sweeps are gone in Enhanced already. What is left is how the synths are built: a filter that runs all the time instead of being worked out for each tick, for one. *Risk:* the composer wrote for the sound of the simple one, so this needs a switch of its own.
 13. **Many more sounds for the synthesizer,** and not only from FM. *Built for all that have a clear tone,* see "Every sample with a clear tone" above. What is still open is to find what made them, so that the noise goes too: see [research-recreating-sounds.md](research-recreating-sounds.md#not-the-same-but-freer).
 
-From reading the formats and the players once more, on 28 December 2026. None of them is built:
+From reading the formats and the players once more, on 28 December 2026. Of them only number 14 is begun:
 
-14. **Soundtracker modules with 15 samples.** The first MODs from 1987-88 have nothing that says what they are, so they must be told by whether everything in them makes sense. Their speed and their slides mean different things from version to version. Not an improvement of the sound, but many well-known songs.
+14. **Soundtracker modules with 15 samples.** Built, and not yet tried with songs from that time: see [The first MODs](#the-first-mods).
 15. **Drums that never repeat in the synthesizers.** AHX, TFMX and MusicLine make drums of a short piece of hiss that goes round, and one hears it as a pitch. Longer hiss of the same colour would take that away. The same for the hiss in loops (point 8). *Risk:* some use the pitch.
 16. **Sweeps and slides without steps.** The volume glides already. Filters, pulse widths and pitch slides still move 50 times a second in some of the formats, as they did then. Drawn as lines through the same places they would not buzz. Needs one more tick of looking ahead.
 17. **An arpeggio as a chord.** Fast arpeggios stood in for chords in four voices. Each of the three notes could ring on a little when the next one comes. *Risk:* the buzz is what many love, so it must be a switch that is off.

@@ -104,7 +104,7 @@ impl Song {
             Some("ML") => Ok(Self::Ml(ml::Song::load(data)?)),
             Some("FC") => Ok(Self::Fc(fc::Song::load(data)?)),
             Some("TFMX") => Ok(Self::Tfmx(Box::new(tfmx::Song::load(data, companion)?))),
-            Some("MOD") if pt::is_song(data) => Ok(Self::Pt(Arc::new(pt::Song::load(data, companion)?))),
+            Some("MOD") if pt::is_song(data) || !xm::is_mod(data) => Ok(Self::Pt(Arc::new(pt::Song::load(data, companion)?))),
             Some("XM" | "MOD") => Ok(Self::Xm(Arc::new(xm::Song::load(data)?))),
             Some("IT") => Ok(Self::It(Arc::new(it::Song::load(data)?))),
             Some("S3M") => Ok(Self::S3m(Arc::new(s3m::Song::load(data)?))),
@@ -129,7 +129,8 @@ impl Song {
             _ if s3m::is_song(head) => Some("S3M"),
             _ if tfmx::is_song(head) => Some("TFMX"),
             _ if pt::is_song(head) || xm::is_mod(head) => Some("MOD"),
-            _ => audio::kind_at_last(head),
+            // The oldest modules have no sign, so everything else comes first.
+            _ => audio::kind_at_last(head).or_else(|| pt::is_old(head).then_some("MOD")),
         }
     }
 
@@ -169,6 +170,11 @@ impl Song {
                 pt::Tracker::NoiseTracker => "NoiseTracker",
                 pt::Tracker::StarTrekker => "StarTrekker",
                 pt::Tracker::Other => "MOD, 4 voices",
+                pt::Tracker::Ultimate => "Ultimate SoundTracker",
+                pt::Tracker::Early => "SoundTracker II to VI",
+                pt::Tracker::Ninth => "SoundTracker IX",
+                pt::Tracker::Master => "Master SoundTracker",
+                pt::Tracker::Second => "SoundTracker 2",
             },
             Self::It(s) => s.tracker(),
             Self::Xm(s) => s.tracker(),

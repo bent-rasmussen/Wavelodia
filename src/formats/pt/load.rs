@@ -1,4 +1,5 @@
 use super::star::Synth;
+use super::{old, replay};
 use crate::engine::Restored;
 use std::fmt;
 use std::sync::Arc;
@@ -38,6 +39,19 @@ pub enum Tracker {
     StarTrekker,
     /// A program on a PC.
     Other,
+    /// Those with 15 samples: Karsten Obarski's Ultimate SoundTracker, which was the first of all, SoundTracker II to VI,
+    /// SoundTracker IX, Master SoundTracker, and SoundTracker 2.0 to 2.2.
+    Ultimate,
+    Early,
+    Ninth,
+    Master,
+    Second,
+}
+
+impl Tracker {
+    pub(super) fn old(self) -> bool {
+        matches!(self, Self::Ultimate | Self::Early | Self::Ninth | Self::Master | Self::Second)
+    }
 }
 
 fn tracker(head: &[u8]) -> Option<Tracker> {
@@ -50,6 +64,7 @@ fn tracker(head: &[u8]) -> Option<Tracker> {
     })
 }
 
+/// One that has a sign.
 pub fn is_song(head: &[u8]) -> bool {
     tracker(head).is_some()
 }
@@ -76,6 +91,8 @@ pub struct Song {
     pub(super) patterns: Vec<[u16; 2]>,
     /// Where it goes on after its end.
     pub(super) restart: usize,
+    /// Steps of the timer from one tick to the next, until the song says otherwise.
+    pub(super) timer: u32,
     pub(super) samples: [Sample; SAMPLES],
     /// The sounds StarTrekker makes itself, in place of a sample. They come from a file of their own.
     pub(super) synths: [Option<Synth>; SAMPLES],
@@ -86,7 +103,7 @@ pub struct Song {
     pub restored: Arc<Restored>,
 }
 
-fn word(data: &[u8], at: usize) -> u16 {
+pub(super) fn word(data: &[u8], at: usize) -> u16 {
     data.get(at..at + 2).map_or(0, |b| u16::from_be_bytes([b[0], b[1]]))
 }
 
@@ -115,28 +132,49 @@ fn synth(data: &[u8], number: usize) -> Option<Synth> {
 impl Song {
     /// `sounds` is the second file of a song from StarTrekker, which not all of them have.
     pub fn load(data: &[u8], sounds: Option<&[u8]>) -> Result<Self, LoadError> {
-        let made_with = tracker(data).ok_or(LoadError::NotMod)?;
-        let from = SIGNATURE + 4;
+        let sign = tracker(data);
+        if sign.is_none() && !old::is_old(data) {
+            return Err(LoadError::NotMod);
+        }
+        let (kept, length, from) = if sign.is_some() { (SAMPLES, SIGNATURE - 130, SIGNATURE + 4) } else { (old::SAMPLES, old::LENGTH, old::PATTERNS) };
         // One copy of "beatwave" says 129.
-        let positions = match data[950] {
+        let positions = match data[length] {
             0 => return Err(LoadError::Empty),
             129 => 127,
             n => usize::from(n).min(128),
         };
-        let all = &data[952..952 + 128];
+        let all = &data[length + 2..][..128];
         let highest = |o: &[u8]| usize::from(o.iter().copied().max().unwrap_or(0)) + 1;
         // Patterns that no position plays count too, unless what is behind the last position is rubbish.
         let mut count = highest(all);
         if count > 128 || from + count * PATTERN > data.len() {
             count = highest(&all[..positions]);
         }
+        // Some of the old ones hold patterns that nothing speaks of. Then their samples begin later.
+        let sounds_of_it = (0..kept).map(|n| 2 * usize::from(word(data, 42 + 30 * n))).sum::<usize>();
+        if let (None, Some(room)) = (sign, data.len().checked_sub(from + sounds_of_it)) {
+            if room % PATTERN == 0 && (count..=128).contains(&(room / PATTERN)) {
+                count = room / PATTERN;
+            }
+        }
         if data.len() < from + PATTERN {
             return Err(LoadError::Truncated);
         }
         let order: Vec<u8> = all[..positions].to_vec();
+        let made_with = sign.unwrap_or_else(|| {
+            let mut played = order.clone();
+            played.sort_unstable();
+            played.dedup();
+            let of = |p: u8| data.get(from + usize::from(p) * PATTERN..).map_or(&[][..], |d| &d[..d.len().min(PATTERN)]);
+            old::version(data, &played.into_iter().flat_map(of).copied().collect::<Vec<_>>())
+        });
+        let timer = sign.is_none().then(|| old::timer(data, made_with)).flatten().unwrap_or(replay::TEMPO / 125);
         let patterns = (0..count * ROWS * 4).map(|n| from + 4 * n).map(|at| {
             let mut c = word(data, at + 2);
             let (command, value) = (c >> 8 & 15, c & 0xff);
+            if made_with.old() {
+                return [word(data, at), old::command(made_with, c)];
+            }
             let old = made_with == Tracker::NoiseTracker;
             match (command, value >> 4) {
                 // Always to the top of the next pattern.
@@ -150,9 +188,19 @@ impl Song {
         let mut memory = vec![0i8; 2];
         let mut at = from + count * PATTERN;
         let samples = std::array::from_fn(|n| {
+            if n >= kept {
+                return Sample { loop_words: 1, ..Sample::default() };
+            }
             let h = 20 + 30 * n;
             let [words, tuning, mut loop_start, loop_words] = [22, 24, 26, 28].map(|o| word(data, h + o));
-            let loop_words = loop_words.max(1);
+            let mut loop_words = loop_words.max(1);
+            if made_with.old() {
+                loop_start /= 2;
+                if loop_start > words {
+                    (loop_start, loop_words) = (0, 1);
+                }
+                loop_words = loop_words.min(words - loop_start).max(1);
+            }
             // Older programs counted the start in bytes, and not everything that converts from them knew.
             if loop_words > 1 && u32::from(loop_start) + u32::from(loop_words) > words.into() && u32::from(loop_start / 2) + u32::from(loop_words) <= words.into() {
                 loop_start /= 2;
@@ -173,7 +221,13 @@ impl Song {
                 memory.truncate(start + bytes);
             }
             let [finetune, volume] = tuning.to_be_bytes();
-            let sample = Sample { start, words, finetune: finetune & 15, volume: volume.min(64), loop_start, loop_words };
+            // Of a sample with a loop the old programs play the loop alone; some only if it does not start with the sample.
+            let alone = loop_start > 0 || matches!(made_with, Tracker::Ultimate | Tracker::Master);
+            if made_with.old() && loop_words > 1 && alone {
+                return Sample { start: start + 2 * usize::from(loop_start), words: loop_words, finetune: 0, volume: volume.min(64), loop_start: 0, loop_words };
+            }
+            let finetune = if made_with.old() { 0 } else { finetune & 15 };
+            let sample = Sample { start, words, finetune, volume: volume.min(64), loop_start, loop_words };
             if words == 0 { Sample { start: 0, loop_start: 0, loop_words: 1, ..sample } } else { sample }
         });
         let synths = std::array::from_fn(|n| sounds.filter(|_| made_with == Tracker::StarTrekker).and_then(|s| synth(s, n)));
@@ -184,11 +238,11 @@ impl Song {
             memory.extend((0..WAVE).map(|k| if k < WAVE / 2 { -128 } else { 127 }));
             memory.extend([0; WAVE]);
         }
-        let restart = usize::from(data[951]);
+        let restart = usize::from(data[length + 1]);
         let restart = if made_with == Tracker::StarTrekker && restart < positions { restart } else { 0 };
         let text = |b: &[u8]| b.iter().take_while(|&&b| b != 0).map(|&b| char::from(b)).filter(|c| !c.is_control()).collect::<String>().trim().to_owned();
-        let (name, words) = (text(&data[..20]), (0..SAMPLES).map(|n| text(&data[20 + 30 * n..42 + 30 * n])).collect());
-        Ok(Self { name, words, made_with, order, patterns, restart, samples, synths, waves, memory, restored: Arc::default() })
+        let (name, words) = (text(&data[..20]), (0..kept).map(|n| text(&data[20 + 30 * n..42 + 30 * n])).collect());
+        Ok(Self { name, words, made_with, order, patterns, restart, timer, samples, synths, waves, memory, restored: Arc::default() })
     }
 
     pub fn positions(&self) -> usize {
