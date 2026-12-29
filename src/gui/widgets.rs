@@ -120,7 +120,24 @@ pub fn setting(ui: &mut Ui, name: &str, what: &str, on: bool) -> Response {
 
 /// A small key with a letter, as on a mixing desk. `tight` is for where there is little room.
 pub fn key(ui: &Ui, c: Pos2, id: (&str, usize), letter: &str, lit: Option<Color32>, tight: bool) -> Response {
-    let size = if tight { vec2(15.0, 13.0) } else { vec2(21.0, 17.0) };
+    let (response, ink) = blank_key(ui, c, id, lit, if tight { vec2(15.0, 13.0) } else { vec2(21.0, 17.0) });
+    ui.painter().text(c + vec2(0.0, 0.8), Align2::CENTER_CENTER, letter, FontId::proportional(if tight { 9.5 } else { 11.5 }), ink);
+    response
+}
+
+/// The same with the keys of a synthesizer on it.
+pub fn synth_key(ui: &Ui, c: Pos2, id: (&str, usize), lit: Option<Color32>, tight: bool) -> Response {
+    let (response, ink) = blank_key(ui, c, id, lit, synth_key_size(tight));
+    keys(ui.painter(), c, if tight { 7.0 } else { 9.0 }, ink);
+    response
+}
+
+pub fn synth_key_size(tight: bool) -> Vec2 {
+    if tight { vec2(17.0, 13.0) } else { vec2(25.0, 17.0) }
+}
+
+/// A key with nothing on it yet, and the colour for that.
+fn blank_key(ui: &Ui, c: Pos2, id: (&str, usize), lit: Option<Color32>, size: Vec2) -> (Response, Color32) {
     let r = Rect::from_center_size(c, size);
     let response = ui.interact(r, ui.id().with(id), Sense::click()).on_hover_cursor(eframe::egui::CursorIcon::PointingHand);
     let p = ui.painter();
@@ -135,8 +152,7 @@ pub fn key(ui: &Ui, c: Pos2, id: (&str, usize), letter: &str, lit: Option<Color3
             if response.hovered() { colour::text() } else { colour::quiet() }
         }
     };
-    p.text(c + vec2(0.0, 0.8), Align2::CENTER_CENTER, letter, FontId::proportional(if tight { 9.5 } else { 11.5 }), ink);
-    response
+    (response, ink)
 }
 
 fn turning(ui: &Ui, response: &Response, to: f32, held: bool) -> f32 {
@@ -442,22 +458,26 @@ pub fn more(ui: &Ui, r: Rect, note: &str, lit: bool) -> Response {
     response
 }
 
-/// A few keys of a keyboard, `size` high, with its left side in the middle at `at`: a synthesizer. Where it is.
-pub fn keys(p: &Painter, at: Pos2, size: f32, ink: Color32, lit: bool) -> Rect {
-    let r = Rect::from_center_size(at + vec2(size * 0.72, 0.0), vec2(size * 1.44, size));
-    let dark = if lit {
-        p.rect_filled(r, 1.5, ink);
-        colour::well()
-    } else {
-        p.rect_stroke(r.shrink(0.5), 1.5, Stroke::new(1.0_f32, ink));
-        ink
-    };
+/// A few keys of a keyboard, `size` high, around `c`: a synthesizer.
+fn keys(p: &Painter, c: Pos2, size: f32, ink: Color32) {
+    let r = Rect::from_center_size(c, vec2(size * 1.5, size));
+    p.rect_stroke(r.shrink(0.5), 1.5, Stroke::new(1.0_f32, ink));
     for k in [1.0, 2.0, 3.0] {
         let x = r.left() + r.width() * k / 4.0;
-        p.vline(x, r.y_range(), Stroke::new(0.8_f32, dark));
-        p.rect_filled(Rect::from_min_max(pos2(x - size * 0.11, r.top()), pos2(x + size * 0.11, r.top() + size * 0.58)), 0.0, dark);
+        p.vline(x, r.y_range(), Stroke::new(0.8_f32, ink));
+        p.rect_filled(Rect::from_min_max(pos2(x - size * 0.11, r.top()), pos2(x + size * 0.11, r.top() + size * 0.58)), 0.0, ink);
     }
-    r
+}
+
+/// How strong the overtones of a sound are, the lowest on the left. `below` is dB under the strongest.
+pub fn overtones(p: &Painter, r: Rect, below: &[u8], ink: Color32) {
+    const DEEP: f32 = 54.0;
+    let wide = r.width() / below.len() as f32;
+    p.hline(r.x_range(), r.bottom(), Stroke::new(1.0_f32, colour::line()));
+    for (k, b) in below.iter().enumerate().filter(|(_, b)| f32::from(**b) < DEEP) {
+        let x = r.left() + wide * k as f32;
+        p.rect_filled(Rect::from_min_max(pos2(x, r.bottom() - r.height() * (1.0 - f32::from(*b) / DEEP)), pos2(x + wide - 1.0, r.bottom())), 0.5, ink);
+    }
 }
 
 /// The same without a plate of its own.

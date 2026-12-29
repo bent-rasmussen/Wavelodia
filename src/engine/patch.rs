@@ -29,6 +29,8 @@ pub struct Patch {
     /// So many overtones count for anything.
     pub overtones: usize,
     pub colour: Colour,
+    /// How many dB each of the first ones lies below the strongest.
+    pub below: [u8; 32],
 }
 
 /// Looks at so many places of a sound, and at this many overtones for the wave.
@@ -107,7 +109,9 @@ pub fn patch(x: &[f32], looped: Option<&[f32]>) -> Option<Patch> {
         _ => Colour::Stays,
     };
     let strengths: Vec<f64> = all.iter().take(MOST).map(|p| p.sqrt()).collect();
-    Some(Patch { wave: wave(&strengths), overtones: all.iter().filter(|p| **p > COUNTS * sum).count().max(1), colour })
+    let top = strengths.iter().copied().fold(1e-15, f64::max);
+    let below = std::array::from_fn(|k| strengths.get(k).map_or(u8::MAX, |s| (20.0 * (top / s.max(1e-15)).log10()).round().min(255.0) as u8));
+    Some(Patch { below, wave: wave(&strengths), overtones: all.iter().filter(|p| **p > COUNTS * sum).count().max(1), colour })
 }
 
 #[cfg(test)]
@@ -138,6 +142,8 @@ mod tests {
             }
         }
         assert_eq!(patch(&made(Wave::Sine, 0.5, 61.3, [1e6; 2]), None).unwrap().overtones, 1);
+        // Half as strong is 6 dB less.
+        assert_eq!(patch(&made(Wave::Saw, 0.5, 127.8, [1e6; 2]), None).unwrap().below[..8], [0, 6, 10, 12, 14, 16, 17, 18]);
         assert!((25..=30).contains(&patch(&made(Wave::Saw, 0.5, 61.3, [1e6; 2]), None).unwrap().overtones));
     }
 

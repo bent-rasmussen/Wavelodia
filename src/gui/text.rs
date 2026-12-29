@@ -305,8 +305,14 @@ pub const NOTHING_HERE: &str = "nothing to do here";
 pub const REBUILT_SHOW: &str = "Show which sounds in this song";
 pub const REBUILT_BACK: &str = "Back to the enhancements";
 pub const REBUILT_WHAT: &str = "A synthesizer plays these when Rebuilt synths is on. All others stay samples.";
-pub const REBUILT_HEADS: [&str; 4] = ["No.", "Name in the song", "What it became", "Voices"];
+pub const REBUILT_HEADS: [&str; 4] = ["No.", "In the song", "What it became", "Voices"];
 pub const NAMELESS: &str = "no name";
+pub const QUOTE: char = '\u{201c}';
+
+/// What the composer wrote beside a sample, as somebody else's words: it need not say anything about the sound.
+pub fn quoted(name: &str) -> String {
+    format!("{QUOTE}{}\u{201d}", name.trim())
+}
 
 /// The synthesizer that a sound became, and how it is set.
 pub fn became(s: &Rebuilt) -> String {
@@ -345,15 +351,24 @@ pub fn voices(which: Audible, of: usize) -> String {
     runs.iter().map(|[a, b]| if a == b { a.to_string() } else if a + 1 == *b { format!("{a}, {b}") } else { format!("{a}\u{2013}{b}") }).collect::<Vec<_>>().join(", ")
 }
 
-/// What the small keyboard beside the name of a voice means, with the synths it stands for.
-pub fn synth_in_voice(now: bool, all: &[String]) -> String {
-    const MOST: usize = 8;
-    let mut lines = vec![if now { "Rebuilt synths in this voice, one of them now" } else { "Rebuilt synths in this voice" }.to_owned()];
-    lines.extend(all.iter().take(MOST).cloned());
-    if all.len() > MOST {
-        lines.push(format!("and {} more", all.len() - MOST));
+/// What the key with a small keyboard on it, beside the name of a voice, is for.
+pub fn synth_in_voice(now: bool) -> &'static str {
+    if now { "Rebuilt synths in this voice, one of them now: show them" } else { "Rebuilt synths in this voice: show them" }
+}
+pub const SYNTHS_HERE: &str = "Rebuilt synths";
+pub const SYNTHS_WHAT: &str = "A synthesizer plays these samples, each note for its own pitch and strength.";
+pub const OVERTONES_WHAT: &str = "How strong the overtones are, the lowest on the left";
+pub const ADDITIVE_WHAT: &str = "Additive: put together from pure tones, as strong as they were in the sample.";
+pub const FM_WHAT: &str = "FM: waves that bend each other, as in the Yamaha synths of the 1980s. The sample was recognised as one of them.";
+
+/// Where else a synth of this voice is heard. `which` are all its voices.
+pub fn also_in(which: Audible, here: usize, of: usize) -> String {
+    let all = voices(Audible::only(|v| v != here && which.has(v)), of);
+    match all.is_empty() {
+        true => "only in this voice".to_owned(),
+        false if all.parse::<usize>().is_ok() => format!("also in voice {all}"),
+        false => format!("also in voices {all}"),
     }
-    lines.join("\n")
 }
 
 pub fn in_samples(some: usize, all: usize) -> String {
@@ -407,9 +422,8 @@ mod tests {
     fn voices_that_follow_each_other_are_told_together() {
         let told = |on: &[usize]| super::voices(wavelodia::Audible::only(|v| on.contains(&(v + 1))), 32);
         assert_eq!([told(&[]), told(&[3]), told(&[1, 2]), told(&[1, 3, 4, 5, 6, 9, 32])], ["", "3", "1, 2", "1, 3\u{2013}6, 9, 32"]);
-        let all: Vec<String> = (1..=10).map(|n| format!("{n:02}")).collect();
-        assert_eq!(super::synth_in_voice(true, &all[..2]).lines().count(), 3);
-        assert!(super::synth_in_voice(false, &all).ends_with("08\nand 2 more"));
+        let also = |on: &[usize]| super::also_in(wavelodia::Audible::only(|v| on.contains(&(v + 1))), 1, 4);
+        assert_eq!([also(&[2]), also(&[2, 3]), also(&[1, 2, 3, 4])], ["only in this voice", "also in voice 3", "also in voices 1, 3, 4"]);
     }
 
     #[test]

@@ -27,7 +27,7 @@ mod widgets;
 
 use eframe::egui::{self, Align, Align2, Color32, FontFamily, FontId, Key, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use wavelodia::preset::{self, Preset, Sound};
-use wavelodia::engine::{restore::Recipe, work::Work, Amiga, Mode, Stage, Options, Player, Block, Quality, file_gain};
+use wavelodia::engine::{restore::Recipe, work::{Rebuilt, Work}, Amiga, Mode, Stage, Options, Player, Block, Quality, file_gain};
 use wavelodia::live::{Beside, FULL_RATE, Live, Order};
 use wavelodia::{Audible, file, guarded};
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
@@ -2712,7 +2712,7 @@ impl App {
         let mut pressed = false;
         // Where a synthesizer plays in place of samples, if that is on.
         let on = self.mode == Mode::Enhanced && self.groups.heard(self.options, self.better).1.0[better::REBUILT];
-        let (work, song) = (self.work.take(), self.loaded.as_ref().map(|l| l.song.clone()));
+        let (work, song) = (self.work.take(), self.loaded.as_ref().map(|l| (l.song.clone(), l.tune)));
         let synths = work.as_ref().and_then(Working::found).filter(|_| on).map_or(&[][..], |w| &w.synths);
         let some = synths.iter().fold(Audible::NONE, |all, s| all.or(s.voices));
         let mut rack = |ui: &Ui, from: egui::Pos2| for (i, voice) in shown.iter().copied().enumerate() {
@@ -2724,12 +2724,19 @@ impl App {
             let now = on && self.scopes.synth(voice);
             if now || some.has(voice) {
                 let tight = scope::tight(r);
-                let ink = if now { hue } else { colour::quiet().gamma_multiply(0.7) };
-                let sign = widgets::keys(ui.painter(), name.right_center() + vec2(if tight { 5.0 } else { 8.0 }, -0.5), if tight { 7.0 } else { 9.5 }, ink, now);
-                ui.interact(sign.expand(4.0), ui.id().with(("synth", voice)), Sense::hover()).on_hover_ui(|ui| {
-                    let all: Vec<String> = synths.iter().filter(|s| s.voices.has(voice)).filter_map(|s| Some(format!("{}  {}", song.as_ref()?.instrument(s.who).0, text::became(s)))).collect();
-                    ui.label(text::synth_in_voice(now, &all));
-                });
+                // In line with S and M.
+                let at = pos2(name.right() + if tight { 4.0 } else { 9.0 } + widgets::synth_key_size(tight).x * 0.5, r.top() + if !tight { 15.0 } else if r.height() < 44.0 { 9.0 } else { 10.0 });
+                let list = ui.make_persistent_id(("synths in", voice));
+                let open = ui.memory(|m| m.is_popup_open(list));
+                let key = widgets::synth_key(ui, at, ("synth", voice), now.then_some(hue), tight);
+                if key.clicked() {
+                    ui.memory_mut(|m| m.toggle_popup(list));
+                }
+                if let Some((song, tune)) = song.as_ref().filter(|_| open) {
+                    egui::popup::popup_below_widget(ui, list, &key, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| synths_here(ui, synths, song, *tune, (voice, hue)));
+                } else {
+                    key.on_hover_text(text::synth_in_voice(now));
+                }
             }
             pressed |= self.loaded.is_some() && self.solo_keys(ui, r, voice);
         };
@@ -2760,6 +2767,53 @@ impl App {
 /// How wide a column in the list of enhancements is.
 const WIDE: f32 = 392.0;
 
+/// What the synthesizers are that play in a voice. `here` is which one it is, and its colour.
+fn synths_here(ui: &mut Ui, all: &[Rebuilt], song: &wavelodia::Song, tune: usize, here: (usize, Color32)) {
+    const ALL: f32 = 500.0;
+    const HIGH: f32 = 48.0;
+    const LEVELS: egui::Vec2 = vec2(112.0, 30.0);
+    ui.set_width(ALL);
+    let small = |size| FontId::proportional(size);
+    let mine: Vec<&Rebuilt> = all.iter().filter(|s| s.voices.has(here.0)).collect();
+    let (head, _) = ui.allocate_exact_size(vec2(ALL, 48.0), Sense::hover());
+    let p = ui.painter();
+    let name = p.text(head.min + vec2(10.0, 16.0), Align2::LEFT_CENTER, format!("{} {}", text::CHANNEL, here.0 + 1), small(14.0), here.1);
+    p.text(pos2(name.right() + 9.0, name.center().y), Align2::LEFT_CENTER, text::SYNTHS_HERE, small(14.0), colour::text());
+    p.text(head.min + vec2(10.0, 37.0), Align2::LEFT_CENTER, text::SYNTHS_WHAT, small(12.0), colour::quiet());
+    let most = (HIGH * 5.0).min(ui.ctx().screen_rect().height() * 0.4);
+    egui::ScrollArea::vertical().max_height(most).auto_shrink([false, true]).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for s in &mine {
+            let (r, _) = ui.allocate_exact_size(vec2(ALL, HIGH), Sense::hover());
+            let p = ui.painter();
+            p.hline(r.x_range().shrink(10.0), r.top(), Stroke::new(1.0_f32, colour::line()));
+            let line = |x: f32, y: f32, text: &str, size: f32, ink| {
+                let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), small(size), ink);
+                job.wrap = egui::text::TextWrapping::truncate_at_width(ALL - LEVELS.x - 24.0 - x);
+                let galley = ui.fonts(|f| f.layout_job(job));
+                p.galley(r.min + vec2(x, y - galley.size().y * 0.5), galley, ink);
+            };
+            // Its name is left out: often it is a line of a greeting, and says nothing about the sound.
+            line(10.0, 15.0, &song.instrument(s.who).0, 13.0, colour::quiet());
+            line(38.0, 15.0, &text::became(s), 13.0, if s.known == Recipe::Overtones { colour::text() } else { colour::accent() });
+            line(38.0, 33.0, &text::also_in(s.voices, here.0, song.channels(tune)), 11.5, colour::quiet());
+            if let Some(patch) = &s.patch {
+                let levels = Rect::from_min_size(pos2(r.right() - LEVELS.x - 10.0, r.top() + 9.0), LEVELS);
+                widgets::overtones(p, levels, &patch.below, here.1);
+                ui.interact(levels, ui.id().with(("levels", s.who)), Sense::hover()).on_hover_text(text::OVERTONES_WHAT);
+            }
+        }
+    });
+    ui.separator();
+    for (_, what) in [(false, text::ADDITIVE_WHAT), (true, text::FM_WHAT)].iter().filter(|k| mine.iter().any(|s| (s.known != Recipe::Overtones) == k.0)) {
+        ui.horizontal(|ui| {
+            ui.add_space(10.0);
+            ui.add(egui::Label::new(RichText::new(*what).size(11.5).color(colour::quiet())).wrap());
+        });
+    }
+    ui.add_space(4.0);
+}
+
 /// In the place of that list: what a synthesizer can play in a song. Whether to go back.
 fn rebuilt_list(ui: &mut Ui, w: &Work, l: &Loaded) -> bool {
     const PLACES: [f32; 4] = [14.0, 66.0, 262.0, 650.0];
@@ -2781,7 +2835,9 @@ fn rebuilt_list(ui: &mut Ui, w: &Work, l: &Loaded) -> bool {
         for (i, (text, ink)) in all.into_iter().enumerate() {
             // What is too long ends where the next column begins.
             let end = PLACES.get(i + 1).map_or(r.width(), |e| e - 8.0);
-            let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), small(13.0), ink);
+            let quote = text.starts_with(text::QUOTE);
+            let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), small(if quote { 11.5 } else { 13.0 }), ink);
+            job.sections[0].format.italics = quote;
             job.wrap = egui::text::TextWrapping::truncate_at_width(end - PLACES[i]);
             let galley = ui.fonts(|f| f.layout_job(job));
             ui.painter().galley(pos2(r.left() + PLACES[i], r.center().y - galley.size().y * 0.5), galley, ink);
@@ -2792,9 +2848,9 @@ fn rebuilt_list(ui: &mut Ui, w: &Work, l: &Loaded) -> bool {
     egui::ScrollArea::vertical().max_height((HIGH * 14.0).min(ui.ctx().screen_rect().height() * 0.4)).auto_shrink([false, true]).show(ui, |ui| {
         for s in &w.synths {
             let (number, name) = l.song.instrument(s.who);
-            let name = if name.is_empty() { (text::NAMELESS, colour::quiet()) } else { (name, colour::text()) };
+            let name = if name.trim().is_empty() { text::NAMELESS.to_owned() } else { text::quoted(&name) };
             let how = if s.known == Recipe::Overtones { colour::text() } else { colour::accent() };
-            line(ui, [(&number, colour::quiet()), name, (&text::became(s), how), (&text::voices(s.voices, voices), colour::text())]);
+            line(ui, [(&number, colour::quiet()), (&name, colour::quiet()), (&text::became(s), how), (&text::voices(s.voices, voices), colour::text())]);
         }
     });
     back.clicked()
