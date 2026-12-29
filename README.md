@@ -69,7 +69,8 @@ written in lines that other players pass over. Songs below the folder of the pla
 are made of. Closed, it shows only the filters that are on; click one to take it off. Of a song with several tunes each is looked at by
 itself, and only those that fit are shown below it and played. The list's right edge can be dragged. Files
 that come or go while the program is open come and go in the list too; F5 or the round arrow looks again at once.
-A click on the path under the name of the folder, or Alt and the up arrow, goes one folder up. Next time the
+A click on the path under the name of the folder, or Alt and the up arrow, goes one folder up. The ring with a dot in it goes to the song that plays;
+if the filter leaves that one out, it is shown with a dashed line around it. Next time the
 program opens the same folders and song again, and waits until you press Play. In the settings, behind the wheel beside the logo,
 you can let it go on by itself from where you left it.
 

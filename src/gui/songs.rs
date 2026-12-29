@@ -452,6 +452,8 @@ pub struct Songs {
     pub all: bool,
     /// The line that the keys are at, or a folder that was clicked.
     pub at: Option<Row>,
+    /// The one that plays, if somebody asked to see it though it is not wanted.
+    guest: Option<usize>,
     /// Where the song that plays was, if its file is gone: before this one.
     gap: Option<usize>,
     /// All that was looked at.
@@ -647,6 +649,7 @@ impl Songs {
         let open: Vec<bool> = self.folders.iter().map(|f| was.get(&self.place_in(f)).copied().unwrap_or(f.open)).collect();
         self.folders.iter_mut().zip(open).for_each(|(f, open)| f.open = open);
         self.now = before.now.and_then(|i| self.place_of(before, i));
+        self.guest = self.now.filter(|_| before.guest.is_some());
         // What plays may be gone. The next one is then the one that came after it.
         let after = before.now.map(|i| i + 1).or(before.gap);
         if let Some(i) = after.filter(|_| self.now.is_none()) {
@@ -696,10 +699,29 @@ impl Songs {
 
     pub fn set(&mut self, now: Option<usize>) {
         self.now = now;
+        self.guest = self.guest.filter(|_| self.guest == now);
         if let Some(i) = now {
             self.gap = None;
-            self.folders.iter_mut().filter(|f| f.files.contains(&i)).for_each(|f| f.open = true);
+            self.open_around(i);
         }
+    }
+
+    fn open_around(&mut self, i: usize) {
+        self.folders.iter_mut().filter(|f| f.files.contains(&i)).for_each(|f| f.open = true);
+    }
+
+    /// Sees to it that the song that plays has a line in the list, whatever is chosen and in whatever folder it is.
+    pub fn show_now(&mut self) {
+        self.guest = self.now;
+        if let Some(i) = self.now {
+            self.open_around(i);
+        }
+    }
+
+    /// Whether it is only in the list because somebody asked where it is.
+    pub fn is_guest(&self, i: usize, loved: &Favourites) -> bool {
+        let find = self.find.trim().to_lowercase();
+        self.guest == Some(i) && !(self.wants(i, loved) && (self.files[i].low.contains(&find) || self.folders.iter().any(|f| f.files.contains(&i) && f.low.contains(&find))))
     }
 
     /// Whether there is a folder at all. It may have lost its songs.
@@ -785,7 +807,10 @@ impl Songs {
 
     /// What the list shows, with the tunes of the song that plays under it, those that are wanted. `tunes` are their numbers.
     pub fn rows(&self, tunes: &[usize], loved: &Favourites) -> Vec<Line> {
-        let hits = self.hits(loved);
+        let mut hits = self.hits(loved);
+        if let Some(i) = self.guest.filter(|i| self.is_guest(*i, loved)) {
+            hits[i + 1..].iter_mut().for_each(|h| *h += 1);
+        }
         let mut rows = Vec::new();
         self.fill(None, self.seeks(), tunes, &hits, &mut rows);
         rows
@@ -1099,6 +1124,23 @@ mod tests {
         assert_eq!(s.like(4).len(), 3);
         s.only = vec!["AHX"];
         assert_eq!((s.rows(&[0], &loved), next(&s, 0, 1)), (vec![], vec![]));
+        // The one that plays can be asked for though it is left out. Neither is it played again for that, nor kept in a list.
+        s.set(Some(3));
+        s.folders.iter_mut().for_each(|f| f.open = false);
+        let seen = |s: &Songs| s.rows(&[0], &loved).iter().map(|l| l.row).collect::<Vec<_>>();
+        assert_eq!((seen(&s), s.is_guest(3, &loved)), (vec![], false));
+        s.show_now();
+        assert_eq!((seen(&s), s.is_guest(3, &loved), next(&s, 0, 1), s.shown(&loved)), (vec![Folder(2, 1), Song(3)], true, vec![], vec![]));
+        let mut fresh = all(&root, true, &loved);
+        fresh.follow(&s);
+        assert_eq!(seen(&fresh), [Folder(2, 1), Song(3)]);
+        s.show_all();
+        assert!(!s.is_guest(3, &loved) && s.rows(&[0], &loved).iter().filter(|l| l.row == Song(3)).count() == 1);
+        s.find = "zed".into();
+        assert_eq!((seen(&s), s.is_guest(3, &loved)), (vec![Folder(2, 1), Song(3), Song(8)], true));
+        s.set(Some(8));
+        assert_eq!(seen(&s), [Song(8)]);
+        s.find.clear();
         // What is not here cannot be asked for.
         let mut other = all(&root.join("beta"), true, &loved);
         s.only = vec!["AHX", "AON"];

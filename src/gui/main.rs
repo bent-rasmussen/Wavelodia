@@ -2145,6 +2145,14 @@ impl App {
         if (self.remembers || !self.history.plays.is_empty()) && sign(ui, 3, text::HISTORY_HINT, &|p, c, ink| widgets::past(p, c, 6.0, ink)) {
             self.past = true;
         }
+        if self.loaded.is_some() {
+            let here = self.playing_now().is_some();
+            let ink = |ink: Color32| if here { ink } else { colour::line() };
+            if sign(ui, 4, if here { text::SHOW_NOW } else { text::NOT_IN_LIST }, &|p, c, i| widgets::target(p, c, 6.0, ink(i))) && here {
+                self.songs.show_now();
+                self.reveal = true;
+            }
+        }
         let (mut wanted, mut up) = (None, false);
         // What is typed into a field is not for the list, but down leads from the search to what it found.
         let (typing, mut found) = (ui.ctx().wants_keyboard_input(), false);
@@ -2463,7 +2471,7 @@ impl App {
             let path = parts[from..].join(MAIN_SEPARATOR_STR);
             let start = if from > 0 && !path.is_empty() { "…" } else { "" };
             p.layout_no_wrap(if from > 0 && path.is_empty() || from == 0 && (cfg!(windows) || root.is_relative()) { path } else { format!("{start}{MAIN_SEPARATOR_STR}{path}") }, FontId::proportional(12.0), colour::quiet())
-        }).find(|g| g.size().x <= right - 20.0 - SIGN * 3.0 - left);
+        }).find(|g| g.size().x <= right - 20.0 - SIGN * 4.0 - left);
         let wide = above.as_ref().map_or(0.0, |g| g.size().x);
         let way = over.map(|o| {
             let zone = Rect::from_min_max(pos2(TEXT - 4.0, r.top() + 18.0), pos2(left + wide + 4.0, r.top() + 37.0));
@@ -2501,15 +2509,22 @@ impl App {
         // One that was opened by itself and can be closed again.
         let top = if let Row::Folder(n, _) = line.row { Some(&self.songs.folders[n]).filter(|f| f.top).map(|f| f.root) } else { None };
         let here = self.keys && self.songs.at == Some(line.row);
+        let guest = matches!(line.row, Row::Song(i) if self.songs.is_guest(i, &self.loved));
         let folder = matches!(line.row, Row::Folder(..));
         if song && now || here || folder || response.hovered() {
             // Folders are a little lighter than what is in them.
             let light = if folder { 0.245 } else { 0.225 } + if response.hovered() || here { 0.035 } else { 0.0 };
-            ui.painter().rect_filled(r, 4.0, if song && now { colour::oklch(0.31, 0.04, 72.0) } else { colour::oklch(light, 0.024, 275.0) });
+            ui.painter().rect_filled(r, 4.0, if song && now && !guest { colour::oklch(0.31, 0.04, 72.0) } else { colour::oklch(light, 0.024, 275.0) });
         }
         if song && now {
             // What plays has an edge, to be found at a glance.
             ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(3.5, r.height())), egui::Rounding { nw: 2.0, sw: 2.0, ne: 0.0, se: 0.0 }, colour::accent());
+        }
+        if guest {
+            // It does not belong with the others that are shown.
+            let c = r.shrink(0.5);
+            let round = [c.left_top(), c.right_top(), c.right_bottom(), c.left_bottom(), c.left_top()];
+            ui.painter().extend(egui::Shape::dashed_line(&round, Stroke::new(1.0_f32, colour::accent().gamma_multiply(0.6)), 4.0, 3.0));
         }
         if here {
             ui.painter().rect_stroke(r.shrink(0.5), 4.0, Stroke::new(1.0_f32, colour::accent()));
@@ -2517,7 +2532,7 @@ impl App {
         for d in 0..depth {
             ui.painter().vline(TEXT + 3.0 + d as f32 * STEP, r.top() - 1.0..=r.bottom() + 1.0, Stroke::new(1.0_f32, colour::line()));
         }
-        let ink = if now { colour::accent() } else if song || top.is_some() { colour::text() } else { colour::quiet() };
+        let ink = if guest { colour::accent().gamma_multiply(0.7) } else if now { colour::accent() } else if song || top.is_some() { colour::text() } else { colour::quiet() };
         let (mut end, mut star) = (inside.right(), None);
         let margin = if top.is_some() { 24.0 } else { 8.0 };
         let aside = |t: String, ink| p.text(pos2(r.right() - margin, r.center().y + 1.0), Align2::RIGHT_CENTER, t, FontId::proportional(11.0), ink).left() - 6.0;
@@ -2563,6 +2578,10 @@ impl App {
                 star = Some((zone, at, Act::Star(i, tune), if tune.is_none() { hint } else if loved { text::NO_TUNE } else { text::THIS_TUNE }));
             }
         }
+        if guest {
+            end = end.min(r.right() - 72.0) - 18.0;
+            widgets::left_out(&p, pos2(end + 9.0, r.center().y), 5.0, ink);
+        }
         p.set_clip_rect(inside.with_max_x(end));
         let shown = p.text(pos2(left + indent, r.center().y + 1.5), Align2::LEFT_CENTER, &name, FontId::proportional(size), ink);
         if let Some(n) = top {
@@ -2586,7 +2605,7 @@ impl App {
             // What there is no room for, and how often it was played.
             let days = if let Row::Song(i) = line.row { &self.songs.files[i].days[..] } else { &[] };
             let played = days.last().map(|d| text::times(days.len(), &history::day_text(*d)));
-            let about: Vec<String> = Some(name).filter(|_| shown.right() > end).into_iter().chain(played).collect();
+            let about: Vec<String> = Some(name).filter(|_| shown.right() > end).into_iter().chain(played).chain(guest.then(|| text::GUEST.to_owned())).collect();
             if !about.is_empty() {
                 response = response.on_hover_text(about.join("\n"));
             }
@@ -2673,7 +2692,7 @@ impl App {
             if !roomy && !near && !lit {
                 continue;
             }
-            let key = widgets::key(ui, r.right_top() + at - vec2(apart * k as f32, 0.0), (letter, voice), letter, lit.then_some(ink), tight);
+            let key = widgets::key(ui, last - vec2(apart * k as f32, 0.0), (letter, voice), letter, lit.then_some(ink), tight);
             if key.clicked() {
                 if k == 0 {
                     self.solo.mute(voice);

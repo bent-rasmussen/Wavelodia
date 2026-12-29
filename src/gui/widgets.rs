@@ -553,6 +553,24 @@ pub fn past(p: &Painter, c: Pos2, size: f32, ink: Color32) {
     p.add(Shape::line(vec![c - vec2(0.0, size * 0.62), c, c + vec2(size * 0.45, size * 0.25)], Stroke::new(1.3_f32, ink)));
 }
 
+/// A ring with a dot in it and four marks around: here it is.
+pub fn target(p: &Painter, c: Pos2, size: f32, ink: Color32) {
+    let line = Stroke::new(1.3_f32, ink);
+    p.circle_stroke(c, size * 0.72, line);
+    p.circle_filled(c, size * 0.24, ink);
+    for way in [vec2(0.0, 1.0), vec2(0.0, -1.0), vec2(1.0, 0.0), vec2(-1.0, 0.0)] {
+        p.line_segment([c + way * size * 0.72, c + way * size * 1.15], line);
+    }
+}
+
+/// A funnel with a line through it: what a filter has left out.
+pub fn left_out(p: &Painter, c: Pos2, size: f32, ink: Color32) {
+    let at = |x: f32, y: f32| c + vec2(x, y) * size;
+    let line = Stroke::new(1.2_f32, ink);
+    p.add(Shape::closed_line(vec![at(-1.0, -0.85), at(1.0, -0.85), at(0.25, 0.1), at(0.25, 0.95), at(-0.25, 0.7), at(-0.25, 0.1)], line));
+    p.line_segment([at(-1.0, 1.0), at(1.0, -1.0) + vec2(0.0, size * 0.1)], line);
+}
+
 /// A wheel with teeth, for settings.
 pub fn gear(p: &Painter, c: Pos2, size: f32, ink: Color32) {
     const TEETH: usize = 8;

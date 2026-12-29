@@ -138,6 +138,10 @@ pub const NOT_KEPT: &str = "without songs whose names cannot be written:";
 pub const NOT_CALLED: &str = "There is no such song in what is open:";
 pub const NO_OPTION: &str = "Unknown option:";
 pub const HISTORY: &str = "What was played";
+/// Where the song that plays is in the list.
+pub const SHOW_NOW: &str = "Show the song that plays";
+pub const NOT_IN_LIST: &str = "The song that plays is not in this list";
+pub const GUEST: &str = "The filter leaves this song out. It is only shown because it plays.";
 pub const HISTORY_HINT: &str = "What was played, day by day";
 pub const NO_HISTORY: &str = "Nothing yet. A song counts when half of it was heard, or four minutes.";
 pub const BEFORE: &str = "Back to the song you heard before";
