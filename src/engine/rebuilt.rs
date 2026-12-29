@@ -64,6 +64,8 @@ struct Wave {
 struct Voice {
     /// What it is called on the disk.
     name: &'static str,
+    /// What the synthesizer that it was taken from calls it, and which one that was, as far as anybody knows.
+    from: &'static str,
     /// Points on the disk, and points in a turn.
     points: usize,
     period: f64,
@@ -392,6 +394,10 @@ impl Found {
 
     pub fn name(&self) -> &'static str {
         self.voice.name
+    }
+
+    pub fn from(&self) -> &'static str {
+        self.voice.from
     }
 
     /// Who plays notes of their own with it, `up` for each point of the sample, if nothing but silence comes after it.

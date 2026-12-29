@@ -103,7 +103,7 @@ fn overtones(x: &[f32], first: usize, window: &[f64], period: f64, n: usize) -> 
 
 /// The overtones around a place. Over whole turns none of them disturbs another: a soft window needs two turns or more,
 /// and where there is no room for that, a hard one takes the nearest single turn.
-fn around(x: &[f32], at: f64, turns: f64, period: f64, n: usize) -> Vec<(f64, f64)> {
+pub(super) fn around(x: &[f32], at: f64, turns: f64, period: f64, n: usize) -> Vec<(f64, f64)> {
     let half = turns * period / 2.0;
     let end = x.len() as f64 - 1.0;
     if at - half >= 0.0 && at + half <= end {
@@ -142,7 +142,7 @@ fn left(x: &[f32], period: f64) -> f64 {
 
 /// How many points there are in a turn of a sound, if its pitch is clear. If it goes on with a loop, that has turns of its own,
 /// for it has to end where it began: as many as this, each so long.
-fn turn(x: &[f32], around_loop: usize) -> Option<(f64, Option<(f64, f64)>)> {
+pub(super) fn turn(x: &[f32], around_loop: usize) -> Option<(f64, Option<(f64, f64)>)> {
     const SEEN: usize = 8000;
     if !LONG.contains(&x.len()) || around_loop > LONG.end {
         return None;

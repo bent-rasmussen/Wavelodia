@@ -5,6 +5,7 @@
 //! the samples as they are, and each part is asked in turn. The tests hold that against what comes out with a part and without.
 use super::front::{Front, Note, Sound, Stretch};
 use super::movement::{PATIENCE, SLOWEST};
+use super::patch::{patch, Patch};
 use super::restore::{self, Care, Recipe};
 use super::strand::{dies_away, falls_fast};
 use super::struck::Struck;
@@ -39,6 +40,9 @@ pub struct Rebuilt {
     /// `Note::who`; `Song::instrument` knows its number and its name.
     pub who: u32,
     pub known: Recipe,
+    /// What it became, or what the sample of it became that is heard most.
+    pub patch: Option<Patch>,
+    loud: f64,
     /// So many of the samples that are heard are its.
     pub samples: usize,
     /// Which voices play it from its beginning, for only then the synthesizer does.
@@ -184,8 +188,13 @@ impl Listener {
             let Some(known) = restore::playable(&x, then.as_deref()) else { continue };
             all.rebuilt += 1;
             match all.synths.iter_mut().find(|s| (s.who, s.known) == (p.who, known)) {
-                Some(s) => (s.samples, s.voices) = (s.samples + 1, s.voices.or(p.voices)),
-                None => all.synths.push(Rebuilt { who: p.who, known, samples: 1, voices: p.voices }),
+                Some(s) => {
+                    (s.samples, s.voices) = (s.samples + 1, s.voices.or(p.voices));
+                    if p.loud > s.loud {
+                        (s.patch, s.loud) = (patch(&x, then.as_deref()), p.loud);
+                    }
+                }
+                None => all.synths.push(Rebuilt { who: p.who, known, patch: patch(&x, then.as_deref()), loud: p.loud, samples: 1, voices: p.voices }),
             }
         }
         all.synths.sort_by_key(|s| s.who);

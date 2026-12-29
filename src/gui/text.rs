@@ -1,6 +1,6 @@
 //! Every word in the window, so that another language is one more of these.
 use wavelodia::Audible;
-use wavelodia::engine::{Sounds, restore::Recipe};
+use wavelodia::engine::{Sounds, patch::{Colour, Wave}, restore::Recipe, work::Rebuilt};
 
 pub const TAGLINE: &str = "Tracker music player";
 pub const ABOUT: &str = "About Wavelodia";
@@ -303,16 +303,32 @@ pub const NOTHING_HERE: &str = "nothing to do here";
 pub const REBUILT_SHOW: &str = "Show which sounds in this song";
 pub const REBUILT_BACK: &str = "Back to the enhancements";
 pub const REBUILT_WHAT: &str = "A synthesizer plays these when Rebuilt synths is on. All others stay samples.";
-pub const REBUILT_HEADS: [&str; 4] = ["No.", "Name in the song", "How it is made", "Voices"];
+pub const REBUILT_HEADS: [&str; 4] = ["No.", "Name in the song", "What it became", "Voices"];
 pub const NAMELESS: &str = "no name";
 
-/// How a synthesizer makes a sound, and of how many samples.
-pub fn made_by(known: Recipe, samples: usize) -> String {
-    let how = match known {
-        Recipe::Numbers(name) => format!("{name}, as an FM synth plays it"),
-        Recipe::Overtones => "from its own overtones".to_owned(),
+/// The synthesizer that a sound became, and how it is set.
+pub fn became(s: &Rebuilt) -> String {
+    let Some(p) = s.patch.filter(|_| s.known == Recipe::Overtones) else {
+        return match s.known {
+            Recipe::Numbers(name, from) => format!("FM synth: {name} ({from})"),
+            Recipe::Overtones => "Additive synth".to_owned(),
+        };
     };
-    if samples > 1 { format!("{how} \u{b7} {samples} samples") } else { how }
+    let like = p.wave.map(|w| match w {
+        Wave::Sine => "sine",
+        Wave::Saw => "like a sawtooth",
+        Wave::Square => "like a square wave",
+        Wave::Triangle => "like a triangle",
+        Wave::Pulse => "like a pulse wave",
+    });
+    let overtones = (p.wave != Some(Wave::Sine)).then(|| if p.overtones == 1 { "1 overtone".to_owned() } else { format!("{} overtones", p.overtones) });
+    let colour = match p.colour {
+        Colour::Stays => None,
+        Colour::Darker => Some("gets darker"),
+        Colour::Brighter => Some("gets brighter"),
+    };
+    let set: Vec<String> = [like.map(str::to_owned), overtones, colour.map(str::to_owned)].into_iter().flatten().collect();
+    format!("Additive synth: {}", set.join(", "))
 }
 
 /// Numbers of voices, those that follow each other together.
@@ -327,10 +343,10 @@ pub fn voices(which: Audible, of: usize) -> String {
     runs.iter().map(|[a, b]| if a == b { a.to_string() } else if a + 1 == *b { format!("{a}, {b}") } else { format!("{a}\u{2013}{b}") }).collect::<Vec<_>>().join(", ")
 }
 
-/// What the small keyboard beside the name of a voice means, with the numbers and names of what it stands for.
+/// What the small keyboard beside the name of a voice means, with the synths it stands for.
 pub fn synth_in_voice(now: bool, all: &[String]) -> String {
     const MOST: usize = 8;
-    let mut lines = vec![if now { "A rebuilt synth plays here now" } else { "This voice also plays rebuilt synths" }.to_owned()];
+    let mut lines = vec![if now { "Rebuilt synths in this voice, one of them now" } else { "Rebuilt synths in this voice" }.to_owned()];
     lines.extend(all.iter().take(MOST).cloned());
     if all.len() > MOST {
         lines.push(format!("and {} more", all.len() - MOST));

@@ -2684,7 +2684,7 @@ impl App {
                 let ink = if now { hue } else { colour::quiet().gamma_multiply(0.7) };
                 let sign = widgets::keys(ui.painter(), name.right_center() + vec2(if tight { 5.0 } else { 8.0 }, -0.5), if tight { 7.0 } else { 9.5 }, ink, now);
                 ui.interact(sign.expand(4.0), ui.id().with(("synth", voice)), Sense::hover()).on_hover_ui(|ui| {
-                    let all: Vec<String> = synths.iter().filter(|s| s.voices.has(voice)).filter_map(|s| Some(song.as_ref()?.instrument(s.who))).map(|(n, name)| format!("{n}  {}", if name.is_empty() { text::NAMELESS } else { name })).collect();
+                    let all: Vec<String> = synths.iter().filter(|s| s.voices.has(voice)).filter_map(|s| Some(format!("{}  {}", song.as_ref()?.instrument(s.who).0, text::became(s)))).collect();
                     ui.label(text::synth_in_voice(now, &all));
                 });
             }
@@ -2719,7 +2719,7 @@ const WIDE: f32 = 392.0;
 
 /// In the place of that list: what a synthesizer can play in a song. Whether to go back.
 fn rebuilt_list(ui: &mut Ui, w: &Work, l: &Loaded) -> bool {
-    const PLACES: [f32; 4] = [14.0, 76.0, 330.0, 600.0];
+    const PLACES: [f32; 4] = [14.0, 66.0, 262.0, 650.0];
     const ALL: f32 = 2.0 * WIDE + 8.0;
     const HIGH: f32 = 24.0;
     let small = |size| FontId::proportional(size);
@@ -2750,8 +2750,8 @@ fn rebuilt_list(ui: &mut Ui, w: &Work, l: &Loaded) -> bool {
         for s in &w.synths {
             let (number, name) = l.song.instrument(s.who);
             let name = if name.is_empty() { (text::NAMELESS, colour::quiet()) } else { (name, colour::text()) };
-            let how = if s.known == Recipe::Overtones { colour::quiet() } else { colour::accent() };
-            line(ui, [(&number, colour::quiet()), name, (&text::made_by(s.known, s.samples), how), (&text::voices(s.voices, voices), colour::text())]);
+            let how = if s.known == Recipe::Overtones { colour::text() } else { colour::accent() };
+            line(ui, [(&number, colour::quiet()), name, (&text::became(s), how), (&text::voices(s.voices, voices), colour::text())]);
         }
     });
     back.clicked()

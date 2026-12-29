@@ -285,15 +285,15 @@ pub fn works(x: &[f32], looped: Option<&[f32]>, care: Care) -> [bool; 4] {
 /// What a synthesizer goes by when it plays a sample.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Recipe {
-    /// It is this famous sound, and made from its numbers.
-    Numbers(&'static str),
+    /// It is this famous sound, and made from its numbers. The second is the synthesizer that it came from, and its name there.
+    Numbers(&'static str, &'static str),
     /// Its own overtones.
     Overtones,
 }
 
 /// Whether a synthesizer can play it, and by what.
 pub fn playable(x: &[f32], looped: Option<&[f32]>) -> Option<Recipe> {
-    rebuilt::find(x).map(|f| Recipe::Numbers(f.name())).or_else(|| tones::clear(x, looped.filter(|l| !l.is_empty())).then_some(Recipe::Overtones))
+    rebuilt::find(x).map(|f| Recipe::Numbers(f.name(), f.from())).or_else(|| tones::clear(x, looped.filter(|l| !l.is_empty())).then_some(Recipe::Overtones))
 }
 
 fn restored(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {

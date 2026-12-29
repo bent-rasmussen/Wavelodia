@@ -1,6 +1,7 @@
 const VOICES: [Voice; 2] = [
     Voice {
         name: "DigDug",
+        from: "Solid Bass, Yamaha DX27",
         points: 3100,
         period: 127.77,
         way: 3,
@@ -20,6 +21,7 @@ const VOICES: [Voice; 2] = [
     },
     Voice {
         name: "MonoBass",
+        from: "Yamaha DX21",
         points: 6600,
         period: 127.68,
         way: 3,

@@ -28,6 +28,7 @@ pub mod mixers;
 mod ml_front;
 mod modern;
 mod movement;
+pub mod patch;
 mod paula;
 mod polish;
 pub mod rebuilt;
