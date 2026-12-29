@@ -14,9 +14,23 @@ const ENDS: [&str; 6] = [" of ", " in ", " from ", " for ", " and the ", " on "]
 const NOBODY: [&str; 16] = ["me", "myself", "us", "my", "mine", "we", "you", "the", "a", "an", "his", "her", "their", "gryzor", "asle", "mr.styckx"];
 const LONGEST: usize = 40;
 
+/// Where a name was found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    Song,
+    File,
+    Samples,
+}
+
 /// From what the song says itself, or the name of its file, or the names of its samples.
 pub fn artist(song: &Song, path: &Path) -> Option<String> {
-    said(song.author()).or_else(|| named(&title(path), song.name())).or_else(|| signed(&song.words()))
+    artist_from(song, path).map(|a| a.0)
+}
+
+/// The same, with the one of the three that told it.
+pub fn artist_from(song: &Song, path: &Path) -> Option<(String, Source)> {
+    let from = |who: Option<String>, source| who.map(|w| (w, source));
+    from(said(song.author()), Source::Song).or_else(|| from(named(&title(path), song.name()), Source::File)).or_else(|| from(signed(&song.words()), Source::Samples))
 }
 
 /// The name in a field that is for it, where some wrote more than that.

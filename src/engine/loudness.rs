@@ -129,7 +129,7 @@ impl Level {
 }
 
 /// Measures both at once, piece by piece.
-struct Listener {
+pub(super) struct Listener {
     meter: Meter,
     /// The last points of the piece before it, for a peak may lie between two pieces.
     piece: Vec<[f32; 2]>,
@@ -139,18 +139,18 @@ struct Listener {
 impl Listener {
     const BEFORE: usize = 32;
 
-    fn new(rate: u32) -> Self {
+    pub(super) fn new(rate: u32) -> Self {
         Self { meter: Meter::new(rate.into()), piece: vec![[0.0; 2]; Self::BEFORE], peak: 0.0 }
     }
 
-    fn hear(&mut self, x: &[[f32; 2]]) {
+    pub(super) fn hear(&mut self, x: &[[f32; 2]]) {
         self.meter.hear(x);
         self.piece.extend_from_slice(x);
         self.peak = self.peak.max(true_peak(&self.piece));
         self.piece.drain(..self.piece.len() - Self::BEFORE);
     }
 
-    fn level(&self) -> Option<Level> {
+    pub(super) fn level(&self) -> Option<Level> {
         let level = Level { loud: self.meter.loudness()? as f32, peak: 20.0 * self.peak.max(1e-9).log10() };
         (level.loud.is_finite() && level.peak.is_finite()).then_some(level)
     }

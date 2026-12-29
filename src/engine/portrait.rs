@@ -1,0 +1,207 @@
+//! What a whole song measures: how loud it is, and how strong it is on average from the deepest tones to the highest.
+//!
+//! Two ways of playing the same song can be held against each other with it. It tells what is different, and not which is better.
+use super::dsp::fft;
+use super::loudness::{Level, Listener};
+use super::{Block, Mode, Options, Player};
+use crate::song::Song;
+use std::f64::consts::PI;
+
+/// So many places from the deepest tone to the highest, at equal steps for the ear.
+pub const PLACES: usize = 60;
+pub const DEEPEST: f64 = 30.0;
+pub const HIGHEST: f64 = 20_000.0;
+/// Each of them stands for the third of an octave around it.
+const WIDE: f64 = 1.0 / 3.0;
+/// Points that are looked at together: 0.34 seconds at 48 kHz. Fewer could not tell the deepest places apart.
+const POINTS: usize = 1 << 14;
+/// Softer than this is nothing.
+const SILENT: f64 = -140.0;
+
+/// The frequency of one of the places, in Hz.
+pub fn frequency(place: usize) -> f64 {
+    DEEPEST * (HIGHEST / DEEPEST).powf((place as f64 + 0.5) / PLACES as f64)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Portrait {
+    pub level: Level,
+    /// The power at each of the places, in dB. It is that of both sides together.
+    pub strength: Vec<f32>,
+}
+
+/// Hears a song piece by piece, however it is cut.
+struct Painter {
+    listener: Listener,
+    rate: f64,
+    window: Vec<f64>,
+    held: Vec<[f32; 2]>,
+    power: Vec<f64>,
+    pieces: usize,
+}
+
+impl Painter {
+    fn new(rate: u32) -> Self {
+        let window = (0..POINTS).map(|i| (PI * (i as f64 + 0.5) / POINTS as f64).sin().powi(2)).collect();
+        Self { listener: Listener::new(rate), rate: rate.into(), window, held: Vec::new(), power: vec![0.0; POINTS / 2 + 1], pieces: 0 }
+    }
+
+    fn hear(&mut self, x: &[[f32; 2]]) {
+        self.listener.hear(x);
+        self.held.extend_from_slice(x);
+        while self.held.len() >= POINTS {
+            self.look();
+            self.held.drain(..POINTS / 2);
+        }
+    }
+
+    /// At the points that are held, both sides at once: one is the real part, and one the imaginary.
+    fn look(&mut self) {
+        let mut z = vec![(0.0, 0.0); POINTS];
+        for ((z, x), w) in z.iter_mut().zip(&self.held).zip(&self.window) {
+            // What is no number would spoil all that comes after it.
+            let [l, r] = x.map(|v| if v.is_finite() { f64::from(v) * w } else { 0.0 });
+            *z = (l, r);
+        }
+        fft(&mut z, false);
+        for (k, p) in self.power.iter_mut().enumerate() {
+            let (a, b) = (z[k], z[(POINTS - k) % POINTS]);
+            *p += (a.0 * a.0 + a.1 * a.1 + b.0 * b.0 + b.1 * b.1) / 2.0;
+        }
+        self.pieces += 1;
+    }
+
+    /// None if there was nothing to hear.
+    fn portrait(mut self) -> Option<Portrait> {
+        let level = self.listener.level()?;
+        if self.pieces == 0 {
+            self.look();
+        }
+        // A full tone has the same strength here whatever the window and the number of points.
+        let whole = self.window.iter().map(|w| w * w).sum::<f64>() * POINTS as f64 * self.pieces as f64;
+        let step = self.rate / POINTS as f64;
+        let strength = (0..PLACES).map(|i| {
+            let half = 2f64.powf(WIDE / 2.0);
+            let [from, to] = [frequency(i) / half, frequency(i) * half].map(|f| f / step);
+            // Each point of the spectrum stands for the room halfway to the ones beside it, and a place may begin within one.
+            let sum: f64 = (from.round() as usize..=(to.round() as usize).min(POINTS / 2)).map(|k| {
+                let k0 = k as f64;
+                self.power[k] * ((k0 + 0.5).min(to) - (k0 - 0.5).max(from)).max(0.0)
+            }).sum();
+            (10.0 * (2.0 * sum / whole + 1e-20).log10()).max(SILENT) as f32
+        }).collect();
+        Some(Portrait { level, strength })
+    }
+}
+
+/// Plays a whole song once, as `Player` does with this mode and these options, and measures it. That takes long: some seconds for each
+/// minute in Enhanced. `goes_on` hears before each piece how many seconds have been measured, may wait as long as it likes, and tells
+/// whether anybody still wants it. None if not, or if there is nothing to hear.
+pub fn portrait(song: &Song, mode: Mode, o: &Options, goes_on: &dyn Fn(f64) -> bool) -> Option<Portrait> {
+    let (mut player, mut block, mut painter) = (Player::new(song, mode, o), Block::default(), Painter::new(o.rate));
+    while goes_on(player.time()) {
+        if !player.next_block(&mut block) {
+            return painter.portrait();
+        }
+        painter.hear(&block.frames);
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f64::consts::TAU;
+
+    fn painted(rate: u32, x: &[[f32; 2]], cut: usize) -> Option<Portrait> {
+        let mut p = Painter::new(rate);
+        x.chunks(cut).for_each(|c| p.hear(c));
+        p.portrait()
+    }
+
+    fn tone(rate: u32, hz: f64, seconds: f64, sides: [f64; 2]) -> Vec<[f32; 2]> {
+        (0..(seconds * f64::from(rate)) as usize).map(|i| sides.map(|a| (a * (TAU * hz * i as f64 / f64::from(rate)).sin()) as f32)).collect()
+    }
+
+    /// A tone of full strength on one side has a power of -3 dB, whatever the rate, and lies at its own place and nowhere else.
+    #[test]
+    fn a_tone_stands_where_it_is() {
+        for rate in [44_100, 48_000, 96_000] {
+            for hz in [55.0, 440.0, 1000.0, 9000.0, 16_000.0] {
+                let p = painted(rate, &tone(rate, hz, 3.0, [1.0, 0.0]), 977).unwrap();
+                let there = (0..PLACES).min_by(|a, b| (frequency(*a) / hz).ln().abs().total_cmp(&(frequency(*b) / hz).ln().abs())).unwrap();
+                assert!((p.strength[there] + 3.01).abs() < 0.1, "{hz} at {rate}: {}", p.strength[there]);
+                for (i, s) in p.strength.iter().enumerate().filter(|(i, _)| (frequency(*i) / hz).log2().abs() > 0.5) {
+                    assert!(*s < -50.0, "{hz} at {rate}: {s} at {}", frequency(i));
+                }
+                // It is as strong on both sides together, and no weaker for being turned against itself.
+                let both = painted(rate, &tone(rate, hz, 3.0, [1.0, -1.0]), 977).unwrap();
+                assert!((both.strength[there] - p.strength[there] - 3.01).abs() < 0.05);
+            }
+        }
+    }
+
+    /// Noise with as much in each octave as in every other lies on one line.
+    #[test]
+    fn equal_octaves_are_equally_strong() {
+        let mut seed = 1u32;
+        let mut held = [0.0f64; 6];
+        let x: Vec<[f32; 2]> = (0..48_000 * 40).map(|_| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let white = f64::from(seed as i32) / 2f64.powi(31);
+            // Paul Kellet's filter: within 0.05 dB from 9 Hz on at 44.1 kHz.
+            for (h, (keep, take)) in held.iter_mut().zip([(0.99886, 0.0555179), (0.99332, 0.0750759), (0.969, 0.153852), (0.8665, 0.3104856), (0.55, 0.5329522), (-0.7616, -0.016898)]) {
+                *h = keep * *h + take * white;
+            }
+            [((held.iter().sum::<f64>() + white * 0.5362) * 0.05) as f32; 2]
+        }).collect();
+        let p = painted(48_000, &x, 4096).unwrap();
+        let mean = p.strength.iter().sum::<f32>() / PLACES as f32;
+        for (i, s) in p.strength.iter().enumerate() {
+            assert!((s - mean).abs() < 1.5, "{s} and not {mean} at {}", frequency(i));
+        }
+    }
+
+    #[test]
+    fn it_is_the_same_however_a_song_is_cut() {
+        let x = tone(48_000, 700.0, 2.0, [0.4, 0.2]);
+        let one = painted(48_000, &x, x.len()).unwrap();
+        for cut in [1, 441, 16_384, 20_000] {
+            assert_eq!(painted(48_000, &x, cut).unwrap().strength, one.strength, "{cut}");
+        }
+        assert_eq!(Level::of(48_000, &x).unwrap(), one.level);
+    }
+
+    #[test]
+    fn silence_has_none_and_what_is_no_number_spoils_nothing() {
+        for x in [vec![], vec![[0.0; 2]; 96_000]] {
+            assert_eq!(painted(48_000, &x, 512), None);
+        }
+        // Shorter than one look, but long enough to be loud.
+        let short = tone(48_000, 1000.0, 0.45, [0.5; 2]);
+        assert!(painted(48_000, &short[..20_000], 512).is_some());
+        let mut x = tone(48_000, 1000.0, 2.0, [0.5; 2]);
+        x[40_000] = [f32::NAN, f32::INFINITY];
+        assert!(painted(48_000, &x, 512).is_none_or(|p| p.strength.iter().all(|s| s.is_finite())));
+    }
+
+    /// Every song there is here, also those that were damaged on purpose, in all three modes.
+    #[test]
+    fn every_kind_of_song_can_be_measured() {
+        let mut heard = 0;
+        for f in std::fs::read_dir("testdata").unwrap() {
+            let path = f.unwrap().path();
+            let Ok(song) = Song::open(&path) else { continue };
+            for mode in Mode::ALL {
+                let o = Options { max_seconds: 3.0, ..Options::default() };
+                let p = portrait(&song, mode, &o, &|_| true);
+                heard += usize::from(p.is_some());
+                assert!(p.is_none_or(|p| p.strength.len() == PLACES && p.strength.iter().all(|s| (-140.0..60.0).contains(s))), "{} {mode:?}", path.display());
+            }
+        }
+        assert!(heard > 90, "{heard}");
+        // It is given up as soon as nobody wants it.
+        let song = Song::open("testdata/demo4.ml".as_ref()).unwrap();
+        assert_eq!(portrait(&song, Mode::Clean, &Options::default(), &|t| t < 1.0), None);
+    }
+}

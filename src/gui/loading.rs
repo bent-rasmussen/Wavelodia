@@ -2,7 +2,7 @@
 use wavelodia::engine::work::{Work, work};
 use wavelodia::engine::{Analysis, measure};
 use wavelodia::{Song, guarded, urgent};
-use crate::{favourites::Print, playlist::Entry};
+use crate::{details::Facts, favourites::Print, playlist::Entry};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, mpsc};
 
@@ -19,6 +19,16 @@ pub struct Loaded {
     pub analysis: Analysis,
     /// By which it is known again, wherever it lies.
     pub print: Option<Print>,
+    /// For the window about the song.
+    pub facts: Arc<Facts>,
+}
+
+impl Loaded {
+    /// What it says it is called, or what its file is.
+    pub fn called(&self) -> String {
+        let name = self.song.name().trim();
+        if name.is_empty() || name.eq_ignore_ascii_case("untitled") { wavelodia::title(&self.path) } else { name.to_owned() }
+    }
 }
 
 /// What came of it: a song if one could be played, and what was wrong with those before it.
@@ -63,8 +73,8 @@ impl Loading {
     /// Another tune of a song.
     pub fn tune(of: &Loaded, tune: usize, news: impl FnOnce() + Send + 'static) -> Self {
         let (path, song, artist, tunes, print) = (of.path.clone(), of.song.clone(), of.artist.clone(), of.tunes.clone(), of.print);
-        Self::start(Entry { path: path.clone(), tune: Some(tune) }, news, move |_| match guarded(|| measure(&song, tune)) {
-            Ok((seconds, analysis)) => Outcome { loaded: Some(Loaded { path, song, artist, tunes, tune, seconds, analysis, print }), trouble: None },
+        Self::start(Entry { path: path.clone(), tune: Some(tune) }, news, move |_| match guarded(|| measured(&path, &song, tune)) {
+            Ok((seconds, analysis, facts)) => Outcome { loaded: Some(Loaded { path, song, artist, tunes, tune, seconds, analysis, print, facts }), trouble: None },
             Err(e) => Outcome { loaded: None, trouble: Some(e) },
         })
     }
@@ -133,6 +143,12 @@ impl Working {
     }
 }
 
+fn measured(path: &Path, song: &Song, tune: usize) -> (f64, Analysis, Arc<Facts>) {
+    let (seconds, analysis) = measure(song, tune);
+    let facts = Facts::of(path, song, tune, seconds, analysis.sounds.voices);
+    (seconds, analysis, Arc::new(facts))
+}
+
 fn read(path: &Path, best: &dyn Fn(&Path) -> Option<usize>) -> Result<Loaded, String> {
     guarded(|| {
         let song = Song::open(path).map_err(|e| e.to_string())?;
@@ -140,8 +156,8 @@ fn read(path: &Path, best: &dyn Fn(&Path) -> Option<usize>) -> Result<Loaded, St
         // The first tune may be no more than a line of text.
         let best = if tunes.len() > 1 { best(path) } else { None };
         let tune = best.filter(|b| tunes.iter().any(|t| t.0 == *b)).or(tunes.first().map(|t| t.0)).unwrap_or(0);
-        let (seconds, analysis) = measure(&song, tune);
-        Ok(Loaded { path: path.into(), artist: wavelodia::artist(&song, path), song: Arc::new(song), tunes, tune, seconds, analysis, print: Print::of(path).ok() })
+        let (seconds, analysis, facts) = measured(path, &song, tune);
+        Ok(Loaded { path: path.into(), artist: wavelodia::artist(&song, path), song: Arc::new(song), tunes, tune, seconds, analysis, print: Print::of(path).ok(), facts })
     })?
 }
 

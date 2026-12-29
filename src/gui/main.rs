@@ -16,11 +16,13 @@ mod loading;
 mod logo;
 mod oklch;
 mod playlist;
+mod portraits;
 mod rack;
 mod scan;
 mod scope;
 mod sieve;
 mod solo;
+mod song_window;
 mod songs;
 #[cfg(windows)]
 mod taskbar;
@@ -50,9 +52,11 @@ use keeper::Keeper;
 use knobs::Knobs;
 use loading::{Loaded, Loading, Outcome, Working};
 use playlist::Entry;
+use portraits::Portraits;
 use rack::Rack;
 use logo::Picture;
 use solo::Solo;
+use song_window::{Ask, SongWindow, View};
 use songs::{Line, Played, Reading, Root, Row, Songs, TOPS, Watch};
 use widgets::Sign;
 
@@ -230,6 +234,10 @@ struct App {
     measured: f64,
     /// Whether the settings are open.
     settings: bool,
+    /// The window about the song that plays, what is measured for it, and what was pressed in it.
+    song_window: SongWindow,
+    portraits: Portraits,
+    pressed: Vec<Key>,
     /// The scale of the screen that the window's icons were made for.
     #[cfg(windows)]
     scale: f32,
@@ -271,13 +279,15 @@ struct App {
     left_at: f64,
     /// Writes a picture of itself here and closes; for testing.
     shot: Option<(PathBuf, f64)>,
-    /// Clicks to make by itself, one a second; for testing.
-    clicks: Vec<(egui::Pos2, f32)>,
+    /// Whether that is of the window about the song, which is tried then; for testing.
+    inside: bool,
+    /// Clicks to make by itself, one a second, and whether they are for that window; for testing.
+    clicks: Vec<(egui::Pos2, f32, bool)>,
     beat: u32,
     /// Typed just before the last click; for testing.
     typed: Option<String>,
     /// Keys to press after the clicks; for testing.
-    presses: Vec<Key>,
+    presses: Vec<(Key, bool)>,
     /// Where to save what the list shows before the picture is taken.
     keep: Option<PathBuf>,
     /// Seconds from the last click to the picture; for testing.
@@ -552,6 +562,9 @@ impl App {
             evened: 1.0,
             measured: 0.0,
             settings: false,
+            song_window: SongWindow::default(),
+            portraits: Portraits::default(),
+            pressed: Vec::new(),
             #[cfg(windows)]
             scale: 0.0,
             better: Better::default(),
@@ -579,6 +592,7 @@ impl App {
             again: 3.0,
             left_at: 0.0,
             shot: None,
+            inside: false,
             clicks: Vec::new(),
             beat: 0,
             typed: None,
@@ -593,7 +607,8 @@ impl App {
         // --click X,Y (or X,Y,SECONDS to hold it, or X,Y,-1 for the right button), --type TEXT and --press KEY do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
         // --wait SECONDS, after --shot and --click, is how long to wait before the picture. --last, after --shot, opens
         // what was played last and remembers what is played now, as without all these. --keep FILE saves the songs that
-        // are shown as a playlist before the picture. --gaps N shows what is said when the sound dropped out so many times.
+        // are shown as a playlist before the picture. After --inside, which opens the window about the song, clicks, keys, the
+        // size and the picture are of that window. --gaps N shows what is said when the sound dropped out so many times.
         let mut given = false;
         let mut args = std::env::args_os().skip(1);
         while let Some(a) = args.next() {
@@ -607,7 +622,7 @@ impl App {
             } else if a == "--click" {
                 let at: Vec<f32> = args.next().and_then(|s| s.into_string().ok()).unwrap_or_default().split(',').filter_map(|v| v.parse().ok()).collect();
                 if let [x, y, ref long @ ..] = at[..] {
-                    app.clicks.push((pos2(x, y), long.first().copied().unwrap_or(0.0)));
+                    app.clicks.push((pos2(x, y), long.first().copied().unwrap_or(0.0), app.inside));
                 }
             } else if a == "--export" {
                 if let Some(l) = app.loading.take() {
@@ -622,10 +637,15 @@ impl App {
             } else if a == "--type" {
                 app.typed = args.next().and_then(|s| s.into_string().ok());
             } else if a == "--press" {
-                app.presses.extend(args.next().and_then(|s| Key::from_name(s.to_str()?)));
+                app.presses.extend(args.next().and_then(|s| Some((Key::from_name(s.to_str()?)?, app.inside))));
+            } else if a == "--inside" {
+                app.inside = true;
+                app.song_window.open = true;
             } else if a == "--size" {
                 let size: Vec<f32> = args.next().and_then(|s| s.into_string().ok()).unwrap_or_default().split('x').filter_map(|v| v.parse().ok()).collect();
-                if let [w, h] = size[..] {
+                if let ([w, h], true) = (&size[..], app.inside) {
+                    app.song_window.sized(vec2(*w, *h));
+                } else if let [w, h] = size[..] {
                     cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(w, h)));
                 }
             } else if a == "--gaps" {
@@ -1484,8 +1504,7 @@ impl App {
         let p = ui.painter();
         let clip = p.with_clip_rect(lcd.shrink(8.0));
         if let Some(l) = &self.loaded {
-            let name = l.song.name().trim();
-            let name = if name.is_empty() || name.eq_ignore_ascii_case("untitled") { wavelodia::title(&l.path) } else { name.to_owned() };
+            let name = l.called();
             // Where the letters of the three lines stand, on whole points of the screen, or they would be rounded each on its
             // own. The bar has its place below them, so that nothing moves when it comes and goes.
             let fine = ui.ctx().pixels_per_point();
@@ -1500,8 +1519,9 @@ impl App {
             // Before the clock, however long the song is, with the star and its number between them.
             let right = lcd.right() - 16.0;
             let clock_at = right - 66.0 - 12.0;
-            let title = write(lcd.left() + 16.0, 0, &name, &[22.0, 20.0, 18.0], glow, clock_at - 40.0);
-            if clip.layout_no_wrap(name.clone(), FontId::proportional(18.0), glow).size().x > clock_at - 40.0 - title.left() {
+            let last = clock_at - 64.0;
+            let title = write(lcd.left() + 16.0, 0, &name, &[22.0, 20.0, 18.0], glow, last);
+            if clip.layout_no_wrap(name.clone(), FontId::proportional(18.0), glow).size().x > last - title.left() {
                 ui.interact(title, ui.id().with("title"), Sense::hover()).on_hover_text(name);
             }
             let mut end = title.right();
@@ -1510,23 +1530,32 @@ impl App {
             if let Some(artist) = below {
                 let font = FontId::proportional(15.0);
                 let long = clip.layout_no_wrap(artist.to_owned(), font.clone(), dim).size().x;
-                if end + 12.0 + long < clock_at - 40.0 {
+                if end + 12.0 + long < last {
                     end = write(end + 12.0, 0, artist, &[15.0], dim, clock_at).right();
                     below = None;
                 }
             }
+            // What comes after the star, or stands in its place.
+            let mut after = end + 6.0;
             if let Some(i) = now {
                 let stars = self.stars(i, None);
                 let loved = stars > 0;
                 let zone = Rect::from_center_size(pos2(end + 18.0, lcd.top() + 23.0), vec2(24.0, 24.0));
                 let star = ui.interact(zone, ui.id().with("star"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                 widgets::star(&clip, zone.center(), 7.0, if loved { glow } else { glow.gamma_multiply(if star.hovered() { 0.9 } else { 0.4 }) }, loved);
+                after = zone.right();
                 if stars > 1 {
-                    write(zone.right(), 0, &stars.to_string(), &[15.0], glow, clock_at);
+                    after = write(after, 0, &stars.to_string(), &[15.0], glow, clock_at).right() + 2.0;
                 }
                 if star.on_hover_text(if loved { text::NO_FAVOURITE } else { text::FAVOURITE }).clicked() {
                     self.mark(i, None, Change::Turn, ui.ctx());
                 }
+            }
+            let zone = Rect::from_center_size(pos2(after + 12.0, lcd.top() + 23.0), vec2(24.0, 24.0));
+            let about = ui.interact(zone, ui.id().with("about the song"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            widgets::know(&clip, zone.center(), glow.gamma_multiply(if self.song_window.open { 1.0 } else if about.hovered() { 0.9 } else { 0.4 }));
+            if about.on_hover_text(if self.song_window.open { text::SONG_WINDOW_CLOSE } else { text::SONG_WINDOW }).clicked() {
+                self.song_window.turn(ui.input(|i| i.viewport().outer_rect));
             }
             let kind = l.song.format(self.options.subsong);
             let kind = below.map_or_else(|| kind.to_owned(), |artist| format!("{artist}  ·  {kind}"));
@@ -3111,6 +3140,7 @@ impl App {
                 Ok(all) => {
                     // Trying the window must not touch what somebody else has there.
                     if self.shot.is_some() { println!("{all}") } else { ctx.copy_text(all) }
+                    self.song_window.copied(ctx);
                     self.say(ctx, format!("{} {name}", text::COPIED));
                 }
                 Err(e) => self.say(ctx, format!("{}: {e}", text::NOT_COPIED)),
@@ -3395,9 +3425,13 @@ fn style(ctx: &egui::Context) {
 impl eframe::App for App {
     fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
         let t = raw.time.unwrap_or_default() - 2.0;
-        let Some((at, long)) = self.clicks.first().copied() else {
+        let here = |inside: bool| inside == (raw.viewport_id == song_window::id());
+        if self.clicks.first().map(|c| c.2).or(self.presses.first().map(|p| p.1)).is_some_and(|inside| !here(inside)) {
+            return;
+        }
+        let Some((at, long, _)) = self.clicks.first().copied() else {
             if !self.presses.is_empty() && t > f64::from(self.beat) * 0.3 {
-                let key = self.presses.remove(0);
+                let (key, _) = self.presses.remove(0);
                 raw.events.extend([true, false].map(|pressed| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE }));
                 self.beat += 1;
             }
@@ -3451,7 +3485,9 @@ impl eframe::App for App {
         self.listen_on();
         // Letters typed into a field are not commands.
         let typing = ctx.wants_keyboard_input();
-        let key = |k| !typing && ctx.input(|i| i.key_pressed(k));
+        self.asked(ctx);
+        let pressed = std::mem::take(&mut self.pressed);
+        let key = |k| pressed.contains(&k) || !typing && ctx.input(|i| i.key_pressed(k));
         if key(Key::Space) {
             self.toggle();
             self.tapped = true;
@@ -3552,6 +3588,7 @@ impl eframe::App for App {
         self.note(ctx);
         self.mend(ctx);
         self.dialogs(ctx, frame);
+        self.about_the_song(ctx, frame);
         self.screenshot(ctx);
         if self.playing {
             ctx.request_repaint();
@@ -3591,12 +3628,12 @@ impl App {
             self.still = self.still.max(ctx.input(|i| i.unstable_dt));
         }
         // A window that is minimised has no size, and nothing to picture.
-        if ctx.input(|i| i.time) > *after && ctx.input(|i| i.viewport().minimized) != Some(true) {
+        if ctx.input(|i| i.time) > *after && ctx.input(|i| i.viewport().minimized) != Some(true) && (!self.inside || self.song_window.drawn()) {
             eprintln!("stood still for at most {:.0} ms", self.still * 1000.0);
             *after = f64::MAX;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
+            if self.inside { song_window::picture(ctx) } else { ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot) }
         }
-        let image = ctx.input(|i| i.raw.events.iter().find_map(|e| if let egui::Event::Screenshot { image, .. } = e { Some(image.clone()) } else { None }));
+        let image = if self.inside { self.song_window.picture() } else { None }.or_else(|| ctx.input(|i| i.raw.events.iter().find_map(|e| if let egui::Event::Screenshot { image, .. } = e { Some(image.clone()) } else { None })));
         if let Some(image) = image {
             let mut b = format!("P6 {} {} 255\n", image.width(), image.height()).into_bytes();
             b.extend(image.pixels.iter().flat_map(|c| [c.r(), c.g(), c.b()]));
@@ -3606,6 +3643,76 @@ impl App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         ctx.request_repaint();
+        if self.inside {
+            ctx.request_repaint_of(song_window::id());
+        }
+    }
+
+    /// Does what was asked for in the window about the song.
+    fn asked(&mut self, ctx: &egui::Context) {
+        for ask in self.song_window.asks() {
+            match ask {
+                Ask::Close if self.song_window.open => self.song_window.turn(None),
+                Ask::Close => {}
+                Ask::Press(key) => self.pressed.push(key),
+                Ask::Copy => if let Some((path, tune)) = self.loaded.as_ref().map(|l| (l.path.clone(), l.tune)) {
+                    self.copy(path, tune, ctx);
+                }
+            }
+        }
+    }
+
+    /// Shows that window, if it is open, and measures what it tells.
+    fn about_the_song(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        let state = self.live.as_ref().map(Live::state).unwrap_or_default();
+        // The music comes first, also when it only begins.
+        let waits = self.loading.is_some() || self.playing && (state.waiting.is_some() || state.time < 2.0 && !state.finished);
+        let jobs = if self.song_window.measures() { self.loaded.as_ref().map(|l| self.compared(l)).unwrap_or_default() } else { Vec::new() };
+        let curves = [0, 1].map(|i| jobs.get(i).map_or(portraits::Found::Nothing, |j| self.portraits.of(j)));
+        self.portraits.work(jobs, waits, ctx.input(|i| i.time));
+        if !self.song_window.open {
+            return;
+        }
+        let view = self.loaded.as_ref().map(|l| self.view(l, curves));
+        let title = SongWindow::title(view.as_ref());
+        self.song_window.show(ctx, view, self.shot.is_some());
+        #[cfg(windows)]
+        if !self.song_window.owned && self.song_window.drawn() {
+            self.song_window.owned = taskbar::belongs(&title, frame, self.scale);
+        }
+        #[cfg(not(windows))]
+        let _ = (title, frame);
+    }
+
+    /// The song as it was, and as it is in Enhanced now, whatever is heard at the moment.
+    fn compared(&self, l: &Loaded) -> Vec<Job> {
+        let long = if l.song.recorded() { f64::MAX } else { 3600.0 };
+        let enhanced = self.sound(l, Choice { mode: Mode::Enhanced, ..self.chosen() });
+        // What is only turned for Enhanced makes no other Original.
+        let original = Options { level: enhanced.level, amiga: enhanced.amiga, amiga_width: enhanced.amiga_width, ..Options::default() };
+        [(Mode::Original, original), (Mode::Enhanced, enhanced)].into_iter().filter_map(|(mode, o)| Job::new(l, mode, Options { max_seconds: long, ..o })).collect()
+    }
+
+    fn view(&self, l: &Loaded, curves: [portraits::Found; 2]) -> View {
+        let recorded = l.song.recorded();
+        let (heard, better) = self.groups.heard(self.options, self.better);
+        let does = self.work.as_ref().and_then(Working::found).map(|w| better::does(&l.analysis, w, heard.room, better.0[better::REBUILT]));
+        let edited = self.turned() != self.presets[self.preset].sound;
+        // As coarse as it is shown, or the window would be drawn again and again for nothing.
+        let coarse = |f| if let portraits::Found::So(at) = f { portraits::Found::So(at.floor()) } else { f };
+        View {
+            title: l.called(),
+            artist: l.artist.clone(),
+            line: text::in_short(l.song.format(l.tune), (!recorded).then(|| l.song.channels(l.tune)), &clock(l.seconds)),
+            mode: self.mode,
+            preset: format!("{}{}", self.presets[self.preset].name, if edited { text::EDITED } else { "" }),
+            deeds: does.map(|d| song_window::deeds(&l.analysis.sounds, l.analysis.edge[0], &d, better, recorded)),
+            curves: curves.map(coarse),
+            false_above: song_window::ends(&l.analysis.sounds, recorded),
+            seconds: l.seconds,
+            facts: l.facts.clone(),
+            sounds: self.work.as_ref().and_then(Working::found).map_or(0, |w| w.sounds),
+        }
     }
 }
 

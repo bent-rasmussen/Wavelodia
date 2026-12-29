@@ -363,6 +363,133 @@ pub const NOT_SAVED: &str = "Could not save the presets";
 pub const DELETE: &str = "Delete";
 pub const NEW_TREBLE: &str = "Treble rebuilt above";
 
+/// The window about the song that plays, and the sign beside the star that opens it.
+pub const SONG_WINDOW: &str = "About this song: what Enhanced does to it, and what it is made of";
+pub const SONG_WINDOW_CLOSE: &str = "Close the window about this song";
+pub const PAGES: [&str; 4] = ["Overview", "Samples", "Sound", "Patterns"];
+pub const NO_SONG: &str = "No song is open";
+pub const NOT_MADE: &str = "This page is not made yet.";
+pub fn titled(song: &str) -> String {
+    format!("{song} \u{2013} Wavelodia")
+}
+/// The second line of its display.
+pub fn in_short(format: &str, channels: Option<usize>, long: &str) -> String {
+    // Some formats tell the voices in their names.
+    let voices = channels.filter(|_| !format.contains("voices")).map(|n| so_many(n, "channel"));
+    [Some(format.to_owned()), voices, Some(long.to_owned())].into_iter().flatten().collect::<Vec<_>>().join("  \u{b7}  ")
+}
+
+pub const DOES_NOW: &str = "What Enhanced does to this song";
+pub const WOULD_DO: &str = "What Enhanced would do to this song";
+/// Beside those two: how it is set, or what is heard instead.
+pub fn with_preset(name: &str) -> String {
+    format!("preset {name}")
+}
+pub fn you_hear(mode: &str) -> String {
+    format!("you hear {mode}")
+}
+/// What no switch is for: new treble above that of the samples, which end at so many kHz.
+pub const TREBLE_MADE: &str = "Treble";
+pub fn treble_made(top: u32) -> String {
+    format!("The samples end at {top} kHz. What is above is made anew")
+}
+/// The same for a recording whose treble was cut off.
+pub fn treble_regrown(top: u32) -> String {
+    format!("The recording ends at {top} kHz. What is above is made anew")
+}
+pub fn above(khz: u32) -> String {
+    format!("above {khz} kHz")
+}
+/// Before the names of those that have no line of their own.
+pub const ALSO_AT_WORK: &str = "Also at work";
+pub const ALSO_THERE: &str = "And";
+pub const OFF_NOW: &str = "Off now, but would find something to do";
+pub const LOOKING_THROUGH: &str = "Looking through the song\u{2026}";
+pub const NONE_AT_WORK: &str = "None of the enhancements that are on finds anything to do here. The knobs work all the same.";
+pub const NONE_AT_ALL: &str = "The enhancements find nothing to do in this song. The knobs work all the same.";
+
+pub const TWO_CURVES: &str = "Original and Enhanced";
+/// What the two curves show. `false_above` is where the samples of the song end, in kHz.
+pub fn curves(false_above: Option<u32>) -> String {
+    let false_tones = false_above.map_or(String::new(), |khz| format!(" What Original has above {khz} kHz is mostly false tones."));
+    format!("Average strength in dB, both equally loud.{false_tones} The curve shows what changed, not which is better.")
+}
+pub const MEASURE_SOON: &str = "Measured in a moment";
+pub fn measuring(what: &str, at: &str, long: &str) -> String {
+    format!("Measuring {what}, {at} of {long}. It waits whenever the music needs the computer.")
+}
+pub const NOTHING_HEARD: &str = "Nothing can be heard in this song, so there is nothing to measure.";
+pub fn at_frequency(hz: f64) -> String {
+    if hz < 995.0 { format!("{:.0} Hz", (hz / 5.0).round() * 5.0) } else { format!("{:.1} kHz", hz / 1000.0) }
+}
+/// The letters of the window have no other minus, and one from another font lies too low.
+pub const MINUS: char = '\u{2013}';
+pub fn decibels(v: f32) -> String {
+    let v = (v * 10.0).round() / 10.0;
+    if v < 0.0 { format!("{MINUS}{:.1}", -v) } else { format!("{:.1}", v.abs()) }
+}
+pub const LUFS: &str = "LUFS";
+
+pub const DETAILS: &str = "Details";
+pub const COPIED_NOW: &str = "Copied";
+pub const TITLE: &str = "Title";
+pub const ARTIST: &str = "Artist";
+pub const FROM_FILE: &str = "from the file name";
+pub const FROM_SAMPLES: &str = "from the names of the samples";
+pub const FORMAT: &str = "Format";
+pub const TRACKER: &str = "Tracker";
+pub const FILE_NAME: &str = "File";
+pub const LENGTH: &str = "Length";
+pub const LOUDNESS: &str = "Loudness";
+pub const LOUDNESS_WHAT: &str = "Of the whole song, as EBU R 128 measures it, before Normalize and the volume. The nearer to 0, the louder.";
+pub const CHANNELS: &str = "Channels";
+pub const ORDER: &str = "Order";
+pub const FILE_SIZE: &str = "Size";
+/// What there can be several of: one of it.
+pub const POSITIONS: &str = "position";
+pub const PATTERNS: &str = "pattern";
+pub const PARTS: &str = "part";
+pub const SAMPLE: &str = "sample";
+pub const INSTRUMENT: &str = "instrument";
+pub const FM_INSTRUMENT: &str = "FM instrument";
+pub const SYNTH: &str = "synth";
+pub const WAVE: &str = "wave";
+pub const KB: &str = "KB";
+pub fn so_many(n: usize, one: &str) -> String {
+    format!("{} {one}{}", number(n), if n == 1 || one == KB { "" } else { "s" })
+}
+/// Beside how many samples the file has, for what is told of them is told of those that the song uses.
+pub fn samples_heard(n: usize) -> String {
+    format!("{} heard", so_many(n, SAMPLE))
+}
+
+pub fn so_many_heard(n: usize) -> String {
+    format!("{n} of them heard")
+}
+pub fn of_tunes(n: usize) -> String {
+    format!("this tune, one of {n}")
+}
+pub fn of_rows(positions: &str, rows: usize) -> String {
+    format!("{positions} of {rows} rows")
+}
+pub fn of_samples(size: &str) -> String {
+    format!("{size} of samples")
+}
+pub fn signed_with(format: &str, sign: &str) -> String {
+    format!("{format}, sign {sign}")
+}
+pub fn made_for(format: &str, card: &str) -> String {
+    format!("{format} for {card}")
+}
+pub fn revision(format: &str, n: u8) -> String {
+    format!("{format}, revision {n}")
+}
+pub fn size(bytes: u64, two: bool) -> String {
+    let kb = bytes as f64 / 1024.0;
+    let size = if kb < 9999.5 { so_many(kb.round().max(1.0) as usize, KB) } else { format!("{:.1} MB", kb / 1024.0) };
+    if two { format!("{size} in two files") } else { size }
+}
+
 /// How many enhancements are on, and how many of them find something to do in this song once that is known.
 pub fn on_of(on: usize, of: usize, busy: Option<usize>) -> String {
     match busy.filter(|_| on > 0) {

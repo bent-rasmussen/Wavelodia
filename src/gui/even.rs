@@ -20,10 +20,10 @@ pub struct Key {
 
 /// What is to be measured.
 pub struct Job {
-    key: Key,
-    song: Arc<Song>,
-    mode: Mode,
-    options: Options,
+    pub key: Key,
+    pub song: Arc<Song>,
+    pub mode: Mode,
+    pub options: Options,
 }
 
 impl Job {

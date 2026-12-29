@@ -1,5 +1,6 @@
 //! Colours picked in OKLCH, so equal steps look equal.
 use eframe::egui::Color32;
+use wavelodia::engine::Mode;
 
 /// Lightness 0..=1, chroma about 0..=0.3, hue in degrees.
 pub fn oklch(l: f32, c: f32, h: f32) -> Color32 {
@@ -21,6 +22,15 @@ pub fn soft() -> Color32 { oklch(0.7, 0.125, 285.0) }
 pub fn force() -> Color32 { oklch(0.7, 0.14, 2.0) }
 /// Where one goes back to in a song.
 pub fn warm() -> Color32 { oklch(0.7, 0.19, 8.0) }
+
+/// The three ways to hear a song, where they are held against each other. They can be told apart by those who see colours differently.
+pub fn mode(m: Mode) -> Color32 {
+    match m {
+        Mode::Original => oklch(0.62, 0.14, 275.0),
+        Mode::Clean => oklch(0.66, 0.11, 190.0),
+        Mode::Enhanced => accent(),
+    }
+}
 
 /// Each voice has its own hue.
 pub fn voice(i: usize, of: usize) -> Color32 {

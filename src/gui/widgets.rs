@@ -642,11 +642,26 @@ pub fn more(ui: &Ui, r: Rect, note: &str, lit: bool) -> Response {
     let c = pos2(r.right() - 12.0 - wide - 14.0, r.top() + 14.5);
     let response = ui.interact(Rect::from_center_size(c, vec2(24.0, 24.0)), ui.id().with("more"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
     let ink = if response.hovered() { colour::text() } else if lit { colour::accent() } else { colour::quiet() };
-    let p = ui.painter();
+    know(ui.painter(), c, ink);
+    response
+}
+
+/// The sign for more about something: an i in a ring.
+pub fn know(p: &Painter, c: Pos2, ink: Color32) {
     p.circle_stroke(c, 7.0, Stroke::new(1.2_f32, ink));
     p.circle_filled(c - vec2(0.0, 3.2), 1.0, ink);
     p.line_segment([c - vec2(0.0, 0.9), c + vec2(0.0, 3.7)], Stroke::new(1.5_f32, ink));
-    response
+}
+
+/// Whether something is at work, before its name: lit if it is, and an empty ring if not.
+pub fn light(p: &Painter, c: Pos2, on: bool) {
+    if on {
+        p.circle_filled(c, 8.0, colour::accent().gamma_multiply(0.1));
+        p.circle_filled(c, 6.0, colour::accent().gamma_multiply(0.18));
+        p.circle_filled(c, 4.0, colour::accent());
+    } else {
+        p.circle_stroke(c, 3.4, Stroke::new(1.3_f32, colour::quiet()));
+    }
 }
 
 /// A few keys of a keyboard, `size` high, around `c`: a synthesizer.
