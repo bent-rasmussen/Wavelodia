@@ -25,6 +25,8 @@ struct Trace {
     dc: f32,
     /// It has been heard.
     sounds: bool,
+    /// A synthesizer has it now, in place of a sample.
+    synth: bool,
 }
 
 pub struct Scopes {
@@ -55,7 +57,7 @@ impl Scopes {
     /// `sides` when the two are left and right, and not two voices.
     pub fn new(voices: usize, rate: u32, sides: bool) -> Self {
         Self {
-            voices: (0..voices).map(|_| Trace { history: vec![0.0; HISTORY], drawn: vec![0.0; POINTS], level: 0.0, peak: 0.0, zoom: 1.0, dc: 0.0, sounds: false }).collect(),
+            voices: (0..voices).map(|_| Trace { history: vec![0.0; HISTORY], drawn: vec![0.0; POINTS], level: 0.0, peak: 0.0, zoom: 1.0, dc: 0.0, sounds: false, synth: false }).collect(),
             mix: vec![[0.0; 2]; HISTORY],
             rate: rate as f32,
             bands: vec![FLOOR; BANDS],
@@ -88,7 +90,8 @@ impl Scopes {
         let picture = self.picture.get_or_insert_with(|| ui.ctx().load_texture("spectrogram", ColorImage::new([COLUMNS, ROWS], colour::heat(0.0)), TextureOptions::LINEAR));
         for s in shown {
             let speed = std::f32::consts::TAU * 2.5 / self.rate;
-            for (t, v) in self.voices.iter_mut().zip(s.voices) {
+            for (i, (t, v)) in self.voices.iter_mut().zip(s.voices).enumerate() {
+                t.synth = s.synths.has(i);
                 let v: Vec<f32> = v.into_iter().map(|s| {
                     t.dc += (s - t.dc) * speed;
                     s - t.dc
@@ -139,8 +142,13 @@ impl Scopes {
         if shown.is_empty() { (0..self.voices.len()).collect() } else { shown }
     }
 
-    /// `at` is its place among those that are shown, and how many there are.
-    pub fn voice(&mut self, p: &Painter, r: Rect, i: usize, at: (usize, usize), heard: bool) {
+    /// Whether a synthesizer is heard in it now, in place of a sample.
+    pub fn synth(&self, voice: usize) -> bool {
+        self.voices.get(voice).is_some_and(|t| t.synth && t.level > 2e-3)
+    }
+
+    /// `at` is its place among those that are shown, and how many there are. Tells where its name is, and its colour.
+    pub fn voice(&mut self, p: &Painter, r: Rect, i: usize, at: (usize, usize), heard: bool) -> (Rect, Color32) {
         let of = self.voices.len();
         let t = &mut self.voices[i];
         let hue = colour::voice(at.0, at.1).gamma_multiply(if heard { 1.0 } else { 0.28 });
@@ -189,7 +197,7 @@ impl Scopes {
         }
         let (at, size) = if tight { (vec2(7.0, 4.0), 10.0) } else { (vec2(12.0, 8.0), 13.0) };
         let name = if self.sides && of == 2 { text::BOTH[i].to_owned() } else if r.height() < 44.0 { format!("{}", i + 1) } else { format!("{} {}", text::CHANNEL, i + 1) };
-        p.text(r.min + at, Align2::LEFT_TOP, name, FontId::proportional(size), hue);
+        (p.text(r.min + at, Align2::LEFT_TOP, name, FontId::proportional(size), hue), hue)
     }
 
     pub fn spectrum(&self, p: &Painter, r: Rect) {

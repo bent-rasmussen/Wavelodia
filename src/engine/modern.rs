@@ -179,6 +179,8 @@ pub struct Modern {
     tails: Vec<Tail>,
     /// Plays notes on a synthesizer.
     instead: Instead,
+    /// Which voices of the song it plays a note for.
+    pub synths: Audible,
     /// Nobody is listening.
     skips: bool,
     /// Makes the voice that takes over from a drum, if they may die away.
@@ -310,6 +312,7 @@ impl Modern {
             voices: (0..sides.len()).map(&make).collect(),
             tails: Vec::new(),
             instead: Instead::new(o.usual),
+            synths: Audible::NONE,
             skips: false,
             another: ringing.then(|| Box::new(make) as _),
             desk: Arc::new(Desk {
@@ -385,6 +388,7 @@ impl Modern {
     /// One tick of `n` frames; no notes is silence.
     pub fn tick(&mut self, mut notes: Vec<Option<Note>>, n: usize, out: &mut Vec<[f32; 2]>, scopes: &mut [Vec<f32>]) {
         self.instead.play(&mut notes, self.skips);
+        self.synths = notes.iter().enumerate().filter(|(i, _)| self.instead.plays(*i)).filter_map(|(i, n)| Some(n.as_ref()?.seat.map_or(i, |s| s.channel))).fold(Audible::NONE, Audible::with);
         let made = n * self.over;
         let desk = self.desk.clone();
         let mut all = Buses::new(made, &desk);

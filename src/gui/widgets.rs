@@ -429,6 +429,37 @@ pub fn choice(ui: &mut Ui, text: &str, hint: &str, weight: u8, on: bool, width: 
     response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
+/// Something to press for more about what a `choice` in `r` has in its `note`, to the left of that.
+pub fn more(ui: &Ui, r: Rect, note: &str, lit: bool) -> Response {
+    let wide = ui.fonts(|f| f.layout_no_wrap(note.to_owned(), FontId::proportional(12.0), colour::text()).size().x);
+    let c = pos2(r.right() - 12.0 - wide - 14.0, r.top() + 14.5);
+    let response = ui.interact(Rect::from_center_size(c, vec2(24.0, 24.0)), ui.id().with("more"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+    let ink = if response.hovered() { colour::text() } else if lit { colour::accent() } else { colour::quiet() };
+    let p = ui.painter();
+    p.circle_stroke(c, 7.0, Stroke::new(1.2_f32, ink));
+    p.circle_filled(c - vec2(0.0, 3.2), 1.0, ink);
+    p.line_segment([c - vec2(0.0, 0.9), c + vec2(0.0, 3.7)], Stroke::new(1.5_f32, ink));
+    response
+}
+
+/// A few keys of a keyboard, `size` high, with its left side in the middle at `at`: a synthesizer. Where it is.
+pub fn keys(p: &Painter, at: Pos2, size: f32, ink: Color32, lit: bool) -> Rect {
+    let r = Rect::from_center_size(at + vec2(size * 0.72, 0.0), vec2(size * 1.44, size));
+    let dark = if lit {
+        p.rect_filled(r, 1.5, ink);
+        colour::well()
+    } else {
+        p.rect_stroke(r.shrink(0.5), 1.5, Stroke::new(1.0_f32, ink));
+        ink
+    };
+    for k in [1.0, 2.0, 3.0] {
+        let x = r.left() + r.width() * k / 4.0;
+        p.vline(x, r.y_range(), Stroke::new(0.8_f32, dark));
+        p.rect_filled(Rect::from_min_max(pos2(x - size * 0.11, r.top()), pos2(x + size * 0.11, r.top() + size * 0.58)), 0.0, dark);
+    }
+    r
+}
+
 /// The same without a plate of its own.
 pub fn small_toggle(ui: &mut Ui, text: &str, on: bool, width: f32, height: f32) -> Response {
     let (r, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());

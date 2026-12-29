@@ -280,6 +280,28 @@ impl Song {
         }
     }
 
+    /// Which number an instrument has in the song and what it is called there, by `Note::who`. Some formats have no names,
+    /// and TFMX has no numbers either: there it is told by where its sample lies.
+    pub fn instrument(&self, who: u32) -> (String, &str) {
+        let n = who as usize;
+        let before = n.wrapping_sub(1);
+        let name = match self {
+            Self::Pt(s) => match s.number(before) {
+                Some(i) => return (format!("{:02}", i + 1), s.words.get(i).map_or("", |w| w.trim())),
+                None => "",
+            },
+            // Its instruments are counted from nought, and that one is empty.
+            Self::Xm(s) => return (format!("{before:02}"), s.instruments.get(before).and_then(Option::as_ref).map_or("", |i| i.name.trim())),
+            Self::It(s) => s.samples.get(before).map_or("", |s| &s.name),
+            Self::S3m(s) => s.instruments.get(before).map_or("", |i| &i.name),
+            Self::Ml(s) => s.instruments.get(n).map_or("", |i| &i.name),
+            Self::Tfmx(_) => return (format!("${before:05X}"), ""),
+            Self::Fc(s) => return (format!("{:02}", s.number(who)), ""),
+            Self::Ahx(_) | Self::Aon(_) | Self::Audio(_) => "",
+        };
+        (format!("{n:02}"), name.trim())
+    }
+
     /// How many of its samples are ready to be played in the mode that was asked for last, and how many these are.
     pub fn prepared(&self) -> [usize; 2] {
         match self {

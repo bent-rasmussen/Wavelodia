@@ -5,16 +5,17 @@
 //! the samples as they are, and each part is asked in turn. The tests hold that against what comes out with a part and without.
 use super::front::{Front, Note, Sound, Stretch};
 use super::movement::{PATIENCE, SLOWEST};
-use super::restore::{self, Care};
+use super::restore::{self, Care, Recipe};
 use super::strand::{dies_away, falls_fast};
 use super::struck::Struck;
 use super::variation::Hits;
 use super::{Mode, Quality, front};
+use crate::Audible;
 use crate::song::Song;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Work {
     /// Notes that stand still long enough to be moved.
     pub movement: bool,
@@ -28,10 +29,26 @@ pub struct Work {
     pub flows: usize,
     pub tails: usize,
     pub rebuilt: usize,
+    /// Those last ones, by the instrument they belong to.
+    pub synths: Vec<Rebuilt>,
+}
+
+/// An instrument that a synthesizer can play.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rebuilt {
+    /// `Note::who`; `Song::instrument` knows its number and its name.
+    pub who: u32,
+    pub known: Recipe,
+    /// So many of the samples that are heard are its.
+    pub samples: usize,
+    /// Which voices play it from its beginning, for only then the synthesizer does.
+    pub voices: Audible,
 }
 
 /// A sample and its loop, for whoever wants to look at them later.
 struct Part {
+    who: u32,
+    voices: Audible,
     x: Stretch,
     then: Option<Stretch>,
     care: Care,
@@ -45,6 +62,8 @@ struct Part {
 struct Voice {
     /// What it plays, how many points of that were heard, and how fast.
     part: Option<usize>,
+    /// It began at its beginning.
+    whole: bool,
     at: f64,
     last: Option<Note>,
     /// Seconds that its note has stood still.
@@ -89,14 +108,15 @@ impl Listener {
         let key = [a, start + len, from, long, 0];
         if let Some(&k) = self.known.get(&key) {
             if self.parts[k].x.len < x.len {
-                self.parts[k].x = x.clone();
+                // Until now it was never heard from its beginning.
+                (self.parts[k].x, self.parts[k].voices) = (x.clone(), Audible::NONE);
             }
             return Some(k);
         }
         if self.parts.len() == MOST {
             return None;
         }
-        self.parts.push(Part { x: x.clone(), then: then.cloned(), care, finer, loud: 0.0, ended: false });
+        self.parts.push(Part { who: 0, voices: Audible::NONE, x: x.clone(), then: then.cloned(), care, finer, loud: 0.0, ended: false });
         self.known.insert(key, self.parts.len() - 1);
         Some(self.parts.len() - 1)
     }
@@ -118,24 +138,28 @@ impl Listener {
             let still = v.last.as_ref().is_some_and(|l| stands(l, n, left));
             let loud = f64::from(n.gain.max(0.0)) * long;
             let mut part = v.part;
-            let mut at = v.at;
+            let (mut at, mut whole) = (v.at, v.whole);
             // What the sound chip of the Atari plays is made of steps, and nobody restores those.
             if let (Sound::Pcm { speed, now, then, .. }, true) = (&n.sound, !atari) {
                 if let Some(x) = now {
                     (part, at) = (self.part(x, then.as_ref(), front.care(i), front.finer() as usize), 0.0);
+                    whole = part.is_some_and(|p| self.parts[p].x.len == x.len);
                 }
                 at += speed * long;
                 if let Some(p) = part.map(|p| &mut self.parts[p]) {
                     p.loud += loud;
+                    if whole && loud > 0.0 {
+                        (p.who, p.voices) = (n.who, p.voices.with(n.seat.map_or(i, |s| s.channel)));
+                    }
                     p.ended |= loud > 0.0 && at >= p.x.len as f64;
                 }
             } else {
-                part = None;
+                (part, whole) = (None, false);
             }
             self.all += loud;
             let still = if still { self.voices[i].still + long } else { 0.0 };
             self.found.movement |= still > f64::from(PATIENCE[0]) && loud > 0.0;
-            self.voices[i] = Voice { part, at, last: Some(n.clone()), still };
+            self.voices[i] = Voice { part, whole, at, last: Some(n.clone()), still };
         }
     }
 
@@ -148,7 +172,7 @@ impl Listener {
 
     /// Looks at the samples, for as long as they are wanted.
     fn read(&self, wanted: &dyn Fn() -> bool) -> Work {
-        let mut all = self.found;
+        let mut all = self.found.clone();
         for p in self.parts.iter().filter(|p| p.loud > 0.0).take_while(|_| wanted()) {
             let (x, then) = p.points();
             let [loops, hiss, tails, flows] = restore::works(&x, then.as_deref(), p.care);
@@ -157,8 +181,14 @@ impl Listener {
             all.hiss += usize::from(hiss);
             all.flows += usize::from(flows && p.ended);
             all.tails += usize::from(tails && p.ended);
-            all.rebuilt += usize::from(restore::playable(&x, then.as_deref()));
+            let Some(known) = restore::playable(&x, then.as_deref()) else { continue };
+            all.rebuilt += 1;
+            match all.synths.iter_mut().find(|s| (s.who, s.known) == (p.who, known)) {
+                Some(s) => (s.samples, s.voices) = (s.samples + 1, s.voices.or(p.voices)),
+                None => all.synths.push(Rebuilt { who: p.who, known, samples: 1, voices: p.voices }),
+            }
         }
+        all.synths.sort_by_key(|s| s.who);
         all
     }
 
@@ -174,7 +204,7 @@ impl Listener {
             }
             left -= p.loud;
             let (x, then) = p.points();
-            wanting -= if restore::playable(&x, then.as_deref()) { p.loud } else { 0.0 };
+            wanting -= if restore::playable(&x, then.as_deref()).is_some() { p.loud } else { 0.0 };
             if wanting <= 0.0 {
                 return true;
             }
@@ -279,6 +309,43 @@ mod tests {
         });
         // Most of them were tried both ways.
         assert!((0..8).filter(|&n| [true, false].iter().all(|v| seen.iter().any(|s| s[n] == *v))).count() >= 5, "{seen:?}");
+    }
+
+    /// The voices in which a synthesizer is said to play are those in which it does. PLACE is a folder with more songs.
+    #[test]
+    fn synthesizers_play_in_the_voices_that_are_told() {
+        const LONG: f64 = 20.0;
+        let own = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
+        let more = std::env::var("PLACE").ok();
+        let demos = |p: &std::path::PathBuf| more.is_some() || ["demo.mod", "demo.xm", "demo.it", "demo.s3m", "demo4.ml", "demo4.aon", "demo.fc", "demo.tfx"].iter().any(|d| p.ends_with(d));
+        let files: Vec<_> = std::fs::read_dir(more.as_ref().map_or(own, Into::into)).unwrap().map(|f| f.unwrap().path()).filter(demos).collect();
+        let one = |file: &std::path::PathBuf| {
+            let song = Song::open(file).ok()?;
+            let w = work(&song, 0, LONG, &Struck::default(), &|| true);
+            assert_eq!(w.synths.iter().map(|s| s.samples).sum::<usize>(), w.rebuilt);
+            let told = w.synths.iter().fold(Audible::NONE, |all, s| all.or(s.voices));
+            let seen = |rebuilt: bool| {
+                let o = Options { max_seconds: LONG, rebuilt, stage: Stage::Off, room: 0.0, ..Options::default() };
+                let (mut p, mut block, mut all) = (super::super::Player::new(&song, Mode::Enhanced, &o), super::super::Block::default(), Audible::NONE);
+                while p.time() < LONG - 0.1 && p.next_block(&mut block) {
+                    // Those that cannot be heard are not counted.
+                    all = (0..block.voices.len()).filter(|v| block.synths.has(*v) && block.voices[*v].iter().any(|s| s.abs() > 1e-3)).fold(all, Audible::with);
+                }
+                all
+            };
+            assert_eq!(seen(false), Audible::NONE);
+            let named = w.synths.iter().filter(|s| !song.instrument(s.who).0.is_empty()).count();
+            assert_eq!(named, w.synths.len());
+            let (seen, list) = (seen(true), |a: Audible| (0..64).filter(|v| a.has(*v)).collect::<Vec<_>>());
+            println!("{}: {} told {:?}, seen {:?}; {:?}", file.file_name()?.to_string_lossy(), w.rebuilt, list(told), list(seen), w.synths.iter().map(|s| song.instrument(s.who)).collect::<Vec<_>>());
+            Some((told == seen, w.rebuilt > 0))
+        };
+        let seen: Vec<_> = std::thread::scope(|s| {
+            let all: Vec<_> = files.chunks(files.len().div_ceil(4).max(1)).map(|f| s.spawn(move || f.iter().filter_map(one).collect::<Vec<_>>())).collect();
+            all.into_iter().flat_map(|t| t.join().unwrap()).collect()
+        });
+        assert!(seen.iter().any(|s| s.1));
+        assert!(more.is_some() || seen.iter().all(|s| s.0));
     }
 
     /// Nobody waits for what is not wanted any more, and a recording has no notes.

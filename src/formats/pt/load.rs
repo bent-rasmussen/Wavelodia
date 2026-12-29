@@ -209,6 +209,11 @@ impl Song {
         self.synths.iter().flatten().count()
     }
 
+    /// Which sample begins there, counted from nought.
+    pub fn number(&self, start: usize) -> Option<usize> {
+        self.samples.iter().position(|s| s.words > 0 && s.start == start)
+    }
+
     /// Where each sample lies in `memory` as far as it is played, and its length.
     pub fn sounds(&self) -> impl Iterator<Item = (usize, usize)> {
         self.samples.iter().filter(|s| s.words > 0).map(|s| {

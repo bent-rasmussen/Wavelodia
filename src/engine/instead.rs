@@ -155,6 +155,8 @@ struct Hand {
     /// The loop of the sample, and that of the note which is played instead.
     looped: Option<(Stretch, Stretch)>,
     late: Option<Late>,
+    /// Its last note was one of these, and no sample.
+    plays: bool,
 }
 
 /// A note that began while the song was being skipped. It takes a while to make one, and most of them are over before
@@ -193,14 +195,14 @@ impl Instead {
         self.hands.resize(self.hands.len().max(notes.len()), Hand::default());
         for (hand, note) in self.hands.iter_mut().zip(notes) {
             let Some(Note { who, gain, sound: Sound::Pcm { speed, now, then, own, part }, .. }) = note else {
-                (hand.looped, hand.late) = (None, None);
+                (hand.looped, hand.late, hand.plays) = (None, None, false);
                 continue;
             };
             if let Some(l) = &mut hand.late {
                 l.then = l.then.take().filter(|t| then.as_ref().is_some_and(|n| same(n, t)));
             }
             if now.is_some() {
-                (hand.looped, hand.late) = (None, None);
+                (hand.looped, hand.late, hand.plays) = (None, None, own.is_some());
                 let Some(synth) = own else { continue };
                 let speed = *speed / synth.up as f64;
                 let (higher, touch) = self.usual.of(*who, speed, *gain);
@@ -222,6 +224,11 @@ impl Instead {
                 }
             }
         }
+    }
+
+    /// Whether what a voice plays now comes from here.
+    pub fn plays(&self, voice: usize) -> bool {
+        self.hands.get(voice).is_some_and(|h| h.plays)
     }
 
     /// So many points of this voice's sample are skipped.

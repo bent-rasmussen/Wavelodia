@@ -62,6 +62,11 @@ pub struct Song {
 }
 
 impl Song {
+    /// Which of its instruments a voice follows, by `Voice::instrument`.
+    pub fn number(&self, instrument: u32) -> i64 {
+        (i64::from(instrument) - 1 - self.volumes).div_euclid(64)
+    }
+
     pub fn load(data: &[u8]) -> Result<Self, LoadError> {
         let old = match data.get(..4) {
             Some(b"FC14") => false,

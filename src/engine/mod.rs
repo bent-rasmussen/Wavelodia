@@ -491,6 +491,8 @@ pub struct Block {
     pub frames: Vec<[f32; 2]>,
     /// Each voice alone, before panning and effects.
     pub voices: Vec<Vec<f32>>,
+    /// Those that a synthesizer plays in place of a sample.
+    pub synths: Audible,
     pub place: Place,
 }
 
@@ -600,6 +602,7 @@ impl<'a> Player<'a> {
         out.frames.clear();
         out.voices.resize(self.song.channels(self.options.subsong), Vec::new());
         out.voices.iter_mut().for_each(Vec::clear);
+        out.synths = Audible::NONE;
         if self.done {
             return false;
         }
@@ -635,6 +638,7 @@ impl<'a> Player<'a> {
                 self.led.on = self.front.filter() == Some(true);
                 m.place = self.front.place();
                 m.tick(self.front.notes(), n, &mut out.frames, &mut out.voices);
+                out.synths = m.synths;
                 self.led.run(&mut out.frames);
             }
             Engine::Recording(r) => r.tick(self.made as u64, n, &mut out.frames, &mut out.voices),

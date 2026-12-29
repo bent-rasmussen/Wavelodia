@@ -1,5 +1,5 @@
 //! Plays through the sound card while it computes, and tells what is being heard.
-use crate::Song;
+use crate::{Audible, Song};
 use crate::engine::{Block, Mode, Options, Place, Player, Quality, master::Limiter};
 use crate::urgent::Urgency;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -122,6 +122,8 @@ struct Queue {
 pub struct Shown {
     pub frames: Vec<[f32; 2]>,
     pub voices: Vec<Vec<f32>>,
+    /// See `Block`.
+    pub synths: Audible,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -549,7 +551,7 @@ impl Queue {
                 if self.shown.len() == SHOWN {
                     self.shown.pop_front();
                 }
-                self.shown.push_back(Shown { frames: block.frames, voices: block.voices });
+                self.shown.push_back(Shown { frames: block.frames, voices: block.voices, synths: block.synths });
             }
         }
         None

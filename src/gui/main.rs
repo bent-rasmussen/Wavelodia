@@ -27,7 +27,7 @@ mod widgets;
 
 use eframe::egui::{self, Align, Align2, Color32, FontFamily, FontId, Key, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use wavelodia::preset::{self, Preset, Sound};
-use wavelodia::engine::{Amiga, Mode, Stage, Options, Player, Block, Quality, file_gain};
+use wavelodia::engine::{restore::Recipe, work::Work, Amiga, Mode, Stage, Options, Player, Block, Quality, file_gain};
 use wavelodia::live::{Beside, FULL_RATE, Live, Order};
 use wavelodia::{Audible, file, guarded};
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
@@ -208,6 +208,8 @@ struct App {
     turn: bool,
     /// Whether the list of enhancements was open, and whether it is to stay so although something outside it was clicked.
     listed: [bool; 2],
+    /// The list shows what a synthesizer can play, and not the enhancements.
+    rebuilt: bool,
     ears: Ears,
     repeat: bool,
     /// How many times a recording had been all through when Repeat was turned off. The time it is on is its last.
@@ -426,6 +428,7 @@ impl App {
             second: false,
             turn: false,
             listed: [false; 2],
+            rebuilt: false,
             ears: Ears::default(),
             repeat: false,
             passes: 0,
@@ -1880,12 +1883,17 @@ impl App {
                 button.on_disabled_hover_text(text::ENHANCED_ONLY);
                 return;
             }
-            const WIDE: f32 = 392.0;
             let mut anchor = button.clone();
-            anchor.rect.min.x = anchor.rect.right() - 2.0 * WIDE - 22.0;
+            let synths = self.work.as_ref().and_then(Working::found).zip(self.loaded.as_ref()).filter(|(w, _)| w.rebuilt > 0);
             self.listed[0] = ui.memory(|m| m.is_popup_open(menu));
+            self.rebuilt &= self.listed[0] && synths.is_some();
+            anchor.rect.min.x = anchor.rect.right() - 2.0 * WIDE - 22.0;
             egui::popup::popup_above_or_below_widget(ui, menu, &anchor, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
+                if let Some((w, l)) = synths.filter(|_| self.rebuilt) {
+                    self.rebuilt = !rebuilt_list(ui, w, l);
+                    return;
+                }
                 let order = better::shown();
                 let before = self.better;
                 if widgets::choice(ui, text::ALL.0, text::ALL.1, 0, on > 0, WIDE, None).clicked() {
@@ -1906,6 +1914,9 @@ impl App {
                                     });
                                     let note = note.as_ref().map(|n| (&*n.0, n.1));
                                     let r = widgets::choice(ui, part.name, part.hint, part.weight, self.better.0[i] && idle.is_none(), WIDE, note);
+                                    if let (Some(Does::In(..)), Some(n), text::REBUILT) = (does, note, (part.name, part.hint)) {
+                                        self.rebuilt |= widgets::more(ui, r.rect, n.0, self.better.0[i]).on_hover_text(text::REBUILT_SHOW).clicked();
+                                    }
                                     if r.clicked() {
                                         self.better.0[i] ^= true;
                                     }
@@ -2656,12 +2667,27 @@ impl App {
         ui.interact(square, ui.id().with("stereo"), Sense::hover()).on_hover_text(text::STEREO_WHAT);
         let y = top.bottom() + gap;
         let mut pressed = false;
+        // Where a synthesizer plays in place of samples, if that is on.
+        let on = self.mode == Mode::Enhanced && self.groups.heard(self.options, self.better).1.0[better::REBUILT];
+        let (work, song) = (self.work.take(), self.loaded.as_ref().map(|l| l.song.clone()));
+        let synths = work.as_ref().and_then(Working::found).filter(|_| on).map_or(&[][..], |w| &w.synths);
+        let some = synths.iter().fold(Audible::NONE, |all, s| all.or(s.voices));
         let mut rack = |ui: &Ui, from: egui::Pos2| for (i, voice) in shown.iter().copied().enumerate() {
             let r = Rect::from_min_size(from + vec2((i % across) as f32 * (w + close), (i / across) as f32 * (h + close)), vec2(w, h));
             if !ui.is_rect_visible(r) {
                 continue;
             }
-            self.scopes.voice(ui.painter(), r, voice, (i, voices), self.solo.has(voice));
+            let (name, hue) = self.scopes.voice(ui.painter(), r, voice, (i, voices), self.solo.has(voice));
+            let now = on && self.scopes.synth(voice);
+            if now || some.has(voice) {
+                let tight = scope::tight(r);
+                let ink = if now { hue } else { colour::quiet().gamma_multiply(0.7) };
+                let sign = widgets::keys(ui.painter(), name.right_center() + vec2(if tight { 5.0 } else { 8.0 }, -0.5), if tight { 7.0 } else { 9.5 }, ink, now);
+                ui.interact(sign.expand(4.0), ui.id().with(("synth", voice)), Sense::hover()).on_hover_ui(|ui| {
+                    let all: Vec<String> = synths.iter().filter(|s| s.voices.has(voice)).filter_map(|s| Some(song.as_ref()?.instrument(s.who))).map(|(n, name)| format!("{n}  {}", if name.is_empty() { text::NAMELESS } else { name })).collect();
+                    ui.label(text::synth_in_voice(now, &all));
+                });
+            }
             pressed |= self.loaded.is_some() && self.solo_keys(ui, r, voice);
         };
         let place = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), scopes));
@@ -2677,6 +2703,7 @@ impl App {
         } else {
             rack(ui, place.min);
         }
+        self.work = work;
         if pressed {
             self.change();
             self.prepare_beside();
@@ -2685,6 +2712,49 @@ impl App {
         let plate = Rect::from_min_max(pos2(r.left(), y), r.max);
         self.controls(ui, plate);
     }
+}
+
+/// How wide a column in the list of enhancements is.
+const WIDE: f32 = 392.0;
+
+/// In the place of that list: what a synthesizer can play in a song. Whether to go back.
+fn rebuilt_list(ui: &mut Ui, w: &Work, l: &Loaded) -> bool {
+    const PLACES: [f32; 4] = [14.0, 76.0, 330.0, 600.0];
+    const ALL: f32 = 2.0 * WIDE + 8.0;
+    const HIGH: f32 = 24.0;
+    let small = |size| FontId::proportional(size);
+    let (head, _) = ui.allocate_exact_size(vec2(ALL, 58.0), Sense::hover());
+    let back = ui.interact(Rect::from_min_size(head.min + vec2(4.0, 3.0), vec2(28.0, 28.0)), ui.id().with("back"), Sense::click());
+    let back = back.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(text::REBUILT_BACK);
+    let p = ui.painter();
+    let (c, ink) = (back.rect.center(), if back.hovered() { colour::text() } else { colour::quiet() });
+    p.add(egui::Shape::line(vec![c + vec2(2.5, -5.0), c + vec2(-2.5, 0.0), c + vec2(2.5, 5.0)], Stroke::new(1.6_f32, ink)));
+    p.text(pos2(head.left() + 40.0, c.y), Align2::LEFT_CENTER, text::REBUILT.0, small(14.0), colour::text());
+    p.text(pos2(head.right() - 14.0, c.y), Align2::RIGHT_CENTER, text::in_samples(w.rebuilt, w.sounds), small(12.0), colour::accent());
+    p.text(pos2(head.left() + 14.0, head.top() + 45.0), Align2::LEFT_CENTER, text::REBUILT_WHAT, small(12.0), colour::quiet());
+    ui.add(egui::Separator::default().spacing(7.0));
+    let line = |ui: &mut Ui, all: [(&str, Color32); 4]| {
+        let (r, _) = ui.allocate_exact_size(vec2(ALL - 10.0, HIGH), Sense::hover());
+        for (i, (text, ink)) in all.into_iter().enumerate() {
+            // What is too long ends where the next column begins.
+            let end = PLACES.get(i + 1).map_or(r.width(), |e| e - 8.0);
+            let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), small(13.0), ink);
+            job.wrap = egui::text::TextWrapping::truncate_at_width(end - PLACES[i]);
+            let galley = ui.fonts(|f| f.layout_job(job));
+            ui.painter().galley(pos2(r.left() + PLACES[i], r.center().y - galley.size().y * 0.5), galley, ink);
+        }
+    };
+    line(ui, text::REBUILT_HEADS.map(|h| (h, colour::quiet())));
+    let voices = l.song.channels(l.tune);
+    egui::ScrollArea::vertical().max_height((HIGH * 14.0).min(ui.ctx().screen_rect().height() * 0.4)).auto_shrink([false, true]).show(ui, |ui| {
+        for s in &w.synths {
+            let (number, name) = l.song.instrument(s.who);
+            let name = if name.is_empty() { (text::NAMELESS, colour::quiet()) } else { (name, colour::text()) };
+            let how = if s.known == Recipe::Overtones { colour::quiet() } else { colour::accent() };
+            line(ui, [(&number, colour::quiet()), name, (&text::made_by(s.known, s.samples), how), (&text::voices(s.voices, voices), colour::text())]);
+        }
+    });
+    back.clicked()
 }
 
 fn style(ctx: &egui::Context) {

@@ -12,6 +12,7 @@ impl Default for Audible {
 
 impl Audible {
     pub const ALL: Self = Self(u64::MAX);
+    pub const NONE: Self = Self(0);
 
     /// Only those that `is` says yes to. No song has more than 64.
     pub fn only(is: impl Fn(usize) -> bool) -> Self {

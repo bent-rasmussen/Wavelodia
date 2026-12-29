@@ -39,6 +39,9 @@ pub const PARTS: [Part; 13] = [
     part("new treble", text::TREBLE, [false, true], 2),
 ];
 
+/// Where among them the one is that has a list of its own.
+pub const REBUILT: usize = 11;
+
 /// What one of them finds to do in a song, whether it is on or not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Does {

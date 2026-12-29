@@ -1,5 +1,6 @@
 //! Every word in the window, so that another language is one more of these.
-use wavelodia::engine::Sounds;
+use wavelodia::Audible;
+use wavelodia::engine::{Sounds, restore::Recipe};
 
 pub const TAGLINE: &str = "Tracker music player";
 pub const ABOUT: &str = "About Wavelodia";
@@ -298,6 +299,45 @@ pub fn on_of(on: usize, of: usize, busy: Option<usize>) -> String {
 pub const WORKS: &str = "works here";
 pub const NOTHING_HERE: &str = "nothing to do here";
 
+/// The list of what a synthesizer can play in this song.
+pub const REBUILT_SHOW: &str = "Show which sounds in this song";
+pub const REBUILT_BACK: &str = "Back to the enhancements";
+pub const REBUILT_WHAT: &str = "A synthesizer plays these when Rebuilt synths is on. All others stay samples.";
+pub const REBUILT_HEADS: [&str; 4] = ["No.", "Name in the song", "How it is made", "Voices"];
+pub const NAMELESS: &str = "no name";
+
+/// How a synthesizer makes a sound, and of how many samples.
+pub fn made_by(known: Recipe, samples: usize) -> String {
+    let how = match known {
+        Recipe::Numbers(name) => format!("{name}, as an FM synth plays it"),
+        Recipe::Overtones => "from its own overtones".to_owned(),
+    };
+    if samples > 1 { format!("{how} \u{b7} {samples} samples") } else { how }
+}
+
+/// Numbers of voices, those that follow each other together.
+pub fn voices(which: Audible, of: usize) -> String {
+    let mut runs: Vec<[usize; 2]> = Vec::new();
+    for v in (1..=of).filter(|v| which.has(v - 1)) {
+        match runs.last_mut() {
+            Some(r) if r[1] + 1 == v => r[1] = v,
+            _ => runs.push([v; 2]),
+        }
+    }
+    runs.iter().map(|[a, b]| if a == b { a.to_string() } else if a + 1 == *b { format!("{a}, {b}") } else { format!("{a}\u{2013}{b}") }).collect::<Vec<_>>().join(", ")
+}
+
+/// What the small keyboard beside the name of a voice means, with the numbers and names of what it stands for.
+pub fn synth_in_voice(now: bool, all: &[String]) -> String {
+    const MOST: usize = 8;
+    let mut lines = vec![if now { "A rebuilt synth plays here now" } else { "This voice also plays rebuilt synths" }.to_owned()];
+    lines.extend(all.iter().take(MOST).cloned());
+    if all.len() > MOST {
+        lines.push(format!("and {} more", all.len() - MOST));
+    }
+    lines.join("\n")
+}
+
 pub fn in_samples(some: usize, all: usize) -> String {
     format!("in {some} of {all} samples")
 }
@@ -344,6 +384,15 @@ pub fn span([from, to]: [Option<f32>; 2]) -> String {
 #[cfg(test)]
 mod tests {
     use super::Sounds;
+
+    #[test]
+    fn voices_that_follow_each_other_are_told_together() {
+        let told = |on: &[usize]| super::voices(wavelodia::Audible::only(|v| on.contains(&(v + 1))), 32);
+        assert_eq!([told(&[]), told(&[3]), told(&[1, 2]), told(&[1, 3, 4, 5, 6, 9, 32])], ["", "3", "1, 2", "1, 3\u{2013}6, 9, 32"]);
+        let all: Vec<String> = (1..=10).map(|n| format!("{n:02}")).collect();
+        assert_eq!(super::synth_in_voice(true, &all[..2]).lines().count(), 3);
+        assert!(super::synth_in_voice(false, &all).ends_with("08\nand 2 more"));
+    }
 
     #[test]
     fn the_sounds_are_told_by_their_right_names() {
