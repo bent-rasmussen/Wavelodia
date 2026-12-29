@@ -345,6 +345,30 @@ mod tests {
         }
     }
 
+    /// The bass of "ascent of the cloud eagle" lost all of its treble, up to 26 dB, for its sample ends dark, and what the players put
+    /// above it was left out. The measure saw nothing, for it stopped at the top of the sample.
+    #[test]
+    fn a_dark_bass_stays_as_open_as_it_was_heard() {
+        use super::super::tones::bands_against;
+        // As strong as in that sample, in dB.
+        const BASS: [f64; 9] = [-7.0, -2.0, 0.0, -8.0, -15.0, -20.0, -22.0, -29.0, -40.0];
+        let x: Vec<f32> = (0..12_000).map(|i| {
+            let tone: f64 = BASS.iter().zip(1..).map(|(db, k)| (std::f64::consts::TAU * f64::from(k * i) / 31.05 + f64::from(k * k)).sin() * 10f64.powf(db / 20.0)).sum();
+            ((tone * 0.3 * (-f64::from(i) / 9000.0).exp() * 128.0).round() / 128.0) as f32
+        }).collect();
+        let more = More { rebuilt: true, ..Default::default() };
+        for top in [Top::Heard(more), Top::Drawn(more)] {
+            let s = restore(&x, None, top);
+            let synth = s.synth.as_ref().expect("a clear tone");
+            for (higher, touch, turn) in [(1.0, 1.0, 0), (1.0, 1.0, 2), (1.0, 0.5, 0), (0.6, 1.0, 0), (1.6, 1.0, 0)] {
+                let (note, _) = synth.whole(16_000.0, higher, touch, turn);
+                let off = bands_against([&s.data[..s.first], &[]], [&note.data[note.start..note.start + note.len], &[]], s.first / x.len());
+                println!("{top:?}, {higher} as high, {touch} as strong, note {turn}: {off:.1?} dB");
+                assert!(off[5..].iter().all(|d| (-2.0..3.0).contains(d)), "{top:?} {higher} {touch} {turn}: {off:?}");
+            }
+        }
+    }
+
     #[test]
     fn what_is_usual_is_in_the_middle_of_what_was_played() {
         let mut c = Counter::default();

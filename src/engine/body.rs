@@ -162,9 +162,48 @@ impl Bass {
     }
 }
 
+/// How strong a sound is from one point to the next. The size of the points themselves is no measure of that: those of a high tone
+/// fall on another part of the wave each time, and seem to tremble though the tone does not. So the sound goes two ways, and comes
+/// out of one a quarter turn behind the other. Together they are as strong as the wave is high.
+#[derive(Default)]
+struct Strength {
+    ways: [[Turner; 4]; 2],
+    last: f64,
+}
+
+/// Lets all through as strong as it was, and turns it.
+#[derive(Default, Clone, Copy)]
+struct Turner {
+    x: [f64; 2],
+    y: [f64; 2],
+}
+
+/// For both ways, squared. A quarter turn within 0.7 degrees from 50 Hz to nearly the top (Niemitalo).
+const TURNS: [[f64; 4]; 2] = [
+    [0.479_400_865_589, 0.876_218_493_539, 0.976_597_589_508, 0.997_499_255_936],
+    [0.161_758_498_368, 0.733_028_932_341, 0.945_349_700_329, 0.990_599_156_685],
+];
+
+impl Strength {
+    fn of(&mut self, x: f32) -> f64 {
+        let mut out = [f64::from(x); 2];
+        for ((v, way), turns) in out.iter_mut().zip(&mut self.ways).zip(&TURNS) {
+            for (t, by) in way.iter_mut().zip(turns) {
+                let y = settle(by * (*v + t.y[1]) - t.x[1]);
+                (t.x, t.y) = ([*v, t.x[0]], [y, t.y[0]]);
+                *v = y;
+            }
+        }
+        // The first way is one point ahead.
+        let before = std::mem::replace(&mut self.last, out[0]);
+        (before * before + out[1] * out[1]).sqrt()
+    }
+}
+
 /// Tells the beginning of a sound from the rest of it.
 #[derive(Default)]
 pub struct Attack {
+    sides: [Strength; 2],
     fast: f64,
     slow: f64,
 }
@@ -175,14 +214,25 @@ pub struct Pace([f64; 3]);
 
 impl Pace {
     pub fn new(rate: f32) -> Self {
-        Self([0.0008, 0.018, 0.07].map(|s| 1.0 - (-1.0 / (s * f64::from(rate))).exp()))
+        Self([0.0008, 0.022, 0.07].map(|s| 1.0 - (-1.0 / (s * f64::from(rate))).exp()))
     }
 }
 
 impl Attack {
     /// 0 for what goes on, up to 1 at a sharp beginning.
     pub fn run(&mut self, x: f32, pace: &Pace) -> f32 {
-        let a = f64::from(x.abs());
+        let a = self.sides[0].of(x);
+        self.follow(a, pace)
+    }
+
+    /// The same for both sides, by the stronger one.
+    pub fn run_both(&mut self, x: [f32; 2], pace: &Pace) -> f32 {
+        let [l, r] = &mut self.sides;
+        let a = l.of(x[0]).max(r.of(x[1]));
+        self.follow(a, pace)
+    }
+
+    fn follow(&mut self, a: f64, pace: &Pace) -> f32 {
         let [up, slow_up, down] = pace.0;
         self.fast += (a - self.fast) * if a > self.fast { up } else { down };
         self.slow += (a - self.slow) * if a > self.slow { slow_up } else { down };
@@ -201,6 +251,42 @@ mod tests {
             x.iter().map(|&x| b.run(x)[0]).collect()
         });
         assert!(off < -135.0, "{off}");
+    }
+
+    /// Punch looked at one point at a time. A steady tone of 18 kHz seemed to tremble, and got a false one beside it only 55 dB down;
+    /// a deep one got a twelfth 63 dB down.
+    #[test]
+    fn a_steady_tone_gets_no_false_ones_from_punch() {
+        const N: usize = 1 << 15;
+        let pace = Pace::new(48_000.0);
+        for hz in [50, 200, 1000, 3000, 7000, 9000, 15_000, 18_000, 20_000] {
+            let turns = (hz * N / 48_000) | 1;
+            let mut a = Attack::default();
+            let y: Vec<f64> = (0..24_000 + N).map(|i| {
+                let x = 0.9 * (std::f64::consts::TAU * (turns * i % N) as f64 / N as f64 + 0.3).sin();
+                x * (1.0 + 0.24 * f64::from(a.run(x as f32, &pace)))
+            }).collect();
+            let y: Vec<f64> = y[24_000..].iter().enumerate().map(|(i, v)| v * (std::f64::consts::PI * i as f64 / N as f64).sin().powi(4)).collect();
+            let size: Vec<f64> = crate::engine::dsp::spectrum(&y).iter().map(|v| v.0.hypot(v.1)).collect();
+            let (at, false_one) = size.iter().enumerate().filter(|(k, _)| k.abs_diff(turns) > 6).max_by(|a, b| a.1.total_cmp(b.1)).unwrap();
+            let off = 20.0 * (false_one / size[turns]).log10();
+            println!("{hz} Hz: {off:.0} dB at {} Hz", at * 48_000 / N);
+            assert!(off < -95.0, "{hz} Hz: {off}");
+        }
+    }
+
+    /// It finds a stroke as soon as ever, and thinks as much of it.
+    #[test]
+    fn punch_hears_a_stroke_at_once() {
+        let pace = Pace::new(48_000.0);
+        for hz in [80.0, 400.0, 6000.0f32] {
+            let mut a = Attack::default();
+            let all: Vec<f32> = (0..9600).map(|i| if i < 2400 { 0.0 } else { let t = (i - 2400) as f32 / 48_000.0; 0.8 * (TAU * hz * t).sin() * (-t / 0.1).exp() }).map(|x| a.run(x, &pace)).collect();
+            let first = all.iter().position(|g| *g > 0.5).unwrap_or(9600) as i32 - 2400;
+            println!("{hz} Hz: half of it after {first} points, {:.2} after 100 ms", all[7200]);
+            // It was 0.11 when it looked at single points.
+            assert!(all[..2400].iter().all(|g| *g == 0.0) && first < 150 && all[7200] < 0.15, "{hz} {first} {}", all[7200]);
+        }
     }
 
     #[test]

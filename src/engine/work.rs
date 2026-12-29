@@ -35,6 +35,9 @@ pub struct Work {
     pub rebuilt: usize,
     /// How many of them are in stereo.
     pub stereo: usize,
+    /// Of loops, hiss, fresh, flows and tails: those in samples that a synthesizer makes from numbers alone, if it is on. Nothing of
+    /// the sample is heard then.
+    pub gone: [usize; 5],
     /// Those last ones, by the instrument they belong to.
     pub synths: Vec<Rebuilt>,
 }
@@ -199,6 +202,10 @@ impl Listener {
             all.tails += usize::from(tails && p.ended && !p.stereo);
             let Some(known) = restore::playable(&x, then.as_deref()).filter(|_| !p.stereo) else { continue };
             all.rebuilt += 1;
+            if matches!(known, Recipe::Oscillators(..)) || matches!(known, Recipe::Numbers(..)) && then.is_none() {
+                let found = [loops && p.ended, hiss, fresh && p.ended, flows && p.ended, tails && p.ended];
+                all.gone.iter_mut().zip(found).for_each(|(n, is)| *n += usize::from(is));
+            }
             match all.synths.iter_mut().find(|s| (s.who, s.known) == (p.who, known)) {
                 Some(s) => {
                     (s.samples, s.voices) = (s.samples + 1, s.voices.or(p.voices));
@@ -274,7 +281,8 @@ pub fn work(song: &Song, tune: usize, seconds: f64, struck: &Struck, wanted: &dy
     }
     let mut all = Listener::default();
     all.follow(song, tune, seconds, struck, true, wanted);
-    all.found.untrue = matches!(song, Song::Pt(_) | Song::Ahx(_) | Song::Aon(_) | Song::Fc(_)) || matches!(song, Song::Tfmx(_)) && !song.atari();
+    let amiga = matches!(song, Song::Pt(_) | Song::Ahx(_) | Song::Aon(_) | Song::Fc(_)) || matches!(song, Song::Tfmx(_)) && !song.atari();
+    all.found.untrue = amiga && wanted();
     all.read(wanted)
 }
 

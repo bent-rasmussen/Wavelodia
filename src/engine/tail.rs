@@ -23,7 +23,7 @@ fn loudness(x: &[f32], block: usize) -> Vec<f64> {
 }
 
 /// How each point follows from the `order` before it, and the power of what does not.
-fn model(x: &[f64], order: usize) -> (Vec<f64>, f64) {
+pub(super) fn model(x: &[f64], order: usize) -> (Vec<f64>, f64) {
     let (mut f, mut b) = (x.to_vec(), x.to_vec());
     let (mut a, mut left) = (vec![1.0], x.iter().map(|v| v * v).sum::<f64>() / x.len() as f64);
     for m in 1..=order {

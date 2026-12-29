@@ -132,8 +132,8 @@ impl Polish {
         }
         for f in x.iter_mut() {
             // Both sides rise together, so that nothing moves.
-            let loud = f[0].abs().max(f[1].abs()) * self.level;
-            let g = self.level * (1.0 + self.punch * self.attack.run(loud, &self.pace));
+            let loud = f.map(|s| s * self.level);
+            let g = self.level * (1.0 + self.punch * self.attack.run_both(loud, &self.pace));
             *f = f.map(|s| s * g);
         }
         if let Some(bent) = &mut self.bent {

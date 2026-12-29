@@ -16,7 +16,7 @@ Read this before you change anything. It holds what one trips over; how the code
 
 All tests can pass while strings lose their treble. That happened: Rebuilt synths is off at first, and the tests had only what is on. So, each time:
 
-1. **Measure before you change**, with the song where it was heard and the voice alone. `cargo test --release --lib what_each_switch_does -- --ignored --nocapture` with `SONGS` set to a file of paths tells what each switch does to five bands. `3,4|path` is for voices 3 and 4 alone. `ONLY="rebuilt synths,all"` asks those two only, for all of them take minutes for each song.
+1. **Measure before you change**, with the song where it was heard and the voice alone. `cargo test --release --lib what_each_switch_does -- --ignored --nocapture` with `SONGS` set to a file of paths tells what each switch does to five bands. `3,4|path` is for voices 3 and 4 alone. `ONLY="rebuilt synths,all"` asks those two only, for all of them take minutes for each song. `what_each_pair` does the same for two at a time.
 2. **Mend the cause.** Turn off one thing at a time until the fault is gone. The first guess is often wrong, and there is often more than one cause.
 3. **Measure it again, and at least twenty other songs** of several formats. A fix must make nothing else worse. A loss of more than about 1.5 dB in a band has to have a reason that can be told.
 4. **Write a test that fails without the fix,** with a small sound or song of our own that has the same problem, and see it fail. Ask what kind of mistake it was, and let the test cover the kind: every switch alone, and all at once.
@@ -28,6 +28,7 @@ All tests can pass while strings lose their treble. That happened: Rebuilt synth
 - **Comparing "equally loud" hides what is lost everywhere.** Look at the plain strength too.
 - **Overall loudness says nothing about treble.** Look at bands, at one voice alone, and at notes that are soft, high and low, not only the usual one.
 - **Pitch and volume may match while the waveform does not.**
+- **A measure that stops at the top of the sample sees nothing above it.** Notes played an octave or two down have that top in the middle of the treble.
 - **What is wrong in time shows in no average.** Clicks, jumps at a loop and late drums need to be looked for by themselves.
 - **Playing live fails when the computer is busy,** and tests run on a quiet one. After a change to `src/live.rs`, or to anything that takes longer, let several `a_song_goes_on_while_somebody_compares` run at once, with `SONG` set, and look for STUCK.
 - **Numbers for speed count only if nothing else was running.**

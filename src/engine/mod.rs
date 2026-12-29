@@ -1099,6 +1099,78 @@ mod tests {
         }
     }
 
+    /// How two that are on at once change each band, and what they do alone, for all that do something in a song.
+    struct Pair {
+        names: [&'static str; 2],
+        alone: [[f64; 5]; 2],
+        both: [f64; 5],
+    }
+
+    /// Two of them at a time, for one may spoil what the other did. Tape goes with each of them, for whatever is bent mixes with
+    /// all that is new.
+    fn each_pair(song: &Song, seconds: f64) -> Vec<Pair> {
+        type Change = fn(Options) -> Options;
+        const ON: [(&str, Change); 14] = [
+            ("movement", |o| Options { movement: true, ..o }),
+            ("varied hits", |o| Options { variation: true, ..o }),
+            ("placed echoes", |o| Options { placed: true, room: 1.0, ..o }),
+            ("ringing drums", |o| Options { ringing: true, ..o }),
+            ("clean loops", |o| Options { clean_loops: true, ..o }),
+            ("flowing loops", |o| Options { flowing_loops: true, ..o }),
+            ("less hiss", |o| Options { less_hiss: true, ..o }),
+            ("fresh hiss", |o| Options { fresh_hiss: true, ..o }),
+            ("true tuning", |o| Options { true_tuning: true, ..o }),
+            ("full tails", |o| Options { full_tails: true, ..o }),
+            ("rebuilt synths", |o| Options { rebuilt: true, ..o }),
+            ("both sides", |o| Options { both_sides: true, ..o }),
+            ("punch", |o| Options { punch: 0.4, ..o }),
+            ("tape", |o| Options { stage: Stage::Tape, warmth: 0.5, ..o }),
+        ];
+        let a = analyse(song, 0);
+        let o = SWITCHES[0].1(Options { quality: Quality::Live, max_seconds: seconds, chairs: a.chairs, struck: a.struck, usual: a.usual, level: a.level, ..Options::default() });
+        let made = |o: &Options| render(song, Mode::Enhanced, o);
+        let none = made(&o);
+        let plain = master::balance(&none, 48_000.0);
+        let more = |x: &[[f32; 2]]| -> [f64; 5] { let b = master::balance(x, 48_000.0); std::array::from_fn(|i| b[i] - plain[i]) };
+        // Some do nothing here, alone or with another.
+        let alone: Vec<_> = ON.iter().map(|(name, on)| (*name, *on, made(&on(o)))).filter(|(_, _, x)| *x != none).map(|(name, on, x)| (name, on, more(&x))).collect();
+        let alone = &alone;
+        let pairs: Vec<_> = (0..alone.len()).flat_map(|i| (i + 1..alone.len()).map(move |j| (alone[i], alone[j]))).collect();
+        let pair = |&((one, on, first), (other, also, second)): &((&'static str, Change, [f64; 5]), (&'static str, Change, [f64; 5]))| Pair { names: [one, other], alone: [first, second], both: more(&made(&also(on(o)))) };
+        std::thread::scope(|s| pairs.chunks(pairs.len().div_ceil(4).max(1)).map(|c| s.spawn(move || c.iter().map(pair).collect::<Vec<_>>())).collect::<Vec<_>>().into_iter().flat_map(|h| h.join().unwrap()).collect())
+    }
+
+    /// The same for songs of others. SONGS and SECONDS as above.
+    #[test]
+    #[ignore = "asks for songs"]
+    fn what_each_pair_does_to_the_bands() {
+        let names = std::fs::read_to_string(std::env::var("SONGS").unwrap()).unwrap();
+        let seconds = std::env::var("SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(10.0);
+        for name in names.lines() {
+            let Ok(song) = Song::open(name.as_ref()) else { continue };
+            for Pair { names: [one, other], alone: [a, b], both } in each_pair(&song, seconds) {
+                let off: [f64; 5] = std::array::from_fn(|i| both[i] - a[i] - b[i]);
+                println!("PAIR {:>4.1} {off:>5.1?} both {both:>5.1?} {one} + {other} | {}", off.iter().fold(0.0f64, |m, d| m.max(d.abs())), name.rsplit('/').next().unwrap());
+            }
+        }
+    }
+
+    #[test]
+    fn no_two_of_them_take_what_neither_takes_alone() {
+        for name in ["demo.mod", "demo.it"] {
+            let song = Song::open(format!("{}/testdata/{name}", env!("CARGO_MANIFEST_DIR")).as_ref()).map_err(|e| e.to_string()).unwrap();
+            let pairs = each_pair(&song, 3.0);
+            println!("{name}: {} pairs", pairs.len());
+            assert!(pairs.len() >= 6, "{name}: {}", pairs.len());
+            for p in pairs {
+                for i in 0..5 {
+                    let least = [p.alone[0][i], p.alone[1][i], p.alone[0][i] + p.alone[1][i]].into_iter().fold(0.0, f64::min);
+                    assert!(p.both[i] > least - 1.0, "{name}, {:?}: {:.1?} and {:.1?} give {:.1?} dB", p.names, p.alone[0], p.alone[1], p.both);
+                }
+            }
+        }
+    }
+
     /// The same for all that is on at first, against Clean: SONGS is a file with one path in each line.
     #[test]
     #[ignore = "asks for songs"]

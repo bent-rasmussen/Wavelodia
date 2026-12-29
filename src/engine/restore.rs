@@ -154,6 +154,46 @@ fn step(end: &[f32], start: &[f32], usual: f32) -> f32 {
     around.windows(3).map(|w| (w[0] - 2.0 * w[1] + w[2]).abs()).fold(0.0, f32::max) / usual
 }
 
+/// Whether the loop goes on as it was across the join, as a tone does. Where a drum is struck at its beginning, what is sudden there is
+/// the stroke.
+fn goes_on(l: &[f32]) -> bool {
+    const NEAR: usize = 256;
+    let power = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / NEAR as f32, x.windows(3).map(|w| (w[0] - 2.0 * w[1] + w[2]).powi(2)).sum::<f32>() / NEAR as f32);
+    // The very ends are left out, for the click itself is there.
+    let (end, start) = (power(&l[l.len() - NEAR - 2..l.len() - 2]), power(&l[2..NEAR + 2]));
+    let alike = |a: f32, b: f32| (a + 1e-7) / (b + 1e-7) < 4.0 && (b + 1e-7) / (a + 1e-7) < 4.0;
+    alike(end.0, start.0) && alike(end.1, start.1)
+}
+
+/// The last points of `all` made anew, so that they lead from what is before them to the beginning of the loop: those that a model of
+/// the loop finds the least surprising (Janssen's method).
+fn bridged(all: &[f32], l: &[f32]) -> Vec<f32> {
+    const ORDER: usize = 64;
+    const NEW: usize = 24;
+    let (a, _) = super::tail::model(&l[..l.len().min(8000)].iter().map(|v| f64::from(*v)).collect::<Vec<_>>(), ORDER);
+    let much: Vec<f64> = (0..=ORDER).map(|d| (d..=ORDER).map(|i| a[i] * a[i - d]).sum()).collect();
+    let x: Vec<f64> = all[all.len() - NEW - ORDER..].iter().chain(&l[..ORDER]).map(|v| f64::from(*v)).collect();
+    // Each new point against the others, and in the last column what the old ones around them ask for.
+    let mut m: Vec<Vec<f64>> = (0..NEW).map(|i| {
+        let near = |j: usize| much.get(j.abs_diff(ORDER + i)).copied().unwrap_or(0.0);
+        let old: f64 = (0..ORDER).chain(ORDER + NEW..x.len()).map(|j| near(j) * x[j]).sum();
+        (ORDER..ORDER + NEW).map(near).chain([-old]).collect()
+    }).collect();
+    (0..NEW).for_each(|i| m[i][i] *= 1.0 + 1e-9);
+    for i in 0..NEW {
+        let row = m[i].clone();
+        for r in m.iter_mut().skip(i + 1) {
+            let by = r[i] / row[i];
+            r.iter_mut().zip(&row).for_each(|(v, w)| *v -= by * w);
+        }
+    }
+    let mut new = [0.0; NEW];
+    for i in (0..NEW).rev() {
+        new[i] = (m[i][NEW] - (i + 1..NEW).map(|j| m[i][j] * new[j]).sum::<f64>()) / m[i][i];
+    }
+    all[..all.len() - NEW].iter().copied().chain(new.map(|v| v as f32)).collect()
+}
+
 /// The sample and its loop without the clicks, if it has any. Both stay as long as they were.
 fn mend(x: &[f32], l: &[f32], bits: u32) -> Option<(Vec<f32>, Vec<f32>)> {
     if l.len() < LONG || x.len() < l.len() {
@@ -161,10 +201,7 @@ fn mend(x: &[f32], l: &[f32], bits: u32) -> Option<(Vec<f32>, Vec<f32>)> {
     }
     // Where in the sample the loop lies, for what comes before it is what its end has to turn into.
     let begin = x.windows(l.len()).position(|w| w[..8] == l[..8] && w == l)?;
-    let join = JOIN.min(begin);
-    if join < 8 {
-        return None;
-    }
+    let join = if begin < 8 { 0 } else { JOIN.min(begin) };
     let usual = (l.windows(3).map(|w| (w[0] - 2.0 * w[1] + w[2]).powi(2)).sum::<f32>() / l.len() as f32).sqrt() + 1.6 / (1u32 << bits) as f32;
     let before = &x[begin - join..begin];
     let joined = |all: &[f32]| {
@@ -181,7 +218,16 @@ fn mend(x: &[f32], l: &[f32], bits: u32) -> Option<(Vec<f32>, Vec<f32>)> {
             let t = (i as f32 + 1.0) / join as f32;
             *e = (*e * (1.0 - t) + b * t) / (1.0 - 2.0 * t * (1.0 - t) * (1.0 - common)).sqrt();
         }
-        let better = step(&out, l, usual) < clicks * 0.7;
+        if join > 0 && step(&out, l, usual) < clicks * 0.7 {
+            return (out, true);
+        }
+        // Nothing comes before the loop, or it is nothing like its end.
+        if !goes_on(l) {
+            return (all.to_vec(), false);
+        }
+        let out = bridged(all, l);
+        let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        let better = step(&out, l, usual) < clicks * 0.7 && peak(&out[all.len() - JOIN..]) <= peak(l);
         (if better { out } else { all.to_vec() }, better)
     };
     let ((x, one), (l, other)) = (joined(x), joined(l));
@@ -274,6 +320,16 @@ pub struct Care {
 }
 
 impl Care {
+    /// For a sample that nobody hears.
+    fn as_reserve(self) -> Self {
+        let top = match self.top {
+            Top::Heard(_) => Top::Heard(More::NONE),
+            Top::Drawn(_) => Top::Drawn(More::NONE),
+            other => other,
+        };
+        Self { top, ..self }
+    }
+
     /// For one of the Amiga's.
     pub const fn amiga(top: Top) -> Self {
         Self { bits: 8, up: UP, top, rate: AMIGA }
@@ -293,10 +349,10 @@ pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
         return restored(x, looped, care);
     }
     let Some(found) = rebuilt::find(x) else {
-        let s = restored(x, looped, care);
         return match poly_800(x, looped, care) {
-            Some(synth) => s.with(&synth),
-            None => s.played(x, looped, care),
+            // Nobody hears the sample then. It only stands in for notes that are skipped, so nothing in it needs mending.
+            Some(synth) => as_it_is(x, looped, care.as_reserve()).with(&synth),
+            None => restored(x, looped, care).played(x, looped, care),
         };
     };
     let (new, turn) = found.instead(x, looped);
@@ -921,9 +977,72 @@ mod tests {
             println!("the sharpest bend was {before:.4}, and is {after:.4}");
             assert!(after < before * 0.6);
         }
+        // With nothing before the loop there is nothing it could turn into.
+        let x = &tone(80.4)[..4000];
+        let (y, m) = mend(x, x, 8).unwrap();
+        assert!(y == m && m.len() == 4000 && m[..3976] == x[..3976]);
+        let sharp = |l: &[f32]| (0..l.len()).map(|i| (l[(i + 2) % l.len()] - 2.0 * l[(i + 1) % l.len()] + l[i]).abs()).fold(0.0, f32::max);
+        println!("the sharpest bend was {:.4}, and is {:.4}", sharp(x), sharp(&m));
+        assert!(sharp(&m) < 0.6 * sharp(x));
+        // But a drum that is struck there stays as hard as it was.
+        let drum: Vec<f32> = tone(80.4)[..4000].iter().enumerate().map(|(i, v)| (v * (-(i as f32) / 900.0).exp() * 128.0).round() / 128.0).collect();
+        assert!(mend(&drum, &drum, 8).is_none());
         // A short one is a tone.
         let x = tone(80.4);
         assert!(mend(&x, &x[5500..], 8).is_none());
+    }
+
+    /// How many long loops click, and how many still do. PLACE is a folder, with all that is in it.
+    #[test]
+    #[ignore = "asks for a folder"]
+    fn loops_that_click() {
+        fn files(p: &std::path::Path, all: &mut Vec<std::path::PathBuf>) {
+            for f in std::fs::read_dir(p).unwrap().flatten().map(|f| f.path()) {
+                if f.is_dir() { files(&f, all) } else { all.push(f) }
+            }
+        }
+        let (mut all, mut seen, mut counts) = (Vec::new(), std::collections::HashSet::new(), [0; 4]);
+        files(std::env::var("PLACE").unwrap().as_ref(), &mut all);
+        for f in all {
+            let Ok(song) = crate::Song::open(&f) else { continue };
+            let bank = |b: &dyn crate::formats::tracker::Bank| b.paths().into_iter().filter(|p| p.around != crate::formats::tracker::Loop::Not && p.end > p.begin + LONG).map(|p| {
+                let x = b.points(p)[..p.end].to_vec();
+                (x[p.begin..].to_vec(), x, if b.fine(p.sample) { 16 } else { 8 })
+            }).collect::<Vec<_>>();
+            let loops: Vec<(Vec<f32>, Vec<f32>, u32)> = match &song {
+                crate::Song::Pt(s) => s.sounds().zip(s.loops()).filter(|(_, l)| l.1 > LONG).filter_map(|(x, l)| {
+                    let part = |(start, len): (usize, usize)| s.memory.get(start..start + len).map(|m| m.iter().map(|v| f32::from(*v) / 128.0).collect::<Vec<_>>());
+                    Some((part(l)?, part(x)?, 8))
+                }).collect(),
+                crate::Song::Xm(s) => bank(&**s),
+                crate::Song::It(s) => bank(&**s),
+                crate::Song::S3m(s) => bank(&**s),
+                _ => continue,
+            };
+            for (l, x, bits) in loops {
+                if !seen.insert(l.iter().map(|v| v.to_bits()).collect::<Vec<_>>()) || l.iter().all(|v| *v == 0.0) {
+                    continue;
+                }
+                let usual = (l.windows(3).map(|w| (w[0] - 2.0 * w[1] + w[2]).powi(2)).sum::<f32>() / l.len() as f32).sqrt() + 1.6 / (1u32 << bits) as f32;
+                counts[0] += 1;
+                let was = step(&l, &l, usual);
+                if was < CLICK {
+                    continue;
+                }
+                counts[1] += 1;
+                let begin = x.windows(l.len()).position(|w| w == l);
+                let Some((_, y)) = mend(&x, &l, bits) else {
+                    counts[2] += 1;
+                    println!("STILL {was:5.1} {} long {} begins {begin:?} {}", if goes_on(&l) { "tone" } else { "struck" }, l.len(), f.file_name().unwrap().to_string_lossy());
+                    continue;
+                };
+                if y[y.len() - 25] == l[l.len() - 25] {
+                    counts[3] += 1;
+                    println!("NEW {was:5.1} now {:4.1} long {} begins {begin:?} {}", step(&y, &y, usual), l.len(), f.file_name().unwrap().to_string_lossy());
+                }
+            }
+        }
+        println!("{} long loops, {} click, {} still do, {} are mended by what is new", counts[0], counts[1], counts[2], counts[3]);
     }
 
     #[test]
