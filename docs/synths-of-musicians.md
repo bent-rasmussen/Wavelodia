@@ -4,7 +4,7 @@ Before a sound can be made again, one has to know what made it. This is a regist
 
 **What it rests on**
 
-- **The songs themselves.** Names of samples and instruments, and the message in IT songs, were read in 5258 files (MOD, S3M, XM and IT), of which 4971 have words. 787 of them name a machine, by 276 musicians; in 358 songs by 148 it is a text and not only the name of a sample. The musician is taken from the name of the file, so it is only as right as that name.
+- **The songs themselves.** Names of samples and instruments, and the message in IT songs, were read in 6822 files (MOD, S3M, XM and IT), of which 6528 have words. 1143 of them name a machine, by 450 musicians; in 498 songs by 227 it is a text and not only the name of a sample. The musician is taken from the name of the file, so it is only as right as that name.
 - **Interviews and other pages**, read on the same day. Each has a link.
 
 **How sure it is**
@@ -60,9 +60,15 @@ These say that all, or nearly all, of their samples come from one machine. **The
 
 | Machine | Songs |
 |---|---|
-| **Casio CZ-101** | Skaven: *The Occasion* (all of it, and the text tells how the sounds were made) |
+| **Casio CZ-101** | Skaven: *The Occasion* (22 sounds, and the text tells how they were made; three more are from a Korg N364) |
 | **Roland Alpha Juno 2** | Teque: *Stranded*. Teque and Turtle: *Traumatic State* |
-| **Roland Juno-106** | Khyron: *Dreamstate* (three basses) |
+| **Roland Juno-106** | Khyron: *Dreamstate* (three basses). CDE Musix: *Roland Juno-106 Dance II* (sixteen basses, one note with the filter in sixteen places, by the names) |
+| **Roland Juno-60** | Mindfuck: *Analog Talking* (all but drums and bass) |
+| **Roland JX-3P** | Marq: *Tranceman* (23 samples have its name, eight an MC-303) |
+| **Korg EX-800**, a Poly-800 without keys | Maverick: *Analog Blizzard* (all but the drums) |
+| **Roland SH-2 and MC-202** | BIT: *Analogue Synthesis* (with a TR-909, through an E-mu E64) |
+| **Roland D-50** | Hermes: *Cyber* |
+| **Casio CZ-1000**, a CZ-101 with large keys | Subi: *Aandaorsyrodinon*, *High on Hate* and three more (with a Novation BassStation) |
 | **Yamaha AN1x** | Argh!: *In Safe Hands* (and some CDs; which sample is which is not told) |
 | **Korg Wavestation** | Radix: *Marsian Girl*. Virgill: *Sex'n'Drugs* (most) |
 | **Korg 01/W** | Heatbeat: *Kadont jaahiutaleet*. Virgill: *Back to My Roots*. Lizardking: *Desert Dawn* (mostly) |
@@ -72,7 +78,7 @@ These say that all, or nearly all, of their samples come from one machine. **The
 | **Korg 03R/W** | Purple Motion: *When the Heavens Fall* ("96 %" by him and Edge, with that synth) |
 | **Kawai K1, K4** | Muffler: *Trip to Kaikaland* (K1, most). Dune: *Nobody Dreaming* (K4) |
 | **Ensoniq SQ-1+** | aMUSiC: *Triumph of Love* |
-| **Roland JV and XP** | X-Ceed: *Passion* (JV-1080), *Sentimental Talks* (JV-30). Mystical: *In a World of Crystals*, *Flying Indian II* (JV-30). Roz: *Orchestrasm* (XP-80, JV-35). Necros: *Gateway* (XP-50, most). Basehead: *Lonely Planet* (JV-880) |
+| **Roland JV and XP** | X-Ceed: *Passion* (JV-1080), *Sentimental Talks*, *Sensuality*, *Voyager* (JV-30). Mystical: *In a World of Crystals*, *Flying Indian II* (JV-30). Roz: *Orchestrasm* (XP-80, JV-35). Necros: *Gateway* (XP-50, most). Basehead: *Lonely Planet* (JV-880) |
 | **Yamaha CS1x** | Saga Musix: *Jungle Combo*, *Minimal and Dizzy* and more |
 | **E-mu Classic Keys** | Phoenix: *Beat Goes On II* |
 | **Yamaha PSR-3500** | Virgill: *Ancient Times* |
@@ -92,7 +98,7 @@ There are two kinds, and the difference decides everything. **Some can be calcul
 | **Minimoog, SH-101, MS-20** | One voice: three oscillators in the Minimoog and one in the SH-101, and a filter with resonance | The Moog's own sawtooth, as measured |
 | **Roland TB-303** | Sawtooth or square, a filter of 24 dB with resonance, and one envelope | Nothing. The accents and the slides are what it is known for |
 | **Yamaha DX and TX** | FM with four or six sine waves | Four operators: DigDug and MonoBass |
-| **Casio CZ-101** | A cosine whose clock runs unevenly (phase distortion). 8 waves, 33 with their combinations, and no filter; envelopes of 8 steps | A first try in the search. No whole model |
+| **Casio CZ-101** | A cosine whose clock runs unevenly (phase distortion). 8 waves, 33 with their combinations, and no filter; envelopes of 8 steps | [The chip itself](research-recreating-sounds.md#the-first-sound-from-the-machine-itself-casio-cz-101), number for number, and the settings of one sound |
 | **Roland JP-8000** | Seven sawtooths beside each other (Super Saw), or other shapes, and a filter with resonance | Super Saw, as measured |
 | **Yamaha AN1x, Nord Lead, Korg Prophecy, Waldorf Q** | Analogue synths, calculated | What we have for those |
 

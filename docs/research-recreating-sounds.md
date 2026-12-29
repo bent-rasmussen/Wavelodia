@@ -116,16 +116,18 @@ The number is how many of our songs have it:
 
 ### All our songs
 
-*Counted on 28 and 29 December 2026, in three rounds.* Every sample that is heard in our songs was looked at, not only those that are on the disk. **This is one collection, and no picture of all the modules there are:** well over 150 000 are said to exist, and these are about one in thirty, chosen by taste and not by chance.
+*Counted on 28 and 29 December 2026, in four rounds.* Every sample that is heard in our songs was looked at, not only those that are on the disk. **This is one collection, and no picture of all the modules there are:** well over 150 000 are said to exist, and these are about one in twenty, chosen by taste and not by chance.
 
 | What was looked at | |
 |---|---|
-| Songs | 5189, from a private collection: 2619 MOD, 1389 XM, 638 IT, 340 S3M, 63 AHX, 59 MusicLine, 36 TFMX, 23 Art of Noise, 22 Future Composer |
-| Songs with samples in them | 5117. The AHX songs have none, and nine others |
-| Samples that are heard | 105 920 |
-| With a clear tone, so that a synth can play them | 25 207, in 4709 songs |
-| Different ones among those | 17 701 |
-| In more than one song | 3169 |
+| Songs | 6753, from a private collection: 3367 MOD, 1963 XM, 809 IT, 411 S3M, 63 AHX, 59 MusicLine, 36 TFMX, 23 Art of Noise, 22 Future Composer |
+| Songs with samples in them | 6681. The AHX songs have none, and nine others |
+| Samples that are heard | 135 606 |
+| With a clear tone, so that a synth can play them | 32 676, in 6173 songs |
+| Different ones among those | 21 943 |
+| In more than one song | 4024 |
+
+The fourth round is 1564 songs that were collected for their synths: trance, acid and space music. None of them was in the list before. They brought 4263 new tones, and share 1555 with the others.
 
 What it does not cover: only the first 150 seconds of each song and only its first tune, and no format that Wavelodia cannot open. Drums and hiss were counted and not compared. Loops of fewer than 2048 points, with which many tracker songs make simple waves, are not among the clear tones.
 
@@ -136,23 +138,23 @@ What it does not cover: only the first 150 seconds of each song and only its fir
 
 **What the lists tell:**
 
-- **Few sounds are everywhere.** The one that is used most, a string that goes by "NiceStrings", "Great string" and many other names, is in 121 songs, a second string in 52 and "BrassSynthLead.korg" in 27. 14 532 of the 17 701 are in one song only.
+- **Few sounds are everywhere.** The one that is used most, a string that goes by "NiceStrings", "Great string" and many other names, is in 158 songs, and a slow string and the bass "cleanbass" of the disk ST-01 in 70 each. 17 919 of the 21 943 are in one song only.
 - **A name with a synth in it is rare.** In the first round, among the clear tones there is Korg in 27 songs, a Roland Juno or Jupiter in 12, Moog in 11, Roland's D series in 9, Yamaha in 7 and Oberheim in 2.
 - **The hole of the Poly-800** (first round only) is in 29 of the 4605 sounds that go high enough, in 35 songs. Under their old names there are KorgBeau, Squares, AnalogString and BigBow. Some of the rest will be chance, for "Piano1" is among them.
 
 ### Which synths the songs name
 
-Many composers wrote what they had sampled into the names of the samples. On 29 December 2026 the words in all our songs were read: names of samples and instruments, and the message in IT songs. 4971 of 5258 files have such words. The number is that of songs that name the machine in some way.
+Many composers wrote what they had sampled into the names of the samples. On 29 December 2026 the words in all our songs were read: names of samples and instruments, and the message in IT songs. 6528 of 6822 files have such words. The number is that of songs that name the machine in some way.
 
 | | Songs |
 |---|---|
-| Drum machines | Roland TR-909 204, TR-808 138, R-8 13 |
-| Basses and acid | Roland TB-303 87, Minimoog and other Moogs 43, SH-101 and SH-09 9, Korg MS-10 and MS-20 9 |
-| Waves from memory, with filter | Roland JV and XP 62, Korg X3, X5 and N5 40, Korg M1 34, Korg Wavestation 30, Ensoniq VFX, SQ and TS 42, Kurzweil K2000 47, Korg 01/W 12, Roland JD-800 12 |
-| Analogue strings and pads | Roland Juno 6, 60 and 106 26, Alpha Juno 18, "Juno" alone 45, Korg Polysix and Poly-800 14, Oberheim 9, Jupiter 9 |
-| Half sample, half synth | Roland D-50 37, D-5 to D-110 12 |
-| FM and its kin | Yamaha DX and TX 14, SY77 and TG77 8, Casio CZ 7 |
-| Disks | ST-xx 216, patches of the Gravis Ultrasound 79 |
+| Drum machines | Roland TR-909 341, TR-808 210, R-8 13 |
+| Basses and acid | Roland TB-303 172, Minimoog and other Moogs 65, SH-101 and SH-09 16, Korg MS-10 and MS-20 10 |
+| Waves from memory, with filter | Roland JV and XP 83, Korg X3, X5 and N5 59, Korg M1 40, Korg Wavestation 40, Ensoniq VFX, SQ and TS 50, Kurzweil K2000 56, Korg 01/W 18, Roland JD-800 18 |
+| Analogue strings and pads | Roland Juno 6, 60 and 106 42, Alpha Juno 29, "Juno" alone 67, Korg Polysix and Poly-800 20, Oberheim 12, Jupiter 13 |
+| Half sample, half synth | Roland D-50 55, D-5 to D-110 13 |
+| FM and its kin | Yamaha DX and TX 17, SY77 and TG77 10, Casio CZ 10 |
+| Disks | ST-xx 264, patches of the Gravis Ultrasound 123 |
 
 *What this rests on:* a search for the names with patterns (`gear.py`), and only samples of each group of finds were read. Some finds are something else, such as "K303" of a composer or "303" as a style, and most songs name nothing. So it says which machines are worth knowing, not how often they were used.
 
@@ -179,14 +181,57 @@ This is done beforehand, for minutes if need be, and the player is to get only t
 - **The whole sound does not always tell either, but it has to be looked at.** The same Juno-60 in full is still explained equally well (0.992 to 0.994) by two oscillators as by one with chorus. A Kawai K1 stays well explained, by two oscillators ten cents apart (0.97). But an Alpha Juno falls from 0.96 to 0.4 and a CZ-101 from 0.97 to 0.2, with every explanation that was tried, though both hold their note to the end. What changed in them is told below. 887 of the 2262 sounds in the first round are longer than what was looked at, so what it says of those counts for their beginning only.
 - **Vibrato has to be taken out first.** Both CZ-101 sounds get a vibrato of about 12 cents after a while. All overtones follow it together, so it can be found and undone before the search. That took them from 0.22 to 0.85 and from 0.05 to 0.63, on the worse of the two parts that were kept from the search. Of 32 whole sounds 15 became better by more than 0.02 and 7 worse, so both ways have to be tried. The mean went from 0.51 to 0.58.
 - **Some sounds are many voices at once, and no search will find each of them.** In four of the AN1x and one of the Alpha Juno every overtone is spread out by the same number of cents, 7 to 16, as in seven sawtooths of our own that are detuned by up to 15. Such a sound has to be known by its spread and its colour, and not wave by wave.
-- **What kind of sound it is comes first.** Of the 17,701 different clear tones in 5258 songs, now kept whole, 5589 have few steady lines, 5157 are many voices, 526 are chords, 843 are mostly noise, 2691 are too short to tell, and in 2825 no pitch was found. 70 failed for a mistake in our program. The sorting was right for 45 of 48 sounds of our own. Nobody has listened to check the others.
+- **What kind of sound it is comes first.** Of 21,964 clear tones, now kept whole, 6802 have few steady lines, 6433 are many voices, 653 are chords, 1084 are mostly noise, 3440 are too short to tell, and in 3552 no pitch was found. (That is 21 more than there are different ones: the last round showed that some belong together.) The sorting was right for 45 of 48 sounds of our own. Nobody has listened to check the others.
 - **With all of this, more than half of the thin-lined sounds are explained.** Of 910 that are in more than one song, 489 are explained by more than 0.9 on both parts that were kept from the search, now over the whole sound (up to 65,536 points). Taking the vibrato out helped 276 of the 658 where it was tried. Only 100 of the 489 have a single explanation. The rest have several that are as good, and all of them are kept.
 - **Many voices can be made again from their spread, their colour over time and their breath.** On 59 such sounds from songs, spread over the 900 that most songs have, the level in bands of a third of an octave is typically 3.3 dB off, and 4.5 without the breath and the highest overtones. How strongly and how fast the voices beat fits about as well. It has not been compared by ear yet.
 - **The attack has to be made by itself.** The first sounds we listened to were close, but a piano and another had lost their attack: overtones are measured over a tenth of a second, and a blow is over in five thousandths. Its loudness was right and its colour was not, which a measure of the whole did not show. Now the beginning follows the sample band by band, and what comes neither one period before nor one after is made as a short noise. A sample of eight bits has noise of its own, which must not be taken for breath.
+- **The sample is a guide, not the goal.** One listener judged 16 pairs of the first try: 5 better, 8 as good, 3 worse, and wondered that they were not more open. They were not, for two mistakes of ours. The treble above the end of the sample went on as it fell in the last octave, and that fall is mostly the filter of the sampler and not of the synth. And everything was in one channel. Now the treble goes on as the instrument falls over all overtones that can be trusted, the loss near the sample's end is lifted by up to 8 dB, and the voices stand beside each other. That is a guess about what the sample cannot tell, so ears have to decide. The new version has not been judged yet.
+- **A piano is no synth.** Two of the three that were judged worse are pianos, and the third is an electric one. Their overtones are stretched, as those of a string are, so they were wrongly taken for several oscillators or voices. Such sounds now keep the sample's own attack, and only the treble above it is made.
 - **Some are chords.** Three that come from a Juno or an SH-101 have clear overtones only at multiples of 4 and of 5, which is a major third. They need the notes taken apart first. This is how it looks, and it has not been tested yet.
 - **The list must hold the whole sound.** The survey kept only the first 16 384 points. Our first try "in full" read on into the next sound in the file and gave a fine answer that was wrong. It showed because so many sounds seemed to change at the same point. `WHOLE` now keeps everything.
 - **The search must not stop at the first good answer.** It did, above 0.985, and so never tried the chorus on the Juno-60.
 - **Fast changes were too fast for the model.** With more steps for each overtone, two of nine hard sounds went from 0.55 to 0.74 and from 0.41 to 0.65. Most did not get better, and why is not known. Some may be chords, or not from the synth at all.
+
+### The first sound from the machine itself: Casio CZ-101
+
+*29 December 2026.* So far the oscillators were found, and played by a synth of our own. For the CZ-101 there is something better. All of its sound is arithmetic in one chip, the uPD933, and [Devin Acker wrote down how it works](https://github.com/mamedev/mame/blob/master/src/devices/sound/upd933.cpp) for MAME, under the BSD licence. We carried that over to Rust.
+
+- **The copy is exact.** The same random settings were sent to both, and 2,000,000 numbers came out the same.
+- **One song has the answers.** In Skaven's *The Occasion* 22 sounds are from a CZ-101 and three from a Korg N364, mostly in 44.1 kHz and 16 bits, so there is something to compare with up to 20 kHz.
+- **Every setting was tried** on a moment of each sound: 10,920 combinations of two waves, window and bend. *Dimp*, a pluck that he sampled at four pitches in 8 bits, is explained best by the resonance wave with a sawtooth window, at all four.
+
+| What *Dimp* is | How we know |
+|---|---|
+| Two oscillators, both with the resonance wave and the sawtooth window, the second 27.1 semitones above the first | Between the beats of the first the second is alone, and its peak lies at 13 times a tone that much higher |
+| The bend begins at 789 of 1023 and falls evenly, by 2.10 to 2.19 in a millisecond | Measured in each of the four by itself. The chip has a step of 2.1875 |
+| The pitch begins about 10.4 semitones too high and is down after 6.3 ms | The two higher ones say 10.4 and 10.5 semitones, 6.3 and 6.4 ms. The two lower ones have too few turns in that time to tell (7.9 and 12.2 semitones, 6.1 and 4.1 ms) |
+| The second oscillator begins 7 dB above the first and is 13 dB below it after 130 ms | The two lower ones, each by itself, agree to 1 dB |
+| A slow vibrato, and the loudness over time | The two higher ones, and used for all four |
+
+**So the attack is no noise. It is a fast fall in pitch,** and with that the attack comes out of the synth by itself.
+
+*What is not explained:* at single moments the first oscillator alone is like the sample by 0.90 to 0.98. Over the whole note, point by point, both together account for 58 to 86 % of the power, and in the first 16 ms for 37 to 54 %. The mixer he recorded through and small errors in the pitch may be the reason. In four bands of two octaves each, the new sound is within 6 dB of the sample, both in the first 20 ms and after. Nobody has judged it by ear yet, and nothing of this is in the program.
+
+The other 18 sounds of that song are not done. Seven are drums or too short to have a pitch. The bass and the leads were explained by 0.55 to 0.96 with one oscillator, so they need the second as well.
+
+### What others have built, and may be built on
+
+A real synth has a plan: which oscillators, which filter, which envelopes. Where somebody has measured or decoded it, we need not guess. Only code under MIT, BSD, Apache or a similar licence can be carried over; from the others we may learn how things are, and not copy. *The licences were read on GitHub and crates.io on 29 December 2026, and have to be read again in the file itself before anything is used.*
+
+| For | May be used | May not |
+|---|---|---|
+| Casio CZ | [uPD933 in MAME](https://github.com/mamedev/mame/blob/master/src/devices/sound/upd933.cpp), BSD. Done | Mz106, AGPL |
+| Yamaha DX and TX | [ymfm](https://github.com/aaronsgiles/ymfm), BSD; [Google's DX7](https://github.com/google/music-synthesizer-for-android), Apache | Dexed, Hexter |
+| Roland Juno-6, 60, 106 | [Measurements and code of pendragon-andyh](https://github.com/pendragon-andyh/Juno60), MIT; [its chorus](https://github.com/peterall/junologue-chorus), MIT; the parts in MAME for analogue oscillators, filters, envelopes and bucket-brigade chips, BSD | Ultramaster KR-106, both that go by the name junox |
+| Moog and other ladder filters | [MoogLadders](https://github.com/ddiakopoulos/MoogLadders), several, most of them free; [fundsp](https://github.com/SamiPerttu/fundsp), MIT or Apache | Surge and its filters, OB-Xd in Surge's version, Vital, Helm, Odin 2 |
+| Filters with OTA chips, as in many analogue synths | [ReplicantPeak](https://github.com/DanimanX/ReplicantPeak), MIT for its own code. It is modelled on a synth of 2017, which none of the old songs have, and wants that synth's own program from the user, which we would not touch | |
+| Roland D-50, JV, Korg M1, Wavestation and others that play recordings | Nothing. In MAME most of them are only begun, and without sound | The recordings themselves belong to the makers |
+
+**Recordings of the real machines**, to measure against, as long as none of them is shipped. Nothing has been fetched yet.
+
+- [Juno-60](https://github.com/pendragon-andyh/Juno60): 167 files, 297 MB, MIT. Oscillator, envelope, filter, chorus and unison, each by itself. This is the best that was found.
+- [Juno-6, open pad](https://freesound.org/people/modularsamples/packs/17475/): single notes, 24 bits, 44.1 kHz, free of rights, needs an account.
+- For the Alpha Juno and the AN1x nothing was found.
 
 ## A. Finding the same sample again
 
@@ -338,4 +383,4 @@ A listener said it best: if the new sound is 99.99 % the same, how should one he
 - **Read:** [DDX7, ISMIR 2022](https://arxiv.org/abs/2208.06169); [DiffMoog](https://arxiv.org/abs/2401.12570)
 - **In part:** [The Inverse Drum Machine](https://arxiv.org/abs/2505.03337), drums out of a finished mix; [finding samples, ISMIR 2025](https://arxiv.org/abs/2506.14684)
 - **Abstract:** *Audio Synthesizer Inversion in Symmetric Parameter Spaces with Approximately Equivariant Flow Matching*, ISMIR 2025; Masuda and Saito, ISMIR 2021; [finding samples, Sony](https://arxiv.org/abs/2510.11507); [survey of sound in graphics](https://arxiv.org/abs/2011.05538)
-- ymfm was seen through a search only. The CZ and CMA-ES are described from general knowledge
+- Of ymfm only the description and the licence were seen. The chip of the CZ was read in full, in MAME. CMA-ES is described from general knowledge

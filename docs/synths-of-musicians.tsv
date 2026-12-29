@@ -1,30 +1,56 @@
 musician	machine	by	md5	song
 377 cTrix	Korg (which is not told)	text	374f57462d9ed306e257f399e4f9d18e	Funky Beat.mod
 377 cTrix	Korg Trinity/Triton	text	374f57462d9ed306e257f399e4f9d18e	Funky Beat.mod
+4T	Roland D-10/20/110/5	text	3f4507f42118da1128d15659cbea1afb	space-cruisin'.mod
+4T	Roland TR-808	text	3f4507f42118da1128d15659cbea1afb	space-cruisin'.mod
+Acell	Roland JV/XP	text	9eb7cc5a868d1b7f91cf10ce07879ba3	acid in the blood.it
+Acell	Roland TB-303	name	9eb7cc5a868d1b7f91cf10ce07879ba3	acid in the blood.it
+Acell	Roland TR-808	name	9eb7cc5a868d1b7f91cf10ce07879ba3	acid in the blood.it
 Acumen	Roland TB-303	name	8c7907361f6bd847ff5ed8a3c9b0d334	quantum talebearer.it
 AD	Roland Juno (which is not told)	text	ed242e54a0577f35646b040c1b4ad71f	ain't got no dub.s3m
 Aikapallo	Korg (which is not told)	name	3944b662fc97111af5ef091035fac0cd	beverly place.it
 Aikapallo	Roland TR-909	name	3944b662fc97111af5ef091035fac0cd	beverly place.it
 Airwalk	Roland U-20, U-110, U-220	name	a1858af178150ed8bed19c14939f38da	fanfan.mod
 Aleksey Vaneev	Moog (Minimoog and others)	text	a75d971ee758f4b6a24ddaea0d5370af	crashmobiles!.xm
+Aleksey Vaneev	Moog (Minimoog and others)	name	915ec3256bb3fac9cb53a82efa8944f6	emotionalist.xm
+Aleksey Vaneev	Moog (Minimoog and others)	name	76cbbd99f0b9dcfb4cc2a68d5ed72d48	m1.xm
+Aleksey Vaneev	Roland Juno 6/60/106	name	915ec3256bb3fac9cb53a82efa8944f6	emotionalist.xm
 Aleksey Vaneev	Roland Jupiter	name	a75d971ee758f4b6a24ddaea0d5370af	crashmobiles!.xm
+Aleksey Vaneev	Roland TR-909	name	76cbbd99f0b9dcfb4cc2a68d5ed72d48	m1.xm
+Alexel	Roland D-50/D-550	text	b894f3754c3cd6466dd464a0b301df51	in my magnetic field.xm
+Alienzoul	Yamaha AN1x	text	9b2b19ba3016743da0f4232d709b8484	cosmic hysteria.xm
 Alk	Roland TR-909	name	a89da9eedfb98f94263813134f43d182	callingearth2.xm
 Alkama	Korg Polysix	text	a925ec16c9d2d8056b1614dde2e7ca30	pigale.xm
 Alkama	Kurzweil K2000	name	a925ec16c9d2d8056b1614dde2e7ca30	pigale.xm
 Alkama	Roland JD-800/990	text	a925ec16c9d2d8056b1614dde2e7ca30	pigale.xm
 Alkama	Roland TR-909	name	2f5577e5c10b56e9fb23b5a026e121b9	greuhkyluke.xm
 Alkama	Roland TR-909	name	93a6d7dc9b8285179d88b635b781c8c2	kinkysex.xm
+Alpha C	Alesis D4	text	e9db7f2d53916652787c0b06b6e2d949	formaggio.it
 Alpha C	Korg (which is not told)	name	75b49da7cb651283f69b9776f90a27b9	cycles of destruction.it
+Alpha C	Korg M1	name	e729a7fdfea745816ec5a414417327fd	confessions.it
 Alpha C	Korg MS-20/10	name	8d3ef3099d3062580e858a75817c8425	z2 (chimera edition).it
 Alpha C	Korg Prophecy	name	1c4b891cf85b8723462e526d7127b537	blurred hindsight.it
+Alpha C	Roland TB-303	name	a130778e8a87a4d80fa5c59ebeaea922	return to agena.it
 Alpha C	Roland TR-808	name	1c4b891cf85b8723462e526d7127b537	blurred hindsight.it
+Alpha C	Roland TR-808	name	e729a7fdfea745816ec5a414417327fd	confessions.it
 Alpha C	Roland TR-808	name	75b49da7cb651283f69b9776f90a27b9	cycles of destruction.it
+Alpha C	Roland TR-808	name	a130778e8a87a4d80fa5c59ebeaea922	return to agena.it
+Alpha C	Roland TR-808	name	066e0577116df2840f9028b7daa93934	transmission from antares.it
 Alpha C	Roland TR-909	name	1c4b891cf85b8723462e526d7127b537	blurred hindsight.it
+Alpha C	Roland TR-909	name	e729a7fdfea745816ec5a414417327fd	confessions.it
 Alpha C	Roland TR-909	name	75b49da7cb651283f69b9776f90a27b9	cycles of destruction.it
+Alpha C	Roland TR-909	name	8b53b25b15fb24a3c58474d0b300b9ef	decay ii.it
+Alpha C	Roland TR-909	name	a130778e8a87a4d80fa5c59ebeaea922	return to agena.it
+Alpha C	Roland TR-909	name	066e0577116df2840f9028b7daa93934	transmission from antares.it
 Alpha C	Roland TR-909	name	8d3ef3099d3062580e858a75817c8425	z2 (chimera edition).it
 Alpha C	Yamaha CS1x	name	8d3ef3099d3062580e858a75817c8425	z2 (chimera edition).it
+Altima	Roland TB-303	name	f6d7d0dd23a10aa02773f100aa68944f	303 dream mix.it
+Altima	Roland TR-808	name	f6d7d0dd23a10aa02773f100aa68944f	303 dream mix.it
 Amusic	Ensoniq ESQ/SQ/VFX/TS	text	59b6cbce15d283de358a80ca7e7d2f94	memory of caladan.xm
 Amusic	Ensoniq ESQ/SQ/VFX/TS	text	741ea885afe0a9289235c120b695244a	triumph of love.mod
+Anders Lundqvist	Akai XR10	text	a36e320a82d13249588e7bf7425c59c2	cyberage.mod
+Anders Lundqvist	Roland Juno (which is not told)	name	445d569b4ac586be3c9536310f831668	space-megamix.mod
+Anders Lundqvist	Roland TR-808	name	445d569b4ac586be3c9536310f831668	space-megamix.mod
 Andreas Viklund	Kurzweil K2000	name	308f84aa0635bbb2abe19f643a936015	everlasting smile.xm
 Andreas Viklund	Kurzweil K2000	name	34b4136f661d2b6fa834df75fd1bb0f3	la danco de la vento.xm
 Andreas Viklund	Roland TB-303	name	88d0acb0ed7409fd71129894d7106fba	land of imagination.xm
@@ -32,7 +58,20 @@ Andreas Viklund	Roland TR-808	name	28e8bb3c2d41bd3061381c9f8f06d5e4	traxah symph
 Andreas Viklund	Roland TR-909	name	28e8bb3c2d41bd3061381c9f8f06d5e4	traxah symphonee.xm
 Andreas Viklund	Yamaha AN1x	text	89234c35d3a41014a90bcf867f1decb7	a different reality (lagoona remix).xm
 Andreas Viklund	Yamaha CS1x	text	28e8bb3c2d41bd3061381c9f8f06d5e4	traxah symphonee.xm
+Andy Hathaway	Roland Juno (which is not told)	name	b2207f48c3232191ba38845414fcb8c1	electron transfer.xm
+Apofis	Korg X/N5	text	f1d60c710396a46e3cbcee0c00d4e2ba	through the galaxy.xm
+Apofis	Roland TB-303	name	f1d60c710396a46e3cbcee0c00d4e2ba	through the galaxy.xm
+Apofis	Roland TR-909	text	0f6d8d79cd94d09b4413e4d545c1a76e	da acid of sekmet.xm
+Apofis	Roland TR-909	text	365944f89c574050203137d25858b5c3	no escape from acid.xm
+Apofis	Roland TR-909	name	f1d60c710396a46e3cbcee0c00d4e2ba	through the galaxy.xm
+Apofis	Roland TR-909	name	386e45f5ef6c295e17cc81bcf495a44e	winter trance.xm
+Apple	Roland TR-909	name	16955fd663f3195265adf625f6de649f	super space invaders.it
+Arachno	Korg X/N5	text	2fd59c4d659025743ff60f7b75eb6e75	through the night.it
+Arachno	Roland Juno (which is not told)	name	2fd59c4d659025743ff60f7b75eb6e75	through the night.it
+Arachno	Roland MC-303	name	fa6e440b9533b9834fac7aafdac632c7	destination unknown.xm
 Arachno	Roland TB-303	name	c871c962970abf2ff5aeb94f83be8166	glitterglue.xm
+Arachno	Roland TR-808	name	fa6e440b9533b9834fac7aafdac632c7	destination unknown.xm
+Arachno	Roland TR-909	name	fa6e440b9533b9834fac7aafdac632c7	destination unknown.xm
 Arachno	Roland TR-909	name	c871c962970abf2ff5aeb94f83be8166	glitterglue.xm
 Arachno og Dualtrax	Roland TR-909	name	a3ab6187b8e66db0b4ef90a88e2c84df	coast of norway.xm
 Archangel	Roland TR-909	name	28f689aba6bd27b83c972af8f34ee8bf	glowing water.xm
@@ -40,6 +79,7 @@ Archangel	Roland TR-909	name	258a32f2b2486d1a131bf5991b1124c4	scc-command.xm
 Argh!	Kawai (which is not told)	text	a312c09ca79f80383d22cddb43a5a873	eye of the storm.s3m
 Argh!	Yamaha AN1x	text	d3347150cc8708eb954af50375c9f05f	in safe hands.it
 Argh!	Yamaha AN1x	text	d52eb6a5e642095eb26ce2db60393535	then and now.it
+Avalanche	Korg Trinity/Triton	name	2bd0eda6f6425117fdd374209a64bb23	i've seen the future.it
 Awe	Roland TR-808	name	eb4e776d082dbb46413b3423edb40673	deep.xm
 Awesome	Clavia Nord Lead	name	4ffc55f5b1cfff47e14ca3f16176317b	for a new world ii.xm
 Awesome	Korg M1	name	5b7348a4e8be1bb5baf15c5e671f8c69	dreams of despair.xm
@@ -58,11 +98,19 @@ Awesome	Roland Jupiter	name	1c59aca70e4f2747fb8bfefb6742f08a	the space overture 
 Awesome	Roland TR-909	name	19749c7c7ad61bd3fc5a6b87b88d6978	the warped sintony.xm
 Awesome og Naiad	Korg (which is not told)	name	b9f8b935be8b4c6621c986a119cd7800	world of voices.xm
 Axel	Korg 01/W	text	d647284b3781f531e683a45d6e3b1944	deadline-fever.mod
+Axl og CyberC	Roland TR-909	name	6072d4e448676befc905c620836eb020	303- happiness.xm
+Aymes	Moog (Minimoog and others)	name	f718514f5e73497a61bb2aec6bf4eea1	synthetic night.it
+Aymes	Roland MC-303	name	3619c74726bf03f56329f0ab92fd0771	head-space (16-bit).it
+Azazel	Alesis D4	text	f6997b4b61dbecac052affccb5b3b157	fractured.mod
 Azazel	Alesis D4	text	fc6cb83c81dd1ede5a154c5e9d2888bd	khan-be-phonk.mod
 Azazel	Kurzweil K2000	name	fc6cb83c81dd1ede5a154c5e9d2888bd	khan-be-phonk.mod
 Azazel	Roland JV/XP	text	5723d702a9c90df516acbdc69fa92258	across the ocean.mod
+Azazel	Roland JV/XP	text	572fad63d7b287bb79add93d69f006fc	back to blues.mod
 Azazel	Roland JV/XP	text	7ccdf7d8d1853749292369e91e81cac4	definitive era.mod
+Azazel	Roland JV/XP	text	f6997b4b61dbecac052affccb5b3b157	fractured.mod
+Azazel	Roland JV/XP	name	9d004bae0bfdfe0770157ad2962cb955	jv theme.mod
 Azazel	Roland JV/XP	text	fc6cb83c81dd1ede5a154c5e9d2888bd	khan-be-phonk.mod
+Azazel	Roland JV/XP	name	08348c2dd906ae73c25e0d6e0e7791d1	schktaaaaaah!.mod
 Azazel	Roland JX-3P	name	d08408f49dd485191a9810e03ef27e2b	koffie shop.xm
 Azazel	Roland SC-55	text	5723d702a9c90df516acbdc69fa92258	across the ocean.mod
 Azazel	Roland SC-55	text	7ccdf7d8d1853749292369e91e81cac4	definitive era.mod
@@ -77,6 +125,9 @@ Bacter og Trashey	Roland MC-303	name	50c8237dfac1b27cf733ed093a3a6176	flying scr
 Bacter og Trashey	Roland TR-909	name	50c8237dfac1b27cf733ed093a3a6176	flying scrotum.it
 Balrog	Ensoniq ESQ/SQ/VFX/TS	name	ec5c465e91485bc98791c5fbc79ad961	moonlanders.xm
 Balrog	Roland D-50/D-550	name	8a7ccbe1c0be55898b64151fe88a2ac1	over reacted.xm
+Bandido	Roland Juno 6/60/106	name	3dcba018b265be2b521cbafe3d333bee	analogue illussion.xm
+Bandido	Roland TR-808	name	3dcba018b265be2b521cbafe3d333bee	analogue illussion.xm
+Bandido	Roland TR-909	name	3dcba018b265be2b521cbafe3d333bee	analogue illussion.xm
 Barry Leitch	Korg M1	name	9fe5a375412d912959977082be11a8d2	cath1.xm
 Barry Leitch	Korg M1	name	6427ff834881fec141dbcf0146786271	town1.xm
 Barry Leitch	Korg M1	name	b7c3de975eba0de956cabbd1e03d0ddd	town4.xm
@@ -125,21 +176,62 @@ Basehead	Roland TR-909	text	a4774b4728b96670c3576ee5a0fa5138	scenes from the thi
 Basehead	Waldorf Pulse	text	1c32b0e76f905cadff500106c0c56560	earthrise.it
 Basehead	Yamaha CS1x	text	1c32b0e76f905cadff500106c0c56560	earthrise.it
 Basehead	Yamaha DX, TX	text	bc4b61344ffb61be819f7c38810a2da6	imajica.s3m
+Bass	Fairlight	text	615eab049bc04f8ebd10a373f24ddb7c	tribal trance !-v3.mod
 Bass Cadet	Korg (which is not told)	name	1d7546bfb7f51f5e70bf44c0e7e82d32	lunar-i.mod
 Bass Cadet	Roland D-10/20/110/5	name	f525099af8911057cabdd726dff51a52	crop circles.mod
 Bass Cadet	Roland TR-808	name	1d7546bfb7f51f5e70bf44c0e7e82d32	lunar-i.mod
 Bass Cadet	Roland TR-909	name	99b3da8b21de379c124cd337f760c2aa	ambitious.mod
 Bass Cadet	Roland TR-909	name	1d7546bfb7f51f5e70bf44c0e7e82d32	lunar-i.mod
+Bassline	Roland JX-1	text	349136ddcbcbb8bbb231635e2fdc42c9	im in orbit (2 hi).mod
+BassQ	Roland Juno 6/60/106	text	ff838ce6d04164930577ca8d8c07a7ab	electronica ii.xm
+Basty	Roland TR-808	name	cf12edde3a2d09da7c8ccfa0f966c12a	trip to goa.it
+Basty	Roland TR-909	name	cf12edde3a2d09da7c8ccfa0f966c12a	trip to goa.it
 Bay Tremore	Moog (Minimoog and others)	name	1b51108422d3ae6bb8a9389837c7c6b5	808 overdrive.xm
 Bay Tremore	Roland TB-303	name	1b51108422d3ae6bb8a9389837c7c6b5	808 overdrive.xm
 Bay Tremore	Roland TR-808	name	1b51108422d3ae6bb8a9389837c7c6b5	808 overdrive.xm
 Bay Tremore	Roland TR-808	name	d81e7533c30422aa3065fcf18fc94bc8	runner.theme.xm
 Bay Tremore	Roland TR-909	name	1b51108422d3ae6bb8a9389837c7c6b5	808 overdrive.xm
+Beathoven	Roland TR-909	text	e3ea3794bb4539ca21f8b448396a2a30	giana sisters ('99 remix).xm
 Beek	Korg (which is not told)	text	bbafdc839d6ab27973e113c0be11b7e9	summer break.it
+Beldoroon og Mastermind	Roland TB-303	name	3acfc779d8391804f4d23814cf59b743	orbital love.xm
+Bent Byte	Roland TB-303	text	3ab7f5784d728dedcb4a9e0d95d8966e	trance it.xm
+Bent Byte	Yamaha CS1x	text	3ab7f5784d728dedcb4a9e0d95d8966e	trance it.xm
+Beyond God	Roland Jupiter	name	79272df23850a8980d9448ff0b786f1c	cosmic dreams.xm
+Beyond God	Roland TR-808	name	79272df23850a8980d9448ff0b786f1c	cosmic dreams.xm
+Bigbadboo	Korg T1-T3	text	f280a9497bdb22fd5cef9cc7d8bedf8a	stop the rain.xm
+Bigbadboo	Roland TB-303	name	9db848bc6a6f3dc39d0a6e7213d86d2a	moeh main theme.xm
 Bigbadboo	Roland TB-303	name	67a41a4b589c38b482ba65de1d51b69e	return to reality-21st century remix.xm
+Bigbadboo	Roland TR-808	name	807e5622031760ca04d6ccfbe24bca61	it ain't over yet.xm
+Bigbadboo	Roland TR-909	name	807e5622031760ca04d6ccfbe24bca61	it ain't over yet.xm
+Bigbadboo	Roland TR-909	text	93c54a675581eaba2984ab8e9f725d2e	mind of the madman remix.xm
+Bigbadboo	Yamaha CS1x	name	4a3008a5573a909a25e88e8eb7030fa0	eternal peace.xm
+BIT	Roland SH-101/09	text	831216c205e6baafcdfb1b3f02056b51	analogue synthesis.mod
+BIT	Roland TR-909	text	831216c205e6baafcdfb1b3f02056b51	analogue synthesis.mod
+Blakkhar	Roland MC-303	text	a5af54389b70d012c8918d55627c9f6c	mc-303seta01.mod
+Blasa	Ensoniq ESQ/SQ/VFX/TS	name	9e4cb90642f67a9866d440983f6bffc9	electro dude.it
+Blasa	Roland TB-303	name	9e4cb90642f67a9866d440983f6bffc9	electro dude.it
+Blowbrain	Korg Polysix	text	1eb849d262ec1dde36f5567ca41512e2	lost in space.xm
+Blowbrain	Roland TR-909	name	1eb849d262ec1dde36f5567ca41512e2	lost in space.xm
+Bludd	Roland Juno (which is not told)	name	849d39a84466c24d268bbadce8a8e0b9	rendezvous 4 - j.m.jarre.it
+Bludd	Roland TR-808	name	849d39a84466c24d268bbadce8a8e0b9	rendezvous 4 - j.m.jarre.it
+Bludd	Roland TR-909	name	849d39a84466c24d268bbadce8a8e0b9	rendezvous 4 - j.m.jarre.it
+Brick	Roland Juno (which is not told)	name	82cd56a99d892ee07eb40fd4c6c611e8	spaceship vostok 1 (1 hour on orbit mix).xm
+Brick	Roland MC-303	name	82cd56a99d892ee07eb40fd4c6c611e8	spaceship vostok 1 (1 hour on orbit mix).xm
+Brick	Roland TR-909	name	82cd56a99d892ee07eb40fd4c6c611e8	spaceship vostok 1 (1 hour on orbit mix).xm
+Brick	Yamaha CS1x	name	82cd56a99d892ee07eb40fd4c6c611e8	spaceship vostok 1 (1 hour on orbit mix).xm
+Brutac	Roland TB-303	name	85d15c2a109e32f235653afc58fde86f	1 + 1 = 303.it
+Brutac	Roland TR-909	name	85d15c2a109e32f235653afc58fde86f	1 + 1 = 303.it
+Buzzer	Roland JV/XP	text	0dcde5915642c64dc4db6e2d38f4d98f	sunstone.mod
 Buzzer	Roland TR-808	name	409eac7c555e4b5cddfac82e9adccfa8	guitarv2.xm
+Buzzer	Roland TR-808	name	ec03b315831acfcabefbbfbb6798f99f	silence.xm
+Buzzer	Roland TR-808	name	283cb9a77283d80cd03428448bbcb3ec	slowmotion.xm
 Buzzer	Roland TR-808	name	5ae767d9f793959e02003ec65cd837fa	stardust.xm
 Buzzer	Roland TR-808	name	74ac47d3492cf685708dff7532fb91da	thoughts.xm
+Buzzer	Roland TR-808	name	26ea61b18b4b771ba29e5c7be5985782	tranceon.xm
+Buzzer	Roland TR-909	name	283cb9a77283d80cd03428448bbcb3ec	slowmotion.xm
+Buzzer	Roland TR-909	name	26ea61b18b4b771ba29e5c7be5985782	tranceon.xm
+Buzzer	Roland TR-909	name	59b7db89b0fe0afdc11aaa7923f1e449	vault.xm
+Cactus	Roland TB-303	name	e4b71bb844e8451fd460fcb917cde47f	acid world.xm
 Cactus	Roland TB-303	name	857bba6a100f9c5d821abeb43764c929	athea has fallen.xm
 Cactus	Roland TB-303	name	4772febbb15ba24dfdfbd8be63ee5fea	dimension.xm
 Cactus	Roland TB-303	name	7d7cc31a70a38a1637e3ebdf57bef4af	it's a bug.xm
@@ -156,12 +248,25 @@ Carlos	Kurzweil K2000	text	729e8ee0dd8a7f611dbd46d20de2ed1f	spin i!.xm
 Carlos	Kurzweil K2000	text	c5e4b70c9f063dc8185a20f2288b5d5c	the funky voyage of vosztok.xm
 Carlos	Roland TR-909	name	c5e4b70c9f063dc8185a20f2288b5d5c	the funky voyage of vosztok.xm
 Carlos og Mr. Suxx	Kurzweil K2000	text	4573579d0b5381017460b95a7e4f1d5f	monica es a szexofon.xm
+CDE Musix	Roland JX-3P	text	6ad4b5c9b472b1a00ed659216fee1d82	roland juno-106 dance ii.it
+CDE Musix	Roland Juno (which is not told)	text	6ad4b5c9b472b1a00ed659216fee1d82	roland juno-106 dance ii.it
+CDE Musix	Roland Juno (which is not told)	name	25a886622bc4d0097aba6fe53ea0eccd	roland juno-106 dance.it
+CDE Musix	Roland Juno 6/60/106	text	6ad4b5c9b472b1a00ed659216fee1d82	roland juno-106 dance ii.it
+CDE Musix	Roland Juno 6/60/106	text	25a886622bc4d0097aba6fe53ea0eccd	roland juno-106 dance.it
+CDE Musix	Roland TR-909	name	25a886622bc4d0097aba6fe53ea0eccd	roland juno-106 dance.it
 Chavez og Swallow	Oberheim	text	7d928cc901368cfb276a229b60cb488e	butterflies.xm
 Chavez og Swallow	Roland D-50/D-550	name	7d928cc901368cfb276a229b60cb488e	butterflies.xm
+Choice	Roland TR-808	name	d6bbfe543f0d5c848395509482379c36	cyberia.xm
 Chromag	Korg M1	name	274a1e9b561adb9e8e4c73bccef2685c	moon.xm
 Chromag	Roland TR-808	name	e55cc4fb3792e1ead366fa785cca95d0	sky 2007.xm
 Chromag	Roland TR-808	name	742ae236514345128669093e84cd185e	up the drain.xm
 Chromag	Roland TR-909	name	a58d0a67087b808b581f8e4a02ef1fc8	kaffee.xm
+Chromag	Roland TR-909	name	7b993e853791571a698dd46c04e24730	thunfischfunk.xm
+Chromag	Roland U-20, U-110, U-220	text	2e33bfaa1820f6b6cc4c8f4464e0578f	shit happens.mod
+Chronicle	Korg X/N5	text	284dbb34e899a479847981949f289425	future environment.xm
+Chronicle	Roland D-50/D-550	text	284dbb34e899a479847981949f289425	future environment.xm
+Chronicle	Roland JX-3P	text	284dbb34e899a479847981949f289425	future environment.xm
+Chronicle	Roland TR-808	text	284dbb34e899a479847981949f289425	future environment.xm
 Chuck Biscuits	Akai XR10	text	27cb6be59ce5abcce95b9240b64e66c7	after sunset.s3m
 Chuck Biscuits	E-mu Proteus	text	cfaa67e701f35c7367c8fe6c251eeea2	more than meets the mind.s3m
 Chuck Biscuits	Korg MS-20/10	text	7690c23e0456a55c2b85d17661d74f67	outlands.it
@@ -171,28 +276,49 @@ Chuck Biscuits	Oberheim	text	cfaa67e701f35c7367c8fe6c251eeea2	more than meets th
 Chuck Biscuits	Roland D-50/D-550	text	cfaa67e701f35c7367c8fe6c251eeea2	more than meets the mind.s3m
 Chuck Biscuits	Roland JD-800/990	text	cfaa67e701f35c7367c8fe6c251eeea2	more than meets the mind.s3m
 Chuck Biscuits	Roland JD-800/990	text	7690c23e0456a55c2b85d17661d74f67	outlands.it
+Chuck Biscuits	Roland JD-800/990	text	c380cf95fca140eb72e7c9c249d81840	silver acid box.s3m
 Chuck Biscuits	Roland TB-303	text	27cb6be59ce5abcce95b9240b64e66c7	after sunset.s3m
 Chuck Biscuits	Roland TB-303	name	819bb5e7a32878b68a107e103376d174	dig deep-blowout mix.it
 Chuck Biscuits	Roland TB-303	text	8754c8a1d1cd90dbe7df668ad1aaa389	drop the bass knob.xm
 Chuck Biscuits	Roland TB-303	text	2f2e1155d20a5a836db98141b20b07f4	sundae parfait.it
+Chuck Biscuits	Roland TR-808	text	c380cf95fca140eb72e7c9c249d81840	silver acid box.s3m
 Chuck Biscuits	Roland TR-808	text	2f2e1155d20a5a836db98141b20b07f4	sundae parfait.it
 Chuck Biscuits	Roland TR-909	text	8754c8a1d1cd90dbe7df668ad1aaa389	drop the bass knob.xm
 Chuck Biscuits	Roland TR-909	text	7690c23e0456a55c2b85d17661d74f67	outlands.it
+Chuck Biscuits	Roland TR-909	text	c380cf95fca140eb72e7c9c249d81840	silver acid box.s3m
 Chuck Biscuits	Roland TR-909	text	2f2e1155d20a5a836db98141b20b07f4	sundae parfait.it
 Chuck Biscuits	Sequential Prophet-5	text	7690c23e0456a55c2b85d17661d74f67	outlands.it
 Chuck Biscuits	Waldorf Microwave	text	cfaa67e701f35c7367c8fe6c251eeea2	more than meets the mind.s3m
 Chuck Biscuits	Yamaha DX, TX	text	27cb6be59ce5abcce95b9240b64e66c7	after sunset.s3m
+CJ Tzitzi	Korg X/N5	text	d231f8f4db42ce378679c3ba85249153	made in space.xm
+CJ Tzitzi	Roland TR-909	name	d231f8f4db42ce378679c3ba85249153	made in space.xm
 Clawz	Korg M1	name	8278962a5e89ae17e38a5de91e8643c7	sweltering forest.mod
 Clawz	PPG Wave	name	f48705981b117d8f6478abb38a3c1843	spleen & ideal.mod
 Coda	Roland TR-808	name	68615ec9134fc2de616c91815873ead8	salted.it
 Coda	Roland TR-909	name	aed8f0534a026473dfb4e77d57a81d20	gaybert.it
 Coda og MadBrain	Yamaha DX, TX	name	c35c0b712de219261e71da5d13f9c09b	mixed module arts.mod
+Coleridoo	Roland TR-808	name	6bacce0da3a0e9a97532943a4b719fd8	trance5a.xm
+Coleridoo	Roland TR-909	name	6bacce0da3a0e9a97532943a4b719fd8	trance5a.xm
+Coocane	Roland JP-8000	name	1b9a11da59f5eb12f07b88467208107f	tokyo dawn.it
+Coocane	Roland Jupiter	name	c7cf886b6c31bd5a7bc5f56512a5f00a	icefield.it
 Coocane	Roland TR-808	name	7f1930f7566cd12bb6622bfb04e0a3bb	dark sky.it
 Coocane	Roland TR-808	name	33a33273c21ec4ed3f73c5e763cb5967	life-new life.it
+Coocane	Roland TR-909	name	195f1636a9bdae366502d935394e356c	demon.it
 Coocane	Roland TR-909	name	152988f7b66fa849e3112efb1c3bcf0b	technology chill.it
 Coocane	Roland TR-909	name	79cad5b078ee3b5f324001fb5c341b20	the destructor.it
 Coocane	Roland TR-909	name	7d35b7e51e6e24d8751809d3eb905cd8	trevor face.it
 Coplan	Roland Juno (which is not told)	name	95d6b053bae4adeb738c8d390338e129	nocturnal spirit.it
+Core-Nick	Korg M1	name	5a46132aa496258f2b76257b54e019e2	exit cyber spaces.xm
+Core-Nick	Kurzweil K2000	text	5a46132aa496258f2b76257b54e019e2	exit cyber spaces.xm
+Core-Nick	Roland TR-909	name	5a46132aa496258f2b76257b54e019e2	exit cyber spaces.xm
+Cosinuss	Roland TR-808	name	41e65f6038ea4254274b1a0faa669992	trance unlimited.xm
+Cosinuss	Roland TR-909	name	41e65f6038ea4254274b1a0faa669992	trance unlimited.xm
+Cosmic (DE)	Roland TB-303	name	02a79c738a8d7a58b372feb1aab5bf60	der acid rausch.xm
+Cosmic (DE)	Roland TB-303	name	b1892ee6745c28af44882403721c3a2e	we gonna do some acid.xm
+Cosmic (DE)	Roland TR-808	name	b1892ee6745c28af44882403721c3a2e	we gonna do some acid.xm
+Cosmic (DE)	Roland TR-909	name	02a79c738a8d7a58b372feb1aab5bf60	der acid rausch.xm
+Cosmic (DE)	Roland TR-909	text	b1892ee6745c28af44882403721c3a2e	we gonna do some acid.xm
+Cream	Roland TB-303	name	625b445bbb8b7c469a9708aec52379fa	trance world after death.xm
 CRim	Roland TR-909	name	f9bb25c8971662c83616d820591cc3ff	mad dogz.xm
 CRim	Roland TR-909	text	384915405a59e4450537680f7be45856	mind of my element.xm
 CRim	Yamaha PSR keyboards	text	c057f503ea7d5e719019c45a38f635d5	bound to bounce.xm
@@ -209,10 +335,24 @@ Curt Cool	Roland JV/XP	name	fde05cd3f7a38b3cbc05696239cde0ed	forgotten remind.mo
 Curt Cool	Roland TR-909	name	fde05cd3f7a38b3cbc05696239cde0ed	forgotten remind.mod
 Curt Cool	Roland TR-909	name	9b5ac4c7c62b4b378ec8c988bebba3e6	southern sounds.mod
 Cutcreator	Roland Juno (which is not told)	text	90798f8407363e066e19e0f054ab70c9	carribean goodbye.mod
+Cutcreator	Roland MT-32	name	2c315129c5ac186a0969c075001a1bac	eurochart 27.mod
 Cutcreator	Roland MT-32	name	8509aa3bcece9801f672824a770fb176	levitation.mod
+Cutcreator	Roland MT-32	name	7f64f49cd7f787781286980988e6eaac	medieval woods.mod
 Cutcreator	Roland MT-32	name	a2ac5925fbc25dcd689729506841559e	plexigladiator!.mod
+Cutcreator	Roland MT-32	name	2f40f3d7db976acd0eba99415a0b3ebc	shallow dream.mod
 Cutcreator	Roland MT-32	text	6f4f77092069f834e903ae919fd7bf2e	the puppetmaster.mod
 Cyborg Jeff	Korg (which is not told)	text	77bc89458756be0a3e41ed9f91629605	cj's quest 'mind conquest.it
+Cyclone	Korg (which is not told)	text	182ce8fb98dbf22076c62f2523ea2d9a	acidelic energy.xm
+D Fast	Alesis SR-16, HR-16	text	783ccb3d93b76e993b420ee4fe8e29ea	space-adventure.xm
+D Vibe	Roland JV/XP	text	c25163f7d1afba5f47bcf5d91c54ffd3	see the myaah-pad.mod
+D. Dewever	Roland SH-101/09	text	bcdeb4a5d64cab873604ff922b05e6ed	analog paradise.mod
+D. Dewever	Roland TB-303	text	bcdeb4a5d64cab873604ff922b05e6ed	analog paradise.mod
+D. Dewever	Roland TR-808	text	bcdeb4a5d64cab873604ff922b05e6ed	analog paradise.mod
+D. Dewever	Roland TR-909	name	bcdeb4a5d64cab873604ff922b05e6ed	analog paradise.mod
+DAC (DE)	Kurzweil K2000	name	5b1d92bd15d754f7e4a0c51426c81b19	trance-god-3-prfctn-.xm
+DAC (DE)	Kurzweil K2000	text	6bcdfce5e705ef51769cd940340e8b88	trance-god.xm
+DAC (DE)	Roland TR-808	name	042664ef4b6577455fbf05fa9a9f1efa	a groovy goa trip.xm
+DAC (DE)	Roland TR-909	name	042664ef4b6577455fbf05fa9a9f1efa	a groovy goa trip.xm
 Dalezy	Korg Trinity/Triton	text	20caabaac0635e2ab5c84f036664939e	cheapskate.xm
 Dalezy	Roland TR-808	name	4b1d1a0aab79fc536acb795a93bd14f4	magic carpet.xm
 Dalezy	Roland TR-808	name	c48b1def187de31b2e03ed6c34c73a4b	sherbet powder box.xm
@@ -232,14 +372,29 @@ Darkhalo	Roland JV/XP	text	c29a6677c65e02764a9263fa83d0a300	extended sleep.xm
 Darkhalo	Roland JV/XP	text	803ee3219fe33b08848a66edf3385fcc	manga starlight.xm
 Darkhalo	Roland JV/XP	text	342470babb1cd65b63a4e859e3f023cd	nights.xm
 Darkhalo	Roland JV/XP	text	1b36504a02acc02b88e03e13363a0bed	succubus.xm
+Darkhalo	Roland TR-808	text	b06731fdae18fe747682f693313696a2	eastern shore.xm
 Darkhalo	Roland TR-808	name	c29a6677c65e02764a9263fa83d0a300	extended sleep.xm
 Darkhalo	Roland TR-808	text	803ee3219fe33b08848a66edf3385fcc	manga starlight.xm
 Darkhalo	Roland TR-808	text	1b36504a02acc02b88e03e13363a0bed	succubus.xm
+Darwin	Roland TR-909	name	50c97fee722bcc822632df1aefdb19b8	acid jazz (instrumental).xm
 Dean	Roland JX-3P	name	81aefb7e611b2ce3a5fd8c992d3e2ed6	riviera.mod
 Deathjester	Roland D-10/20/110/5	text	1be67ece23c08c315af701a9aa22303b	orgasmod.mod
 Deelite	Korg 03R/W	text	51025210d14ae5129882a199dab1732f	touch the screen.mod
+Deepflow	Korg (which is not told)	text	62403660be44f15a343ccd1eb86dab71	spaceships.xm
+Deepflow	Roland TR-909	name	62403660be44f15a343ccd1eb86dab71	spaceships.xm
+Deepflow	Roland U-20, U-110, U-220	name	62403660be44f15a343ccd1eb86dab71	spaceships.xm
+Defex	Roland TB-303	name	6cad087ecbce43e3062361c8ea6bc591	dx 303.xm
+Destructor	Roland TB-303	name	91ee1b8fd4024f52e0570f849f8a8b5c	slam tilt - ace of space.mod
+Deviator	Moog (Minimoog and others)	name	d891c546ab11b0f9044271263ef3d2fe	aerotrance.xm
+Deviator	Roland TR-909	name	d891c546ab11b0f9044271263ef3d2fe	aerotrance.xm
+Devic	Korg (which is not told)	name	cbffd6ef1043301a563699cbad7890ec	trance formation.it
+Devic	Roland Juno (which is not told)	name	cbffd6ef1043301a563699cbad7890ec	trance formation.it
+Devic	Roland TB-303	name	cbffd6ef1043301a563699cbad7890ec	trance formation.it
 Devilock	Roland TB-303	name	7a4da8bb5b69382b2e5263c7a37216bd	the seven seas.xm
 Devilock	Roland TR-808	name	7a4da8bb5b69382b2e5263c7a37216bd	the seven seas.xm
+Dexter (UK)	Roland JD-800/990	text	5f5d4c0da622dbf463796ca044e187f3	electronique.mod
+Dextrose	Korg (which is not told)	name	dfeba62b0c06c4c2c9e443fb6bc0d06b	space freak.xm
+Digistorm	Yamaha CS1x	text	db5fd6faf539dca4a16731b4bdf092a7	wish for the future.it
 Dionysus	Roland TR-909	name	691a9832f4d4f2548aa63b93285bb7e2	planet groove.it
 Dipswitch	Roland TR-808	name	81850228ade8b09420ce23da1f4be158	the dream.xm
 Dipswitch	Roland TR-808	name	2b91d6336cdf594cfed8418278ca36e4	up rough body rock.xm
@@ -259,6 +414,32 @@ Distance	Roland TR-909	name	372b0e2e663470f025b925b94181aa1d	neo tone note.it
 Dixan	Kurzweil K2000	text	e7ef0a1c8d0a47fb3aeac8cb1f6fedf6	primal growth.xm
 Dixan	Roland TR-909	name	e7ef0a1c8d0a47fb3aeac8cb1f6fedf6	primal growth.xm
 Dizzy	Roland U-20, U-110, U-220	name	0eaf935569135e5fec645ba0cf537dab	scarptouch.mod
+DJ Cybex	Korg Polysix	text	ea249341ebe689b00e3b822b44baa571	analogue heaven.xm
+DJ Hatti	Roland TB-303	name	cc3759b4e4963a8dfef1e905e76b1789	space age.xm
+DJ Ice	Roland TB-303	name	4d60610d762b5e96255025d7cd9342b7	bugs acid mix.xm
+DJ Jam-S	Roland TB-303	name	3b7680ec4492487bcee89b2f906e3038	space invaders.xm
+DJ Joge	Korg (which is not told)	name	9b8c6f8148da910e1c94c6fff132b0d0	wraith of st-01.mod
+DJ M	Korg (which is not told)	text	50e22e1a7674713fa3e8eff353af34ab	nuclear power-spaceflight mix.it
+DJ M	Roland D-50/D-550	text	50e22e1a7674713fa3e8eff353af34ab	nuclear power-spaceflight mix.it
+DJ Unique	Moog (Minimoog and others)	name	8d89e554a3da42acc2d6652d916b4235	screaming in space.xm
+DJ Unique	Roland TR-808	name	8d89e554a3da42acc2d6652d916b4235	screaming in space.xm
+DJ Unique	Roland TR-909	text	8d89e554a3da42acc2d6652d916b4235	screaming in space.xm
+Doh	Moog (Minimoog and others)	name	bc226087cc795c6c65ad46922b438e7f	omnimax.360-girls!.mod
+Doh	Roland Alpha Juno	name	1ebc9c472a9deff8e0d4d6830ddd6b79	gnuk.mod
+Doh	Roland D-50/D-550	name	c4d947198d6dc899d27739d4d5304397	black crowns.mod
+Doh	Roland D-50/D-550	name	66f81b0114eb64210480818551a4d980	indian ague.mod
+Doh	Roland U-20, U-110, U-220	name	c4d947198d6dc899d27739d4d5304397	black crowns.mod
+Doh	Roland U-20, U-110, U-220	name	7f0cb8ae7bb11b7ceb81fb12c365d07d	groplouc theme.mod
+Doktor Noise	Yamaha CS1x	name	18a923b3e8d2a42b3ae5430ac81ce399	locked in the space.xm
+Dolphin	Roland TB-303	name	d9097dd02a56051723d77d42ffe6fceb	samating (trance mix).xm
+DopeFish	Korg X/N5	text	2a1a2fcc972b1a68a37329ba99ce52c6	get down baby (special trance mix).xm
+DopeFish	Korg X/N5	text	2f4857aff68507157c7ba704a21d06cc	overload trance mix.it
+DopeFish	Roland TR-808	name	2a1a2fcc972b1a68a37329ba99ce52c6	get down baby (special trance mix).xm
+Double Trouble	Korg 01/W	text	6fe16f7269f7ca85b03010be2ca38789	spacerave.mod
+Double Trouble	Roland Juno 6/60/106	text	6fe16f7269f7ca85b03010be2ca38789	spacerave.mod
+Double-D	Roland TB-303	name	cc057e63fc676e73cbc35e6d540c69b5	alone in 303 space [edit].it
+Double-D	Roland TR-909	name	c024835ea63d4416336a70833b43f3d0	acidmodulator [2d mix].it
+Double-D	Roland TR-909	name	cc057e63fc676e73cbc35e6d540c69b5	alone in 303 space [edit].it
 Dr. Awesome	Moog (Minimoog and others)	name	bba80fa0f9509c70ef92f1679b948a6f	bomberman - in game 1.xm
 Dr. Bully	Moog (Minimoog and others)	name	459118c5e13b4e877afe3ef66bc46e28	alfaomeg.xm
 Dualtrax	Roland TR-909	name	2fbe856fecd4234a8aa5fe5d0c80ef23	wake up!.xm
@@ -275,6 +456,9 @@ Dune	Roland TR-909	name	cf3ea2fe05a75aa4b34bfeebb26f6a24	aumax.s3m
 Dune	Roland TR-909	name	e501bc774697ac0afad54968b59d787a	dance xtc.mod
 Dune	Roland TR-909	name	e35d9d29d92cf02161441cbf0b6a18cf	kusi.xm
 Dune	Roland TR-909	name	81d25c10c03b7fdc508bce5dc7b07111	stellar-galerie.s3m
+Dynamix	Roland TB-303	text	af94d0cbafa31172807bef1d55ef7751	acid nation.xm
+Dynamix	Roland TR-808	text	af94d0cbafa31172807bef1d55ef7751	acid nation.xm
+Dynamix	Roland TR-909	text	af94d0cbafa31172807bef1d55ef7751	acid nation.xm
 Edge	Korg 03R/W	text	2478c4b1466b5cfd1598ca178632df28	farewell to lyrics.s3m
 Edge	Korg 03R/W	text	8c41119d327687659466bf5c29385468	open skies.s3m
 Edge	Novation BassStation	text	8c41119d327687659466bf5c29385468	open skies.s3m
@@ -285,20 +469,43 @@ Edzes	Roland MC-303	name	83af270497a4b2aef4e2b877de903f34	beautiful dreams.xm
 Edzes	Roland TB-303	name	ff9d17ee78c3ca1e64d4bb1b075ab43d	exdoubleminus.xm
 Edzes	Roland TR-808	name	ff9d17ee78c3ca1e64d4bb1b075ab43d	exdoubleminus.xm
 Edzes	Roland TR-909	name	62b7958756b4fc905d1f5e34b3348921	re-united.xm
+EHa	Korg Polysix	name	a4d6c3742e680d2d788eaf57970c60b6	my style - my beat.xm
+EHa	Moog (Minimoog and others)	name	c6ee6c5f60581e39ccc57238a361b45a	high voltage.xm
 EHa	Roland TB-303	name	eef7ce1c8846653fe356e9131ae4358c	are am style.xm
 EHa	Roland TB-303	name	1210cfd8c27c9b676e2d3f3a383f5296	bring that beat back.xm
+EHa	Roland TB-303	name	4ca746bb72d7dbd8bfbc81fcee8333ae	full of emptiness.xm
+EHa	Roland TB-303	name	c6ee6c5f60581e39ccc57238a361b45a	high voltage.xm
+EHa	Roland TB-303	name	a4d6c3742e680d2d788eaf57970c60b6	my style - my beat.xm
+EHa	Roland TB-303	name	1d966790e8222cecf71e200aec08f09b	superior rhythms.xm
+EHa	Roland TR-808	name	25c04d49ecf29ef255540a883ff230e6	compofiller.xm
 EHa	Roland TR-909	name	eef7ce1c8846653fe356e9131ae4358c	are am style.xm
 Eha	Roland TR-909	name	78964ac6f609476d62df131deb4990f4	danket dem herrn.mod
 EHa	Roland TR-909	name	431f279ae5b9d27a19a595ad2917a121	ehardcore!.xm
+EHa	Roland TR-909	name	cd7888de55f2c967ea230e189994f189	fast rave track.xm
+EHa	Roland TR-909	name	4ca746bb72d7dbd8bfbc81fcee8333ae	full of emptiness.xm
+EHa	Roland TR-909	text	c6ee6c5f60581e39ccc57238a361b45a	high voltage.xm
+EHa	Roland TR-909	name	a4d6c3742e680d2d788eaf57970c60b6	my style - my beat.xm
+EHa	Roland TR-909	name	db6f67352070d54ef8b832da723ac2a3	sedative (16 bit).xm
+El Blanco	Kawai K4	text	c990b091186d1e387a1a85b1b74e343c	stream of mind.it
+El Blanco	Roland SH-101/09	text	c990b091186d1e387a1a85b1b74e343c	stream of mind.it
 El Blanco	Roland TR-808	name	cfd706e524f0f700d7aa12355e59c47c	hidden pathways.it
 El Blanco	Roland TR-808	name	46fa10c6c987eb6719048f407281e1f8	ravey.it
+El Blanco	Roland TR-808	name	c990b091186d1e387a1a85b1b74e343c	stream of mind.it
 El Blanco	Roland TR-909	name	2ae8c44afd6a1f389616a42245c84b1d	020.it
 El Blanco	Roland TR-909	name	cfd706e524f0f700d7aa12355e59c47c	hidden pathways.it
 El Blanco	Roland TR-909	name	46fa10c6c987eb6719048f407281e1f8	ravey.it
+Elijah	Roland D-50/D-550	name	71cafb15b81a1b1264c83931d7b22c04	desolation.xm
+Elijah	Roland D-50/D-550	text	32f2e90d3bdb6053701db6d55b3ebfe3	frosted family.xm
+Elijah	Roland D-50/D-550	name	2841f6353768fc6851c081c254cf0d8a	game muzak #1.xm
+Elijah	Roland D-50/D-550	name	002ee1d110a32eb8d3d99c32454f0af2	gamezak2.xm
 Elijah	Roland D-50/D-550	text	fa7a6fede52130e4ea7c110661b084ed	left behind.xm
 Elijah	Roland D-50/D-550	name	071f9b1750cb854fb28fff36729c3a75	slayers stage5 intromain.xm
+Elijah	Roland D-50/D-550	name	ae5d943dd174eaaa53adca28aac5765d	solace.xm
+Elijah	Roland D-50/D-550	text	3d0f822ed19b13931ca628f4e01fa432	symphony of sickness.xm
+Elijah	Roland D-50/D-550	name	cb2d4b4d220185a5bb04c401133c4f97	waterfairy's theme.xm
 Elijah	Roland SH-101/09	name	415767f7a916d83c740bf1d83d580a97	virtual-orgasm.mod
 Elijah	Roland TR-808	name	fa7a6fede52130e4ea7c110661b084ed	left behind.xm
+Error303	Roland TR-909	name	ded390f2e3aaee595535738cd25aa654	towers of goa.it
 Esau	E-mu samplers	text	66db9d28b72bbd6dc83fd06f1c6dcde0	shout it.mod
 Esau	Roland D-50/D-550	name	ad8e765c898da0242e59dc4857f91a38	heavens abolt.mod
 Esau	Roland D-50/D-550	text	66db9d28b72bbd6dc83fd06f1c6dcde0	shout it.mod
@@ -319,6 +526,7 @@ Evade	Roland MC-303	text	4ece1b4467906e14979bb0a3a575a8e1	teddybear boogie.xm
 Evade	Roland TR-808	text	4ece1b4467906e14979bb0a3a575a8e1	teddybear boogie.xm
 Evade	Roland TR-909	text	4ece1b4467906e14979bb0a3a575a8e1	teddybear boogie.xm
 Evil (ES)	Roland TR-909	name	9b1ab6d7fdc70a9b0a2718a04202c2a8	size matters.xm
+Exalot	Yamaha CS1x	text	0ad00a5ca7df4187cc65d4e17a367172	future dream.xm
 Fajser	Clavia Nord Lead	text	d074c649ccddfc9ee48890687a2f5df8	momentum.mod
 Fajser	Kawai K4	text	75c74991dd4c1c96122db7f534a2ec51	5518 iii.mod
 Fajser	Korg (which is not told)	name	13d4a15b6e1d1998c96a27f5be28b238	varf0r just jag.mod
@@ -333,20 +541,40 @@ Fajser	Roland JV/XP	text	4ee4fbdfa47465eaa7cf2761d3bc75f7	244 dl -77.mod
 Fajser	Roland JV/XP	text	1dca753599ff25a313423d940109cca9	agurk.xm
 Fajser	Roland JV/XP	text	cf76c20008efa846f5ddf8eaaaa172c0	bergborr!.xm
 Fajser	Roland JV/XP	text	dbb1a6a364d350ab3e83b7f3642111bd	rv40b21a.xm
+Falcon (PL)	Roland TB-303	name	4015badbdc9bdfdfb05e6235e4cc84f9	cosmic outflow (extended version).xm
 Falcon (PL)	Roland TR-909	name	9da9895ad59c5a1aa05ddde23b8bc715	paramount source.xm
 Falcon (PL)	Waldorf Pulse	name	eaa854e96b2e39a262ba2ab5b610b0a9	nicollete.xm
 Farfar	Roland TR-909	name	c896c414cf28dcd65014b33dda076ea8	life5b.xm
+Feekzoid	Moog (Minimoog and others)	name	f888f2fef1690cecc1800e57d445e0e6	moogys-complaint.mod
 Fegolhuzz	Korg Polysix	text	512958d9def31c25f91de4139dc34ecd	there's no fait.xm
+FinnR	Roland TR-909	name	efe7987c6004f9028cb14197ed4ab590	acid rain - mix.it
+FinnR	Roland TR-909	name	32046e6feaec7272b9f83c61cd5822af	acid rain.it
+Fireboy	Korg (which is not told)	text	09ecaf11f1cb1f99268d8e43862c519d	the future.mod
 Firefox	Alesis SR-16, HR-16	text	fed726dcc7a0ce901909a3ba74d1f140	space crusader.mod
 Firefox	Ensoniq EPS	text	fed726dcc7a0ce901909a3ba74d1f140	space crusader.mod
 Firefox	Korg 01/W	text	fed726dcc7a0ce901909a3ba74d1f140	space crusader.mod
 Firefox og Tip	Roland D-50/D-550	name	0ef24eb0b17db0cf654af28d965e7d44	the final hyperbase.mod
 FireLight	Kurzweil K2000	name	bae9d708dca11fb05ff3d94305d46a3e	glass spectre 1.1.xm
+Floppi	Korg Polysix	name	c02536c210d3ef94146d520e0d369a3f	spaceranger.xm
 Floppi	Moog (Minimoog and others)	text	8768bea90dc0b8d2e0126d62b0eab7bc	flying squirrel.xm
+Floppi	Roland Alpha Juno	name	10d56661f64fdbbd3055009d3db6a5cb	downcast reflections.xm
 Floppi	Roland Juno (which is not told)	name	8768bea90dc0b8d2e0126d62b0eab7bc	flying squirrel.xm
+Floppi	Roland TB-303	name	10d56661f64fdbbd3055009d3db6a5cb	downcast reflections.xm
 Floppi	Roland TR-808	name	957901bb8f16c2a1d79cdc123c44a1b2	appelsiinihalvaus.xm
 Floppi	Roland TR-808	name	69de2d13d842ba4a205a688a53f5e2d8	sininarhitarina.xm
+Floppi	Roland TR-909	name	10d56661f64fdbbd3055009d3db6a5cb	downcast reflections.xm
 Floppi	Roland TR-909	text	69de2d13d842ba4a205a688a53f5e2d8	sininarhitarina.xm
+Floppi	Roland TR-909	name	c02536c210d3ef94146d520e0d369a3f	spaceranger.xm
+Fulcrum	Roland Jupiter	name	5da660587fa4ad5ca6345854cc7ef706	303rd dimension.xm
+Fulcrum	Roland TB-303	name	5da660587fa4ad5ca6345854cc7ef706	303rd dimension.xm
+Fulcrum	Roland TR-909	name	5da660587fa4ad5ca6345854cc7ef706	303rd dimension.xm
+Fulcrum	Yamaha CS1x	text	5da660587fa4ad5ca6345854cc7ef706	303rd dimension.xm
+G-Funk	Roland Alpha Juno	name	c3c82869234a105b6d3e33a18c5bf69f	equinox.it
+G-Funk	Roland Juno (which is not told)	name	c3c82869234a105b6d3e33a18c5bf69f	equinox.it
+G-Funk	Roland TB-303	name	c3c82869234a105b6d3e33a18c5bf69f	equinox.it
+G-Funk	Roland TR-808	name	c3c82869234a105b6d3e33a18c5bf69f	equinox.it
+G-Funk	Roland TR-909	name	c3c82869234a105b6d3e33a18c5bf69f	equinox.it
+Gammis	Yamaha PSR keyboards	text	e3afc8c589e35a08882b103bb8da0ba5	i saw you.xm
 Ganja	Korg X/N5	text	24ad5b037364a21ac0b1103e0396327a	anaesthetized.mod
 Ganja	Korg X/N5	text	608ee46c25240af8588bf9938c34b205	bint slapper.mod
 Ganja	Korg X/N5	text	4110e3695bee10ead8a8e02125575bc7	coffeeshopping.mod
@@ -357,6 +585,8 @@ Ganja	Korg X/N5	text	11356563ea12da301e83690e2c9e9635	magnetic layers.mod
 Gemini	Moog (Minimoog and others)	text	d1365236b0fd8d87cc6031921e4c30f8	decaf-compo edit.xm
 Gemini	Roland JX-10	name	b02488e0bac9b8321790137e99e06d29	ascent.it
 Gemini	Roland TR-909	name	fac60fe04cc2e9bb32336d2fe4fbe7f3	house of orinocco.it
+Genosha	Roland TR-808	name	a19ada38e5c2d39f91a91a06c17dc497	one tranced breath geno.it
+Ghidorah	Roland Alpha Juno	name	cbf12acd2f6f72732b7cab3fda0f98a6	spacetracker invasion.xm
 Gloom	Korg X/N5	text	f40adebbb46892c3e4679b1e6bdf19be	gimme a break.xm
 Gopher	Alesis SR-16, HR-16	text	7b8ab6f0d663449d4cd0ce7bd644b57f	king of the titans.xm
 Gopher	Alesis SR-16, HR-16	text	0ebda19e42290d7a3d628a7811b146c1	return to nebula 9.xm
@@ -365,13 +595,22 @@ Goto80	Korg Poly-800	name	6e7f8d1ce999194b5ec24f521722a9ae	megamix88.mod
 Goto80	Korg Polysix	name	779e238e9ebe8c44f599c21acc37e964	saunarhythm.mod
 Goto80	Moog (Minimoog and others)	text	d22d1d0da5d66e116bbf4a6deff52aba	porr3.mod
 Goto80	Roland D-50/D-550	name	f3f749e55dbb490cb34cba44fb687d8f	07 i124q.mod
+Goto80	Roland D-50/D-550	name	78c46caebe980d73908de294aa03e9c3	bicep beat part1.mod
 Goto80	Roland Juno 6/60/106	text	86a029ddcbbb14fbb368e90a01b9d4ea	breakmission.mod
 Goto80	Roland TB-303	name	7cc4701a95bf1d12a60fea6f30707aec	02 das woman.mod
 Goto80	Roland TR-808	name	3df7743e3193c03b813f0bd3cf7c54a9	08 fucktop.mod
+Goto80	Roland TR-808	name	0747f95163e682a7526289d3a8c3d0fa	13 afrikaan2.mod
 Goto80	Roland TR-909	name	c521282cf341f4d8e16c8be9df19ad46	pro goo.mod
 Goto80	Yamaha DX, TX	text	b7a69fb4060e6a3dc46eb6fe4e370abb	easy.mod
+Grandmaster	Roland TB-303	name	faf196221a1013ace59232e865b1347f	x in trance remix.xm
+Grandmaster	Roland TR-909	name	3e93b15cd5dcde9add031fef1c6b4d8c	galaxy vi.xm
+Gronda Gronda	Roland TB-303	name	f4c066c040cd6c64e8988d33d6713ddc	can you acid it.xm
+Gronda Gronda	Yamaha CS1x	name	91032a8cafa4698c8c3a4fe2c20a3fa3	spacey.xm
 Groo	Korg (which is not told)	text	f8764f7d79355da6f1d969c551692ba7	biomechanoid.mod
 Groo	Korg M1	text	f8764f7d79355da6f1d969c551692ba7	biomechanoid.mod
+Guanyin	Roland JP-8000	text	b1b07e2a08bc964f56282caf70ad0bed	emotional tranception.xm
+Hazel (DK)	Roland JV/XP	name	4641bc17e856c92e433a24c130f91421	space-camp.mod
+Hazel (DK)	Roland TR-808	name	4641bc17e856c92e433a24c130f91421	space-camp.mod
 Heatbeat	Korg 01/W	text	f2f07c763a4b94e56bce466afb59bd6b	kadont jaahiutaleet.mod
 Heatbeat	Korg Mini 700	text	c15815ed59175c72b8f3ad4bc254f169	catchy.xm
 Heatbeat	Korg Polysix	text	c15815ed59175c72b8f3ad4bc254f169	catchy.xm
@@ -390,6 +629,7 @@ Hein	Oberheim	text	021a6cc15d60c8cda2ad0c2807d62aa9	candyafpak.mod
 Hein	Roland JV/XP	name	021a6cc15d60c8cda2ad0c2807d62aa9	candyafpak.mod
 Hein	Roland R-8	text	021a6cc15d60c8cda2ad0c2807d62aa9	candyafpak.mod
 Hein	Roland R-8	name	d8a15a77dc2677e7f30d5cd3396b2733	jazzy freakers.mod
+Hermes	Roland D-50/D-550	text	98a3844e9eff66d421e9f0a4e4c97931	cyber.xm
 Hoffman	Roland TB-303	text	9eb4f9ae3246de141e38f52176b7ddaa	infa-red filter rmx.mod
 Hoffman	Roland TR-808	name	5664767189cccfe4529fe80d42a1aca0	run cmd.mod
 Hollywood	Korg (which is not told)	text	88b0ca58db8f58522189acdc30a5ea6e	spilt milk.mod
@@ -398,6 +638,7 @@ Hollywood	Roland D-10/20/110/5	text	5f381ffb81416c0eb948ee5a8b412564	x-terminate
 Hollywood	Roland TB-303	name	549207cca08aa20aabb4672e23625313	ambient 3.mod
 Hollywood	Roland TB-303	text	21c9f46cba840b2193ce20a7232976fa	phase-187.mod
 Hollywood	Roland TR-808	name	549207cca08aa20aabb4672e23625313	ambient 3.mod
+Humanoid	Korg Prophecy	name	0b17ae6a2b85a46c49bd436a22d47288	trance-illusion 2 (c)by jb.s3m
 Hunz og Norfair	Yamaha CS1x	name	560f1b9562d68b20c78e620076278a3d	drying out.xm
 Illusion (SE)	Roland TR-808	name	dd1441e38673f5e0af383aca9ee580c6	artificial humanity.xm
 Illusion (SE)	Roland TR-909	name	dd1441e38673f5e0af383aca9ee580c6	artificial humanity.xm
@@ -412,6 +653,10 @@ Innocent	Roland TR-909	name	481cc86a0fc24f42e21fc726cce39d46	emotions.xm
 Innocent	Roland TR-909	name	337e42d110e6919cd8d319c5549347a4	inner voice.xm
 Innocent	Roland TR-909	name	9a83fd3ebfddf9214cdf7ab26e9c3856	there's no reality.xm
 Jakim	Roland TB-303	name	2dcad5d420b81d7606c282149b6d07f8	jekyll, hyde, hyde and another hyde.xm
+Jay	Roland TR-808	name	ce318a292dd8373bed42beab5ce4eb51	spacey.it
+Jay	Roland TR-909	name	2dfea0fb7b4622bf930f6270da73d05d	illegal acid freak.it
+Jay	Roland TR-909	name	ce318a292dd8373bed42beab5ce4eb51	spacey.it
+Jaywalk	Korg (which is not told)	text	b00f4eda3ac601e05c95869d9e3fa114	cybernetics.mod
 Jazz (DK)	Alesis D4	text	bdb8c003c9d7c3ad3d0a065b75af8da1	the pers. theme 2.xm
 Jazz (DK)	Roland D-50/D-550	name	bdb8c003c9d7c3ad3d0a065b75af8da1	the pers. theme 2.xm
 Jazz (DK)	Roland JD-800/990	text	3c649618564e522e1686d96ac54d1199	energy.xm
@@ -420,6 +665,9 @@ Jazz (DK)	Roland JV/XP	text	bdb8c003c9d7c3ad3d0a065b75af8da1	the pers. theme 2.x
 Jazz (DK)	Roland MC-303	text	bdb8c003c9d7c3ad3d0a065b75af8da1	the pers. theme 2.xm
 Jazz (DK)	Roland TR-909	text	fd7dd15230f28cd0160bfa2dc51209bd	escapism - the music.xm
 Jazz (DK)	Yamaha SY77, TG77	text	bdb8c003c9d7c3ad3d0a065b75af8da1	the pers. theme 2.xm
+JCL	Roland TB-303	name	d56e5aa481b1fa381d0959231076a1f3	electronic nightmare.it
+JCL	Roland TR-808	name	d56e5aa481b1fa381d0959231076a1f3	electronic nightmare.it
+JCL	Roland TR-909	name	d56e5aa481b1fa381d0959231076a1f3	electronic nightmare.it
 JCO	Roland TR-909	name	23f212cf976ed2f357b45ef4368e649e	dry water.xm
 JCO	Roland TR-909	name	8511fd1aa2a67fb70f03fc3d325469ba	falling apart, coming together.xm
 Jerry	Yamaha CS1x	name	8b075a217b0e9d29ada2da132b013ce7	joy story.xm
@@ -429,6 +677,7 @@ Jester	Roland U-20, U-110, U-220	text	8d623e3614a5c38530210585231bf5da	breath of
 Jester	Yamaha PSR keyboards	text	8d623e3614a5c38530210585231bf5da	breath of life.mod
 Jester	Yamaha SY22, TG33	text	8d623e3614a5c38530210585231bf5da	breath of life.mod
 Jobe	Roland TR-808	name	f8d7d43b12d9809bdb9021c6886898dc	agmawalk.xm
+Jobe	Roland TR-909	name	19f245b451d0f5163e041f0ed57f8522	i am the night.xm
 Jobe	Roland TR-909	name	6b079dce2f58cd83abb331d2b19b3740	kvaak.xm
 Jobe	Roland TR-909	name	0113ab0d6f8b6dff8a33b64e5895e0d7	meadows.xm
 Jogeir Liljedahl	Moog (Minimoog and others)	name	8677a0d8e881b66ae3182a04a07fdd44	ideana.xm
@@ -438,55 +687,86 @@ Juice	Roland JV/XP	text	568711c4cf3563b63b77fda68d551a4f	lard conquers all.mod
 Juice	Roland TR-808	name	be2711980b96e6648134a7abeb7abc05	elesium 115.mod
 Juice	Roland TR-909	name	be2711980b96e6648134a7abeb7abc05	elesium 115.mod
 Juippi	Korg X/N5	text	0259814231fc8bbdd16ec70052c17961	forcing constraints.it
+Kaakao	Roland Juno 6/60/106	name	1f52c89c13f036eb5db7c25ce572a589	juno trigger.xm
 Karsten Koch	Korg Prophecy	text	1e7d61d938db44e6f6db6148cdc6ea38	astaris.xm
 Karsten Koch	Korg Wavestation	text	1e7d61d938db44e6f6db6148cdc6ea38	astaris.xm
 Karsten Koch	Roland JV/XP	text	1e7d61d938db44e6f6db6148cdc6ea38	astaris.xm
 Karsten Koch	Roland JV/XP	name	6aca6f79efc92d76430076d907de61d4	space-music.xm
 Karsten Koch	Roland MC-303	text	1e7d61d938db44e6f6db6148cdc6ea38	astaris.xm
 Karsten Koch	Yamaha CS1x	text	1e7d61d938db44e6f6db6148cdc6ea38	astaris.xm
+Katie Cadet	Roland TB-303	name	988701329168ab5bd7b7bfd0f89fb12b	hard trance 2011 (16 bit).it
+Katie Cadet	Yamaha CS1x	name	988701329168ab5bd7b7bfd0f89fb12b	hard trance 2011 (16 bit).it
 KB	Korg (which is not told)	text	83ba27f158e726918eabea6f7095eb42	beyond the gates.xm
+KB	Korg (which is not told)	name	bb909cc3b39aca7b23b6a9d185f51717	lambda1o.xm
 KB	Korg M1	text	83ba27f158e726918eabea6f7095eb42	beyond the gates.xm
+KB	Korg M1	text	1861ffe4639c7eeb82fbda767a120b95	dawn.xm
 KB	Korg M1	text	d56521b132b6c5d75db77d2c5616fc7b	lambda2r.xm
 KB	Korg M1	text	43c022c9ee8d7e37454091263c4849e8	lost in time v2.xm
+KB	Korg M1	text	5fa5d9fbb05f50a79062c9bf10ef441e	lost in time.xm
 KB	Korg M1	text	6cb3a9ab9aff723c79126ec61d58886a	rain symphony.xm
 KB	Korg M1	text	73426a9d7e50ab412e76d6aa96329157	returned - gate 3.xm
 KB	Korg Trinity/Triton	text	c19490429c45de50408794a72b19c21b	coder.xm
 KB	Korg Trinity/Triton	text	78886ddc25e57ae728ebac9b1596cffd	demo tune.xm
 KB	Korg Trinity/Triton	text	fa24f4b33b838fbc38080274dd9ede7a	follow the star.xm
 KB	Korg Trinity/Triton	text	43c022c9ee8d7e37454091263c4849e8	lost in time v2.xm
+KB	Korg Trinity/Triton	text	1b265f50869ab47f4be4d117caf02750	oxygene xiv.xm
 KB	Korg Trinity/Triton	text	73426a9d7e50ab412e76d6aa96329157	returned - gate 3.xm
 KB	Korg Trinity/Triton	text	ac72e3ef40e6c3a0421944cbfb28bf08	the wing.xm
+KB	Korg Trinity/Triton	text	3acd42e935fbe1fed10b8ad87e864cba	xtr33m bostelfalling.xm
+KB	Korg X/N5	name	d5015af9523f7e970ce4c3b4aab20cf9	autark2.xm
+KB	Korg X/N5	name	bab3e9f5520fa26eac8d7ff470b2aa89	beyond all cognitives.xm
 KB	Korg X/N5	name	83ba27f158e726918eabea6f7095eb42	beyond the gates.xm
 KB	Korg X/N5	name	43c022c9ee8d7e37454091263c4849e8	lost in time v2.xm
+KB	Korg X/N5	name	5fa5d9fbb05f50a79062c9bf10ef441e	lost in time.xm
+KB	Korg i3	text	d5015af9523f7e970ce4c3b4aab20cf9	autark2.xm
 KB	Korg i3	text	73426a9d7e50ab412e76d6aa96329157	returned - gate 3.xm
 KB	Korg i3	text	ac72e3ef40e6c3a0421944cbfb28bf08	the wing.xm
+KB	Korg i3	text	3acd42e935fbe1fed10b8ad87e864cba	xtr33m bostelfalling.xm
 KB	Korg i3	text	83b20bf0d362d00a2c93374c33a539bb	z2.xm
 KB	Kurzweil K2000	name	845282f762f24a57618d36670c8bb99a	tracker contest 1.xm
 KB	Roland TR-808	name	c19490429c45de50408794a72b19c21b	coder.xm
+KB	Roland TR-808	name	1861ffe4639c7eeb82fbda767a120b95	dawn.xm
+KB	Roland TR-808	name	1b265f50869ab47f4be4d117caf02750	oxygene xiv.xm
 KB	Roland TR-909	name	78886ddc25e57ae728ebac9b1596cffd	demo tune.xm
+KB	Roland TR-909	name	1b265f50869ab47f4be4d117caf02750	oxygene xiv.xm
+KB	Roland TR-909	name	3acd42e935fbe1fed10b8ad87e864cba	xtr33m bostelfalling.xm
+KB	Yamaha PSR keyboards	name	d5015af9523f7e970ce4c3b4aab20cf9	autark2.xm
 KB	Yamaha PSR keyboards	text	6cb3a9ab9aff723c79126ec61d58886a	rain symphony.xm
 KB	Yamaha PSR keyboards	text	73426a9d7e50ab412e76d6aa96329157	returned - gate 3.xm
 Keen	Korg Wavestation	text	fd430214f9f6d0d2d484626653827d7e	ashes.xm
 Keith303	Korg M1	text	db9bada682718c1554a188edf11ec4e9	shout it out.xm
 Keith303	Korg X/N5	text	6f02127c0531be90a430c97b1785c378	anxiety express.xm
 Keith303	Korg X/N5	name	66fe551fa79dbd0795116de5821f7924	eer amak et amorv'e!.xm
+Keith303	Korg X/N5	text	bc49b55044986adace18157ee480e0d7	jiieeehaaaa !.xm
+Keith303	Korg X/N5	text	495aa722c4aa62d36e505959083d138b	rhythmic resource.xm
 Keith303	Korg X/N5	text	d3bea1c381027ec0602beb94ad602d5f	whitelined motion.xm
+Keith303	Roland JD-800/990	text	ecabb79b42f2e06c60d8068bb44e6f7a	just stick to this.xm
 Keith303	Roland TB-303	name	26990ee703fa38f16081f783969a68b4	acid-ential 2.xm
+Keith303	Roland TB-303	name	bf0dfab3448eccc537a7275015044881	falling apart.xm
+Keith303	Roland TB-303	name	ecabb79b42f2e06c60d8068bb44e6f7a	just stick to this.xm
+Keith303	Roland TB-303	name	5ffb40bd6b987d2f24f8e30321d5a5db	latex mainmusic.xm
 Keith303	Roland TB-303	name	d3bea1c381027ec0602beb94ad602d5f	whitelined motion.xm
+Keith303	Roland TR-808	name	d573dbc1d63ad49388906378c698e10e	amphetamine.xm
 Keith303	Roland TR-808	name	66fe551fa79dbd0795116de5821f7924	eer amak et amorv'e!.xm
+Keith303	Roland TR-808	name	ecabb79b42f2e06c60d8068bb44e6f7a	just stick to this.xm
 Keith303	Roland TR-808	name	b13f48052a2fed4f5aa8ec06b5dfdc9e	liquid sinus.xm
 Keith303	Roland TR-808	name	83c8d11c5556df1e3d5769bb691471de	operation house.xm
 Keith303	Roland TR-808	name	db9bada682718c1554a188edf11ec4e9	shout it out.xm
 Keith303	Roland TR-808	name	e68a881eec75989d275aa7260159ae19	suffocate symbiosis.xm
+Keith303	Roland TR-909	name	75fe4ead3737ae71e69b609e028d786c	acid maintainance.xm
+Keith303	Roland TR-909	name	d573dbc1d63ad49388906378c698e10e	amphetamine.xm
 Keith303	Roland TR-909	name	735043ca2e8887e9bcf5329e7ff19ce1	analogue hotsteps.xm
 Keith303	Roland TR-909	name	66fe551fa79dbd0795116de5821f7924	eer amak et amorv'e!.xm
 Keith303	Roland TR-909	name	e24ca95922175205dd1efa3668019dec	fruit of the loop.xm
 Keith303	Roland TR-909	name	d56f5abfa77a8de63f7df41de8adb3a0	into the unknown.xm
+Keith303	Roland TR-909	name	ecabb79b42f2e06c60d8068bb44e6f7a	just stick to this.xm
 Keith303	Roland TR-909	name	aabe7c44a43c1e3bd78a8c3e16fb4d93	knowledge.xm
 Keith303	Roland TR-909	name	252314cacfd11a3bf9d0d38ef738a52b	reverberate.xm
+Keith303	Roland TR-909	name	315ee18029248d3f29443483b710f0dd	spiral fiction.xm
 Keith303	Roland TR-909	text	d3bea1c381027ec0602beb94ad602d5f	whitelined motion.xm
 Keith303	Roland U-20, U-110, U-220	text	6f02127c0531be90a430c97b1785c378	anxiety express.xm
 Keith303	Roland U-20, U-110, U-220	text	8e816242e4b00b1e32d162c33c13332c	subbass in my house.xm
+Keith303	Roland U-20, U-110, U-220	text	c95027d9eda5bca85295d630a777abee	sulphate supremacy.xm
 Keith303	Yamaha CS1x	name	735043ca2e8887e9bcf5329e7ff19ce1	analogue hotsteps.xm
 Keith303	Yamaha CS1x	name	d56f5abfa77a8de63f7df41de8adb3a0	into the unknown.xm
 Keith303	Yamaha CS1x	name	aabe7c44a43c1e3bd78a8c3e16fb4d93	knowledge.xm
@@ -506,11 +786,13 @@ Khyron	Roland Juno 6/60/106	text	c6087a80e1070f7cd3085405719a1b7f	dreamstate.xm
 Khyron	Roland TR-808	name	c6087a80e1070f7cd3085405719a1b7f	dreamstate.xm
 Khyron	Roland TR-909	name	3356355a8ad2e9c50ba8cca3b0fdf65f	apocalyptic mind.xm
 Khyron	Roland TR-909	name	c6087a80e1070f7cd3085405719a1b7f	dreamstate.xm
+Knuddel	Roland TR-909	name	7855067ad089d626904ef97488a0de33	analog realities.xm
 Krii	Roland TR-909	name	95a10c484d0479bc7699bd6fb473b9c9	apollo kids.it
 Krii	Roland TR-909	name	01045113e3c9db73d7c73eb3b3f8bc79	to shield his thoughts.it
 Krystall	Roland TR-808	name	bd67dad8ec868df2e244e297d80c968f	night of dreams.xm
 Krystall	Roland TR-808	name	b63abfc49a86499c9401f6815379448e	take me to the night.s3m
 Krystall	Roland TR-909	name	bd67dad8ec868df2e244e297d80c968f	night of dreams.xm
+Laxical	Roland TB-303	name	bca4fc68a942f166a01edf89ed2cff36	froog1si.xm
 Legend	E-mu Orbit	text	acfaf1f4c1d623e91b237e6ccb30e118	chan.mod
 Legend	Kawai K4	text	acfaf1f4c1d623e91b237e6ccb30e118	chan.mod
 Legend	Roland D-50/D-550	text	112303cd949af3ec1048f73828958cb0	cud ooberemix.mod
@@ -526,6 +808,11 @@ Legend	Roland TR-909	name	e036112b2da26c7abee2b65cbcbc0cff	aciddreams.it
 Legend	Roland TR-909	name	acfaf1f4c1d623e91b237e6ccb30e118	chan.mod
 Legend	Roland TR-909	text	c125d72667c8a5b16a46e57c8a311a80	suspirari.s3m
 Legend	Waldorf Microwave	text	acfaf1f4c1d623e91b237e6ccb30e118	chan.mod
+Lemon	Roland TB-303	name	2617ce768b44335bb35767aae6e99781	trance tip.xm
+Lemon	Roland TR-909	name	2617ce768b44335bb35767aae6e99781	trance tip.xm
+Lemonade	Korg TR-Rack	text	fbd0b5731876a2f99f8c7b85808162e2	autumnal equinox.xm
+Lemonade	Kurzweil K2000	text	fbd0b5731876a2f99f8c7b85808162e2	autumnal equinox.xm
+Lemonade	Moog (Minimoog and others)	name	fbd0b5731876a2f99f8c7b85808162e2	autumnal equinox.xm
 Lesnik	Roland JV/XP	text	940f48433886ffe8640575116537d305	smell me yellow (8-bit).xm
 Lesnik	Yamaha PSR keyboards	text	80d94d58c1757eaaab98320952031340	altars misting over (8-bit).xm
 Lesnik	Yamaha PSR keyboards	text	ed172f0d7d74a715bfb1a05711fab2cd	grudge.xm
@@ -534,25 +821,46 @@ Lesnik	Yamaha PSR keyboards	text	3262a88b778d79f3b4cd9b12a69bbd05	overmind.xm
 Lesnik	Yamaha PSR keyboards	text	f7f8c6231be708965e6bdea7958a3fde	plain.xm
 Lesnik	Yamaha PSR keyboards	text	76d3db3bd6d596f5ee3cf8a081b56c42	tearsflow.xm
 Leviathan	Kurzweil K2000	text	990d5e8effd939a54292cf4d89e69dfa	emerald visions.s3m
+LFO	Roland SH-101/09	text	b9c771fc5fa86014f57a9ef26061106d	acid loops.mod
+LFO	Roland TB-303	name	b9c771fc5fa86014f57a9ef26061106d	acid loops.mod
+LFO	Roland TB-303	name	62987328db469a89ec84d7eabd2435a7	space seed.mod
 Linus	Moog (Minimoog and others)	text	785bf4eb91b7b5295aa6c3ce5c0e2c2e	computer world.mod
 Linus	Moog (Minimoog and others)	text	08aa9d2403305aed8bcdd6e381e19ca9	traffic jam.mod
 Linus	Roland TR-808	name	08aa9d2403305aed8bcdd6e381e19ca9	traffic jam.mod
 Little Elk	Roland TR-808	name	0621c6118a5e66b1fa4a2d9bd03abc87	popcorn elkmix.it
 Little Elk	Roland TR-909	name	0621c6118a5e66b1fa4a2d9bd03abc87	popcorn elkmix.it
+Lizardking	Alesis D4	text	04d670fd9ef5ff99610f09f1437b0a3c	alien penetration.mod
+Lizardking	Alesis D4	text	ca3c740d7470adf2e3fd3995fdf6a5c5	lk's doskpop.mod
+Lizardking	Alesis D4	text	b089986f83e63ef46f92689a69bc5c9a	longstabben.short.mod
 Lizardking	Alesis D4	text	6c34ab9040ff780c456ae911859175f1	memorial theme.mod
+Lizardking	Alesis D4	text	aeac56038c917d32d56f2df568930cf1	orthanc.mod
 Lizardking	Ensoniq EPS	text	d47777a93e8b96428766e6b9c77fcaa7	age of legends.xm
+Lizardking	Ensoniq EPS	text	ca3c740d7470adf2e3fd3995fdf6a5c5	lk's doskpop.mod
 Lizardking	Ensoniq EPS	text	6c34ab9040ff780c456ae911859175f1	memorial theme.mod
 Lizardking	Ensoniq EPS	text	53c1bd8ce7ddcc102b8db8fc1b031bcb	ooo uh uh uh.xm
+Lizardking	Ensoniq EPS	text	aeac56038c917d32d56f2df568930cf1	orthanc.mod
+Lizardking	Ensoniq EPS	text	937d24918d661b62b79941af765d6cf3	physiology theme.mod
 Lizardking	Ensoniq ESQ/SQ/VFX/TS	text	d47777a93e8b96428766e6b9c77fcaa7	age of legends.xm
+Lizardking	Ensoniq ESQ/SQ/VFX/TS	text	ca3c740d7470adf2e3fd3995fdf6a5c5	lk's doskpop.mod
 Lizardking	Ensoniq ESQ/SQ/VFX/TS	name	3d03ad9c0f66bfb57170d6addf88654b	physical.compo.mod
 Lizardking	Fairlight	text	d47777a93e8b96428766e6b9c77fcaa7	age of legends.xm
+Lizardking	Kawai K4	text	c7ee57821df7837507d2227cff04c8ba	whack-bonk.mod
 Lizardking	Korg (which is not told)	name	e25e83ca087c74562f88f69d7467560f	the forsaken.xm
 Lizardking	Korg 01/W	text	d47777a93e8b96428766e6b9c77fcaa7	age of legends.xm
 Lizardking	Korg 01/W	text	4cd157215afd7c2bc63b7ac8b7d8da45	desert dawn.mod
 Lizardking	Korg 01/W	text	53c1bd8ce7ddcc102b8db8fc1b031bcb	ooo uh uh uh.xm
+Lizardking	Korg 01/W	text	937d24918d661b62b79941af765d6cf3	physiology theme.mod
+Lizardking	Korg T1-T3	text	937d24918d661b62b79941af765d6cf3	physiology theme.mod
+Lizardking	Korg VC-10	text	04d670fd9ef5ff99610f09f1437b0a3c	alien penetration.mod
 Lizardking	Korg Wavestation	text	d47777a93e8b96428766e6b9c77fcaa7	age of legends.xm
+Lizardking	Korg Wavestation	text	04d670fd9ef5ff99610f09f1437b0a3c	alien penetration.mod
+Lizardking	Korg Wavestation	text	ca3c740d7470adf2e3fd3995fdf6a5c5	lk's doskpop.mod
+Lizardking	Korg Wavestation	text	b089986f83e63ef46f92689a69bc5c9a	longstabben.short.mod
 Lizardking	Korg Wavestation	text	6c34ab9040ff780c456ae911859175f1	memorial theme.mod
 Lizardking	Korg Wavestation	text	53c1bd8ce7ddcc102b8db8fc1b031bcb	ooo uh uh uh.xm
+Lizardking	Korg Wavestation	text	aeac56038c917d32d56f2df568930cf1	orthanc.mod
+Lizardking	Korg Wavestation	text	937d24918d661b62b79941af765d6cf3	physiology theme.mod
+Lizardking	Korg Wavestation	text	c7ee57821df7837507d2227cff04c8ba	whack-bonk.mod
 Lizardking	Korg Wavestation	text	af88f39397844536a642ef342a85e505	wild mcarthur.mod
 Lizardking	Kurzweil K2000	text	d47777a93e8b96428766e6b9c77fcaa7	age of legends.xm
 Lizardking	Kurzweil K2000	name	d0f8239593b1c4d238ef400f1f5ce46d	elvis egen indian.xm
@@ -561,18 +869,33 @@ Lizardking	Kurzweil K2000	name	b1be9216dec697afd6e5c1153b03f029	wild king arthur
 Lizardking	Kurzweil K2000	text	af88f39397844536a642ef342a85e505	wild mcarthur.mod
 Lizardking	Moog (Minimoog and others)	text	6c34ab9040ff780c456ae911859175f1	memorial theme.mod
 Lizardking	Moog (Minimoog and others)	name	862ffbea723774b560dcbf2bc6f8502b	saturday night.xm
+Lizardking	Roland Alpha Juno	text	04d670fd9ef5ff99610f09f1437b0a3c	alien penetration.mod
+Lizardking	Roland Alpha Juno	text	ca3c740d7470adf2e3fd3995fdf6a5c5	lk's doskpop.mod
+Lizardking	Roland Alpha Juno	text	b089986f83e63ef46f92689a69bc5c9a	longstabben.short.mod
 Lizardking	Roland Alpha Juno	text	6c34ab9040ff780c456ae911859175f1	memorial theme.mod
+Lizardking	Roland Alpha Juno	text	aeac56038c917d32d56f2df568930cf1	orthanc.mod
+Lizardking	Roland Alpha Juno	text	937d24918d661b62b79941af765d6cf3	physiology theme.mod
+Lizardking	Roland Alpha Juno	text	c7ee57821df7837507d2227cff04c8ba	whack-bonk.mod
+Lizardking	Roland JD-800/990	text	b089986f83e63ef46f92689a69bc5c9a	longstabben.short.mod
+Lizardking	Roland Juno (which is not told)	name	329eb2646b31f14255d81e723c8aebd9	out break.megavers.mod
 Lizardking	Roland Juno (which is not told)	name	9fe88192a88b6b9ff3af8a6ef0e44b93	space gravitation.long.mod
 Lizardking	Roland Jupiter	text	53c1bd8ce7ddcc102b8db8fc1b031bcb	ooo uh uh uh.xm
 Lizardking	Roland SH-101/09	name	d0f8239593b1c4d238ef400f1f5ce46d	elvis egen indian.xm
+Lizardking	Roland TR-808	text	04d670fd9ef5ff99610f09f1437b0a3c	alien penetration.mod
+Lizardking	Roland TR-808	text	aeac56038c917d32d56f2df568930cf1	orthanc.mod
 Lizardking	Roland TR-808	name	3d03ad9c0f66bfb57170d6addf88654b	physical.compo.mod
+Lizardking	Roland TR-808	text	c7ee57821df7837507d2227cff04c8ba	whack-bonk.mod
 Lizardking	Roland TR-909	name	d9dd9a7012149376454d8b7f6b3ebcae	amperical theme.mod
+Lizardking	Roland TR-909	name	4fc739082a24e5d7913be69a70d447a5	chaos party.xm
 Lizardking	Roland TR-909	name	ab340feee861f3f90d5b6f8d62894575	doskpop project.xm
 Lizardking	Roland TR-909	name	5c0e504449f988eea94d1e2d3f827077	feather dance.xm
+Lizardking	Roland TR-909	text	b089986f83e63ef46f92689a69bc5c9a	longstabben.short.mod
 Lizardking	Roland TR-909	text	53c1bd8ce7ddcc102b8db8fc1b031bcb	ooo uh uh uh.xm
+Lizardking	Roland TR-909	text	aeac56038c917d32d56f2df568930cf1	orthanc.mod
 Lizardking	Roland TR-909	text	af88f39397844536a642ef342a85e505	wild mcarthur.mod
 Lizardking	Yamaha CS-5	text	d47777a93e8b96428766e6b9c77fcaa7	age of legends.xm
 Lizardking	Yamaha SY22, TG33	name	4965cb42db08b90947bfcefdc43df6b0	slash it!!! v2.mod
+Lizardking	Yamaha SY77, TG77	text	ca3c740d7470adf2e3fd3995fdf6a5c5	lk's doskpop.mod
 Lizardking	Yamaha SY77, TG77	text	6c34ab9040ff780c456ae911859175f1	memorial theme.mod
 Lizardking	Yamaha TX16W	text	d47777a93e8b96428766e6b9c77fcaa7	age of legends.xm
 Lizardking	Yamaha TX16W	text	53c1bd8ce7ddcc102b8db8fc1b031bcb	ooo uh uh uh.xm
@@ -580,19 +903,50 @@ Lizardking og Codec	Korg Wavestation	text	e08fca00bb55c6800a6ef0145715cff4	heart
 Lizardking og Codec	Kurzweil K2000	text	e08fca00bb55c6800a6ef0145715cff4	heartland.xm
 Lizardking og Ube	Kurzweil K2000	name	b6a7d3d37b3e4c618e1d5d25be1098b8	move to da beat.xm
 Louigi Verona	Roland TR-808	name	e5decb278e4d12e9a38ce1e4ba6b8262	city moon.it
+Lug00ber	Ensoniq ESQ/SQ/VFX/TS	text	f02e06c2995c50d45feb3cebdb4750e9	demo main.xm
 Lug00ber	Ensoniq ESQ/SQ/VFX/TS	text	2947924bf27f75868a95d6d161b05041	stalefish.xm
 Lug00ber	Roland JV/XP	name	39d497d51b8824636baad9cef91bc67b	packetstorm.xm
+Lug00ber	Roland JV/XP	name	3d30a8030fcbe6301894e953bbb5c797	ready to tumble.xm
 Lug00ber	Roland JV/XP	name	2947924bf27f75868a95d6d161b05041	stalefish.xm
+Lug00ber	Roland JV/XP	name	81d24569ad8ab995487ef3f0c0ad476a	symfoni for jonas.xm
+Lug00ber	Roland MC-303	name	61b663b6a416f9c310b5ab69a5a0ce6f	anticipations.xm
+Lug00ber	Roland MC-303	name	f02e06c2995c50d45feb3cebdb4750e9	demo main.xm
 Lug00ber	Roland MC-303	name	568836e20deaa1a8543c442667dd590d	numbers on the modem.xm
 Lug00ber	Roland MC-303	name	39d497d51b8824636baad9cef91bc67b	packetstorm.xm
+Lug00ber	Roland MC-303	name	3d30a8030fcbe6301894e953bbb5c797	ready to tumble.xm
 Lug00ber	Roland MC-303	name	2947924bf27f75868a95d6d161b05041	stalefish.xm
+Lug00ber	Roland MC-303	name	81d24569ad8ab995487ef3f0c0ad476a	symfoni for jonas.xm
+Lug00ber	Roland SH-101/09	name	81d24569ad8ab995487ef3f0c0ad476a	symfoni for jonas.xm
 Lug00ber	Roland TB-303	name	568836e20deaa1a8543c442667dd590d	numbers on the modem.xm
+Lug00ber	Roland TB-303	name	3d30a8030fcbe6301894e953bbb5c797	ready to tumble.xm
+Lug00ber	Roland TR-606	name	3d30a8030fcbe6301894e953bbb5c797	ready to tumble.xm
 Lug00ber	Roland TR-808	name	39d497d51b8824636baad9cef91bc67b	packetstorm.xm
+Lug00ber	Roland TR-808	name	3d30a8030fcbe6301894e953bbb5c797	ready to tumble.xm
 Lug00ber	Roland TR-808	name	2947924bf27f75868a95d6d161b05041	stalefish.xm
+Lug00ber	Roland TR-909	name	61b663b6a416f9c310b5ab69a5a0ce6f	anticipations.xm
+Lug00ber	Roland TR-909	name	f02e06c2995c50d45feb3cebdb4750e9	demo main.xm
 Lug00ber	Roland TR-909	name	568836e20deaa1a8543c442667dd590d	numbers on the modem.xm
 Lug00ber	Roland TR-909	name	39d497d51b8824636baad9cef91bc67b	packetstorm.xm
+Lug00ber	Roland TR-909	name	3d30a8030fcbe6301894e953bbb5c797	ready to tumble.xm
 Lug00ber	Roland TR-909	name	2947924bf27f75868a95d6d161b05041	stalefish.xm
+Lug00ber	Roland TR-909	name	81d24569ad8ab995487ef3f0c0ad476a	symfoni for jonas.xm
+Lug00ber	Roland U-20, U-110, U-220	text	81d24569ad8ab995487ef3f0c0ad476a	symfoni for jonas.xm
+M-Rated	Korg 01/W	text	0354d2fd87a307e3578ec9ba658cc1a1	dr who vs the cybermen.it
+Mad God	Korg Wavestation	text	482d5756bde37f5f5cb3e323e0a48718	spacediver.xm
+Mad God	Kurzweil K2000	text	482d5756bde37f5f5cb3e323e0a48718	spacediver.xm
+Mad God	Roland TR-909	name	482d5756bde37f5f5cb3e323e0a48718	spacediver.xm
+Mad God	Yamaha CS1x	text	482d5756bde37f5f5cb3e323e0a48718	spacediver.xm
+Madhatter	Alesis SR-16, HR-16	name	448b318f092a09ea3ed2a1f6c5e05a03	movement rigel 1 (goa mix).xm
+Madhatter	Casio CZ	name	9a0cb4849decb7893e44418f7e0a2da7	spaces between spaces.xm
+Madhatter	Roland Alpha Juno	name	9a0cb4849decb7893e44418f7e0a2da7	spaces between spaces.xm
+Madhatter	Roland Juno (which is not told)	name	9a0cb4849decb7893e44418f7e0a2da7	spaces between spaces.xm
+Madhatter	Roland TB-303	name	448b318f092a09ea3ed2a1f6c5e05a03	movement rigel 1 (goa mix).xm
+Madhatter	Roland TB-303	name	9a0cb4849decb7893e44418f7e0a2da7	spaces between spaces.xm
+Madhatter	Roland TR-808	name	448b318f092a09ea3ed2a1f6c5e05a03	movement rigel 1 (goa mix).xm
+Madhatter	Roland TR-909	name	448b318f092a09ea3ed2a1f6c5e05a03	movement rigel 1 (goa mix).xm
+Madhatter	Yamaha DX, TX	name	9a0cb4849decb7893e44418f7e0a2da7	spaces between spaces.xm
 Maelcum	Roland Alpha Juno	name	a070e7251d4bb923250123b9ecbc59ea	a new kind of hell.xm
+Maelcum	Roland D-50/D-550	name	116c8ca2fa227fe8a85274959df80c0c	frequent flyer.xm
 Maelcum	Roland Juno (which is not told)	name	a070e7251d4bb923250123b9ecbc59ea	a new kind of hell.xm
 Maelcum	Roland Juno (which is not told)	name	7073713f753772ba5593e9f3689bf480	bomb on the city.xm
 Maelcum	Roland Juno (which is not told)	name	71a91c62d45a287dbbfe6cbd6b0a2af7	live techno.mod
@@ -604,14 +958,21 @@ Maelcum	Roland SH-101/09	name	e728227feef1ddf556a5979c46de8080	dark stomper.xm
 Maelcum	Roland TB-303	name	a070e7251d4bb923250123b9ecbc59ea	a new kind of hell.xm
 Maelcum	Roland TB-303	name	97d4c13e504a25305a1d1d6e15136810	deep houze-9.mod
 Maelcum	Roland TB-303	name	8d5ab4d79238ea1e60a3937d0146dc63	mean and green.xm
+Maelcum	Roland TB-303	name	2b292e78437f5382f142114479e27924	the box (remix).xm
 Maelcum	Roland TR-808	name	d0086a675b94d55160dd06496ccc4710	funeral in berlin.mod
+Maelcum	Roland TR-808	name	000aa74bcbae5946e79f5ea414089287	welcome klf.mod
 Maelcum	Roland TR-909	name	e728227feef1ddf556a5979c46de8080	dark stomper.xm
+Maelcum	Roland TR-909	name	54616650b8d115b12be11e2408fb14af	dominator.mod
 Maelcum	Roland TR-909	name	b15b665f9e39c06dbea952b8306efab7	orinocco rave.mod
 Maelcum	Roland TR-909	name	13204f481359d275164023e733436562	set u free.xm
 Maelcum	Roland TR-909	name	c8b86c2b8c64fb2bed2e8967028aa956	sindication tm.mod
+Maelcum	Roland TR-909	name	000aa74bcbae5946e79f5ea414089287	welcome klf.mod
 Maelcum	Yamaha DX, TX	name	a070e7251d4bb923250123b9ecbc59ea	a new kind of hell.xm
+Maelcum	Yamaha DX, TX	name	56b3bde31f8752d32417ff6517e1fff6	object 32 (rts9 mix).xm
 Maf	Korg X/N5	text	6ff4cc17d8d9f5bc6c97a5388605cd37	part2.mod
 Maf	Roland TB-303	text	265c326161060c1d19c04c23f4f8ef5c	death-stars.mod
+Magnetic	Roland TB-303	name	1c35ecb6c231d9572ceb848b5a727bb3	303 is da future.xm
+Magnus	Roland TR-909	name	777b5d0ae325f47573f8f898676e17b1	breakbeat synthup.xm
 Magnus	Roland TR-909	name	81f9f3197888c35fb8311c65e279e2e6	dyslexic cat.xm
 Magnus	Roland TR-909	name	47783ca3e9cb4842c8d5be753661a6ca	the master sequence.xm
 Malmen	Korg Wavestation	text	ffe7b1aa839e3ecc08b9f06805020753	forever alone.xm
@@ -626,12 +987,17 @@ Mantronix og Tip	Ensoniq ESQ/SQ/VFX/TS	name	ab5e432acb5ba836388dbc85c74fab48	meg
 Mantronix og Tip	Korg 01/W	name	ab5e432acb5ba836388dbc85c74fab48	megalomania.mod
 Manwe	Moog (Minimoog and others)	text	8143f87018e8a8591dd976ee1ad5a548	from long distance.mod
 Manwe og Tangerine	Moog (Minimoog and others)	name	25a32a0fa3927495d29f63963fd0e800	booghop.it
+Maral	Roland Juno (which is not told)	name	86734c6b627a8178935341a9d05e3886	n'trance.s3m
+Maral	Roland TR-909	name	86734c6b627a8178935341a9d05e3886	n'trance.s3m
+Marq	Roland JX-3P	name	07e61bdda9c9b767215fd1a6f471cdf1	tranceman.it
+Marq	Roland MC-303	name	07e61bdda9c9b767215fd1a6f471cdf1	tranceman.it
 Martin Walker	Moog (Minimoog and others)	text	9084218ff253ae7cb4126e7448a8bb99	pinball mania (pinball fantasies 2) - tarantula.mod
 Marvin	Korg M3R	text	f047beaa96294e036d615b0cb31e2363	lwomars.mod
 Marvin	Korg M3R	text	b06e20e205f2414d9c1b085b2b4c550e	marvin's tours.mod
 Marvin	Korg M3R	text	baa9f5c01667b5c9ca00e20f0ecdfbba	mgx.mod
 Marvin	Korg M3R	text	eff74db82165c7a9fa19ace2c4d922a7	transition.mod
 Marvin	Yamaha SY22, TG33	text	b06e20e205f2414d9c1b085b2b4c550e	marvin's tours.mod
+Maverick	Korg Poly-800	text	c9ca7ce2b6e5a05b557a83ba8082a3d3	analog blizzard.it
 Maze og No-XS-Dya	Roland TB-303	name	586265b5e05c769dbce47cf5d63f5934	brink it back to me.mod
 Med	E-mu Proteus	name	73fc5550de8e8291dda616cf763acfca	brazil.xm
 Med	Ensoniq ESQ/SQ/VFX/TS	text	73fc5550de8e8291dda616cf763acfca	brazil.xm
@@ -639,6 +1005,7 @@ Med	Roland TR-808	name	73fc5550de8e8291dda616cf763acfca	brazil.xm
 Med	Roland TR-909	name	73fc5550de8e8291dda616cf763acfca	brazil.xm
 Mel O'Dee	Korg M1	text	de7f076330aee214ef644a3b2c943b1c	sylvia's theme.mod
 Melcom	Korg M1	name	e652105a98f8b8565b4b74035eed5542	my misery.it
+Melcom	Roland D-50/D-550	name	09f006b05916e692881346003917ee4c	happy bloodbath.it
 Melcom	Roland D-50/D-550	name	24de6cf41aeca21503b373668cb4fa5a	violence city.it
 Melcom	Roland TB-303	name	e652105a98f8b8565b4b74035eed5542	my misery.it
 Mellow-D	Korg (which is not told)	text	92610850d46f267e9a3a53f1f3c067d1	negation.xm
@@ -660,23 +1027,32 @@ Mental Floss	Roland TR-808	name	965b610f1d6f79e902c8ef76bc39d479	delay.xm
 Mental Floss	Roland TR-909	name	965b610f1d6f79e902c8ef76bc39d479	delay.xm
 Mental Floss	Yamaha CS1x	text	df8f139d409ede8cb856eee58d15c633	leadbelly remix.it
 Merge	Ensoniq ESQ/SQ/VFX/TS	text	3a3815709bb68b5d65735ba8e71011f6	metal jumpover.mod
+Metal	Akai XR10	text	8034ef92639914d9271eaa58895f4346	magic moves.xm
 Metal	Casio VZ-8M	text	5710aa33e24809549767754baa38be65	krankenhaus.xm
 Metal	Clavia Nord Lead	text	9e4fb388a78ffd374858ebc509bb736d	polyplex.xm
 Metal	Ensoniq ESQ/SQ/VFX/TS	name	9028b6204d578dabfe86e18652c662aa	camel with a complex.xm
 Metal	Korg Poly-800	text	5710aa33e24809549767754baa38be65	krankenhaus.xm
 Metal	Korg X/N5	text	9028b6204d578dabfe86e18652c662aa	camel with a complex.xm
+Metal	Korg X/N5	text	49ea58af39fd425999058ca9a721620b	camels of camelot.xm
 Metal	Korg X/N5	text	c9d100643a3acb4d4e53ec359d3e20a7	cornflex.xm
 Metal	Korg X/N5	text	06925df7bfb6ec193b1b3b4701afdc7c	egotrip.xm
 Metal	Korg X/N5	text	9ddd2d55d2101239aeb44de6270f981d	fashionable fusion.xm
 Metal	Korg X/N5	text	5710aa33e24809549767754baa38be65	krankenhaus.xm
+Metal	Korg X/N5	text	8034ef92639914d9271eaa58895f4346	magic moves.xm
+Metal	Korg X/N5	text	74d4148917f4d3d811d0ac064a5a5957	stasis - intro&main.xm
+Metal	Korg X/N5	text	b47f4652a87bb1a8f18cc8135f23c6d7	trilogy.xm
 Metal	Kurzweil K2000	text	c9d100643a3acb4d4e53ec359d3e20a7	cornflex.xm
+Metal	Moog (Minimoog and others)	text	74d4148917f4d3d811d0ac064a5a5957	stasis - intro&main.xm
 Metal	Roland JP-8000	text	9e4fb388a78ffd374858ebc509bb736d	polyplex.xm
 Metal	Roland TB-303	text	c9d100643a3acb4d4e53ec359d3e20a7	cornflex.xm
 Metal	Roland TR-808	text	9028b6204d578dabfe86e18652c662aa	camel with a complex.xm
+Metal	Roland TR-808	name	eda40b57d8c9c4bc3b78e74f1a55cabe	domputer 1.xm
 Metal	Roland TR-808	text	5710aa33e24809549767754baa38be65	krankenhaus.xm
+Metal	Roland TR-808	text	74d4148917f4d3d811d0ac064a5a5957	stasis - intro&main.xm
 Metal	Roland TR-909	text	c9d100643a3acb4d4e53ec359d3e20a7	cornflex.xm
 Metal	Roland TR-909	text	5710aa33e24809549767754baa38be65	krankenhaus.xm
 Metal	Roland TR-909	name	5db2ca538747d86e68c5a097c1ee6a07	liquid light.xm
+Metal	Roland TR-909	text	74d4148917f4d3d811d0ac064a5a5957	stasis - intro&main.xm
 Mick Rippon	Ensoniq ESQ/SQ/VFX/TS	name	70723ef511f0fd448e4ef35d2d31672b	out of control.it
 Mick Rippon	Korg (which is not told)	text	70723ef511f0fd448e4ef35d2d31672b	out of control.it
 Mick Rippon	Moog (Minimoog and others)	text	2a2e5930ea92d74bf371a03fa059bb9a	survival.it
@@ -687,7 +1063,13 @@ Mick Rippon	Roland TR-808	name	70723ef511f0fd448e4ef35d2d31672b	out of control.i
 Mick Rippon	Roland TR-909	name	a8e1430e388f432853aba34a84b6b8f2	across my bathtub.it
 Mick Rippon	Roland TR-909	name	70723ef511f0fd448e4ef35d2d31672b	out of control.it
 Mick Rippon	Roland TR-909	text	2a2e5930ea92d74bf371a03fa059bb9a	survival.it
+Mik	Roland TR-909	name	0c436700d1e377a682b5f46545f52d66	double t trance trip.xm
+Mindfuck	Korg 01/W	text	f218f8d5224119bbdd22c1a9031f0f8f	an acid fruit.mod
+Mindfuck	Korg 01/W	text	c7605e121ac13a5490b724ddff557a81	space chorus.mod
+Mindfuck	Korg 01/W	text	0851b20b243ca0529f361d54f8a30c03	trance machine.mod
 Mindfuck	Korg X/N5	text	cbf2210b55b2270d429d942dae7c934d	what guitar.mod
+Mindfuck	Roland Juno 6/60/106	text	c08ccfedd3ae4bd4b99f875b4fbd252a	analog talking.mod
+Mindfuck	Roland U-20, U-110, U-220	text	f218f8d5224119bbdd22c1a9031f0f8f	an acid fruit.mod
 Minomus	Moog (Minimoog and others)	text	c2b8aeda02dad69fe0bea82ea1fb979e	horizon in fire.it
 Minomus	Moog (Minimoog and others)	name	68bd4281beaccfaa2cd8ebc6420bf4f4	not yet-499.it
 Moby	Roland Juno (which is not told)	name	0ced46167cdb2d05731560842170e28d	nobody's home.mod
@@ -698,7 +1080,19 @@ Monty	Korg (which is not told)	text	b2a1862539b319dd83ef7bd02b5ba1d3	the toy sho
 Monty	Korg M1	text	b2a1862539b319dd83ef7bd02b5ba1d3	the toy shop.mod
 Monty	Korg Wavestation	text	b2a1862539b319dd83ef7bd02b5ba1d3	the toy shop.mod
 Monty	Roland Juno (which is not told)	name	83953144c682353c6bce7ed5aaccee4a	ypsilon in.mod
+Moog	Roland CR-78	name	b259686edab130da4675b6c1f465f038	oxygene 2.xm
+Moog	Roland TR-808	name	b259686edab130da4675b6c1f465f038	oxygene 2.xm
+Morphine	Korg (which is not told)	text	91e82f0514d7ab719db11e1dd43125cc	trance hypnose.xm
+Morphine	Roland TB-303	name	e9678f021c847dc1697fb9f129e510fc	goa project part 3.xm
+Morphine	Roland TR-808	name	e9678f021c847dc1697fb9f129e510fc	goa project part 3.xm
+Morphine	Roland TR-909	name	91e82f0514d7ab719db11e1dd43125cc	trance hypnose.xm
+Morphine	Roland U-20, U-110, U-220	text	91e82f0514d7ab719db11e1dd43125cc	trance hypnose.xm
+Morphine	Yamaha CS1x	name	e9678f021c847dc1697fb9f129e510fc	goa project part 3.xm
 Mortimer Twang	Korg M3R	name	29a63c6096cca8e641a65f0e2aa1e036	wonder.mod
+Mr. C	Roland D-50/D-550	text	55e9dcb8e8e4aa9b6987a0c096af8edf	cyberdreams.mod
+Mr. Young	Roland JV/XP	text	f2bd601046d3a08c815478f966874ff5	electronic rap v2.mod
+MrGamer	Roland Juno 6/60/106	name	f7eb870732f9f244bb15c9718c89c595	moogtime.xm
+MrGamer	Roland TB-303	name	f7eb870732f9f244bb15c9718c89c595	moogtime.xm
 Muffler	Kawai K1	text	608b29d0e375e5a40bd000eea3325b49	trip to kaikaland.xm
 Muffler	Roland TB-303	name	60bb80349386e28669b7851c65b135af	kaikal pop.xm
 Muffler	Roland TB-303	name	c32b59a02844a8d266bcb247d305a665	luulaja.xm
@@ -723,7 +1117,9 @@ Mystical	Roland Juno 6/60/106	text	4893e148be22719cd8cef9b7080b44d6	stomping on 
 Mystical	Yamaha CS1x	text	f375a3061bd4764b26dd7dc4cf70046c	mountain of fluff.it
 Mystical	Yamaha CS1x	text	db835c08c6b07b41dea7556622acd9a5	system override.it
 Mystical	Yamaha CS1x	text	95663f7c1e45cc5cd8fe141ab254c3e6	system.xm
+Mytholog	Roland MC-303	name	3aab8b0bf629e452a96fff26806ab07d	acid juice.mod
 Nagz	Roland TR-808	name	3e3c6281dbdc776aa78d840f87c8f2bf	work once a year.xm
+Nasty	Roland TR-909	name	98343ffbf7ad0bfe7af95efc3605ac3b	monotonic & acidic.it
 Necros	Alesis SR-16, HR-16	name	c8e69f2d9591e3437f6b64ea8e3834b3	click.s3m
 Necros	Alesis SR-16, HR-16	name	cbe4190be66b29557f0cbfbf3206a3e6	helixation.mod
 Necros	Korg (which is not told)	name	c8e69f2d9591e3437f6b64ea8e3834b3	click.s3m
@@ -748,9 +1144,19 @@ Nemesis	Kurzweil K2000	text	2e62cffc20396c96b912a6511495bc15	the song i couldnt 
 Nemesis	Kurzweil K2000	text	738b4fec45abb5a3104744177e74eef4	twilight groove.it
 Nemesis	Roland D-50/D-550	text	2e62cffc20396c96b912a6511495bc15	the song i couldnt name.it
 Nemesis	Roland D-50/D-550	text	738b4fec45abb5a3104744177e74eef4	twilight groove.it
+Neotraxx	Roland TR-909	name	0c74bc31f0f7bb4b1da50a8a36d78752	cosmic voices.xm
 Netpoet	Korg (which is not told)	name	259bacf68b8acf07f9b60a5f6678304a	sounds in one box.mod
+Netpoet	Korg M1	text	bc1099598ba5709d0a43b26d38d1b703	better forget you.xm
+Netpoet	Roland Juno (which is not told)	name	0bfad3be022ed00172edb8d346a888f0	i didn't mean to.xm
 Netpoet	Yamaha CS1x	name	c8f86d05e3fbde185d2207ed01b5c0b0	audiessence.xm
 Netpoet og Bacter	Roland Juno (which is not told)	name	d2ffbc2a59a442d3e00ebde84650e26d	place to stay.xm
+Nexus	Korg X/N5	text	60da29c5c882511a0eabfdcfe9b2c5e0	acid boy.it
+Nexus	Roland JV/XP	text	60da29c5c882511a0eabfdcfe9b2c5e0	acid boy.it
+Nexus	Roland Juno 6/60/106	name	ee086b15ec596cfd84f924ef7d918b0c	water into acid.it
+Nexus	Roland MC-303	text	60da29c5c882511a0eabfdcfe9b2c5e0	acid boy.it
+Nexus	Roland TB-303	text	ee086b15ec596cfd84f924ef7d918b0c	water into acid.it
+Nexus	Roland TR-909	name	ee086b15ec596cfd84f924ef7d918b0c	water into acid.it
+Ng Pei Sin	Roland TB-303	name	bfcdbfeb953141b0ea272bfd5b7dfadf	prologic 303.mod
 Nightbeat	Korg Prophecy	name	8e408228839d51e1bfef24acc7def90c	prophecy in flames.s3m
 Nightbeat	Roland JV/XP	text	261da6177704bcb97a540631f0475205	dreamstone.it
 Nightbeat	Roland JV/XP	text	bb3e232929c1e5554b904d025d11fc1c	winterstar.it
@@ -758,6 +1164,9 @@ Nightbeat	Roland TR-808	name	261da6177704bcb97a540631f0475205	dreamstone.it
 Nightbeat	Roland TR-909	name	261da6177704bcb97a540631f0475205	dreamstone.it
 Nightbeat	Roland TR-909	name	bb3e232929c1e5554b904d025d11fc1c	winterstar.it
 Nightbeat	Waldorf Q	text	bb3e232929c1e5554b904d025d11fc1c	winterstar.it
+Nino	Moog (Minimoog and others)	name	33c083a1169305ea17abde983b696c44	i am robot.it
+Nino	Roland TB-303	name	33c083a1169305ea17abde983b696c44	i am robot.it
+Nino	Roland TR-909	name	33c083a1169305ea17abde983b696c44	i am robot.it
 Nitro	Ensoniq ESQ/SQ/VFX/TS	text	5b32ec40280c1bfda6a6b2150e3c41c9	gumbo's corner.mod
 Nitro	Korg (which is not told)	name	05fcf184f76a822424fbb9880db7522e	pain.xm
 Nitro	Korg X/N5	text	dd4ca1f582ae1db3a77ee3c259658682	anterpe corp.xm
@@ -788,6 +1197,10 @@ Okkie	Korg Trinity/Triton	name	04d478fce0dda8861e71e2921c26711c	delirium tremens
 Okkie	Moog (Minimoog and others)	name	9963f8c291eaf2e8c0e402dd4f8e1300	mrph mmrrph mrrrph (kenny's law).xm
 Okkie	Roland TR-808	name	c44a8ddb56046d653029d5d2e1fa0e7d	walk alone.xm
 Okkie	Roland TR-909	name	9963f8c291eaf2e8c0e402dd4f8e1300	mrph mmrrph mrrrph (kenny's law).xm
+Ooze	Roland TB-303	name	785d724306f230203ac6ba2735b97b17	trip to acidspace.xm
+Opi	Roland TB-303	name	8c03ae1342173e4d577bdaa06c76ca52	electronican aesthetic.it
+Otis	Roland TR-909	name	db4c829c4fefd6eac1bbc6f257f1bcd3	trancehaded trip.xm
+Outzider	Korg (which is not told)	name	3c23e9037bf849db619f63a798766d4a	the cyberdream.mod
 Oxbow	Ensoniq ESQ/SQ/VFX/TS	name	3a8328664454c9c5838d14faaa32f216	symphonic adventure.mod
 Oxbow	Korg (which is not told)	text	e25008468c6b5281fc9b35994ea371b5	aeroplane.v2.mod
 Oxbow	Korg 01/W	text	e25008468c6b5281fc9b35994ea371b5	aeroplane.v2.mod
@@ -811,6 +1224,13 @@ Paniq	Roland TR-808	name	2b56c0635579b5dedeff188b3b9839b6	quad speed (181bpm mix
 Paniq	Roland TR-909	name	15e1605ce9bb07e8a1543d36684363c7	hexanism.it
 Paniq	Roland TR-909	name	816cc415d2a21012e9b854d77793a4ae	paniq's anthem.it
 Paniq	Roland TR-909	name	2b56c0635579b5dedeff188b3b9839b6	quad speed (181bpm mix).it
+Pedro	Roland TR-808	name	f5ad85f51230a77ec9efc54e89f9bec7	spaced.xm
+Pedro	Roland TR-909	name	f5ad85f51230a77ec9efc54e89f9bec7	spaced.xm
+Pete	Roland Juno (which is not told)	name	e7c1b34df055a7a3d731666523ee332a	acid invasion.mod
+Pete	Roland MC-303	name	182666b16354624d2a4a0483ac747ce0	dreams of future.xm
+Phasic	Korg Wavestation	name	b3e80bb1a9ebf884f8dcd40b06e0c2ab	cosmic warfield (svhs-mix).s3m
+Phasic	Roland TB-303	name	092ab9f0b7d6b94a7249d6960f6d1f3c	tranceformer (wake up mix).s3m
+Pherplexer	Roland TB-303	name	ce0fd934c2cee1f3c4677a7e7b915083	entranced dimension.xm
 Phobium	Korg (which is not told)	name	f75b789a193a0f58b3a42274095cd772	overflow.xm
 Phobium	Roland TR-808	name	4ca77211846c1ee1c89ae8bf899f7abd	konnerud by night.xm
 Phobium	Roland TR-909	name	4ca77211846c1ee1c89ae8bf899f7abd	konnerud by night.xm
@@ -820,6 +1240,8 @@ Phoenix	Korg (which is not told)	text	922195c975d0433fa4a82e929f4b6071	4play int
 Phoenix	Moog (Minimoog and others)	name	54407738bb5bb33112c0256bc500425d	the mystic border.xm
 Phoenix	Roland TR-909	name	f68bea1218ddbec91178224605953bd6	atmosphere.xm
 Phoenix (DE)	E-mu Vintage Keys, Classic Keys	text	c25672004ed7845a454592eb02a1068a	beat goes on ii.mod
+Piet	Roland Juno (which is not told)	name	3621fc9f063343f9bc6a4116990d9166	7th day (trance mix).xm
+Piet	Roland TR-909	name	3621fc9f063343f9bc6a4116990d9166	7th day (trance mix).xm
 Pink	Kawai K11	text	54d87bc53fdce978b0b2505750003d61	one step inside.mod
 Pink	Kurzweil K2000	text	54d87bc53fdce978b0b2505750003d61	one step inside.mod
 Pink	Roland JX-1	text	54d87bc53fdce978b0b2505750003d61	one step inside.mod
@@ -827,6 +1249,7 @@ Pink	Yamaha SY22, TG33	text	0a5cbd1dd3b26c104093b46cdac435a1	compact variations.
 Pink	Yamaha SY55	text	0a5cbd1dd3b26c104093b46cdac435a1	compact variations.mod
 Pinza	Korg (which is not told)	name	8064883b8c360a8862f2110ef51c80e2	astral.xm
 Pinza	Roland TR-909	name	8064883b8c360a8862f2110ef51c80e2	astral.xm
+PMK	Roland TB-303	name	2dbf3f19719a1bb6c1f5bf8fadeb5ca1	cyber cowboy.xm
 Poldi	Korg M1	name	8890fd0745243dc8315f58a20945335c	ivory tower.mod
 Poldi	Roland TR-808	name	90d84d2a5f9c102ce8559b222640cc57	head on.xm
 Probe	Roland TB-303	name	2b0275c3e69b53ca697e5d801e27960f	over2.xm
@@ -835,6 +1258,13 @@ Prophecy	Korg Prophecy	name	3b2cf9d66303fe778ae1fcf55a298b51	lonely unicorn.it
 Prophecy	Korg Prophecy	name	d30a38a4c2ad0025245b5c75ffddfbe6	slow motion.it
 Prophecy	Korg Prophecy	name	cdd45834bffe5b5a2e8d792a5ac8ba52	tropical island.it
 Prophecy	Korg Prophecy	name	8c55728af40b797b63ef2127ed857ad7	unreal fantasy.it
+Proteus	E-mu Proteus	name	2a5123c8413c5dec7be3d77cb97d8fc2	a key to the future.xm
+Proteus	E-mu Proteus	name	bea72288978e130eae8deef47924ad37	only fools trance.xm
+Psitron	Roland JD-800/990	name	fd097ada9f3197b4ea6f02be73058a1f	cyberspace dusk.it
+Psitron	Roland TR-909	name	fd097ada9f3197b4ea6f02be73058a1f	cyberspace dusk.it
+Psitron	Roland TR-909	name	e02ba70476612834b5de8c80d61cef6e	neural synthesis.it
+Psycho	Roland TB-303	text	3383acf6ff09e9158e1ed22e7fa1e777	future of peace.mod
+Psylent Buddhi	Roland TB-303	text	4d2918e2b15339c9cd40a94500ba51aa	spaceforms (sponged out).it
 Punqtured	Roland JD-800/990	name	878172db5a298aad465af52cc68d34cb	beating post mortem.xm
 Punqtured	Roland JD-800/990	name	65f34047478f01bc5e23f931c10eb079	meeting the devil.xm
 Punqtured	Roland JP-8000	text	878172db5a298aad465af52cc68d34cb	beating post mortem.xm
@@ -874,13 +1304,29 @@ Radix	Waldorf Pulse	name	6648ff39c683d6acddfe933a48abf90a	saucers.xm
 Radix og Elusive	Ensoniq EPS	text	9b19a440f76e142ca9eb749a864bddc6	hazel.mod
 Radix og Elusive	Korg Wavestation	text	9b19a440f76e142ca9eb749a864bddc6	hazel.mod
 Radix og Scorpik	Roland Juno (which is not told)	name	d24eed2e682df7922f0d4e4ec361eb64	true.xm
+Ragoon	Roland TR-909	name	86a4f1425a711b50ea43fa85ed00de48	acid impulses.it
 Raina	Roland Juno (which is not told)	name	47bc8492dffa50e93793c51a7cc6abe3	tittare-visare forb.xm
 Raina	Roland TR-909	name	47bc8492dffa50e93793c51a7cc6abe3	tittare-visare forb.xm
 Raina og Mov	Roland TR-808	name	beea7686a77e57f8a2828cf576a3d20b	sonera after rain.xm
 Raina og Mov	Roland TR-909	name	beea7686a77e57f8a2828cf576a3d20b	sonera after rain.xm
 Rapture	Ensoniq ESQ/SQ/VFX/TS	name	c3fdc2203b249378440f03de1371d6a9	dream dimension.xm
+Rapture	Korg (which is not told)	name	fd8afb98f968c55963a33c3617a8f744	secret love 2.xm
+Rapture	Korg M1	name	1006780cbac4e8d970d183a479bc9c22	delta title theme.xm
 Rapture	Korg M1	name	c3fdc2203b249378440f03de1371d6a9	dream dimension.xm
+Rapture	Korg MS-20/10	name	d35e58208b62bd69404f896ec9b9444d	victorious flight.xm
+Rapture	Korg Polysix	text	1006780cbac4e8d970d183a479bc9c22	delta title theme.xm
+Rapture	Korg X/N5	text	fd8afb98f968c55963a33c3617a8f744	secret love 2.xm
+Rapture	Kurzweil K2000	text	1006780cbac4e8d970d183a479bc9c22	delta title theme.xm
+Rapture	Kurzweil K2000	name	d7448d287f5acca50efd2b7dc1f0c64a	extreme assault remix.xm
+Rapture	Kurzweil K2000	name	d35e58208b62bd69404f896ec9b9444d	victorious flight.xm
+Rapture	Roland TR-808	name	fd8afb98f968c55963a33c3617a8f744	secret love 2.xm
+Rapture	Roland TR-909	name	fd8afb98f968c55963a33c3617a8f744	secret love 2.xm
+Rapture	Roland TR-909	name	d35e58208b62bd69404f896ec9b9444d	victorious flight.xm
+Rave-n (SI)	Korg Wavestation	text	ea58d3222141543039a7d3ac0671a81d	heaven 34 (trance edit).it
+Raze	Roland TB-303	name	a0a1a4c7414070a519448e7f98e6c105	trance.xm
+Raze	Roland TR-808	name	73bc1c0f17368da36dd8cd34246a815f	reach the orbit.xm
 Rebb	Casio CZ	text	96da818cca256c73f0dfef453887a083	k.one.mod
+Reduz	Roland TR-808	name	f3daa22bd3c5e5ff05648e6c5019de13	pops return from space.it
 Reed	Korg (which is not told)	text	5bc58d1fc818e6b4e870f03306daabc1	cherry jam.xm
 Reed	Moog (Minimoog and others)	name	7dec943e136fac6f5a0f73acb17a6841	beaufort tryout 1.xm
 Reed	Moog (Minimoog and others)	name	9448a770acfbc624e2b33e6b0c2ceb6d	funkacider.xm
@@ -892,6 +1338,7 @@ Reed	Yamaha CS1x	name	138862d0935ca087b583ae01a499fc4c	hear my cry for you.xm
 Reed	Yamaha CS1x	name	ec7abd173be680d96590046624fa61c7	papa chassis flunked.xm
 Reed	Yamaha CS1x	text	8ab7b0be0701a3cb1e1fd4d5b4178988	september edit.xm
 Reed	Yamaha CS1x	name	025f8df853a00391572b563fc2cc28d3	valentine clementine.xm
+Remo og Hurboman	Roland TR-909	name	7dfa126133a17f3c5cbfbfe5f36ca569	lost in space.xm
 Revisq	Ensoniq ESQ/SQ/VFX/TS	text	f3c580f8c022a7681042a7f773db961c	hmmmmmmmmm.xm
 Revisq	Ensoniq ESQ/SQ/VFX/TS	name	baf4e4616af1730f88ed5b18a202b287	m.transformation2.xm
 Revisq	Korg X/N5	text	4c5c8d793f0a9427dfbe4e1a9f6c1df1	x-deto.xm
@@ -903,6 +1350,7 @@ Revisq	Roland TR-808	name	10293ee577edf448de1d380999bf999b	inadeepwithprpstone.m
 Rhino	Kurzweil K2000	text	201dc20d944e514a91d2a3cb7849ff7d	time.xm
 Rib	Yamaha DX, TX	name	cacb177ced34f706a10db05045a3cb2d	sd-hyperspace.final.mod
 Richard Joseph	Moog (Minimoog and others)	name	89274e811f65bea0f606de80a10be142	pond.mod
+Ripguy	Roland Juno (which is not told)	name	898e8d798ef05985f1bb6c6f3213c013	spacedance ii.mod
 RJV	Roland TB-303	name	b0391e341fc8cb96903d7a4bcc3e18f5	trip to the future.xm
 RJV	Roland TR-808	name	b0391e341fc8cb96903d7a4bcc3e18f5	trip to the future.xm
 RJV	Roland TR-909	name	b0391e341fc8cb96903d7a4bcc3e18f5	trip to the future.xm
@@ -912,13 +1360,20 @@ Rolex	Roland TR-909	name	119abb537d35291caabd7af1713f94b3	slitsom.xm
 Romeo Knight	Yamaha SY77, TG77	name	ed61f811b41b283fd0f629d32c4d9150	hanibalihaligali.mod
 Roz	Korg (which is not told)	text	373100e2751b498a0c5dd44a43e8e87c	ion fury - rewarded.xm
 Roz	Moog (Minimoog and others)	text	373100e2751b498a0c5dd44a43e8e87c	ion fury - rewarded.xm
+Roz	Roland JV/XP	text	d0aa1d7d422c8303388d811d9e61f38e	orbital bundy.mod
 Roz	Roland JV/XP	text	155e7fab4385b43f1127b8e774b786ca	orchestrasm.mod
 Roz	Roland Juno (which is not told)	text	395ef9e9525e47aa859bee37bd91d8b3	fourth delay.mod
 Roz	Roland MC-303	text	395ef9e9525e47aa859bee37bd91d8b3	fourth delay.mod
+Roz	Roland TR-909	text	0d7d3ed491efae55a7e770e24310a851	stomach acid.mod
 Ryan Cramer	Korg M1	name	8a6663e7d1acf4e3125b70d06a10db8f	kalapaki beach.it
 Ryan Cramer	Korg Polysix	name	8a6663e7d1acf4e3125b70d06a10db8f	kalapaki beach.it
 Ryan Cramer	Korg X/N5	text	51e00b6496a99d305bdaad2c2c70191f	rotate carry right.it
 Ryan Cramer	Roland Juno 6/60/106	text	989ec503e2f664e3030102d710c95994	epic seascape.it
+S-Trance	Korg (which is not told)	name	af085463454dba0394988afbc9645ba1	trance experience 2.xm
+S-Trance	Moog (Minimoog and others)	text	af085463454dba0394988afbc9645ba1	trance experience 2.xm
+S-Trance	Roland TR-808	name	af085463454dba0394988afbc9645ba1	trance experience 2.xm
+S-Trance	Roland TR-909	text	474c794af20b286dd42c1ef63bb055ff	the art of trance.xm
+S-Trance	Roland TR-909	text	af085463454dba0394988afbc9645ba1	trance experience 2.xm
 Saga Musix	Korg X/N5	text	65b5a32c8712cea660ee29e9475cf0bc	1990 called.it
 Saga Musix	Roland D-50/D-550	text	65b5a32c8712cea660ee29e9475cf0bc	1990 called.it
 Saga Musix	Roland D-50/D-550	text	80978da6d074ea7cc1af1f9b95623232	heaven.it
@@ -938,13 +1393,21 @@ Saga Musix	Yamaha CS1x	text	e3c2cd2b60243ad2bbfac8575790088b	squarish reel.it
 Saga Musix	Yamaha CS1x	text	0bc5241b15a1cab4444862e31ec45e3f	the dark mist.it
 Saga Musix	Yamaha CS1x	text	284989d31f672442d24d72ecaeb450cc	unreal scene (second release).it
 Saga Musix og Bacter	Roland TR-909	name	00f29fdc5d71c3dda1d3d7e55b0eb528	deep space (compo cut).it
+Sandman	Oberheim	text	125994f911ec65087c5780d7cc205b99	creatures of the sea.xm
+Sandman	Roland D-50/D-550	name	125994f911ec65087c5780d7cc205b99	creatures of the sea.xm
 Sandman	Roland MC-303	name	f8b7077616a2da4f0ea3e4312a639f61	sandman's theme.xm
+Sandman	Roland TB-303	name	fc45ec4f70c63eebb78eee6118c08a8a	electronic dream.xm
+Sandman	Roland TR-808	name	fc45ec4f70c63eebb78eee6118c08a8a	electronic dream.xm
 Sandman	Roland TR-808	name	f8b7077616a2da4f0ea3e4312a639f61	sandman's theme.xm
+Sandman	Roland TR-909	name	fc45ec4f70c63eebb78eee6118c08a8a	electronic dream.xm
 Sandman	Roland TR-909	name	7d2f06b6593ed400a071a0deb4d68563	playing in the snow.xm
 Saxxonpike	Roland Alpha Juno	name	638dba966de3b81fc02c592c20d038cb	da bomb.xm
 Saxxonpike	Roland Juno (which is not told)	name	638dba966de3b81fc02c592c20d038cb	da bomb.xm
 Saxxonpike	Roland Juno 6/60/106	name	638dba966de3b81fc02c592c20d038cb	da bomb.xm
 Saxxonpike	Roland TB-303	name	3555701914ef23afaaf40ea24b440d4a	space phear.s3m
+Saxxonpike	Roland TB-303	name	1733be85bc219380e88ea30a86c64b7e	urban plague.mod
+Saxxonpike	Roland TR-808	name	2f9aea495748a040fde667e812453618	sycadelik.xm
+Saxxonpike	Roland TR-909	name	2f9aea495748a040fde667e812453618	sycadelik.xm
 Scirocco	Roland TR-909	name	7bb06055ce41b0d631a28bd58d534e1c	open your eyes.xm
 Scorpion	Roland MC-303	name	d43f0c49e97a40751f84b29380a11bc0	party on.it
 Screamager	Korg Trinity/Triton	text	a252188d780c1ec6539cfa223691da5f	cheese, i said.xm
@@ -952,18 +1415,29 @@ Screamager	Korg Trinity/Triton	text	2ff9841cd809baefc276dd858bc0610b	quadrophoni
 Screamager	Roland Juno 6/60/106	name	d7fa5bb7be0cce5a04e04669cd636a01	monotoniq.xm
 Screamager	Roland R-8	text	46f6bde0e2e9548ed580652ef9f85ac7	hallucinogenerate.xm
 Screamager	Roland TB-303	text	46f6bde0e2e9548ed580652ef9f85ac7	hallucinogenerate.xm
+Secoone	Roland TB-303	name	848234839b105243befa86bbd122dd24	future visions.xm
+Secoone	Roland TR-909	name	848234839b105243befa86bbd122dd24	future visions.xm
+Secoone	Yamaha DX, TX	name	848234839b105243befa86bbd122dd24	future visions.xm
 Setec	Roland JP-8000	text	efc2036a146c2a76fbb06a1bede04732	tight grib.it
 Shinobi	Korg (which is not told)	name	e058ae403f4d4c1ab4ae7ed9164bbf9e	varpunen.mod
+Shinobi	Korg X/N5	name	f67e7b375c8b255163431b185da8c33a	another way.xm
+Shinobi	Roland Juno (which is not told)	name	593035b4df6080b8b7a49fd90a4c4f5b	neon caravane.xm
 Sidewinder	Ensoniq ESQ/SQ/VFX/TS	text	97b4ec5cec51afb5be0a785221200c83	orbital dreams.mod
+Sidewinder	Ensoniq ESQ/SQ/VFX/TS	text	700e918e3bd1c2901235b998b36920d6	orbital flower.mod
 Sidewinder	Roland Juno (which is not told)	name	91c758327abe23b7f70895a71717d314	behind the moon rmx.xm
 Sidewinder	Roland Juno (which is not told)	name	09743b72c94ad0836ba96605b5ebc9ce	get frazy.mod
 Sidewinder	Roland TB-303	name	91c758327abe23b7f70895a71717d314	behind the moon rmx.xm
+Sierra	Korg M1	name	112330a01f59a5bd3041d990cee3bc77	human synthesis.xm
+Sierra	Roland TR-909	name	112330a01f59a5bd3041d990cee3bc77	human synthesis.xm
+Silencio	Korg (which is not told)	name	19ed51de618cf13192a523e2e6372f34	a trax in outer space.it
+Siracon	Ensoniq ESQ/SQ/VFX/TS	text	8a70d4c6a129907d4bc6d51e3649a5c7	trancesection.mod
 Siren	Korg M1	text	64c406e4279e12d0fc2766612c1c5215	indigo sleep.s3m
 Siren	Moog (Minimoog and others)	text	19c9b1982b82b9d38fe612a03483649d	deus ex - opponent within.it
 Siren	Moog (Minimoog and others)	name	6291c1b768cf8c3c0d3e5a758476d8a2	jazz jackrabbit 3 (unreleased) - jazz jackrabbit 3.it
 Siren	Moog (Minimoog and others)	name	657b06d6dd161cd6032561028dcdef94	undying fire.s3m
 Siren	Oberheim	name	525bcd0c0cbb672a0d690fadccb89a64	unreal technology demo '95 - unrealt.s3m
 Siren	Roland TB-303	name	998580562aab4ee47cfefd823d4d7aaa	unreal tournament - the course.it
+Siren	Roland TR-808	name	ab9fc67ed2c010c4871601a94b36107a	object of motion blur.s3m
 Skaven	Casio CZ	text	4319805952b738392341f78ec7c7579c	cannon angel.it
 Skaven	Casio CZ	text	605ae51fbbb5aedba9b93f89993c0b54	the occasion.it
 Skaven	Korg (which is not told)	text	4319805952b738392341f78ec7c7579c	cannon angel.it
@@ -982,6 +1456,9 @@ Skaven	Roland TR-909	name	f8967adfd4130f9ea4bc26077f1c16b5	hamsterball (gold edi
 Skaven	Roland TR-909	name	4768171df89c3184fdb26f1ca51437aa	razorback.it
 Skyrunner	Roland Juno (which is not told)	name	f02cc5b84f86f47f201aa3b4fd30e6ec	synthesized samurai.xm
 Skyrunner	Roland Jupiter	name	9e3d716e0f4f2a3b0c7901ab4595cefc	turn the hourglass.xm
+Skyrunner	Roland TR-808	name	b258e9d1931e67016a0fddea83497ca8	monotheism.xm
+Slice	Roland TB-303	text	3ba89d7cee38e4054e4b6a31845cbefb	303 years ahead.xm
+Slice	Roland TB-303	text	e4cc8f0721b70f96d676524b1f574072	amg-303.mod
 Slide	Roland D-50/D-550	name	a7c62b22aa8dda4dc7615366db7f9ee9	bold & twisted.mod
 Slide	Roland JD-800/990	name	a5a0881e9ad7f82436a58d828c8275aa	jumble in julious.mod
 Sly Spy og Fisher	Roland TR-808	name	6e443c9a4669dd1b899d724e62b13ef5	bochmengartan reggae.xm
@@ -998,29 +1475,63 @@ Smash	Roland Juno 6/60/106	text	9b99be13bd775faa0cc28e549d8ac476	stargirl.xm
 SML	Korg (which is not told)	name	70232af18c0bc3b3995e83dbb1c21451	final fake.xm
 SML	Roland MC-303	text	8d150f74396e218dbff11c1819757214	something is wrong.it
 SML	Roland TR-909	name	8d150f74396e218dbff11c1819757214	something is wrong.it
+SMS	Roland TB-303	name	9cf63f55052b4fc87ba0f5c48a646059	acid sunrise.it
+SMS	Roland TR-909	name	9cf63f55052b4fc87ba0f5c48a646059	acid sunrise.it
+Some1	Roland MC-303	text	1ce3c9d504b1adcc7ec21d3a80ffc5cc	cosmic wisdom.xm
+Some1	Roland TR-909	name	1ce3c9d504b1adcc7ec21d3a80ffc5cc	cosmic wisdom.xm
 Sonic	Korg Prophecy	name	092936cdb376d15526268353d58ca01a	tremor.xm
 Sonic	Roland JV/XP	text	b8961b86502de1b82d351ded72708585	stille wateren.xm
+Sonic	Roland JV/XP	text	eac0abd55d7c42ebc19416ca5e01ee16	swhdg.xm
 Sonic	Roland JV/XP	name	092936cdb376d15526268353d58ca01a	tremor.xm
 Sonic	Roland TB-303	name	3d2cb9f0bd66282ddf1207505b51badc	dekyrion.xm
 Sonic	Roland TB-303	name	aa42a424d5c4db67b259b08fa2e98569	dizzy sound.xm
+Sonic	Roland TB-303	name	389734f8fdaca1e2f2d4f0906cdec707	endless way rmx.xm
+Sonic	Roland TB-303	text	111fddb856517b1b95d4b22ee6d50b16	love is wonderful.xm
 Sonic	Roland TB-303	text	cbcec80fdd39c72e347833dd11068c4a	some smash.xm
+Sonic	Roland TB-303	name	cc0b0ae00e9cb2c48530ff604433d01c	the lightbringer.xm
 Sonic	Roland TB-303	name	092936cdb376d15526268353d58ca01a	tremor.xm
+Sonic	Roland TB-303	name	ca9711205c0aaed85752ffdd8c79ab05	wild fly.xm
 Sonic	Roland TR-808	name	aa42a424d5c4db67b259b08fa2e98569	dizzy sound.xm
+Sonic	Roland TR-808	name	111fddb856517b1b95d4b22ee6d50b16	love is wonderful.xm
 Sonic	Roland TR-808	text	cbcec80fdd39c72e347833dd11068c4a	some smash.xm
 Sonic	Roland TR-909	name	3d2cb9f0bd66282ddf1207505b51badc	dekyrion.xm
 Sonic	Roland TR-909	name	aa42a424d5c4db67b259b08fa2e98569	dizzy sound.xm
+Sonic	Roland TR-909	name	cc0b0ae00e9cb2c48530ff604433d01c	the lightbringer.xm
 Sonic	Roland TR-909	name	123f4959b2cbf44ae40c8888c551962c	toxic industrium.xm
+Sonic	Roland TR-909	name	ca9711205c0aaed85752ffdd8c79ab05	wild fly.xm
+Sonic	Roland U-20, U-110, U-220	text	111fddb856517b1b95d4b22ee6d50b16	love is wonderful.xm
+Sonic	Roland U-20, U-110, U-220	text	de9d4d4ed0b42185ed55686c3a4a96dd	passion.xm
 Sonic	Roland U-20, U-110, U-220	name	123f4959b2cbf44ae40c8888c551962c	toxic industrium.xm
 Sonic	Roland U-20, U-110, U-220	name	092936cdb376d15526268353d58ca01a	tremor.xm
 Sonic (UK)	Roland TB-303	name	bcf640eaaeaab668db225b0a3c2c90a2	atomic subculture.xm
+Sonic og Screes	Korg Polysix	text	b42dc64dc192c0b00418681ebe507626	vodka!.xm
+Sonic og Screes	Roland TR-909	text	b42dc64dc192c0b00418681ebe507626	vodka!.xm
+Soup	Roland TB-303	name	a8fd97b5d05e112226f47dd8045ed65a	spaceygirl.it
+Soup	Roland TR-909	name	a8fd97b5d05e112226f47dd8045ed65a	spaceygirl.it
+Spaceman	Roland JD-800/990	text	5d5f6478d407fffb594552de47ecc6c5	trancer.mod
+Spoon og Jam	Roland TB-303	name	c09fcfe1150472a4349ec73179476be3	acid seige.mod
 Spyda	Kawai K4	text	e20f123b9007c75aca73782f6112c7e0	diener (rimickz-edit).xm
 Spyda	Roland TB-303	name	e20f123b9007c75aca73782f6112c7e0	diener (rimickz-edit).xm
+Starf0x	Roland TR-909	name	3a96e079f153f90e0bb84b7777d9758d	electro samba.xm
 Stargazer	Korg (which is not told)	text	55ce99b5fc82033ce3242550ab63545e	the attic.mod
 Stargazer	Korg 01/W	text	55ce99b5fc82033ce3242550ab63545e	the attic.mod
 Steffo	Roland JD-800/990	text	db386171df1fff4817ddb522c4afab8e	hiding deep inside.xm
+Stinger	Roland Juno 6/60/106	text	f59a35ebd847ca2920a4626f1a24373b	open space.xm
+Stote	Roland TR-606	name	a63337cfbe9797f7ffd46d4e2fe4a14f	st-c303.it
+Stote	Yamaha CS1x	name	a63337cfbe9797f7ffd46d4e2fe4a14f	st-c303.it
+Strago	Roland JV/XP	text	9a01613836c95ca7a4de169ad721bf27	synth candy.xm
 Strobe	Korg (which is not told)	name	1dd1aa2513deb5069a17a66c662d0c8e	bunny needs a hug.xm
+Sturm	Roland Juno 6/60/106	name	86a0226d97c1948dd5a3a3ae0b41cce9	acid rain.it
+Sturm	Roland TB-303	name	217add50cc3dd5b699736db6156acfa1	big acid mix.it
+Sturm	Roland TB-303	name	08429bfd4654be16c2b8e98d8511cbad	space groove.it
+Sturm	Roland TR-808	name	86a0226d97c1948dd5a3a3ae0b41cce9	acid rain.it
+Sturm	Roland TR-909	name	86a0226d97c1948dd5a3a3ae0b41cce9	acid rain.it
+Sturm	Roland TR-909	name	217add50cc3dd5b699736db6156acfa1	big acid mix.it
+Sturm	Roland TR-909	name	08429bfd4654be16c2b8e98d8511cbad	space groove.it
+Subi	Casio CZ	name	82b484800224bd2b87ea5989c30fc70c	aandaorsyrodinon.mod
 Subi	Casio CZ	name	3de9b2b62fae5069596a2a5c3c3816f6	aigniition.mod
 Subi	Casio CZ	name	64802a3cd4132e6effa4dcf0e0890d81	confliktdrincking.mod
+Subi	Casio CZ	name	9ca10fa1d0a4b876fc47a1f6d049da4c	high on hate.mod
 Subi	Casio CZ	name	aea8c2abef824ace0c214ba9b708c5ef	thyduntaalwuk.mod
 Substance	Alesis SR-16, HR-16	text	9c0f794974f3c05c565750a63095dfcf	locust.mod
 Substance	Kawai SX-210, SX-240	text	e444ee58bfb8ebed596451025ed23903	scratches.xm
@@ -1033,6 +1544,7 @@ SubStance	Roland Alpha Juno	name	c765426380dc5e5b4e57531f2add7917	synoptic trans
 Substance	Roland Alpha Juno	text	fabac9b0ef65d5bbfd7c1ca354deed1c	tension.mod
 Substance	Roland CR-78	text	148a54c796fb3db475f807340dd6cd23	oceanic.xm
 SubStance	Roland D-50/D-550	name	9813e73f6b8b23c8530643d0deef726d	resonance.it
+Substance	Roland JX-3P	text	dd983ee0edd3a4094287c54d0329720c	rhythm of acid.mod
 SubStance	Roland Juno (which is not told)	name	c765426380dc5e5b4e57531f2add7917	synoptic transfer.it
 Substance	Roland Juno 6/60/106	text	788362a659d055e127d6714d6ab28470	arpeggio love.mod
 Substance	Roland Juno 6/60/106	text	c649fc40c2db6a9876516d3f67086e30	glamour domina.mod
@@ -1040,12 +1552,17 @@ Substance	Roland R-8	text	148a54c796fb3db475f807340dd6cd23	oceanic.xm
 Substance	Roland SC-55	text	719760660096919a5385d02fcd27af60	wavelength of a day.xm
 Substance	Roland SH-101/09	text	788362a659d055e127d6714d6ab28470	arpeggio love.mod
 Substance	Roland SH-101/09	text	7ddafe94d128c8176901fb98692d4eca	monotone-amber-mix.mod
+Substance	Roland SH-101/09	text	dd983ee0edd3a4094287c54d0329720c	rhythm of acid.mod
 Substance	Roland SH-101/09	text	bc5497324204f06082d477a060e4053c	running groove.mod
+Substance	Roland SH-101/09	text	062a0ca28063bd8540eac242d005b56e	sunrise at goa.mod
 Substance	Roland SH-101/09	text	fabac9b0ef65d5bbfd7c1ca354deed1c	tension.mod
 Substance	Roland SH-101/09	text	d26bbe5d35132789d621dcca477cd0ed	twisted shadows.mod
+Substance	Roland TB-303	name	0ecf2470555835b6911a9a52ae15921d	acid-type.mod
 SubStance	Roland TB-303	name	c765426380dc5e5b4e57531f2add7917	synoptic transfer.it
+Substance	Roland TB-303	name	5326701a9d18da457a91eeb0294bb594	tb303 funks up tr808.mod
 Substance	Roland TR-606	text	788362a659d055e127d6714d6ab28470	arpeggio love.mod
 Substance	Roland TR-606	text	148a54c796fb3db475f807340dd6cd23	oceanic.xm
+Substance	Roland TR-606	text	dd983ee0edd3a4094287c54d0329720c	rhythm of acid.mod
 Substance	Roland TR-606	text	fabac9b0ef65d5bbfd7c1ca354deed1c	tension.mod
 Substance	Roland TR-606	text	d26bbe5d35132789d621dcca477cd0ed	twisted shadows.mod
 Substance	Roland TR-808	text	788362a659d055e127d6714d6ab28470	arpeggio love.mod
@@ -1053,8 +1570,10 @@ Substance	Roland TR-808	text	148a54c796fb3db475f807340dd6cd23	oceanic.xm
 Substance	Roland TR-808	text	64afe03ce78c0b87a9e6e32c5a04065c	parallel.mod
 SubStance	Roland TR-808	name	9813e73f6b8b23c8530643d0deef726d	resonance.it
 Substance	Roland TR-808	text	b9816afc1a167ae640473abc8b3de5cf	scottish fold original.xm
+Substance	Roland TR-808	text	5326701a9d18da457a91eeb0294bb594	tb303 funks up tr808.mod
 Substance	Roland TR-808	text	fabac9b0ef65d5bbfd7c1ca354deed1c	tension.mod
 Substance	Roland TR-808	text	d26bbe5d35132789d621dcca477cd0ed	twisted shadows.mod
+Substance	Roland TR-909	text	0ecf2470555835b6911a9a52ae15921d	acid-type.mod
 Substance	Roland TR-909	text	788362a659d055e127d6714d6ab28470	arpeggio love.mod
 Substance	Roland TR-909	text	c649fc40c2db6a9876516d3f67086e30	glamour domina.mod
 Substance	Roland TR-909	text	9c0f794974f3c05c565750a63095dfcf	locust.mod
@@ -1063,6 +1582,7 @@ Substance	Roland TR-909	text	148a54c796fb3db475f807340dd6cd23	oceanic.xm
 SubStance	Roland TR-909	name	9813e73f6b8b23c8530643d0deef726d	resonance.it
 Substance	Roland TR-909	text	bc5497324204f06082d477a060e4053c	running groove.mod
 Substance	Roland TR-909	text	b9816afc1a167ae640473abc8b3de5cf	scottish fold original.xm
+Substance	Roland TR-909	text	062a0ca28063bd8540eac242d005b56e	sunrise at goa.mod
 Substance	Roland TR-909	text	fabac9b0ef65d5bbfd7c1ca354deed1c	tension.mod
 Substance	Yamaha CS1x	text	c649fc40c2db6a9876516d3f67086e30	glamour domina.mod
 Substance	Yamaha CS1x	text	9c0f794974f3c05c565750a63095dfcf	locust.mod
@@ -1070,12 +1590,18 @@ Substance	Yamaha CS1x	text	148a54c796fb3db475f807340dd6cd23	oceanic.xm
 Substance	Yamaha CS1x	text	fabac9b0ef65d5bbfd7c1ca354deed1c	tension.mod
 Substance	Yamaha CS1x	text	faf2bd828f77609f34e5acc6dabc68fd	the coming.mod
 Substance	Yamaha PSR keyboards	text	788362a659d055e127d6714d6ab28470	arpeggio love.mod
+Substance	Yamaha PSR keyboards	text	dd983ee0edd3a4094287c54d0329720c	rhythm of acid.mod
+Substance	Yamaha PSR keyboards	name	062a0ca28063bd8540eac242d005b56e	sunrise at goa.mod
 Substance	Yamaha PSR keyboards	text	faf2bd828f77609f34e5acc6dabc68fd	the coming.mod
 Substance og Ashley	Roland TB-303	name	a80357c09a23ff11a01440e32752ecfb	real sunlight.mod
 Substance og Ashley	Yamaha PSR keyboards	text	a80357c09a23ff11a01440e32752ecfb	real sunlight.mod
+Substanza	Roland TR-909	name	4079527545281c81e2d29529f6c29093	tempus 1-future.it
 Sunny	Roland D-10/20/110/5	text	47ac808921f06b5f64fec2a6cfccf91a	a spring song.xm
 Sunny	Roland TR-808	text	47ac808921f06b5f64fec2a6cfccf91a	a spring song.xm
 Sunny	Roland TR-909	text	47ac808921f06b5f64fec2a6cfccf91a	a spring song.xm
+Super Slimer	Roland Juno 6/60/106	name	2e9c0bb48820fa145639afe3f8383822	trancelight.xm
+Super Slimer	Roland TB-303	name	2e9c0bb48820fa145639afe3f8383822	trancelight.xm
+Super Slimer	Roland TR-909	name	2e9c0bb48820fa145639afe3f8383822	trancelight.xm
 Supernao	Korg Poly-800	name	151d0207f47ce21ce8f4944202e58856	hoi hoi naar de roxy.xm
 Supernao	Korg Wavestation	name	151d0207f47ce21ce8f4944202e58856	hoi hoi naar de roxy.xm
 Supernao	Roland TB-303	name	151d0207f47ce21ce8f4944202e58856	hoi hoi naar de roxy.xm
@@ -1092,13 +1618,28 @@ Tangerine	Alesis SR-16, HR-16	text	1439cc9764b01b871373aff73477426f	low hanging 
 Tangerine	Ensoniq ESQ/SQ/VFX/TS	text	1439cc9764b01b871373aff73477426f	low hanging sky-16bit.it
 Tangerine	Ensoniq ESQ/SQ/VFX/TS	text	2a53e1b457ed42bdb2f229f75af5c09f	saga.xm
 Tangerine	Ensoniq ESQ/SQ/VFX/TS	text	25e62be51b82278b824b0e72356fd78e	second ring of power.xm
+Tangerine	Ensoniq ESQ/SQ/VFX/TS	text	d75d7b0890824df26ad79b38e601b02b	space tripper.it
+Tangerine	Ensoniq ESQ/SQ/VFX/TS	text	ffb1e51b623f51ab1de7ebaffc6a07c3	synthetic jumbo.it
 Tangerine	Korg (which is not told)	text	5a3dec62e55bfd7febce8287befe0a41	hot sands parts 1 & 2.it
 Tangerine	Korg Prophecy	name	25e62be51b82278b824b0e72356fd78e	second ring of power.xm
 Tangerine	Roland JX-3P	text	25e62be51b82278b824b0e72356fd78e	second ring of power.xm
 Tangerine	Roland Juno 6/60/106	text	25e62be51b82278b824b0e72356fd78e	second ring of power.xm
 Tangerine	Roland TB-303	text	25e62be51b82278b824b0e72356fd78e	second ring of power.xm
 Tangerine	Roland TR-808	name	f9c53ece143020ebde1b0b2e35408c02	toy summer.xm
+Tangerine	Roland TR-909	text	d75d7b0890824df26ad79b38e601b02b	space tripper.it
+Tawny	Roland Juno (which is not told)	name	74d5308f985e5807eb91e3081665680b	residus d'acid naturel.xm
+Tawny	Roland TB-303	name	74d5308f985e5807eb91e3081665680b	residus d'acid naturel.xm
+TB	Kawai K1	text	9b8697d44cb46cac5cdf3f874f7218ac	trance planet.xm
+TB	Korg X/N5	text	9b8697d44cb46cac5cdf3f874f7218ac	trance planet.xm
+TB	Roland Juno 6/60/106	name	9b8697d44cb46cac5cdf3f874f7218ac	trance planet.xm
+TBO og Vega	Roland Juno (which is not told)	name	1fd8207a99aaaccf4354c13f7ac060dc	in space no one can hear you scream.xm
+TBO og Vega	Roland TR-909	text	1fd8207a99aaaccf4354c13f7ac060dc	in space no one can hear you scream.xm
+TDK	Alesis SR-16, HR-16	text	baf5780a51cf7200a77025a3868c5832	future-rebellion.mod
 TDK	Korg 01/W	text	f55d0d70e81387591e116c35441d3484	starsky's big gun.mod
+TDK	Korg Wavestation	text	baf5780a51cf7200a77025a3868c5832	future-rebellion.mod
+TDK	Moog (Minimoog and others)	text	1dd2e234f815a37580b251ae7ae4c74e	analogue orgasm v2.mod
+TeaJay	Roland TB-303	name	50f081b39c687cec061fa91e764e06f5	warp to goa.it
+TeaJay	Roland TR-909	name	50f081b39c687cec061fa91e764e06f5	warp to goa.it
 Tempest	Roland TB-303	name	f1d7df79ab0354873d4ca762d4fa51a4	computernerds.it
 Teque	E-mu samplers	text	e39a070fbf2faf101d22f7a957f4be1a	3dmark '99.xm
 Teque	E-mu samplers	text	f9ac66ec29719aa18d81385cb39f1c5a	beta mind editor.xm
@@ -1156,28 +1697,54 @@ Teque og Turtle	Korg MS-20/10	text	52ec81e03d04d8a7bdd1e52134c42410	traumatic st
 Teque og Turtle	Kurzweil K2000	text	52ec81e03d04d8a7bdd1e52134c42410	traumatic state.xm
 Teque og Turtle	Roland Alpha Juno	text	52ec81e03d04d8a7bdd1e52134c42410	traumatic state.xm
 Teque og Turtle	Roland TR-909	name	52ec81e03d04d8a7bdd1e52134c42410	traumatic state.xm
+Thalassa	Moog (Minimoog and others)	text	e1286cf95617c2be329f0dd045803959	analogic spirit.xm
+Thalassa	Oberheim	name	e1286cf95617c2be329f0dd045803959	analogic spirit.xm
+Thalassa	Roland Juno 6/60/106	text	e1286cf95617c2be329f0dd045803959	analogic spirit.xm
+The Fox	Moog (Minimoog and others)	text	4216fadc824039b38d4fbcd522c20c8e	the future ethics police.it
+The Fox	Roland TB-303	name	4216fadc824039b38d4fbcd522c20c8e	the future ethics police.it
+The Fox	Roland TR-909	name	4216fadc824039b38d4fbcd522c20c8e	the future ethics police.it
 The Nuke	Alesis SR-16, HR-16	text	d1381e6174443635d5a82893111cdead	all that we get.xm
 The Nuke	Alesis SR-16, HR-16	text	9aa52a0c805f60e646b839c5aef7a9ba	spring remix.xm
 The Nuke	Roland Juno 6/60/106	name	9816169b51042ad73f210a5a75d86881	united worlds remix.xm
+The Nuke	Roland TR-808	name	af538d3bfa25b2a05374ed97d496f0b2	neon sequence.xm
 The Nuke	Roland TR-909	name	d1381e6174443635d5a82893111cdead	all that we get.xm
+The Nuke	Roland TR-909	name	af538d3bfa25b2a05374ed97d496f0b2	neon sequence.xm
 The Nuke	Roland TR-909	name	c998bd2370a9098aaf4a188cbdbd2ce0	shatter.xm
 The Nuke	Yamaha DX, TX	text	b436f5339053c6590c8262b5f70d1eab	the frozen flame.xm
+The Psycholizer	Moog (Minimoog and others)	name	370baedf5cfb37ff7f4fc8903b818c83	trance-o-matic fairy.xm
+The Psycholizer	Roland TR-808	name	370baedf5cfb37ff7f4fc8903b818c83	trance-o-matic fairy.xm
+The Undertaker	Roland TB-303	name	1b8b887eac252362f5932813fee7766e	planet-303.mod
+Tivurr	Korg (which is not told)	name	c140da520b40cb3bb627498640d2c47c	tranceformation.mod
+Toal Nkor	Korg X/N5	text	77d69999f5e02e6456846c98ab9f0fef	across the galaxy.xm
+Toal Nkor	Roland TB-303	text	77d69999f5e02e6456846c98ab9f0fef	across the galaxy.xm
+Toal Nkor	Roland TR-808	name	77d69999f5e02e6456846c98ab9f0fef	across the galaxy.xm
+Toal Nkor	Roland TR-909	text	77d69999f5e02e6456846c98ab9f0fef	across the galaxy.xm
 Trace	Roland Juno (which is not told)	name	a181a815ec34afc6368a695b3c59bef9	one with nature.xm
 Trace	Roland TB-303	name	e4d8807c2563baa08d1baa28e05a08f4	don't tell me why.xm
 Trace	Roland TR-909	name	d1bd975c31ec0d8bdba947797d81c4b5	tws tolemac.it
+Trampax	Roland TR-909	name	b9f7eb7786218f6f65a858b165ebc431	krenz (trance).xm
+Tranquilizer	Roland TB-303	text	03c903ae4b766b0471330779c4981a63	303-terror.mod
+Travolta	Roland TR-808	name	da0819885985e6ea86f0f70c7f64a372	trance.mod
+TZX	Roland TB-303	name	28041a8419733ec0eadfa505c98bd0ec	mystic acid.mod
 U4ia	Roland TR-909	name	7d3659aa85c1e1a039ac462e21168a37	full pint left.xm
+Ultrasyd	Yamaha SY77, TG77	name	b6c0337e1846e5155b7d89199f72784f	ahzahgail.xm
 Uncle-X	Roland TR-909	name	b5e0d40ab101dc18feae80a2c96242b5	i ain't berger.it
 Uncle-X	Roland TR-909	name	d5d67c2e66ddbe501318c6233b32f104	natural sounds(intensemix).it
 Unreal	Roland TB-303	name	65f228c9f956117960b90b00c37413d1	growing pains (remix).it
 Unreal	Roland TR-909	name	65f228c9f956117960b90b00c37413d1	growing pains (remix).it
 Unreal og Virtual	Roland TB-303	name	35a880e61de5d335ae0d640ac52fe434	move your mind.xm
 Unreal og Virtual	Roland TR-909	name	35a880e61de5d335ae0d640ac52fe434	move your mind.xm
+Vega	Roland TR-808	name	e70bfe05ace418c6c6c6b3cd01e155cc	big acid beats.xm
+Velvet og A-Move	Kawai K4	text	b05d6bb8f54c75bbaa7061c26d832f7a	stellar.xm
+Vesuri	Roland TB-303	name	523bf3cd59362e268a1067c88f8b01d2	confession-compo.mod
 Vesuri	Roland TR-808	name	2a235b0be15f5cb1be1e3b212c675d3d	prophylaxis.mod
+Vesuri	Roland TR-808	name	cae2499bc545255b03fce887179ba882	vakavanha.mod
 Vhiiula	Oberheim	name	9b92936b4c9f4401b1aa3eb33d1659d8	planierraupe.it
 Vhiiula	Yamaha DX, TX	name	3afa695001bfe413e67ce32c7e931534	vhi-madr.it
 Vic	Roland TB-303	name	e39fd42f10b2b640387257e2c0102ed9	303 reconstructed.it
 Vic	Roland TB-303	name	92767f54e2fb895676c6896079383998	why red.xm
 Vincenzo	Casio CZ	name	276b549d5463206d8785e4113ac36f72	electric china.it
+Viraxor	Roland TR-909	name	4bb81a333dd5fb0a432b6ac6d44faf93	mesmerizing future.xm
 Virgill	Ensoniq ESQ/SQ/VFX/TS	text	c92c0876a6abf92c4bae2f9ae8c32ac4	salomon.mod
 Virgill	Kawai (which is not told)	name	aa435d379b2110f53403dc81f889a5fc	elef on the olef.mod
 Virgill	Korg 01/W	text	96fa7f58f68fd7eb98668eeb0841fc46	back to my roots.mod
@@ -1222,22 +1789,50 @@ Wonder	E-mu Proteus	name	70424f9fbbb6e07edeaf0e0a089c06fa	one little samurai i.i
 WOTW	Korg (which is not told)	name	0e9e40ae64407d167173f5a20b4e2842	eternal.mod
 WOTW	Korg (which is not told)	name	bae706dbea30c83d68c2c8b6f378c263	greek in denmark.mod
 WOTW	Korg T1-T3	name	bae706dbea30c83d68c2c8b6f378c263	greek in denmark.mod
+X-Ceed	Kawai K4	text	0404562baac9aab482aef06fb33cc392	crockett's theme.mod
+X-Ceed	Roland JV/XP	text	0404562baac9aab482aef06fb33cc392	crockett's theme.mod
+X-Ceed	Roland JV/XP	text	710ed7635b8819c41636f68cdf4ebc67	dirty minds.mod
 X-Ceed	Roland JV/XP	name	3221ad2840362334abd777e7e80ca852	dual pesonality2.mod
+X-Ceed	Roland JV/XP	text	fb8b714e209d5beb02089ffafde1633b	flip-flap.mod
 X-Ceed	Roland JV/XP	text	3c1576c79ef47c525153af456c0cd345	move the groove.mod
 X-Ceed	Roland JV/XP	text	97acb1f5e05f374fa96bbc10aef590ae	passion.xm
 X-Ceed	Roland JV/XP	name	b276ac791ebd9b3d0ea2f5450839a432	pora na semafora.mod
+X-Ceed	Roland JV/XP	text	53ee5813cfe343e373fe0ac5ce319a89	reality.mod
+X-Ceed	Roland JV/XP	text	2333b569339f5185ddbe22b729a26c66	sensuality.mod
 X-Ceed	Roland JV/XP	text	0336fc180f18a755fbb029399369dbe9	sentimental talks.mod
+X-Ceed	Roland JV/XP	text	f7ffe7a075b85ad13f9eb872be1b369c	temptation.mod
+X-Ceed	Roland JV/XP	name	195fdc90c18eb066ffa3f2b58a949dea	the chase.mod
+X-Ceed	Roland JV/XP	name	ffb8f4cb58eed3e3a6a3707e9986db19	underwater.mod
+X-Ceed	Roland JV/XP	text	618b1f7e5caafa0be664296dc6b40700	voyager.mod
+X-Ceed	Yamaha PSR keyboards	text	0404562baac9aab482aef06fb33cc392	crockett's theme.mod
 X-Ray	Roland Juno (which is not told)	name	332a89355661153a71e94b410e69dfa5	future in love.xm
 X-Ray	Roland TR-909	name	332a89355661153a71e94b410e69dfa5	future in love.xm
+Xentar	Roland TR-909	name	7a0f2117605665f00eeb1b063c5cad2d	forever (trance edit).it
+Xerxes	E-mu Proteus	name	fb2378a5af95816978442415e9926fe1	nutsack boogy.xm
+Xerxes	Korg (which is not told)	text	fb2378a5af95816978442415e9926fe1	nutsack boogy.xm
 Xerxes	Moog (Minimoog and others)	name	8dd01f37095c8eb656217cc3f51d1229	the hoax.it
 Xerxes	Roland D-50/D-550	name	8dd01f37095c8eb656217cc3f51d1229	the hoax.it
+Xerxes	Roland TB-303	name	d8f727fb94ccfe3ef9efdf91b5c286d4	incest is great.xm
+Xerxes	Roland TR-909	name	3f87fbde961a0555aa45d2f39e939f0b	mario on drugs.it
 Xhale	Roland TR-808	name	ca99c1e76041858b058338f96e31c60e	steel window.xm
+Xplore	Roland TR-808	name	6b16dc739095f7ade64b43ca98870025	xtrance remix.it
+Xplore	Roland TR-909	name	6b16dc739095f7ade64b43ca98870025	xtrance remix.it
+Xtra Spicy Mike	Roland TR-808	name	a0d57da1a33a2dd237efe5fbbf9f3960	kersal in space.mod
 Yannis Brown	Ensoniq ESQ/SQ/VFX/TS	name	99312032fc45552cf58f4268f108f01a	git up n groove.it
 Yannis Brown	Korg (which is not told)	text	99312032fc45552cf58f4268f108f01a	git up n groove.it
+Yannis Brown	Kurzweil K2000	name	b212631233ef2baf509c187dd14daf28	gotta get it back!!!.it
 Yannis Brown	Roland Juno 6/60/106	name	99312032fc45552cf58f4268f108f01a	git up n groove.it
+Yannis Brown	Roland Juno 6/60/106	name	b212631233ef2baf509c187dd14daf28	gotta get it back!!!.it
 Yannis Brown	Roland TR-808	name	99312032fc45552cf58f4268f108f01a	git up n groove.it
+Yannis Brown	Roland TR-808	name	6675d7abb961b7a0f07923c8eb21b5d7	kinetically funkified chi.it
 Yannis Brown	Roland TR-909	name	5d430d653606a8cb87fbe00987a51d84	atomic thank theme.it
 Yannis Brown	Roland TR-909	name	99312032fc45552cf58f4268f108f01a	git up n groove.it
+Yannis Brown	Roland TR-909	name	b212631233ef2baf509c187dd14daf28	gotta get it back!!!.it
+Yannis Brown	Roland TR-909	name	4bd45070257f38c216be6afe5ee4cf26	mind warp.it
+Yaz	E-mu Proteus	name	d592de87997fee110b0e5d2604545a85	synthony.xm
+Yero	Moog (Minimoog and others)	name	f4a67516167608b10af92a0cc66adbbd	running between diamonds 2-trance mix.it
+Yero	Roland TB-303	name	f4a67516167608b10af92a0cc66adbbd	running between diamonds 2-trance mix.it
+Yero	Roland TR-909	name	f4a67516167608b10af92a0cc66adbbd	running between diamonds 2-trance mix.it
 Yez	Roland TR-808	name	408b0f7fe8fcae7a458547758a282075	cosmic chocolate.xm
 Yez	Roland TR-909	text	408b0f7fe8fcae7a458547758a282075	cosmic chocolate.xm
 Yolk	Korg X/N5	text	65ba54d050225e4713911d7e2eefa331	vaginal lubrication.mod
@@ -1258,6 +1853,8 @@ Zabutom	Roland TR-909	name	2b55c252a5e02253b0b1d1290e9fd6b9	conditio.xm
 Zabutom	Yamaha CS1x	name	2b55c252a5e02253b0b1d1290e9fd6b9	conditio.xm
 Zalza	Korg Polysix	text	0a974a7c1629de7834724851161c4dc2	happy days.xm
 Zalza	Roland TR-909	name	0a974a7c1629de7834724851161c4dc2	happy days.xm
+Zany	Korg Polysix	text	e30d1cf7d8071445f430b7423517da5d	future quest.mod
+Zero-Q	Roland TB-303	name	384621112be2ef4e2b7184c7937e1eb8	the future.it
 Zinc	Roland TR-808	text	a1ad4eddd7c6ac00d3d29b8d336f6a80	jrift.it
 Zinc	Roland TR-909	name	dedebd98c4792c8082e693e42a5c891a	go away.it
 Zinc	Yamaha CS1x	name	dedebd98c4792c8082e693e42a5c891a	go away.it
