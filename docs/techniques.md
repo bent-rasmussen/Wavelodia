@@ -872,7 +872,34 @@ From reading the formats and the players once more, on 28 December 2026. Of them
     - **Which loops.** 0.18-2 seconds, loudness steady within 4 dB, the join at least 1.25 times as sudden as anything else, and no slow change on the way round. In a first trial on 917 loops of 2000-22000 points it took 311, and in 288 of them the greatest change fell by more than 15 %; the program leaves the others as they are. It finds something in 160 of 274 MODs, 62 of 209 XMs and 48 of 186 ITs.
     - **Not tried:** several readers at once, which would be broader, like a chorus.
 21. **An analogue filter for Rebuilt synths,** as a switch below that one, off by default. A listener's idea. The colour of a rebuilt note comes from the strengths of its overtones, as measured in the sample, so a filter adds nothing to a note played as the sample was. It could do what fixed overtones cannot: open with a hard touch, follow the pitch, ring at its corner and distort a little when it is driven, as a ladder of transistors does. *Risk:* it is a guess about an instrument that nobody knows, so it needs listening.
-22. **The same loudness for all songs,** as an option that is off by default. A listener's idea. Measured as [EBU R 128](https://tech.ebu.ch/docs/r/r128.pdf) and ITU-R BS.1770 say, with both gates and the true peak, and tried on EBU's own test signals (Tech 3341) before anybody can turn it on. What we have now (`dsp::loudness`) has the filter of the standard and no gates, and listens to 90 seconds in eight parts.
+22. **The same loudness for all songs,** as an option that is off by default. A listener's idea. Measured as [EBU R 128](https://tech.ebu.ch/docs/r/r128.pdf) and ITU-R BS.1770 say (`src/engine/loudness.rs`), from beginning to end and as the song is heard, with both gates and the true peak. *Built.*
+    - **The meter:** within 0.06 dB in signals 1 to 5 of EBU Tech 3341, at four rates (0.1 is allowed). Peaks between the points in signals 15 to 23 are at most 0.15 dB too low (0.4 is allowed). Signal 21 found a mistake that the limiter had as well: a peak behind a low point was not looked at. Signals 6 to 14 were not tried: they have five channels, are recordings of others, or are for meters that move.
+    - **What it is good for.** Without it, a song is brought to about -15 by its first 90 seconds in Original, without the gates. 26 songs were measured whole, 108 minutes in all, out of 40 from the listening list and by chance; the others had not come to an end when it was stopped (`how_even_songs_are`). In Original, 22 of them are within 1 dB of the middle one. In Enhanced they lie between -16.1 and -9.8 LUFS, and 19 are within 1 dB. `antimatter` begins softly and is 4.5 dB louder than the middle one. The limiter had something to do in 11 of the 26, and in two of them it held peaks down by more than 5 dB.
+    - **-18 LUFS, and never above -1 dBTP.** At that level none of the 26 had to stay softer because of its peaks, so nothing is pressed together. EBU wants -23, which is for broadcasts and needs an amplifier turned up.
+    - **The work** took 0.12 and 0.18 seconds for each second of music in two songs in Enhanced, on one core. So a song is measured while it plays, and the one after it as well, and the number is kept in `loudness.txt`. Until then it is brought to about -18 by the old way.
+
+### A second look, 28 December 2026
+
+What could still be won, in sound in general and in what the formats hold. Counted in 2,228 songs: 981 ProTracker MODs, 210 S3M, 601 XM and 436 IT, all that lie in two folders of one computer (`tools/research/count_formats.py`).
+
+| | What | What was found | Work | Risk |
+|---|---|---|---|---|
+| 1 | **Both sides of samples in stereo** | 11 of the 436 IT songs have them (and 4 more files, made to test programs), and in 9 of these most samples are: `beyond the network`, `bookworm`, `rama gardens`, `the goblin returns`, `winterstar` and others. We read the right side and never play it, in any mode. In the widest samples of these songs the difference between the sides is as strong as what they share, so much of the music is missing. Impulse Tracker played the left side only, so Original stays | Medium | Small. How loud the two sides are together has to be settled |
+| 2 | **Songs that begin softly are too loud** | See idea 22: the limiter holds peaks down in 11 of 26 songs, by more than 5 dB in two. Listening to pieces from the whole song, and not the first 90 seconds, would mend most of it for all who do not turn on equal loudness | Small | The tone of Balance hangs on the same pieces, and must not change unnoticed |
+| 3 | **Hiss that never repeats** (ideas 8 and 15) | 1406 of 1861 long loops have steady hiss that comes round every 0.7 s in the middle one. In AHX, TFMX and MusicLine the drums are made of a short piece of hiss | Medium | Some use the pitch of it |
+| 4 | **Truer tuning on the Amiga** | Its notes are whole numbers, so 42 % of 1,868,297 notes in MODs are more than 3 cents off, 7 % more than 5, and a chord may be 8 cents out. Drawn to the right pitch, chords would beat less | Small | The composer heard it so. Off at first |
+| 5 | **MP3: the likeliest numbers behind the rounding** | The same thought that took the grit out of 8-bit waveforms. An MP3 tells for each tone between which two numbers it lay, and players take a fixed one. No listening test of it was found | Medium | Needs a decoder that gives those numbers |
+| 6 | **Bass that follows the volume knob** (idea 5) | [One gentle filter](https://www.smc2019.uma.es/articles/S2/S2_01_SMC2019_paper.pdf), confirmed in a listening test of its makers | Small | How loud the room is, nobody knows. Off at first, never in files |
+| 7 | **Clipped peaks once more**, and the last 33 loops that click | See the table above | Medium | The worst cases stopped it last time |
+| 8 | **Better copies of a known sample** (idea 9) | The same sample may lie in another song at a higher rate or with 16 bits. Not counted yet across formats | Large | A wrong match changes the instrument |
+
+**Looked at, and not worth it now:**
+
+- **New treble by AI.** A [survey from 2026](https://arxiv.org/abs/2605.16681) names many, and says that they may invent things and are slow. [The one for music](https://arxiv.org/abs/2601.14356) has 35 million numbers and has published no model of its own for music that we found, and [RESTORE](https://arxiv.org/abs/2609.28683) is 50 times as fast as the music, but on a graphics card.
+- **A better reverb.** [Networks tuned by a computer](https://www.dafx.de/paper-archive/2023/DAFx23_paper_32.pdf) are less coloured than the usual ones in a listening test. Ours has not been held against them, which would be the first thing to do.
+- **Slides without steps** (idea 16): samples already glide in Enhanced, volume and pitch both. What is left is in the filters and pulse widths of AHX and MusicLine.
+
+*What was not seen:* the list of papers of DAFx 2025 and 2026 could not be opened, and only parts of the survey.
 
 ### Others
 
