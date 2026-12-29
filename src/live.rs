@@ -684,7 +684,8 @@ impl Queue {
         let (new, ended) = (std::mem::take(&mut self.other.ready), std::mem::replace(&mut self.other.ended, self.ended));
         self.other.ready = self.splice(new.into());
         self.other.frames = self.other.ready.iter().map(|r| r.block.frames.len()).sum();
-        (self.ended, self.short, self.heard.waiting) = (ended, None, None);
+        // There is enough of it to begin with, and who makes it may be ahead already and add nothing for a while.
+        (self.ended, self.started, self.short, self.heard.waiting) = (ended, true, None, None);
         self.main = 1 - self.main;
     }
 
@@ -1286,6 +1287,124 @@ mod tests {
         assert_eq!((live.state().beside, live.swap()), (Beside::Off, false));
         hear(&live, RATE);
         assert_eq!(live.state().gaps, 0);
+    }
+
+    /// Goes from one sound to the other again and again in SONG as the window does, at the pace of a sound card, and tells when nothing is
+    /// heard. SOLO is one voice alone. Several at once make the computer busy.
+    #[test]
+    #[ignore = "needs a song"]
+    fn a_song_goes_on_while_somebody_compares() {
+        let song = Arc::new(Song::load(&std::fs::read(std::env::var("SONG").unwrap()).unwrap()).unwrap());
+        let a = crate::engine::analyse(&song, 0);
+        let number = |name: &str, usual: f64| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(usual);
+        let mut heard = Options::default().heard;
+        if let Some(v) = std::env::var("SOLO").ok().and_then(|v| v.parse::<usize>().ok()) {
+            heard = crate::Audible::only(|i| i + 1 == v);
+        }
+        let order = |rebuilt: bool| Order { song: song.clone(), mode: Mode::Enhanced, gain: a.gain, options: Options { heard, rebuilt, tone: a.tone, edge: a.edge, chairs: a.chairs, struck: a.struck, usual: a.usual, movement: true, variation: true, placed: true, ringing: true, full_tails: true, clean_loops: true, flowing_loops: true, less_hiss: true, ..Options::default() } };
+        let live = quiet_live();
+        live.play(order(true), number("FROM", 0.0));
+        let (begun, mut now, mut turn, mut swaps, mut played) = (Instant::now(), true, false, 0, 0usize);
+        let (mut sum, mut quiet, mut bad) = (0.0f32, 0, 0);
+        while begun.elapsed().as_secs_f64() < number("LONG", 50.0) {
+            std::thread::sleep(Duration::from_millis(5));
+            while played < (begun.elapsed().as_secs_f64() * 48_000.0) as usize {
+                let f = lock(&live.queue).next(48_000);
+                played += 1;
+                bad += usize::from(!f[0].is_finite());
+                sum += f[0] * f[0] + f[1] * f[1];
+                if played % 24_000 == 0 {
+                    quiet = if sum < 1e-3 { quiet + 1 } else { 0 };
+                    let q = lock(&live.queue);
+                    println!("{:5.1} s: at {:6.2}, swaps {swaps}, main {}, loud {:.4}{}, bad {bad}, frames {} other {} ended {}, gaps {} beside {:?} eased {} failed {} waiting {:?} lead {:.2} started {} short {:?}", played as f64 / 48_000.0, q.heard.time, q.main, (sum / 48_000.0).sqrt(), if quiet > 2 && q.frames > 9600 { " STUCK" } else if quiet > 2 { " QUIET" } else { "" }, q.frames, q.other.frames, q.ended, q.heard.gaps, q.heard.beside, q.heard.eased.is_some(), q.heard.failed, q.heard.waiting, q.lead, q.started, q.short);
+                    sum = 0.0;
+                    let q_time = q.heard.time;
+                    drop(q);
+                    if played % 72_000 == 0 && played >= 96_000 {
+                        turn = true;
+                        if swaps == 0 { live.beside(Some(order(!now))); }
+                        // Now and then somebody jumps, too.
+                        if swaps % 4 == 3 {
+                            live.play(order(now), q_time + 5.0);
+                            live.beside(Some(order(!now)));
+                        }
+                    }
+                }
+            }
+            live.queue.1.notify_all();
+            if turn {
+                let (done, s) = (live.swap(), live.state());
+                if !done && matches!(s.beside, Beside::Coming | Beside::Ready) && !s.finished { continue; }
+                (turn, now, swaps) = (false, !now, swaps + 1);
+                if !done { live.go_over(order(now)); }
+            }
+        }
+    }
+
+    /// Whoever turns to the sound beside this one before the song has begun hears that one begin. It lay there, and nobody let it begin.
+    #[test]
+    fn a_song_begins_in_the_other_sound_too() {
+        let block = |start: usize| Ready { block: Block { frames: vec![[0.5; 2]; 1200], voices: vec![Vec::new()], ..Block::default() }, start, faster: 1.0 };
+        for over in [false, true] {
+            let mut q = Queue { volume: 1.0, volume_now: 1.0, back: 1.0, ..Queue::default() };
+            q.other = Other { frames: 6000, ready: (0..5).map(|i| block(i * 1200)).collect(), ..Other::default() };
+            if over {
+                q.over = Some(Order { song: Arc::new(Song::load(include_bytes!("../testdata/demo8.aon")).unwrap()), mode: Mode::Clean, options: Options::default(), gain: 1.0 });
+                q.arrive(4800.0);
+            } else {
+                q.heard.beside = Beside::Ready;
+                assert!(q.swap());
+            }
+            let heard: Vec<f32> = (0..4800).map(|_| q.next(48_000)[0]).collect();
+            assert!(heard[4000..].iter().all(|v| *v > 0.4), "{over}: {:?}", q.heard);
+        }
+    }
+
+    /// Whatever is pressed, and however soon after the last, the sound goes on.
+    #[test]
+    fn whatever_is_pressed_the_sound_goes_on() {
+        let song = Arc::new(Song::load(include_bytes!("../testdata/demo8.aon")).unwrap());
+        let live = quiet_live();
+        let mut chance = 1u32;
+        let mut any = |n: u32| {
+            chance = chance.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (chance >> 16) % n
+        };
+        let order = |mode: u32| Order { song: song.clone(), mode: Mode::ALL[mode as usize % 3], options: Options { loops: 1000, ..Options::default() }, gain: 1.4 };
+        live.play(order(0), 0.0);
+        let mut pressed = Vec::new();
+        for _ in 0..400 {
+            let (what, which) = (any(8), any(3));
+            pressed.push((what, which));
+            match what {
+                0 => {
+                    live.play(order(which), f64::from(which));
+                    live.beside(Some(order(which + 1)));
+                }
+                1 => live.beside(Some(order(which))),
+                2 => live.beside(None),
+                3 => live.change(order(which)),
+                4 => live.go_over(order(which)),
+                _ => _ = live.swap(),
+            }
+            // Often the next comes before anything is heard.
+            std::thread::sleep(Duration::from_millis([0, 1, 4, 15][any(4) as usize]));
+            if any(3) > 0 {
+                continue;
+            }
+            let (begun, wanted, mut heard) = (Instant::now(), 480 * (1 + any(12) as usize), 0);
+            while heard < wanted {
+                let mut q = lock(&live.queue);
+                assert!(begun.elapsed().as_secs() < 20, "silent after {:?}: {:?}, {} ready, begun: {}", &pressed[pressed.len().saturating_sub(12)..], q.heard, q.frames, q.started);
+                if q.started && q.frames - q.at > 4800 {
+                    heard += (0..480).filter(|_| { q.next(48_000); true }).count();
+                }
+                drop(q);
+                live.queue.1.notify_all();
+                std::thread::sleep(Duration::from_micros(300));
+            }
+        }
+        assert!(!live.state().failed);
     }
 
     #[test]
