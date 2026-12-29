@@ -53,6 +53,16 @@ pub fn tight(r: Rect) -> bool {
     r.width() < 130.0 || r.height() < 70.0
 }
 
+/// How far below the top of a voice its picture begins. Without room for its name above that, both share the place.
+fn head(r: Rect) -> f32 {
+    if r.height() < 44.0 { 5.0 } else if tight(r) { 17.0 } else { 27.0 }
+}
+
+/// The middle of the line above the picture, for its name and its keys.
+pub fn head_line(r: Rect) -> f32 {
+    r.top() + if r.height() < 44.0 { 9.0 } else { head(r) * 0.5 }
+}
+
 impl Scopes {
     /// `sides` when the two are left and right, and not two voices.
     pub fn new(voices: usize, rate: u32, sides: bool) -> Self {
@@ -156,8 +166,7 @@ impl Scopes {
         let tight = tight(r);
         let (side, right, edge) = if tight { (7.0, 14.0, 5.0) } else { (12.0, 28.0, 10.0) };
         // Its name stands above the picture, unless there are so many that there is no room for that.
-        let head = if r.height() < 44.0 { edge } else if tight { 17.0 } else { 27.0 };
-        let picture = Rect::from_min_max(r.min + vec2(side, head), r.max - vec2(right, edge));
+        let picture = Rect::from_min_max(r.min + vec2(side, head(r)), r.max - vec2(right, edge));
         for (part, strong) in [(0.0, 0.45), (0.25, 0.3), (0.5, 1.0), (0.75, 0.3), (1.0, 0.45)] {
             if part == 0.5 || picture.height() > 40.0 {
                 p.hline(picture.x_range(), picture.top() + picture.height() * part, Stroke::new(1.0_f32, colour::line().gamma_multiply(strong)));
@@ -195,9 +204,13 @@ impl Scopes {
         if t.peak > 0.005 {
             p.hline(bar.x_range(), top, Stroke::new(1.5_f32, colour::text()));
         }
-        let (at, size) = if tight { (vec2(7.0, 4.0), 10.0) } else { (vec2(12.0, 8.0), 13.0) };
+        let size = if tight { 10.0 } else { 13.0 };
         let name = if self.sides && of == 2 { text::BOTH[i].to_owned() } else if r.height() < 44.0 { format!("{}", i + 1) } else { format!("{} {}", text::CHANNEL, i + 1) };
-        (p.text(r.min + at, Align2::LEFT_TOP, name, FontId::proportional(size), hue), hue)
+        let name = p.layout_no_wrap(name, FontId::proportional(size), hue);
+        let at = pos2(r.left() + side, widgets::centred(&name, pos2(0.0, head_line(r))).y);
+        let place = Rect::from_min_size(at, name.size());
+        p.galley(at, name, hue);
+        (place, hue)
     }
 
     pub fn spectrum(&self, p: &Painter, r: Rect) {

@@ -2666,7 +2666,8 @@ impl App {
     fn solo_keys(&mut self, ui: &Ui, r: Rect, voice: usize) -> bool {
         let tight = scope::tight(r);
         let (near, roomy) = (ui.rect_contains_pointer(r), r.width() > 84.0 && r.height() > 44.0);
-        let (at, apart) = if tight { (vec2(-11.0, if r.height() < 44.0 { 9.0 } else { 10.0 }), 17.0) } else { (vec2(-21.0, 15.0), 25.0) };
+        let (inward, apart) = if tight { (11.0, 17.0) } else { (21.0, 25.0) };
+        let last = pos2(r.right() - inward, scope::head_line(r));
         let mut pressed = false;
         for (k, (letter, hint, lit, ink)) in [("M", text::MUTE, self.solo.is_silent(voice), colour::warm()), ("S", text::SOLO, self.solo.is_alone(voice), colour::accent())].into_iter().enumerate() {
             if !roomy && !near && !lit {
@@ -2725,7 +2726,7 @@ impl App {
             if now || some.has(voice) {
                 let tight = scope::tight(r);
                 // In line with S and M.
-                let at = pos2(name.right() + if tight { 4.0 } else { 9.0 } + widgets::synth_key_size(tight).x * 0.5, r.top() + if !tight { 15.0 } else if r.height() < 44.0 { 9.0 } else { 10.0 });
+                let at = pos2(name.right() + if tight { 4.0 } else { 9.0 } + widgets::synth_key_size(tight).x * 0.5, scope::head_line(r));
                 let list = ui.make_persistent_id(("synths in", voice));
                 let open = ui.memory(|m| m.is_popup_open(list));
                 let key = widgets::synth_key(ui, at, ("synth", voice), now.then_some(hue), tight);

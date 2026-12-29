@@ -121,8 +121,15 @@ pub fn setting(ui: &mut Ui, name: &str, what: &str, on: bool) -> Response {
 /// A small key with a letter, as on a mixing desk. `tight` is for where there is little room.
 pub fn key(ui: &Ui, c: Pos2, id: (&str, usize), letter: &str, lit: Option<Color32>, tight: bool) -> Response {
     let (response, ink) = blank_key(ui, c, id, lit, if tight { vec2(15.0, 13.0) } else { vec2(21.0, 17.0) });
-    ui.painter().text(c + vec2(0.0, 0.8), Align2::CENTER_CENTER, letter, FontId::proportional(if tight { 9.5 } else { 11.5 }), ink);
+    let letter = ui.painter().layout_no_wrap(letter.into(), FontId::proportional(if tight { 9.5 } else { 11.5 }), ink);
+    ui.painter().galley(centred(&letter, c), letter, ink);
     response
+}
+
+/// Where words have to be put so that the middle of what is seen of them is at `c`. The room that a font keeps above and
+/// below its letters is not the same, so in the middle of that they look too high or too low.
+pub fn centred(words: &eframe::egui::Galley, c: Pos2) -> Pos2 {
+    c - if words.mesh_bounds.is_positive() { words.mesh_bounds.center().to_vec2() } else { words.size() * 0.5 }
 }
 
 /// The same with the keys of a synthesizer on it.
