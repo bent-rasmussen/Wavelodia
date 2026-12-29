@@ -1,4 +1,5 @@
-//! What a whole song measures: how loud it is, and how strong it is on average from the deepest tones to the highest.
+//! What a whole song measures: how loud it is, as a whole and all the way through, and on average how strong and how wide it is from the
+//! deepest tones to the highest.
 //!
 //! Two ways of playing the same song can be held against each other with it. It tells what is different, and not which is better.
 use super::dsp::fft;
@@ -18,6 +19,10 @@ const WIDE: f64 = 1.0 / 3.0;
 const POINTS: usize = 1 << 14;
 /// Softer than this is nothing.
 const SILENT: f64 = -140.0;
+/// So far below the strongest place nobody can tell how wide something is, for it is not heard.
+const UNHEARD: f32 = -72.0;
+/// Nothing is told to be narrower than this, or wider than the opposite.
+pub const NARROW: f32 = -60.0;
 
 /// The frequency of one of the places, in Hz.
 pub fn frequency(place: usize) -> f64 {
@@ -29,6 +34,14 @@ pub struct Portrait {
     pub level: Level,
     /// The power at each of the places, in dB. It is that of both sides together.
     pub strength: Vec<f32>,
+    /// How much stronger what differs between left and right is than what they share, in dB. What is on one side alone is at 0, and what
+    /// is in the middle at `NARROW`. None where there is nothing to hear.
+    pub width: Vec<Option<f32>>,
+    /// How far left and right go along with each other: 1 if they are the same, 0 if they have nothing to do with each other, and -1 if
+    /// one is the other turned against itself. None if one of them is silent.
+    pub alike: Option<f32>,
+    /// See `Meter::through`.
+    pub through: Vec<f32>,
 }
 
 /// Hears a song piece by piece, however it is cut.
@@ -39,18 +52,25 @@ struct Painter {
     window: Vec<f64>,
     held: Vec<[f32; 2]>,
     power: Vec<f64>,
+    /// How much of that is the same on both sides; less than nought if it is turned against itself.
+    shared: Vec<f64>,
     pieces: usize,
+    /// The power of left and right, and of what they share.
+    sides: [f64; 3],
 }
 
 impl Painter {
     fn new(rate: u32) -> Self {
         let points = POINTS << (rate.div_ceil(48_000).next_power_of_two().ilog2());
         let window = (0..points).map(|i| (PI * (i as f64 + 0.5) / points as f64).sin().powi(2)).collect();
-        Self { listener: Listener::new(rate), rate: rate.into(), points, window, held: Vec::new(), power: vec![0.0; points / 2 + 1], pieces: 0 }
+        Self { listener: Listener::new(rate), rate: rate.into(), points, window, held: Vec::new(), power: vec![0.0; points / 2 + 1], shared: vec![0.0; points / 2 + 1], pieces: 0, sides: [0.0; 3] }
     }
 
     fn hear(&mut self, x: &[[f32; 2]]) {
         self.listener.hear(x);
+        for [l, r] in x.iter().map(|f| f.map(f64::from)).filter(|f| f.iter().all(|v| v.is_finite())) {
+            self.sides = [self.sides[0] + l * l, self.sides[1] + r * r, self.sides[2] + l * r];
+        }
         self.held.extend_from_slice(x);
         while self.held.len() >= self.points {
             self.look();
@@ -67,9 +87,10 @@ impl Painter {
             *z = (l, r);
         }
         fft(&mut z, false);
-        for (k, p) in self.power.iter_mut().enumerate() {
+        for (k, (p, s)) in self.power.iter_mut().zip(&mut self.shared).enumerate() {
             let (a, b) = (z[k], z[(self.points - k) % self.points]);
             *p += (a.0 * a.0 + a.1 * a.1 + b.0 * b.0 + b.1 * b.1) / 2.0;
+            *s += a.0 * b.1 + a.1 * b.0;
         }
         self.pieces += 1;
     }
@@ -83,17 +104,27 @@ impl Painter {
         // A full tone has the same strength here whatever the window and the number of points.
         let whole = self.window.iter().map(|w| w * w).sum::<f64>() * self.points as f64 * self.pieces as f64;
         let step = self.rate / self.points as f64;
-        let strength = (0..PLACES).map(|i| {
+        let of = |all: &[f64], i: usize| -> f64 {
             let half = 2f64.powf(WIDE / 2.0);
             let [from, to] = [frequency(i) / half, frequency(i) * half].map(|f| f / step);
             // Each point of the spectrum stands for the room halfway to the ones beside it, and a place may begin within one.
-            let sum: f64 = (from.round() as usize..=(to.round() as usize).min(self.points / 2)).map(|k| {
+            (from.round() as usize..=(to.round() as usize).min(self.points / 2)).map(|k| {
                 let k0 = k as f64;
-                self.power[k] * ((k0 + 0.5).min(to) - (k0 - 0.5).max(from)).max(0.0)
-            }).sum();
-            (10.0 * (2.0 * sum / whole + 1e-20).log10()).max(SILENT) as f32
+                all[k] * ((k0 + 0.5).min(to) - (k0 - 0.5).max(from)).max(0.0)
+            }).sum()
+        };
+        let power: Vec<f64> = (0..PLACES).map(|i| of(&self.power, i)).collect();
+        let strength: Vec<f32> = power.iter().map(|p| (10.0 * (2.0 * p / whole + 1e-20).log10()).max(SILENT) as f32).collect();
+        let strongest = strength.iter().copied().fold(f32::MIN, f32::max);
+        let width = power.iter().enumerate().map(|(i, all)| {
+            // What is the sum of both sides, and what is their difference.
+            let shared = of(&self.shared, i);
+            let [middle, sides] = [all + shared, all - shared].map(|p| p.max(1e-9 * all));
+            (strength[i] > (strongest + UNHEARD).max(SILENT as f32)).then(|| ((10.0 * (sides / middle).log10()) as f32).clamp(NARROW, -NARROW))
         }).collect();
-        Some(Portrait { level, strength })
+        let [l, r, both] = self.sides;
+        let alike = (l.min(r) > 1e-6 * l.max(r)).then(|| (both / (l * r).sqrt()) as f32);
+        Some(Portrait { level, strength, width, alike, through: self.listener.through() })
     }
 }
 
@@ -144,6 +175,27 @@ mod tests {
         }
     }
 
+    /// It is known how wide a tone is that is louder on one side, by how much louder, and it does not matter which side that is.
+    #[test]
+    fn it_is_as_wide_as_the_sides_differ() {
+        for rate in [44_100, 48_000, 96_000] {
+            for hz in [55.0, 1000.0, 9000.0] {
+                let there = (0..PLACES).min_by(|a, b| (frequency(*a) / hz).ln().abs().total_cmp(&(frequency(*b) / hz).ln().abs())).unwrap();
+                for ([l, r], wide, alike) in [([0.5, 0.5], NARROW, Some(1.0)), ([0.5, 0.0], 0.0, None), ([0.0, 0.5], 0.0, None), ([0.5, -0.5], -NARROW, Some(-1.0)), ([0.6, 0.2], 20.0 * 0.5f32.log10(), Some(1.0)), ([0.2, 0.6], 20.0 * 0.5f32.log10(), Some(1.0))] {
+                    let p = painted(rate, &tone(rate, hz, 2.0, [l, r]), 977).unwrap();
+                    assert!((p.width[there].unwrap() - wide).abs() < 0.1, "{l} {r} at {hz}: {:?} and not {wide}", p.width[there]);
+                    assert!(p.alike.map(|a| (a * 100.0).round()) == alike.map(|a: f32| a * 100.0), "{l} {r}: {:?}", p.alike);
+                    // Nobody can tell where nothing is.
+                    assert!(p.width.iter().enumerate().all(|(i, w)| w.is_none() || (frequency(i) / hz).log2().abs() < 2.0));
+                }
+            }
+        }
+        // Two tones that have nothing to do with each other, one on each side.
+        let (a, b) = (tone(48_000, 500.0, 2.0, [0.5, 0.0]), tone(48_000, 3000.0, 2.0, [0.0, 0.5]));
+        let p = painted(48_000, &a.iter().zip(&b).map(|(a, b)| [a[0], b[1]]).collect::<Vec<_>>(), 512).unwrap();
+        assert!(p.alike.unwrap().abs() < 0.01 && p.width.iter().flatten().all(|w| w.abs() < 0.1));
+    }
+
     /// Noise with as much in each octave as in every other lies on one line.
     #[test]
     fn equal_octaves_are_equally_strong() {
@@ -170,7 +222,7 @@ mod tests {
         let x = tone(48_000, 700.0, 2.0, [0.4, 0.2]);
         let one = painted(48_000, &x, x.len()).unwrap();
         for cut in [1, 441, 16_384, 20_000] {
-            assert_eq!(painted(48_000, &x, cut).unwrap().strength, one.strength, "{cut}");
+            assert_eq!(painted(48_000, &x, cut).unwrap(), one, "{cut}");
         }
         assert_eq!(Level::of(48_000, &x).unwrap(), one.level);
     }
@@ -185,7 +237,7 @@ mod tests {
         assert!(painted(48_000, &short[..20_000], 512).is_some());
         let mut x = tone(48_000, 1000.0, 2.0, [0.5; 2]);
         x[40_000] = [f32::NAN, f32::INFINITY];
-        assert!(painted(48_000, &x, 512).is_none_or(|p| p.strength.iter().all(|s| s.is_finite())));
+        assert!(painted(48_000, &x, 512).is_none_or(|p| p.strength.iter().chain(p.width.iter().flatten()).chain(&p.alike).all(|s| s.is_finite())));
     }
 
     /// Every song there is here, also those that were damaged on purpose, in all three modes.
@@ -199,7 +251,13 @@ mod tests {
                     let o = Options { max_seconds: 1.5, ..Options::default() };
                     let p = portrait(&song, mode, &o, &|_| true);
                     heard += usize::from(p.is_some());
-                    assert!(p.is_none_or(|p| p.strength.len() == PLACES && p.strength.iter().all(|s| (-140.0..60.0).contains(s))), "{} {mode:?}", path.display());
+                    assert!(p.is_none_or(|p| {
+                        let right = |all: &[f32], [from, to]: [f32; 2]| all.iter().all(|v| (from..=to).contains(v));
+                        // It is held against the one before in each picture, and must be the same as itself.
+                        p == p.clone() && p.strength.len() == PLACES && right(&p.strength, [-140.0, 60.0]) && p.width.len() == PLACES
+                            && right(&p.width.iter().flatten().copied().collect::<Vec<_>>(), [NARROW, -NARROW]) && right(&p.through, [-70.0, 60.0])
+                            && (1..=20).contains(&p.through.len()) && p.alike.is_none_or(|a| (-1.001..=1.001).contains(&a))
+                    }), "{} {mode:?}", path.display());
                 }
             }
             heard

@@ -23,6 +23,7 @@ mod scope;
 mod sieve;
 mod solo;
 mod song_samples;
+mod song_sound;
 mod song_window;
 mod songs;
 #[cfg(windows)]
@@ -291,8 +292,10 @@ struct App {
     presses: Vec<(Key, bool)>,
     /// Where to save what the list shows before the picture is taken.
     keep: Option<PathBuf>,
-    /// Seconds from the last click to the picture; for testing.
+    /// Seconds from the last click to the picture, and whether to wait as well until the window about the song has measured
+    /// everything; for testing.
     wait: f64,
+    until_measured: bool,
     /// The longest the window stood still, in seconds; for testing.
     still: f32,
     /// Where the pictures begin, right of the song list.
@@ -600,13 +603,15 @@ impl App {
             presses: Vec::new(),
             keep: None,
             wait: 1.0,
+            until_measured: false,
             still: 0.0,
             left: SIDE + EDGE,
             side: SIDE,
         };
         // To try the window without hands: --shot FILE saves a picture of it (PPM) and tells how long it stood still,
         // --click X,Y (or X,Y,SECONDS to hold it, or X,Y,-1 for the right button), --type TEXT and --press KEY do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
-        // --wait SECONDS, after --shot and --click, is how long to wait before the picture. --last, after --shot, opens
+        // --wait SECONDS, after --shot and --click, is how long to wait before the picture, and --measured does not play and waits until the
+        // window about the song has measured all that it shows. --last, after --shot, opens
         // what was played last and remembers what is played now, as without all these. --keep FILE saves the songs that
         // are shown as a playlist before the picture. After --inside, which opens the window about the song, clicks, keys, the
         // size and the picture are of that window. --gaps N shows what is said when the sound dropped out so many times.
@@ -632,6 +637,9 @@ impl App {
                 if let (Some(p), Some(r)) = (args.next(), app.render("flac", 96_000, 24, true)) {
                     app.export_to(p.into(), r, &cc.egui_ctx);
                 }
+            } else if a == "--measured" {
+                // While it plays, a short song is over and the next one there before all is measured.
+                (app.until_measured, app.go) = (true, Some(false));
             } else if a == "--wait" {
                 app.wait = args.next().and_then(|s| s.to_str()?.parse().ok()).unwrap_or(1.0);
                 app.shot = app.shot.take().map(|(p, _)| (p, 0.0));
@@ -3635,7 +3643,7 @@ impl App {
             ctx.request_repaint_of(song_window::id());
         }
         let Some((path, after)) = &mut self.shot else { return };
-        if self.export.is_some() || !self.clicks.is_empty() || !self.presses.is_empty() {
+        if self.export.is_some() || !self.clicks.is_empty() || !self.presses.is_empty() || self.until_measured && !self.song_window.measured() {
             *after = after.max(ctx.input(|i| i.time) + self.wait);
         }
         // Not counting how long it takes to appear.
@@ -3682,8 +3690,8 @@ impl App {
         let state = self.live.as_ref().map(Live::state).unwrap_or_default();
         // The music comes first, also when it only begins.
         let waits = self.loading.is_some() || self.playing && (state.waiting.is_some() || state.time < 2.0 && !state.finished);
-        let jobs = if self.song_window.measures() { self.loaded.as_ref().map(|l| self.compared(l)).unwrap_or_default() } else { Vec::new() };
-        let curves = [0, 1].map(|i| jobs.get(i).map_or(portraits::Found::Nothing, |j| self.portraits.of(j)));
+        let jobs = self.loaded.as_ref().map(|l| self.compared(l, self.song_window.measures())).unwrap_or_default();
+        let curves = [0, 1, 2].map(|i| jobs.get(i).map_or(portraits::Found::Nothing, |j| self.portraits.of(j)));
         self.portraits.work(jobs, waits, ctx.input(|i| i.time));
         if !self.song_window.open {
             return;
@@ -3699,16 +3707,16 @@ impl App {
         let _ = (title, frame);
     }
 
-    /// The song as it was, and as it is in Enhanced now, whatever is heard at the moment.
-    fn compared(&self, l: &Loaded) -> Vec<Job> {
+    /// The song as it is now in the first few of `song_sound::MODES`, whatever is heard at the moment.
+    fn compared(&self, l: &Loaded, ways: usize) -> Vec<Job> {
         let long = if l.song.recorded() { f64::MAX } else { 3600.0 };
-        let enhanced = self.sound(l, Choice { mode: Mode::Enhanced, ..self.chosen() });
-        // What is only turned for Enhanced makes no other Original.
-        let original = Options { level: enhanced.level, amiga: enhanced.amiga, amiga_width: enhanced.amiga_width, ..Options::default() };
-        [(Mode::Original, original), (Mode::Enhanced, enhanced)].into_iter().filter_map(|(mode, o)| Job::new(l, mode, Options { max_seconds: long, ..o })).collect()
+        song_sound::MODES.into_iter().take(ways).filter_map(|mode| {
+            let o = portraits::turned_for(mode, self.sound(l, Choice { mode, ..self.chosen() }));
+            Job::new(l, mode, Options { max_seconds: long, ..o })
+        }).collect()
     }
 
-    fn view(&self, l: &Loaded, curves: [portraits::Found; 2]) -> View {
+    fn view(&self, l: &Loaded, curves: [portraits::Found; 3]) -> View {
         let recorded = l.song.recorded();
         let (heard, better) = self.groups.heard(self.options, self.better);
         let does = self.work.as_ref().and_then(Working::found).map(|w| better::does(&l.analysis, w, heard.room, better.0[better::REBUILT]));

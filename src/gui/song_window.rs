@@ -3,7 +3,7 @@
 use crate::better::{Better, Does, PARTS};
 use crate::details::Facts;
 use crate::portraits::Found;
-use crate::{clock, colour, song_samples, text, widgets};
+use crate::{clock, colour, song_samples, song_sound, text, widgets};
 use eframe::egui::{self, Align, Color32, ColorImage, FontId, Key, Layout, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, ViewportCommand, ViewportId, pos2, vec2};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
@@ -17,7 +17,7 @@ const LEAST: Vec2 = vec2(820.0, 600.0);
 const HEADER: f32 = 78.0;
 /// Around the plates, between them, and within them.
 const EDGE: Vec2 = vec2(16.0, 14.0);
-const GAP: f32 = 12.0;
+pub const GAP: f32 = 12.0;
 pub const INSIDE: f32 = 14.0;
 /// Where the name of a plate stands below its upper end.
 const NAME: f32 = 22.0;
@@ -47,7 +47,7 @@ pub struct View {
     /// Nothing as long as the song is looked through.
     pub deeds: Option<Vec<Deed>>,
     /// Of Original and of Enhanced.
-    pub curves: [Found; 2],
+    pub curves: [Found; 3],
     /// Where the samples end, in kHz, if there are any.
     pub false_above: Option<u32>,
     pub seconds: f64,
@@ -140,9 +140,15 @@ impl SongWindow {
         self.place = Some((pos2(0.0, 0.0), size));
     }
 
-    /// Whether it shows something that whole songs are measured for.
-    pub fn measures(&self) -> bool {
-        self.open && matches!(lock(&self.inside).page, 0 | 2)
+    /// How many of `song_sound::MODES` it shows something about that whole songs are measured for.
+    pub fn measures(&self) -> usize {
+        if self.open { [2, 0, 3, 0].get(lock(&self.inside).page).copied().unwrap_or(0) } else { 0 }
+    }
+
+    /// Whether all of that is known.
+    pub fn measured(&self) -> bool {
+        let shown = self.measures();
+        lock(&self.inside).view.as_ref().is_some_and(|v| v.curves[..shown].iter().all(|c| matches!(c, Found::All(_))))
     }
 
     pub fn asks(&self) -> Vec<Ask> {
@@ -249,6 +255,7 @@ fn draw(ctx: &egui::Context, inside: &Mutex<Inside>) {
         match s.page {
             0 => overview(ui, body, &view, &mut s),
             1 => song_samples::page(ui, body, &view, &mut s),
+            2 => song_sound::page(ui, body, &view),
             _ => drop(widgets::level(ui.painter(), body.center(), Align::Center, text::NOT_MADE, 14.0, colour::quiet())),
         }
     });
@@ -314,7 +321,7 @@ fn overview(ui: &mut Ui, r: Rect, view: &View, s: &mut Inside) {
 }
 
 /// The name of a plate, and something quiet at the other end of that line.
-fn named(ui: &Ui, r: Rect, name: &str, beside: &str) {
+pub fn named(ui: &Ui, r: Rect, name: &str, beside: &str) {
     let p = ui.painter();
     widgets::card(p, r);
     let y = r.top() + NAME;
@@ -437,7 +444,7 @@ fn done(ui: &mut Ui, r: Rect, view: &View) {
 }
 
 /// How far down the lines go, in steps of 6 or 12 dB below the strongest place.
-fn floor(lowest: f32) -> (i32, i32) {
+pub fn floor(lowest: f32) -> (i32, i32) {
     let down = (-lowest).clamp(12.0, 72.0);
     let step = if down <= 30.0 { 6 } else { 12 };
     (step * (down / step as f32).ceil() as i32, step)
@@ -449,9 +456,9 @@ fn curves(ui: &mut Ui, r: Rect, view: &View) {
     let (left, right) = (r.left() + INSIDE, r.right() - INSIDE);
     let modes = [Mode::Original, Mode::Enhanced];
     let ready: [Option<&Portrait>; 2] = std::array::from_fn(|i| if let Found::All(Some(p)) = &view.curves[i] { Some(&**p) } else { None });
-    let silent = view.curves.iter().any(|c| *c == Found::All(None));
+    let silent = view.curves[..2].contains(&Found::All(None));
     // Whichever is not known yet is what the words below are about.
-    let going = view.curves.iter().position(|c| !matches!(c, Found::All(_)));
+    let going = view.curves[..2].iter().position(|c| !matches!(c, Found::All(_)));
     let words = match going {
         _ if silent => text::NOTHING_HEARD.to_owned(),
         Some(i) => match view.curves[i] {
@@ -584,7 +591,7 @@ fn known(ui: &mut Ui, r: Rect, high: f32, view: &View, s: &mut Inside) {
 }
 
 /// Of both, as far as they are measured.
-fn loudness(curves: &[Found; 2]) -> Vec<(String, bool)> {
+fn loudness(curves: &[Found; 3]) -> Vec<(String, bool)> {
     let of = |f: &Found| match f {
         Found::All(Some(p)) => text::decibels(p.level.loud),
         Found::All(None) => "\u{2013}".to_owned(),

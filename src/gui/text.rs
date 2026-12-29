@@ -49,7 +49,7 @@ pub const RECORDED: [&str; 3] = [
     "The recording as it is, with width and headphones to choose (key 2)",
     "The recording with more depth, warmth and life (key 3)",
 ];
-pub const VOICES_ONLY: &str = "Needs the voices one by one, and a recording has only the sum of them";
+pub const VOICES_ONLY: &str = "Needs separate voices, and a recording only has the finished mix";
 pub const ENHANCED: &str = "Clean, plus depth, warmth, smooth transitions and room (key 3)";
 pub const VOLUME: &str = "Volume";
 pub const WIDTH: &str = "Width";
@@ -86,13 +86,13 @@ pub const ENHANCEMENTS: &str = "Enhancements";
 pub const ENHANCEMENTS_HINT: &str = "Choose what Enhanced does to the sound besides the knobs. Files are made with the same.";
 pub const ENHANCED_ONLY: &str = "Original and Clean leave all of this out";
 /// Name and what it does.
-pub const BALANCE: (&str, &str) = ("Balance", "Evens out bass and middle, and lifts weak treble");
-pub const MOVEMENT: (&str, &str) = ("Movement", "Long notes that stand still slowly change their colour");
-pub const VARIED_HITS: (&str, &str) = ("Varied hits", "Repeated notes and drums differ a little, as played by hand");
-pub const PLACED_ECHOES: (&str, &str) = ("Placed echoes", "Each voice has the echoes of its own place in the room");
-pub const WRITTEN_ECHOES: (&str, &str) = ("Written echoes", "Echoes written as softer notes stand further back");
-pub const RINGING_DRUMS: (&str, &str) = ("Ringing drums", "Drums die away when a note takes their voice");
-pub const FULL_TAILS: (&str, &str) = ("Full tails", "Drums that were cut short to save memory die away");
+pub const BALANCE: (&str, &str) = ("Balance", "Evens out bass and mids, and lifts weak treble");
+pub const MOVEMENT: (&str, &str) = ("Movement", "Long, static notes slowly change in tone");
+pub const VARIED_HITS: (&str, &str) = ("Varied hits", "Repeated notes and drum hits vary slightly, like a live player");
+pub const PLACED_ECHOES: (&str, &str) = ("Placed echoes", "Each voice gets its own echoes in the room");
+pub const WRITTEN_ECHOES: (&str, &str) = ("Written echoes", "Echoes written as quieter notes sit further back");
+pub const RINGING_DRUMS: (&str, &str) = ("Ringing drums", "Drums ring out instead of being cut off by the next note");
+pub const FULL_TAILS: (&str, &str) = ("Full tails", "Drums that were trimmed to save memory fade out");
 pub const AB: &str = "A/B";
 pub const SIDES: [&str; 2] = ["A", "B"];
 pub const AB_HINT: &str = "Compares two sounds. A is what you hear now, and what you change next is B. Both are made at the same time, so you can go from one to the other without a break (B)";
@@ -102,19 +102,19 @@ pub const SIDE_HINT: &str = "Hear this one. What you change belongs to the one t
 pub const WEIGHT: &str = "How much it usually changes the sound";
 /// Stands in the list while a recording plays, where most of it can not be turned on.
 pub const GREY_ONES: &str = "The grey ones need separate voices, as in a MOD or XM";
-pub const FIXED_PLACES: (&str, &str) = ("Fixed places", "Each instrument has its own place in the room");
-pub const CLEAN_LOOPS: (&str, &str) = ("Clean loops", "Takes out clicks where the loops of samples are joined");
-pub const FLOWING_LOOPS: (&str, &str) = ("Flowing loops", "Long strings and choirs go on without stuttering");
+pub const FIXED_PLACES: (&str, &str) = ("Fixed places", "Each instrument keeps its own place in the room");
+pub const CLEAN_LOOPS: (&str, &str) = ("Clean loops", "Removes clicks where samples loop");
+pub const FLOWING_LOOPS: (&str, &str) = ("Flowing loops", "Long strings and choirs loop without stuttering");
 pub const LESS_HISS: (&str, &str) = ("Less hiss", "Turns down the hiss in sampled strings and choirs");
-pub const FRESH_HISS: (&str, &str) = ("Fresh hiss", "Hiss in looped strings and choirs stays, but never repeats");
-pub const TRUE_TUNING: (&str, &str) = ("True tuning", "The Amiga's notes are up to 6 cents off; here they are right");
-pub const REBUILT: (&str, &str) = ("Rebuilt synths", "A synthesizer plays the samples that have a clear tone");
-pub const BOTH_SIDES: (&str, &str) = ("Both sides", "Samples in stereo are heard in stereo, not only their left side");
+pub const FRESH_HISS: (&str, &str) = ("Fresh hiss", "Keeps the hiss in strings and choirs, but stops it from looping");
+pub const TRUE_TUNING: (&str, &str) = ("True tuning", "Corrects the Amiga's notes, which are up to 6 cents off");
+pub const REBUILT: (&str, &str) = ("Rebuilt synths", "Plays samples with a clear tone on a synthesizer instead");
+pub const BOTH_SIDES: (&str, &str) = ("Both sides", "Plays stereo samples in stereo, not just the left side");
 /// For all of them at once.
 pub const ALL: (&str, &str) = ("All of them", "Turn all off and then one on, to hear what it does");
-pub const TREBLE: (&str, &str) = ("New treble", "Grows a new top where the treble was cut off, as in small MP3s");
+pub const TREBLE: (&str, &str) = ("New treble", "Adds new treble where it was cut off, as in small MP3s");
 /// The same for a song in which some of it finds nothing to do.
-pub const DIM_ONES: &str = "The dim ones do not apply to this song";
+pub const DIM_ONES: &str = "The dimmed ones don't apply to this song";
 pub const RECORDINGS_ONLY: &str = "Only for recordings: WAV, FLAC, MP3 and OGG";
 pub const HEADPHONES: &str = "Headphones";
 pub const HEADPHONES_HINT: &str = if cfg!(windows) { "Places the voices around your head. Turns itself on when the sound comes out of headphones" } else { "Places the voices around your head" };
@@ -365,12 +365,12 @@ pub const DELETE: &str = "Delete";
 pub const NEW_TREBLE: &str = "Treble rebuilt above";
 
 /// The window about the song that plays, and the sign beside the star that opens it.
-pub const SONG_WINDOW: &str = "About this song: what Enhanced does to it, and what it is made of";
-pub const SONG_WINDOW_CLOSE: &str = "Close the window about this song";
+pub const SONG_WINDOW: &str = "Song info";
+pub const SONG_WINDOW_CLOSE: &str = "Close song info";
 pub const PAGES: [&str; 4] = ["Overview", "Samples", "Sound", "Patterns"];
-pub const NO_SONG: &str = "No song is open";
-pub const OPENING: &str = "Opening the song\u{2026}";
-pub const NOT_MADE: &str = "This page is not made yet.";
+pub const NO_SONG: &str = "No song open";
+pub const OPENING: &str = "Opening\u{2026}";
+pub const NOT_MADE: &str = "Coming later";
 pub fn titled(song: &str) -> String {
     format!("{song} \u{2013} Wavelodia")
 }
@@ -385,40 +385,40 @@ pub const DOES_NOW: &str = "What Enhanced does to this song";
 pub const WOULD_DO: &str = "What Enhanced would do to this song";
 /// Beside those two: how it is set, or what is heard instead.
 pub fn with_preset(name: &str) -> String {
-    format!("preset {name}")
+    format!("Preset: {name}")
 }
 pub fn you_hear(mode: &str) -> String {
-    format!("you hear {mode}")
+    format!("Now playing: {mode}")
 }
 /// What no switch is for: new treble above that of the samples, which end at so many kHz.
 pub const TREBLE_MADE: &str = "Treble";
 pub fn treble_made(top: u32) -> String {
-    format!("The samples end at {top} kHz. What is above is made anew")
+    format!("The samples stop at {top} kHz, so the rest is rebuilt")
 }
 /// The same for a recording whose treble was cut off.
 pub fn treble_regrown(top: u32) -> String {
-    format!("The recording ends at {top} kHz. What is above is made anew")
+    format!("The recording stops at {top} kHz, so the rest is rebuilt")
 }
 pub fn above(khz: u32) -> String {
     format!("above {khz} kHz")
 }
 /// Before the names of those that have no line of their own.
-pub const ALSO_AT_WORK: &str = "Also at work";
-pub const ALSO_THERE: &str = "And";
-pub const OFF_NOW: &str = "Off now, but would find something to do";
-pub const LOOKING_THROUGH: &str = "Looking through the song\u{2026}";
-pub const NONE_AT_WORK: &str = "None of the enhancements that are on finds anything to do here. The knobs work all the same.";
-pub const NONE_AT_ALL: &str = "The enhancements find nothing to do in this song. The knobs work all the same.";
+pub const ALSO_AT_WORK: &str = "Also active";
+pub const ALSO_THERE: &str = "Also";
+pub const OFF_NOW: &str = "Off, but would change this song";
+pub const LOOKING_THROUGH: &str = "Checking the song\u{2026}";
+pub const NONE_AT_WORK: &str = "None of the enhancements that are on apply to this song. The knobs still work.";
+pub const NONE_AT_ALL: &str = "No enhancements apply to this song. The knobs still work.";
 
 /// The page with the sounds of a song.
-pub const LISTED_HEADS: [&str; 7] = ["No.", "Name", "Sample and loop", "Length, points", "Loop from", "Played at", "In Enhanced"];
+pub const LISTED_HEADS: [&str; 7] = ["No.", "Name", "Waveform", "Length", "Loop start", "Played at", "In Enhanced"];
 /// The same if none of them is a sample.
 pub const MADE_HEADS: [&str; 7] = ["No.", "Name", "Made of", "", "", "", ""];
 pub const INSTRUMENTS: &str = "Instruments";
-pub const NOT_HEARD: &str = "not heard";
+pub const NOT_HEARD: &str = "unused";
 pub const NOT_IN_TUNE: &str = "not in this tune";
 /// What is done to a sample: to its loop, its hiss, the same without a repeat, long loops, its end and its other side.
-pub const FOUND_IN: [&str; 6] = ["Click in the loop taken out", "Less hiss", "Hiss that never repeats", "Loop flows on", "Dies away at the end", "Both sides heard"];
+pub const FOUND_IN: [&str; 6] = ["Loop click removed", "Less hiss", "Hiss doesn't loop", "Smoother loop", "Fades out naturally", "In stereo"];
 /// So many waveforms with so many points each.
 pub fn waves(n: usize, each: usize) -> String {
     format!("{} \u{d7} {}", number(n), number(each))
@@ -433,17 +433,17 @@ pub fn made_by(m: Maker) -> String {
     match m {
         Maker::Ahx(waves) => all(&waves, ["triangle", "sawtooth", "square", "noise"]),
         Maker::StarTrekker(n) => format!("made by StarTrekker: {}", ["sine", "sawtooth", "square", "noise"][n % 4]),
-        Maker::Opl => "made by the FM chip of the sound card".to_owned(),
+        Maker::Opl => "FM chip on the sound card".to_owned(),
     }
 }
 pub const ORANGE: &str = "Orange";
 /// What comes after that word, or stands alone if nothing is orange. `synths` is whether all that is grey are synthesizers.
 pub fn orange(lit: bool, grey: bool, synths: bool) -> String {
-    let now = if lit { "is at work now." } else { "Nothing here is at work now." };
+    let now = if lit { "is active." } else { "Nothing here is active." };
     let then = match (grey, synths) {
         (false, _) => "",
-        (_, true) => "Grey would be, if Rebuilt synths were on.",
-        _ => "Grey would be, if it were on.",
+        (_, true) => "Grey needs Rebuilt synths.",
+        _ => "Grey is switched off.",
     };
     [now, then].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
@@ -452,35 +452,35 @@ pub fn is_synth(what: &str) -> bool {
     !FOUND_IN.contains(&what)
 }
 pub fn grey_is(mode: &str, any: bool) -> String {
-    if any { format!("You hear {mode}. Grey is what Enhanced would do.") } else { format!("You hear {mode}.") }
+    if any { format!("Now playing: {mode}. Grey shows what Enhanced would do.") } else { format!("Now playing: {mode}.") }
 }
-pub const NOTHING_IN_SAMPLES: &str = "No click, hiss or synth was found in these samples.";
-pub const READ_LETTER: &str = "Read the message";
-pub const THE_LETTER: &str = "This is what the composer wrote in the file.";
-pub const TO_SAMPLES: &str = "Back to the samples";
-pub const NO_LETTER: &str = "This song has no message.";
-pub const NO_ROOM_IN_MOD: &str = "MOD has no room for a song message. Composers used the names.";
-pub const NO_ROOM_IN_XM: &str = "XM has no room for a song message. Composers used the names.";
-pub const NO_ROOM_IN_S3M: &str = "S3M has no room for a song message. Composers used the names.";
-pub const NO_NAMES_IN_FC: &str = "Future Composer has no names for its samples.";
-pub const NO_NAMES_IN_TFMX: &str = "TFMX has no names or numbers, so here is where each sample lies.";
-pub const NO_SAMPLES_IN_AHX: &str = "AHX has no samples. It makes its sounds as it plays.";
+pub const NOTHING_IN_SAMPLES: &str = "No clicks, hiss or synth sounds found in these samples.";
+pub const READ_LETTER: &str = "Song message";
+pub const THE_LETTER: &str = "Written by the composer and saved in the song.";
+pub const TO_SAMPLES: &str = "Back to samples";
+pub const NO_LETTER: &str = "No song message.";
+pub const NO_ROOM_IN_MOD: &str = "MOD files can't hold a message, so composers used the names.";
+pub const NO_ROOM_IN_XM: &str = "XM files can't hold a message, so composers used the names.";
+pub const NO_ROOM_IN_S3M: &str = "S3M files can't hold a message, so composers used the names.";
+pub const NO_NAMES_IN_FC: &str = "Future Composer doesn't save sample names.";
+pub const NO_NAMES_IN_TFMX: &str = "TFMX doesn't save sample names, so they're listed by address.";
+pub const NO_SAMPLES_IN_AHX: &str = "AHX has no samples. It generates its sounds while it plays.";
 /// Where there is nothing to list: what is missing, and why.
-pub const NO_SAMPLES_RECORDED: [&str; 2] = ["No samples to show", "A recording has no separate sounds. Its measurements are under Sound."];
-pub const NO_SAMPLES_ATARI: [&str; 2] = ["No samples to show", "The sound chip of the Atari ST makes what is heard, and its settings have no list."];
-pub const NO_SAMPLES: [&str; 2] = ["No samples to show", "There are none in this song."];
+pub const NO_SAMPLES_RECORDED: [&str; 2] = ["No samples", "This is a recording, so there are no separate sounds."];
+pub const NO_SAMPLES_ATARI: [&str; 2] = ["No samples", "Everything here is generated by the Atari ST's sound chip."];
+pub const NO_SAMPLES: [&str; 2] = ["No samples", "This song doesn't have any."];
 
-pub const TWO_CURVES: &str = "Original and Enhanced";
+pub const TWO_CURVES: &str = "Original vs Enhanced";
 /// What the two curves show. `false_above` is where the samples of the song end, in kHz.
 pub fn curves(false_above: Option<u32>) -> String {
-    let false_tones = false_above.map_or(String::new(), |khz| format!(" What Original has above {khz} kHz is mostly false tones."));
-    format!("Average strength in dB, both equally loud.{false_tones} The curve shows what changed, not which is better.")
+    let false_tones = false_above.map_or(String::new(), |khz| format!(" Above {khz} kHz, Original is mostly artefacts."));
+    format!("Average level in dB, matched for loudness.{false_tones}")
 }
-pub const MEASURE_SOON: &str = "Measured in a moment";
+pub const MEASURE_SOON: &str = "Waiting to measure\u{2026}";
 pub fn measuring(what: &str, at: &str, long: &str) -> String {
-    format!("Measuring {what}, {at} of {long}. It waits whenever the music needs the computer.")
+    format!("Measuring {what}: {at} of {long}")
 }
-pub const NOTHING_HEARD: &str = "Nothing can be heard in this song, so there is nothing to measure.";
+pub const NOTHING_HEARD: &str = "This song is silent, so there's nothing to measure.";
 pub fn at_frequency(hz: f64) -> String {
     if hz < 995.0 { format!("{:.0} Hz", (hz / 5.0).round() * 5.0) } else { format!("{:.1} kHz", hz / 1000.0) }
 }
@@ -490,20 +490,60 @@ pub fn decibels(v: f32) -> String {
     let v = (v * 10.0).round() / 10.0;
     if v < 0.0 { format!("{MINUS}{:.1}", -v) } else { format!("{:.1}", v.abs()) }
 }
+/// With a sign on what is more than nought as well.
+pub fn apart(v: f32) -> String {
+    let words = decibels(v);
+    if v >= 0.05 { format!("+{words}") } else { words }
+}
+/// A number on a scale.
+pub fn whole(v: f32, signed: bool) -> String {
+    let sign = if v < 0.0 { MINUS.to_string() } else if signed && v > 0.0 { "+".to_owned() } else { String::new() };
+    format!("{sign}{:.0}", v.abs())
+}
+/// Something that lies below or above what is drawn.
+pub fn beyond(edge: &str, below: bool) -> String {
+    format!("{} {edge}", if below { '<' } else { '>' })
+}
+pub fn alike(v: f32) -> String {
+    let v = (v * 100.0).round() / 100.0;
+    if v < 0.0 { format!("{MINUS}{:.2}", -v) } else { format!("{:.2}", v.abs()) }
+}
 pub const LUFS: &str = "LUFS";
+
+pub const AGAINST: &str = "Enhanced vs Original, dB";
+pub fn false_above(khz: u32) -> String {
+    format!("Above {khz} kHz, Original is mostly artefacts")
+}
+pub const IN_NUMBERS: &str = "Measurements";
+/// What is measured, in what, and what it means.
+pub const NUMBERS: [[&str; 3]; 4] = [
+    ["Loudness", "LUFS", LOUDNESS_WHAT],
+    ["True peak", "dBTP", "The highest peak, including between samples. Above 0 won't clip: Wavelodia turns it down before it plays or exports."],
+    ["Peak to loudness", "dB", "The gap between the highest peak and the average loudness. It's small in heavily compressed music."],
+    ["Stereo correlation", "1 = mono", "1: left and right are the same. 0: they have nothing in common. Below 0: they partly cancel out in mono."],
+];
+pub const NO_MARKS: &str = "Louder or wider isn't always better.";
+pub const THROUGH: &str = "Loudness over time";
+pub const ACROSS: &str = "Stereo width";
+pub const ACROSS_WHAT: &str = "dB, higher = wider";
+/// What the pictures show, for those who point at their names.
+pub const SPECTRUM_HINT: &str = "Average level from bass (left) to treble (right), matched for loudness. The bars show where Enhanced is stronger or weaker than Original.";
+pub const THROUGH_HINT: &str = "Averaged over 3 seconds, in LUFS. Closer to 0 is louder. Enhanced can last a little longer because of the reverb.";
+pub const ACROSS_HINT: &str = "How wide the stereo sound is, from bass (left) to treble (right). 0 is full left/right separation, like on an Amiga. The lower the curve, the closer to mono.";
+pub const MEASURED: &str = "Measured over the whole song";
 
 pub const DETAILS: &str = "Details";
 pub const COPIED_NOW: &str = "Copied";
 pub const TITLE: &str = "Title";
 pub const ARTIST: &str = "Artist";
 pub const FROM_FILE: &str = "from the file name";
-pub const FROM_SAMPLES: &str = "from the names of the samples";
+pub const FROM_SAMPLES: &str = "from the sample names";
 pub const FORMAT: &str = "Format";
 pub const TRACKER: &str = "Tracker";
 pub const FILE_NAME: &str = "File";
 pub const LENGTH: &str = "Length";
 pub const LOUDNESS: &str = "Loudness";
-pub const LOUDNESS_WHAT: &str = "Of the whole song, as EBU R 128 measures it, before Normalize and the volume. The nearer to 0, the louder.";
+pub const LOUDNESS_WHAT: &str = "Average loudness of the whole song (EBU R 128), before Normalize and volume. Closer to 0 is louder.";
 pub const CHANNELS: &str = "Channels";
 pub const ORDER: &str = "Order";
 pub const FILE_SIZE: &str = "Size";
@@ -522,14 +562,14 @@ pub fn so_many(n: usize, one: &str) -> String {
 }
 /// Beside how many samples the file has, for what is told of them is told of those that the song uses.
 pub fn samples_heard(n: usize) -> String {
-    format!("{} heard", so_many(n, SAMPLE))
+    format!("{} used", so_many(n, SAMPLE))
 }
 
 pub fn so_many_heard(n: usize) -> String {
-    format!("{n} of them heard")
+    format!("{n} used")
 }
 pub fn of_tunes(n: usize) -> String {
-    format!("this tune, one of {n}")
+    format!("this tune, {n} in the file")
 }
 pub fn of_rows(positions: &str, rows: usize) -> String {
     format!("{positions} of {rows} rows")
@@ -538,7 +578,7 @@ pub fn of_samples(size: &str) -> String {
     format!("{size} of samples")
 }
 pub fn signed_with(format: &str, sign: &str) -> String {
-    format!("{format}, sign {sign}")
+    format!("{format} ({sign})")
 }
 pub fn made_for(format: &str, card: &str) -> String {
     format!("{format} for {card}")

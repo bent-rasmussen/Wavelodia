@@ -246,9 +246,9 @@ mod tests {
     #[test]
     fn every_format_tells_what_it_is() {
         for (name, all) in [
-            ("demo.mod", &["Format: MOD, sign M.K.", "Tracker: ProTracker", "Channels: 4 2 of them heard"][..]),
+            ("demo.mod", &["Format: MOD (M.K.)", "Tracker: ProTracker", "Channels: 4 2 used"][..]),
             ("star.mod", &["Tracker: StarTrekker"]),
-            ("eight.mod", &["Format: MOD, sign 8CHN"]),
+            ("eight.mod", &["Format: MOD (8CHN)"]),
             ("demo.xm", &["Format: XM"]),
             ("demo.it", &["Format: IT", "Tracker: Impulse Tracker"]),
             ("demo.s3m", &["Tracker: Scream Tracker 3"]),

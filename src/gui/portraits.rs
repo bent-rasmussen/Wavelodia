@@ -4,7 +4,7 @@ use crate::even::{Job, Key};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
-use wavelodia::engine::portrait::{Portrait, portrait};
+use wavelodia::engine::{Mode, Options, portrait::{Portrait, portrait}};
 use wavelodia::urgent::{self, Urgency};
 use wavelodia::guarded;
 
@@ -31,6 +31,17 @@ pub enum Found {
     So(f64),
     /// None if there is nothing to hear in it.
     All(Option<Arc<Portrait>>),
+}
+
+/// Only what this mode listens to. What is turned for Enhanced alone makes no other Original and no other Clean, so they need not be
+/// measured again.
+pub fn turned_for(mode: Mode, o: Options) -> Options {
+    let heard = Options { level: o.level, ..Options::default() };
+    match mode {
+        Mode::Original => Options { amiga: o.amiga, amiga_width: o.amiga_width, ..heard },
+        Mode::Clean => Options { width: o.width, headphones: o.headphones, ..heard },
+        Mode::Enhanced => o,
+    }
 }
 
 #[derive(Default)]
@@ -107,7 +118,6 @@ mod tests {
     use crate::loading::{Loaded, Loading};
     use crate::playlist::Entry;
     use std::time::Instant;
-    use wavelodia::engine::{Mode, Options};
 
     fn song(name: &str) -> Loaded {
         Loading::files(vec![Entry { path: format!("{}/testdata/{name}", env!("CARGO_MANIFEST_DIR")).into(), tune: None }], |_| None, || {}).wait().loaded.unwrap()
@@ -125,7 +135,8 @@ mod tests {
         }
         let begun = Instant::now();
         while jobs(0.3).iter().any(|j| !matches!(all.of(j), Found::All(_))) {
-            assert!(begun.elapsed() < Duration::from_secs(60));
+            // It gives way to all else, so on a busy computer it takes its time. This only ends what would never end.
+            assert!(begun.elapsed() < Duration::from_secs(600));
             all.work(jobs(0.3).into(), false, 10.0);
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -137,6 +148,38 @@ mod tests {
         assert!(all.measuring.is_some() && matches!(all.of(&jobs(0.5)[0]), Found::So(_)));
         all.work(Vec::new(), false, 22.0);
         assert!(all.measuring.is_none() && all.of(&jobs(0.5)[0]) == Found::Nothing && all.of(&jobs(0.3)[0]) == old);
+    }
+
+    /// With everything turned that can be turned, each sounds as it does with only what it listens to. If Clean or Original ever listens
+    /// to more, the page about the sound would show an old measurement, and this fails.
+    #[test]
+    fn nothing_that_a_mode_listens_to_is_forgotten() {
+        use wavelodia::engine::{Amiga, Block, Player, Stage};
+        let everything = Options {
+            width: 0.35, room: 0.4, depth: 0.2, stage: Stage::PushPull, warmth: 0.9, bass: 0.9, body: 0.8, strings: 0.7, tuned: [110.0; 12], punch: 0.9,
+            movement: true, variation: true, placed: true, ringing: true, clean_loops: true, flowing_loops: true, less_hiss: true, true_tuning: true,
+            fresh_hiss: true, full_tails: true, rebuilt: true, both_sides: true, tone: [2.0; 5], level: 1.7, edge: [9000.0, 12.0],
+            amiga: Amiga::A500, amiga_width: 0.4, headphones: true, ..Options::default()
+        };
+        // The first second is enough, for all of them are at work from the beginning.
+        let begin = |song: &wavelodia::Song, mode: Mode, o: Options| {
+            let (mut player, mut block, mut all) = (Player::new(song, mode, &o), Block::default(), Vec::new());
+            while all.len() < 48_000 && player.next_block(&mut block) {
+                all.extend_from_slice(&block.frames);
+            }
+            all
+        };
+        let mut differ = 0;
+        for f in std::fs::read_dir("testdata").unwrap() {
+            let path = f.unwrap().path();
+            let Ok(song) = wavelodia::Song::open(&path) else { continue };
+            for mode in [Mode::Original, Mode::Clean] {
+                let [all, few, none] = [everything, turned_for(mode, everything), Options::default()].map(|o| begin(&song, mode, o));
+                assert!(all == few, "{} {mode:?}", path.display());
+                differ += usize::from(all != none);
+            }
+        }
+        assert!(differ > 10, "{differ}");
     }
 
     /// One that waits goes on afterwards from where it was.

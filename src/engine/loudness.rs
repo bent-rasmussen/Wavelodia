@@ -12,9 +12,12 @@ use std::f64::consts::PI;
 pub const TARGET: f32 = -18.0;
 pub const PEAK: f32 = -1.0;
 
+/// Seconds between two numbers of `Meter::through`.
+pub const STEP: f64 = 0.5;
+
 const BLOCK: usize = 4;
 const HOP: f64 = 0.1;
-const SILENCE: f64 = -70.0;
+pub const SILENCE: f64 = -70.0;
 const SOFT: f64 = -10.0;
 
 /// The two filters of BS.1770. It tells their numbers for 48 kHz only, and these are the same filters at any rate.
@@ -90,6 +93,16 @@ impl Meter {
         self.tenths.windows(BLOCK).map(|w| w.iter().sum::<f64>() / BLOCK as f64).collect()
     }
 
+    /// How loud it was all the way through, in LUFS, one number for each `STEP` seconds: that of the three seconds around it, as many as
+    /// EBU takes for "short-term loudness". Nothing is softer than `SILENCE`.
+    pub fn through(&self) -> Vec<f32> {
+        const AROUND: usize = 15;
+        (0..=self.tenths.len()).step_by((STEP / HOP).round() as usize).filter(|_| !self.tenths.is_empty()).map(|i| {
+            let around = &self.tenths[i.saturating_sub(AROUND)..(i + AROUND).min(self.tenths.len())];
+            lufs(around.iter().sum::<f64>() / around.len() as f64).max(SILENCE) as f32
+        }).collect()
+    }
+
     /// None if there is nothing but silence, or less than one whole block.
     pub fn loudness(&self) -> Option<f64> {
         gated(&self.blocks())
@@ -150,6 +163,10 @@ impl Listener {
         self.piece.drain(..self.piece.len() - Self::BEFORE);
     }
 
+    pub(super) fn through(&self) -> Vec<f32> {
+        self.meter.through()
+    }
+
     pub(super) fn level(&self) -> Option<Level> {
         let level = Level { loud: self.meter.loudness()? as f32, peak: 20.0 * self.peak.max(1e-9).log10() };
         (level.loud.is_finite() && level.peak.is_finite()).then_some(level)
@@ -205,6 +222,31 @@ mod tests {
                 assert!((l - right).abs() <= 0.1, "signal {} at {rate}: {l}", i + 1);
             }
         }
+    }
+
+    /// Each number is that of the three seconds around it, or of as many as there are.
+    #[test]
+    fn it_tells_how_loud_a_song_is_all_the_way_through() {
+        for rate in [44_100.0, 48_000.0] {
+            let mut m = Meter::new(rate);
+            m.hear(&tones(rate, &[(20.0, -40.0), (20.0, -20.0)]));
+            let t = m.through();
+            assert_eq!(t.len(), 81);
+            for (i, v) in t.iter().enumerate() {
+                let right = match i as f64 * STEP {
+                    s if s <= 18.5 => -40.0,
+                    s if s >= 21.5 => -20.0,
+                    // In the middle half of it is a hundred times stronger than the other.
+                    20.0 => -40.0 + 10.0 * 50.5f32.log10(),
+                    _ => continue,
+                };
+                assert!((v - right).abs() < 0.1, "{v} and not {right} at {}", i as f64 * STEP);
+            }
+        }
+        assert!(Meter::new(48_000.0).through().is_empty());
+        let mut m = Meter::new(48_000.0);
+        m.hear(&[[0.0; 2]; 48_000]);
+        assert_eq!(m.through(), [-70.0; 3]);
     }
 
     /// What BS.1770 itself says: its numbers for 48 kHz, and that a full tone of 997 Hz in one channel is at -3.01.
