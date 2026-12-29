@@ -246,18 +246,18 @@ pub const NO_TUNE: &str = "Take the stars of this tune away. The keys + and - gi
 pub const TUNE_FAVOURITE: &str = "One of its tunes has stars, and it begins with that";
 pub const FILTER: &str = "Filter";
 /// The menu beside it, for how the list is arranged.
-pub const ARRANGE: &str = "How the list is grouped and sorted";
+pub const ARRANGE: &str = "Group and sort";
 pub const GROUP: &str = "Group by";
 /// Each with what is said of it when it is not the usual one.
-pub const UNDER: [(&str, &str); 3] = [("Folder", ""), ("Artist", "Artists"), ("Nothing", "All in one")];
-pub const NO_ARTIST: &str = "No artist in the file name";
+pub const UNDER: [(&str, &str); 3] = [("Folder", ""), ("Artist", "Artists"), ("None", "Ungrouped")];
+pub const NO_ARTIST: &str = "Unknown artist";
 pub const SORT: &str = "Sort by";
 /// Each one way and the other.
 pub const SORTS: [[&str; 2]; 4] = [["Name, A to Z", "Name, Z to A"], ["Newest file first", "Oldest file first"], ["Format, A to Z", "Format, Z to A"], ["Largest first", "Smallest first"]];
 /// The same in short, for the button. The usual one needs no word.
 pub const SORTED: [[&str; 2]; 4] = [["", "Z to A"], ["Newest", "Oldest"], ["Format", "Format, Z to A"], ["Largest", "Smallest"]];
-pub const TURN_ROUND: &str = "Click again to turn it round";
-pub const OWN_ORDER: &str = "A playlist keeps its own order when grouped by folder.";
+pub const TURN_ROUND: &str = "Click again to reverse";
+pub const OWN_ORDER: &str = "Playlists keep their own order when grouped by folder.";
 /// The dot beside the star.
 pub const ONLY_NEW: &str = "Show only songs that you have not heard yet";
 pub const ALL_HEARD: &str = "Show songs that you have heard again";
