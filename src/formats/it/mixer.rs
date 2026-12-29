@@ -49,6 +49,8 @@ struct Filters {
     quality: [f32; 128],
     step: f32,
     scale: f32,
+    /// Whether the song was made with the wide filters of ModPlug Tracker. The old player knows nothing of them.
+    wide: bool,
 }
 
 impl Default for Filters {
@@ -57,6 +59,7 @@ impl Default for Filters {
             quality: std::array::from_fn(|i| 10f64.powf(-24.0 * i as f64 / (128.0 * 20.0)) as f32),
             step: (-1.0f64 / (24.0 * 256.0)) as f32,
             scale: (f64::from(RATE) / (std::f64::consts::TAU * 110.0 * 0.25f64.exp2())) as f32,
+            wide: false,
         }
     }
 }
@@ -72,7 +75,13 @@ impl Filters {
         let e = r * r;
         let a = 16384.0 / (1.0 + d + e);
         let numbers = [a, (d + e + e) * a, -(e * a)].map(|v| v.round_ties_even() as i32);
-        let [d, e] = [d, e].map(f64::from);
+        // The wide ones go up an octave in 20 steps instead of 24, from 131 Hz to 10.7 kHz instead of 5.1, and ring half as much.
+        let [d, e] = if self.wide {
+            let (r, p) = ((f64::from(value) / (-20.0 * 256.0)).exp2() * f64::from(self.scale), f64::from(p));
+            [2.0 * p * (r + 1.0) - 1.0, r * r]
+        } else {
+            [d, e].map(f64::from)
+        };
         let (all, side, inside) = (1.0 + d + e, d + 2.0 * e, d * d - 4.0 * e);
         // The roots of the filter, z, are where one without frames has s = ln z.
         let (square, sum) = if inside < 0.0 {
@@ -84,6 +93,12 @@ impl Filters {
         };
         let speed = square.sqrt();
         (numbers, [(speed * f64::from(RATE) / std::f64::consts::TAU) as f32, (speed / sum) as f32])
+    }
+}
+
+impl Mixer {
+    pub fn new(wide: bool) -> Self {
+        Self { filters: Filters { wide, ..Filters::default() }, ..Self::default() }
     }
 }
 
@@ -437,4 +452,42 @@ impl Mixer {
 /// A shape for vibrato and the like, 256 steps long.
 pub fn shape(kind: u8, at: u8) -> i8 {
     tables::SHAPES.get(usize::from(kind) << 8 | usize::from(at)).copied().unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How strong a tone comes through ModPlug Tracker's filter, straight from how it calculates, frame by frame at 48 kHz.
+    fn modplug(cutoff: f64, resonance: f64, hz: f64) -> f64 {
+        let r = std::f64::consts::TAU * 110.0 * (0.25 + cutoff / 20.0).exp2() / 48_000.0;
+        let p = 10f64.powf(-resonance * 24.0 / (128.0 * 20.0));
+        let (d, e) = ((2.0 * p - (1.0 - 2.0 * p) * r) / r, 1.0 / (r * r));
+        let (all, w) = (1.0 + d + e, std::f64::consts::TAU * hz / 48_000.0);
+        let [a, b, c] = [1.0 / all, (d + 2.0 * e) / all, -e / all];
+        let (re, im) = (1.0 - b * w.cos() - c * (2.0 * w).cos(), b * w.sin() + c * (2.0 * w).sin());
+        20.0 * (a / re.hypot(im)).log10()
+    }
+
+    /// Six songs by Skaven were made with these. They were played as if they had been made in Impulse Tracker, which rings twice as
+    /// much and ends an octave lower.
+    #[test]
+    fn wide_filters_are_those_of_modplug_tracker() {
+        let [narrow, wide] = [false, true].map(|wide| Filters { wide, ..Filters::default() });
+        for cutoff in [20u8, 50, 80, 100, 115, 127] {
+            for resonance in [0u8, 40, 90, 127] {
+                let value = u16::from(cutoff) * 255;
+                let (numbers, [speed, q]) = wide.numbers(value, resonance);
+                // The old player has no such thing.
+                assert_eq!(numbers, narrow.numbers(value, resonance).0);
+                for hz in [60.0, 200.0, 500.0, 1000.0, 2000.0, 4000.0] {
+                    let x = hz / f64::from(speed);
+                    let ours = -10.0 * ((1.0 - x * x).powi(2) + (x / f64::from(q)).powi(2)).log10();
+                    let theirs = modplug(f64::from(cutoff) * 255.0 / 256.0, resonance.into(), hz);
+                    println!("{cutoff} {resonance} {hz}: {ours:.1} {theirs:.1}");
+                    assert!((ours - theirs).abs() < 1.5 || theirs < -40.0, "{cutoff} {resonance} {hz}: {ours:.1} {theirs:.1}");
+                }
+            }
+        }
+    }
 }

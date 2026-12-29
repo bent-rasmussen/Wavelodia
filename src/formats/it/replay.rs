@@ -231,7 +231,7 @@ impl Replayer {
             }
         }
         let slaves = vec![Slave { flags: slave::STOP, ins: usize::MAX, ..Slave::default() }; SLAVES];
-        let mut mixer = Mixer::default();
+        let mut mixer = Mixer::new(song.has(head::WIDE_FILTER));
         (mixer.settings, mixer.volume, mixer.stereo, mixer.alone) = (vec![0; 128], song.mix, song.has(head::STEREO), vec![Vec::new(); song.hosts]);
         let mut r = Self {
             hosts, slaves, mixer, voices: vec![None; VOICES], last_byte: 0, message: [0; 2], seeds: [0x1234, 0x5678], pattern_at: 0, pattern: 0,

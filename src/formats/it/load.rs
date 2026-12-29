@@ -17,6 +17,8 @@ pub mod head {
     pub const LINEAR: u16 = 8;
     pub const OLD_EFFECTS: u16 = 16;
     pub const COMPATIBLE_G: u16 = 32;
+    /// Not from Impulse Tracker: ModPlug Tracker writes it when the filters were meant to reach higher, and calculated its way.
+    pub const WIDE_FILTER: u16 = 0x1000;
 }
 
 /// Flags of a sample.

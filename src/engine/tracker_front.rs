@@ -309,6 +309,43 @@ mod tests {
         }
     }
 
+    /// Songs from ModPlug Tracker may ask for filters that reach an octave higher. Clean and Enhanced know them, and Original is
+    /// Impulse Tracker, which does not.
+    #[test]
+    fn wide_filters_let_more_through() {
+        let mut b = include_bytes!("../../testdata/stereo.it").to_vec();
+        let narrow = Song::load(&b).unwrap();
+        b[0x2d] |= 0x10;
+        let wide = Song::load(&b).unwrap();
+        assert!(play(&narrow, Mode::Original, &none()) == play(&wide, Mode::Original, &none()));
+        for mode in [Mode::Clean, Mode::Enhanced] {
+            let [n, w] = [&narrow, &wide].map(|s| crate::engine::master::balance(&play(s, mode, &none())[5 * 48_000..13 * 48_000 / 2], 48_000.0));
+            println!("{mode:?}: {n:.1?} {w:.1?}");
+            assert!(w[4] > n[4] + 3.0, "{mode:?}: {n:.1?} {w:.1?}");
+        }
+    }
+
+    /// The same for songs of one's own, by their paths in the file SONGS.
+    #[test]
+    #[ignore = "asks for songs"]
+    fn what_wide_filters_do() {
+        for name in std::fs::read_to_string(std::env::var("SONGS").unwrap()).unwrap().lines() {
+            let mut b = std::fs::read(name).unwrap();
+            let of = |b: &[u8]| {
+                let song = Song::load(b).unwrap();
+                let a = crate::engine::analyse(&song, 0);
+                let o = Options { max_seconds: 30.0, quality: crate::engine::Quality::Live, chairs: a.chairs, struck: a.struck, usual: a.usual, level: 1.0, tone: a.tone, ..Options::default() };
+                [Mode::Original, Mode::Clean, Mode::Enhanced].map(|mode| crate::engine::master::balance(&crate::engine::render(&song, mode, &o), 48_000.0))
+            };
+            let wide = of(&b);
+            b[0x2d] &= !0x10;
+            let narrow = of(&b);
+            for i in 0..3 {
+                println!("WIDE {} {}: {:+.1?} | before {:.1?}", ["original", "clean   ", "enhanced"][i], name.rsplit(['/', '\\']).next().unwrap(), std::array::from_fn::<f64, 5, _>(|k| wide[i][k] - narrow[i][k]), narrow[i]);
+            }
+        }
+    }
+
     /// Old versions of Impulse Tracker marked samples as stereo that were not, and what lies behind them belongs to another. One in
     /// "cosmic disturbance" by Nemesis has that sample on its right side.
     #[test]

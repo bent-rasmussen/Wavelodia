@@ -2,6 +2,12 @@
 
 What GitHub shows for a release is the part below its number here. Keep each point on one line, for GitHub keeps the line breaks.
 
+## Next
+
+### The sound
+
+- **Filters of ModPlug Tracker in Clean and Enhanced.** Songs from there can ask for filters that reach up to 10.7 kHz instead of 5.1, and that ring half as much. Six by Skaven do, `beyond the network` and `bookworm` among them. Filtered sounds in them rang too much, up to 1.8 dB in the middle of the range. Original still plays them as Impulse Tracker did.
+
 ## 0.8.0
 
 Rebuilt synths sound cleaner and about as bright as the song, and recognise three sounds of a Korg Poly-800. New switches let strings go on without a stutter, tune the Amiga, and make all songs equally loud. The first MODs of all are played, and the list shows what you have not heard yet.

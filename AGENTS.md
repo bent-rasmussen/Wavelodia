@@ -31,6 +31,7 @@ All tests can pass while strings lose their treble. That happened: Rebuilt synth
 - **A measure that stops at the top of the sample sees nothing above it.** Notes played an octave or two down have that top in the middle of the treble.
 - **What is wrong in time shows in no average.** Clicks, jumps at a loop and late drums need to be looked for by themselves.
 - **Playing live fails when the computer is busy,** and tests run on a quiet one. After a change to `src/live.rs`, or to anything that takes longer, let several `a_song_goes_on_while_somebody_compares` run at once, with `SONG` set, and look for STUCK.
+- **A program from GitHub is built with another compiler,** and Clean and Enhanced differ from one built here in the last digits. To see that a change leaves other songs alone, build the version before it here as well and compare every bit. Each run needs files of its own: a run that was stopped may go on in the background.
 - **Numbers for speed count only if nothing else was running.**
 - **Say what a count rests on**: which songs, how many, and what was missing.
 
