@@ -10,6 +10,8 @@ import pathlib
 import struct
 import subprocess
 
+import tagline
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ART = ROOT / "packaging" / "icon"
 # Those of the taskbar, of titles and of lists on Windows, at 100, 125, 150, 175, 200, 250 and 300 %.
@@ -57,8 +59,8 @@ for size, picture in zip(SIZES, pictures):
     ART / "mark.png", "-crop", "960x564+32+232", "+repage", "-filter", "Lanczos", "-resize", "640x376!", "-strip", "-depth", 8, "PNG32:-"))
 
 # All is counted from the middle. The dust around the name is from cutting the picture out.
-(ROOT / "docs" / "logo.png").write_bytes(magick(
+(ROOT / "docs" / "logo.png").write_bytes(tagline.below(magick(
     "-size", "1280x640", "radial-gradient:#1e2838-#0f151f", "-gravity", "north",
     "(", ART / "mark.png", "-crop", "1024x600+0+216", "+repage", "-resize", "760x", ")", "-geometry", "+0+24", "-compose", "Over", "-composite",
     "(", ART / "logo.png", "-crop", "720x150+51+530", "+repage", "-channel", "A", "-level", "45%,100%", "+channel", "-resize", "675x", ")", "-geometry", "+0+462", "-composite",
-    "-strip", "-depth", 8, "PNG24:-"))
+    "-strip", "-depth", 8, "PNG24:-")))
