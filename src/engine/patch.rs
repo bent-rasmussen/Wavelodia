@@ -1,6 +1,6 @@
 //! What a sound became when a synthesizer took it over, told as somebody would who sits at one: the wave it is most like, how
 //! many overtones it has, and what becomes of its colour. Nothing is played by this. A wave is only named if it is really like it.
-use super::tones::{around, turn};
+use super::tones::{Finder, turn};
 
 /// The waves that every synthesizer has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,7 +91,8 @@ pub fn patch(x: &[f32], looped: Option<&[f32]>) -> Option<Patch> {
     let (period, _) = turn(x, looped.map_or(0, <[f32]>::len))?;
     let n = (((period / 2.0 - 0.01) as usize).max(1)).min(4 * MOST);
     let far = x.len() as f64 - 2.0 * period;
-    let rows: Vec<Vec<f64>> = (0..PLACES).map(|i| period + far * i as f64 / (PLACES - 1) as f64).map(|at| around(x, at, 2.0, period, n).into_iter().skip(1).map(|c| c.0.hypot(c.1)).collect()).collect();
+    let finder = Finder::new(period, 2.0, n);
+    let rows: Vec<Vec<f64>> = (0..PLACES).map(|i| period + far * i as f64 / (PLACES - 1) as f64).map(|at| finder.around(x, at).into_iter().skip(1).map(|c| c.0.hypot(c.1)).collect()).collect();
     let power = |k: usize| rows.iter().map(|r| r[k] * r[k]).sum::<f64>();
     let all: Vec<f64> = (0..n).map(power).collect();
     let sum = all.iter().sum::<f64>().max(1e-30);

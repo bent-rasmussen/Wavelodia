@@ -5,6 +5,7 @@
 //! pitch alone, and the note as a whole is kept as loud as it was. Only notes that stand still are touched: where the
 //! song itself does something to pitch or colour, it is left to it. Most composers did, for the same reason.
 use super::dsp::smoothstep;
+use super::past::{PIECE, Past};
 use std::f64::consts::TAU;
 
 /// When the echoes come, in seconds. Neighbouring harmonics of a low note should not go up and down together.
@@ -21,10 +22,9 @@ pub const SLOWEST: f64 = 4.0;
 pub struct Movement {
     rate: f64,
     voice: usize,
-    line: Vec<f32>,
+    line: Past,
     /// The same for what the right side lacks, once there is something.
-    beside: Vec<f32>,
-    at: usize,
+    beside: Option<Past>,
     late: [usize; LATE.len()],
     /// Strength of each echo at the beginning of the tick, and what it changes by in each sample.
     echoes: [[f64; 2]; LATE.len()],
@@ -48,7 +48,7 @@ fn strength(voice: usize, echo: usize, time: f64) -> f64 {
 impl Movement {
     pub fn new(rate: f64, voice: usize) -> Self {
         let late = LATE.map(|s| (s * rate).round() as usize);
-        Self { rate, voice, line: vec![0.0; (late[LATE.len() - 1] + 1).next_power_of_two()], beside: Vec::new(), at: 0, late, echoes: [[0.0; 2]; LATE.len()], amount: [0.0; 3], still: 0.0, power: [1e-9; 2], pace: 1.0 / (EVEN * rate) }
+        Self { rate, voice, line: Past::new(late[LATE.len() - 1]), beside: None, late, echoes: [[0.0; 2]; LATE.len()], amount: [0.0; 3], still: 0.0, power: [1e-9; 2], pace: 1.0 / (EVEN * rate) }
     }
 
     /// Before a tick of `n` samples. If the note does not stand still, it gets back to what it was in `quick` samples.
@@ -70,47 +70,45 @@ impl Movement {
         }
     }
 
-    #[cfg(test)]
-    pub fn run(&mut self, x: f32) -> f32 {
-        self.run_both(x, None).0
-    }
-
-    /// The next sample, and the same done to what the right side lacks, if it has another. The left one tells how loud.
-    pub fn run_both(&mut self, x: f32, lacks: Option<f32>) -> (f32, f32) {
-        let around = self.line.len() - 1;
-        self.line[self.at] = x;
-        if lacks.is_some() && self.beside.is_empty() {
-            self.beside.resize(self.line.len(), 0.0);
+    /// The next points, as many as a `Past` takes, and the same done to what the right side lacks, if it has another. The left
+    /// one tells how loud.
+    pub fn run(&mut self, x: &mut [f32], mut lacks: Option<&mut [f32]>) {
+        let n = x.len();
+        self.line.hear(x);
+        if lacks.is_some() {
+            self.beside.get_or_insert_with(|| Past::new(self.late[LATE.len() - 1]));
         }
-        if let Some(v) = self.beside.get_mut(self.at) {
-            *v = lacks.unwrap_or(0.0);
+        if let Some(b) = &mut self.beside {
+            b.hear(lacks.as_deref().unwrap_or(&[0.0; PIECE][..n]));
         }
-        let plain = lacks.unwrap_or(0.0);
-        let mut d = f64::from(plain);
-        // What goes up or down by next to nothing in each sample has to be counted in 64 bits.
-        let same = x;
-        let x = f64::from(x);
-        let mut y = x;
-        for (echo, late) in self.echoes.iter_mut().zip(self.late) {
-            let from = (self.at + self.line.len() - late) & around;
-            y += echo[0] * f64::from(self.line[from]);
-            if lacks.is_some() {
-                d += echo[0] * f64::from(self.beside[from]);
+        let left = self.late.map(|late| self.line.before(n, late));
+        let right = self.beside.as_ref().filter(|_| lacks.is_some()).map(|b| self.late.map(|late| b.before(n, late)));
+        for i in 0..n {
+            // What goes up or down by next to nothing in each sample has to be counted in 64 bits.
+            let plain = f64::from(x[i]);
+            let (mut y, mut d) = (plain, 0.0);
+            for (echo, left) in self.echoes.iter().zip(&left) {
+                y += echo[0] * f64::from(left[i]);
             }
-            echo[0] += echo[1];
+            if let (Some(right), Some(l)) = (&right, &lacks) {
+                d = self.echoes.iter().zip(right).fold(f64::from(l[i]), |d, (echo, right)| d + echo[0] * f64::from(right[i]));
+            }
+            self.echoes.iter_mut().for_each(|echo| echo[0] += echo[1]);
+            for (p, v) in self.power.iter_mut().zip([plain, y]) {
+                *p += (v * v + 1e-9 - *p) * self.pace;
+            }
+            let [now, more, to] = &mut self.amount;
+            *now = if (*to - *now).abs() <= more.abs() { *to } else { *now + *more };
+            if *now == 0.0 {
+                continue;
+            }
+            let even = (self.power[0] / self.power[1]).sqrt().clamp(0.5, 2.0);
+            let moved = |x: f64, y: f64| (x + (y * even - x) * *now) as f32;
+            x[i] = moved(plain, y);
+            if let Some(l) = &mut lacks {
+                l[i] = moved(f64::from(l[i]), d);
+            }
         }
-        self.at = (self.at + 1) & around;
-        for (p, v) in self.power.iter_mut().zip([x, y]) {
-            *p += (v * v + 1e-9 - *p) * self.pace;
-        }
-        let [now, more, to] = &mut self.amount;
-        *now = if (*to - *now).abs() <= more.abs() { *to } else { *now + *more };
-        if *now == 0.0 {
-            return (same, plain);
-        }
-        let even = (self.power[0] / self.power[1]).sqrt().clamp(0.5, 2.0);
-        let moved = |x: f64, y: f64| (x + (y * even - x) * *now) as f32;
-        (moved(x, y), if lacks.is_some() { moved(f64::from(plain), d) } else { 0.0 })
     }
 }
 
@@ -128,7 +126,9 @@ mod tests {
         let x: Vec<f32> = (0..(seconds * RATE) as usize).map(|i| (1..=harmonics).map(|k| (TAU * hz * k as f64 * i as f64 / RATE + k as f64).sin() / k as f64).sum::<f64>() as f32 * 0.3).collect();
         let y = x.chunks(tick).enumerate().flat_map(|(t, x)| {
             m.tick(still(t), (t * tick) as f64 / RATE, x.len(), 72.0);
-            x.iter().map(|&x| m.run(x)).collect::<Vec<_>>()
+            let mut x = x.to_vec();
+            x.chunks_mut(PIECE).for_each(|x| m.run(x, None));
+            x
         }).collect();
         [x, y]
     }
@@ -188,5 +188,26 @@ mod tests {
         // Without a click.
         let jump = |x: &[f32]| x[239_900..240_200].windows(2).map(|w| (w[0] - w[1]).abs()).fold(0.0, f32::max);
         assert!(jump(&y) < jump(&x) * 1.5);
+    }
+
+    /// Songs have ticks of any length.
+    #[test]
+    fn it_is_the_same_however_many_points_come_at_a_time() {
+        let x: Vec<f32> = (0..9000).map(|i| (i as f32 * 0.07).sin() * 0.4 + (i as f32 * 0.31).sin() * 0.2).collect();
+        let run = |pieces: &[usize]| {
+            let mut m = Movement::new(RATE, 1);
+            m.tick(true, 0.0, 40_000, 72.0);
+            m.tick(true, 0.9, 9000, 72.0);
+            let (mut left, mut right) = (x.clone(), x.iter().map(|v| v * 0.5).collect::<Vec<_>>());
+            let (mut at, mut k) = (0, 0);
+            while at < x.len() {
+                let n = pieces[k % pieces.len()].min(x.len() - at);
+                m.run(&mut left[at..at + n], Some(&mut right[at..at + n]));
+                (at, k) = (at + n, k + 1);
+            }
+            [left, right].concat()
+        };
+        let one = run(&[1]);
+        assert!(one[..9000] != x && one == run(&[PIECE]) && one == run(&[3, 200, 17, PIECE]));
     }
 }

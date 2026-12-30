@@ -80,6 +80,10 @@ impl Curve {
 
     /// Which filter keeps everything out that `step` points at a time are too few for.
     fn which(&self, step: f64) -> usize {
+        // Most need none, and a logarithm for every point would take longer than all the rest of this.
+        if step <= SLACK {
+            return 0;
+        }
         ((STEPS * (step / SLACK).log2()).ceil().max(0.0) as usize).min(self.banks.len() - 1)
     }
 
@@ -99,6 +103,8 @@ pub struct Strand {
     frac: f64,
     /// The highest filter there is room for.
     most: usize,
+    /// How fast it was read last, and with which filter. That seldom changes from one point to the next.
+    usual: (f64, usize),
     dense: Option<Dense>,
 }
 
@@ -139,7 +145,7 @@ impl Strand {
         let dense = curve.dense.as_ref().filter(|_| most == 0).map(|_| Dense { points: [0.0; AROUND * DENSE], behind: 0 });
         let taps = if dense.is_some() { curve.taps } else { curve.bank(most).taps };
         let (room, ahead) = if dense.is_some() { (taps + AROUND, taps / 2 + AHEAD) } else { (taps, taps / 2) };
-        let mut s = Self { now, at: 0, then, window: vec![0.0; room * 2], head: 0, frac, most, dense };
+        let mut s = Self { now, at: 0, then, window: vec![0.0; room * 2], head: 0, frac, most, usual: (0.0, 0), dense };
         // Read ahead to the middle of the filter, so that the start is on time.
         (0..=ahead).for_each(|_| s.pull());
         s
@@ -177,7 +183,7 @@ impl Strand {
         let taps = self.window.len() / 2;
         self.window[self.head] = v;
         self.window[self.head + taps] = v;
-        self.head = (self.head + 1) % taps;
+        self.head = if self.head + 1 == taps { 0 } else { self.head + 1 };
         if let Some(d) = &mut self.dense {
             d.behind = (d.behind + 1).min(AROUND);
         }
@@ -192,7 +198,10 @@ impl Strand {
             self.skip(step);
             return v;
         }
-        let bank = curve.bank(curve.which(step).min(self.most));
+        if step != self.usual.0 {
+            self.usual = (step, curve.which(step).min(self.most));
+        }
+        let bank = curve.bank(self.usual.1);
         let from = self.head + (self.window.len() / 2 - bank.taps) / 2;
         let v = bank.at(&self.window[from..from + bank.taps], self.frac);
         self.skip(step);

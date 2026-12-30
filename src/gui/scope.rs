@@ -4,6 +4,7 @@ use eframe::egui::{Align2, Color32, ColorImage, FontId, Mesh, Painter, Pos2, Rec
 use wavelodia::engine::dsp::fft;
 use wavelodia::Audible;
 use wavelodia::live::Shown;
+use std::sync::LazyLock;
 
 const HISTORY: usize = 8192;
 const LOW: f32 = 30.0;
@@ -389,12 +390,11 @@ fn grid(p: &Painter, plot: Rect, labels: bool) {
 
 /// Level in dB for each band, by the strongest bin in it.
 fn spectrum(mix: &[[f32; 2]], rate: f32) -> Vec<f32> {
+    // It is needed about a hundred times a second.
+    static SOFTLY: LazyLock<Vec<f64>> = LazyLock::new(|| (0..HISTORY).map(|i| 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / HISTORY as f64).cos()).collect());
     let n = HISTORY;
-    let mut a: Vec<(f64, f64)> = mix.iter().enumerate().map(|(i, f)| {
-        let w = 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / n as f64).cos();
-        // Left and right as one complex signal: one transform serves both.
-        (f64::from(f[0]) * w, f64::from(f[1]) * w)
-    }).collect();
+    // Left and right as one complex signal: one transform serves both.
+    let mut a: Vec<(f64, f64)> = mix.iter().zip(&*SOFTLY).map(|(f, w)| (f64::from(f[0]) * w, f64::from(f[1]) * w)).collect();
     fft(&mut a, false);
     let power = |k: usize| {
         let (p, q) = (a[k], a[n - k]);

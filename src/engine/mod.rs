@@ -30,6 +30,7 @@ pub mod mixers;
 mod ml_front;
 mod modern;
 mod movement;
+mod past;
 pub mod patch;
 mod paula;
 mod polish;
@@ -761,9 +762,12 @@ pub fn measure(song: &Song, subsong: usize) -> (f64, Analysis) {
         }
         (all, used)
     };
-    let (parts, played): (Vec<Vec<[f32; 2]>>, Vec<Audible>) = std::thread::scope(|s| {
+    let ((parts, played), notes): ((Vec<Vec<[f32; 2]>>, Vec<Audible>), _) = std::thread::scope(|s| {
+        // Somebody waits for this to hear the song, so its notes are gone through at the same time.
+        let notes = (!song.recorded()).then(|| s.spawn(|| listen(song, subsong, seconds.min(600.0))));
         let parts: Vec<_> = (0..PARTS).map(|n| s.spawn(move || one(n))).collect();
-        parts.into_iter().map(|p| p.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).unzip()
+        let parts = parts.into_iter().map(|p| p.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).unzip();
+        (parts, notes.map_or_else(Analysis::default, |n| n.join().unwrap_or_else(|e| std::panic::resume_unwind(e))))
     });
     let x = parts.concat();
     let rate = f64::from(RATE);
@@ -786,7 +790,6 @@ pub fn measure(song: &Song, subsong: usize) -> (f64, Analysis) {
             gain = gain.min(0.9 / peak).max(1.0);
         }
     }
-    let notes = if song.recorded() { Analysis::default() } else { listen(song, subsong, seconds.min(600.0)) };
     // Of a longer one nobody knows what is still to come.
     let used = if seconds > 600.0 { Audible::ALL } else { played.into_iter().fold(notes.used, Audible::or) };
     let sounds = if song.recorded() { sounds::sounds(song, subsong, 0.0) } else { notes.sounds };

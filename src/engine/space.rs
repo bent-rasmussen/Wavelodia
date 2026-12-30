@@ -1,5 +1,5 @@
 //! Where a voice sits: between two speakers, or around a head wearing headphones.
-use super::dsp::fft;
+use super::dsp::{fft, settle};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2};
 
 /// Seconds sound takes along the radius of a head.
@@ -85,7 +85,7 @@ impl Spot {
 
     pub fn run(&mut self, mut x: [f32; 2]) -> [f32; 2] {
         for (x, air) in x.iter_mut().zip(&mut self.air) {
-            *air += (*x - *air) * self.air_speed;
+            *air = settle(*air + (*x - *air) * self.air_speed);
             *x = (*x - (*x - *air) * (0.45 * self.depth + self.dull)) * (1.0 - 0.2 * self.depth);
         }
         match &mut self.ears {

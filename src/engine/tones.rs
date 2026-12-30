@@ -3,7 +3,7 @@
 //! A sample that is played lower gets slower and duller, as a tape does, and no instrument is like that. Here the strength
 //! of each overtone is found from moment to moment, and what is left when they are taken away. Put together again as they
 //! were, that is the sample to the last point. At another pitch the overtones go with the note, and time does not.
-use super::dsp::from_spectrum;
+use super::dsp::{fft, from_spectrum};
 use super::restore::pitch;
 use std::f64::consts::TAU;
 use std::ops::Range;
@@ -216,45 +216,91 @@ impl Freely {
     const NOT: Self = Self { hurry: 1.0, tilt: 0.0, ring: 0.0 };
 }
 
-/// The first `n` overtones of what lies under a window: its first point, and a weight for each. `period` points are a turn.
-fn overtones(x: &[f32], first: usize, window: &[f64], period: f64, n: usize) -> Vec<(f64, f64)> {
-    let step: Vec<(f64, f64)> = (0..=n).map(|k| (TAU * k as f64 / period).sin_cos()).map(|(s, c)| (c, -s)).collect();
-    let (mut re, mut im): (Vec<f64>, Vec<f64>) = (0..=n).map(|k| (TAU * (k as f64 * first as f64 / period).fract()).sin_cos()).map(|(s, c)| (c, -s)).unzip();
-    let (step_re, step_im): (Vec<f64>, Vec<f64>) = step.into_iter().unzip();
-    let (mut a, mut b) = (vec![0.0; n + 1], vec![0.0; n + 1]);
-    for (v, w) in x[first..].iter().zip(window) {
-        let v = f64::from(*v) * w;
-        for k in 0..=n {
-            a[k] += v * re[k];
-            b[k] += v * im[k];
-            (re[k], im[k]) = (re[k] * step_re[k] - im[k] * step_im[k], re[k] * step_im[k] + im[k] * step_re[k]);
-        }
-    }
-    let all = window.iter().sum::<f64>().max(1e-9);
-    a.into_iter().zip(b).enumerate().map(|(k, (a, b))| if k == 0 { (a / all, 0.0) } else { (2.0 * a / all, 2.0 * b / all) }).collect()
+/// Looks for the overtones of a sound at one place after another, over whole turns, so that none of them disturbs another.
+///
+/// One after the other they would take most of the time that a song needs to begin. Here all are found at once, though no
+/// Fourier transform has so many points as there are in some turns: turned back and forth ever faster, they come out of a
+/// filter one by one (Bluestein's method).
+pub(super) struct Finder {
+    period: f64,
+    turns: f64,
+    /// Overtones that are wanted.
+    n: usize,
+    /// How far each point is turned before the filter and after it: by half its square.
+    faster: Vec<(f64, f64)>,
+    /// The spectrum of the filter.
+    filter: Vec<(f64, f64)>,
+    /// The soft window has one wave. That is how far it is after so many points.
+    wave: Vec<(f64, f64)>,
 }
 
-/// The overtones around a place. Over whole turns none of them disturbs another: a soft window needs two turns or more,
-/// and where there is no room for that, a hard one takes the nearest single turn.
-pub(super) fn around(x: &[f32], at: f64, turns: f64, period: f64, n: usize) -> Vec<(f64, f64)> {
-    let half = turns * period / 2.0;
-    let end = x.len() as f64 - 1.0;
-    if at - half >= 0.0 && at + half <= end {
-        let (from, to) = ((at - half).ceil() as usize, (at + half) as usize);
-        let window: Vec<f64> = (from..=to).map(|i| 0.5 + 0.5 * (TAU * (i as f64 - at) / (2.0 * half)).cos()).collect();
-        return overtones(x, from, &window, period, n);
+impl Finder {
+    /// `period` points are a turn, and it looks at so many `turns` at a time. A soft window needs two or more.
+    pub fn new(period: f64, turns: f64, n: usize) -> Self {
+        let most = (turns.max(1.0) * period) as usize + 3;
+        let size = (most + n + 1).next_power_of_two();
+        let faster: Vec<(f64, f64)> = (0..most.max(n + 1)).map(|i| (TAU * ((i * i) as f64 % (2.0 * period) / (2.0 * period))).sin_cos()).map(|(s, c)| (c, -s)).collect();
+        let mut filter = vec![(0.0, 0.0); size];
+        for (i, v) in faster.iter().enumerate() {
+            let back = (v.0 / size as f64, -v.1 / size as f64);
+            if i <= n {
+                filter[i] = back;
+            }
+            if (1..most).contains(&i) {
+                filter[size - i] = back;
+            }
+        }
+        fft(&mut filter, false);
+        let wave = (0..most).map(|i| (TAU * i as f64 / (turns * period)).sin_cos()).map(|(s, c)| (c, s)).collect();
+        Self { period, turns, n, faster, filter, wave }
     }
-    let begin = (at - period / 2.0).clamp(0.0, (end + 1.0 - period).max(0.0));
-    let (from, to) = (begin.floor() as usize, ((begin + period).ceil() as usize).min(x.len() - 1));
-    // Those at the ends only count for as much of them as lies inside.
-    let window: Vec<f64> = (from..=to).map(|i| (i as f64 - begin + 1.0).min(begin + period - i as f64).clamp(0.0, 1.0)).collect();
-    overtones(x, from, &window, period, n)
+
+    /// The overtones around a place, as complex numbers. Where there is no room for the window, a hard one takes the nearest single turn.
+    pub fn around(&self, x: &[f32], at: f64) -> Vec<(f64, f64)> {
+        let half = self.turns * self.period / 2.0;
+        let end = x.len() as f64 - 1.0;
+        if at - half >= 0.0 && at + half <= end {
+            let (from, to) = ((at - half).ceil() as usize, (at + half) as usize);
+            let (sin, cos) = (TAU * (from as f64 - at) / (2.0 * half)).sin_cos();
+            return self.under(x, from, self.wave[..=to - from].iter().map(|w| 0.5 + 0.5 * (w.0 * cos - w.1 * sin)));
+        }
+        let begin = (at - self.period / 2.0).clamp(0.0, (end + 1.0 - self.period).max(0.0));
+        let (from, to) = (begin.floor() as usize, ((begin + self.period).ceil() as usize).min(x.len() - 1));
+        // Those at the ends only count for as much of them as lies inside.
+        self.under(x, from, (from..=to).map(|i| (i as f64 - begin + 1.0).min(begin + self.period - i as f64).clamp(0.0, 1.0)))
+    }
+
+    /// Those of what lies under a window that begins at `first`.
+    fn under(&self, x: &[f32], first: usize, window: impl Iterator<Item = f64>) -> Vec<(f64, f64)> {
+        let times = |a: (f64, f64), b: (f64, f64)| (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0);
+        let mut z = vec![(0.0, 0.0); self.filter.len()];
+        let mut all = 0.0;
+        for (((z, x), w), f) in z.iter_mut().zip(&x[first..]).zip(window).zip(&self.faster) {
+            let v = f64::from(*x) * w;
+            *z = (v * f.0, v * f.1);
+            all += w;
+        }
+        fft(&mut z, false);
+        z.iter_mut().zip(&self.filter).for_each(|(z, f)| *z = times(*z, *f));
+        fft(&mut z, true);
+        // They have turned since the beginning of the sound, the second twice as far as the first.
+        let (s, c) = (TAU * (first as f64 % self.period / self.period)).sin_cos();
+        let (step, mut turned, all) = ((c, -s), (1.0, 0.0), f64::max(all, 1e-9));
+        z.truncate(self.n + 1);
+        for (k, (z, f)) in z.iter_mut().zip(&self.faster).enumerate() {
+            let v = times(times(*z, *f), turned);
+            *z = if k == 0 { (v.0 / all, 0.0) } else { (2.0 * v.0 / all, 2.0 * v.1 / all) };
+            turned = times(turned, step);
+        }
+        z
+    }
 }
 
 /// How much is left of a sound, as a share, when its overtones are taken away that change slowly.
 fn left(x: &[f32], period: f64) -> f64 {
     let n = ((period / 2.0 - 0.01) as usize).clamp(1, MOST);
-    let rows: Vec<_> = (0..=(x.len() as f64 / period) as usize + 1).map(|i| around(x, (i as f64 * period).min(x.len() as f64 - 1.0), 4.0, period, n)).collect();
+    let finder = Finder::new(period, 4.0, n);
+    let rows: Vec<_> = (0..=(x.len() as f64 / period) as usize + 1).map(|i| finder.around(x, (i as f64 * period).min(x.len() as f64 - 1.0))).collect();
     // Neither the first turns nor the last, for there a sound may do as it likes.
     let within = 2.0 * period..x.len() as f64 - 2.0 * period;
     let (mut gone, mut all) = (0.0, 1e-9);
@@ -324,7 +370,8 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
     let n = ((period / 2.0 - 0.01) as usize).clamp(1, MOST);
     let made = &made[..end + 2 * around_loop * up];
     let hop = period / 2.0;
-    let mut rows: Vec<Row> = (0..(end as f64 / hop) as usize + 2).map(|i| around(made, i as f64 * hop, 2.0, period, n)).map(short).collect();
+    let finder = Finder::new(period, 2.0, n);
+    let mut rows: Vec<Row> = (0..(end as f64 / hop) as usize + 2).map(|i| finder.around(made, i as f64 * hop)).map(short).collect();
     // Where the window reaches over the end, the sudden stop would be taken for a part of the sound, and be heard for as
     // long as it rings. So there it is as it last was, only as loud as what is left.
     let whole = if looped.is_some() { rows.len() - 1 } else { ((end as f64 - period) / hop) as usize };
@@ -340,7 +387,7 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
     let same = play(&rows, false, end, &still, (&[], 0), |i| i / hop, |i| i / period);
     let lacks: Vec<f32> = made.iter().zip(&same).map(|(v, y)| v - y).collect();
     for (i, row) in rows.iter_mut().enumerate().take((whole + 1).saturating_sub(SEES)).skip(SEES) {
-        add(row, around(&lacks, i as f64 * hop, 2.0, period, n));
+        add(row, finder.around(&lacks, i as f64 * hop));
     }
     let mut turning = None;
     if let Some((turns, own)) = around_it {
@@ -349,14 +396,14 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
         let place = |j: usize| end as f64 + j as f64 * len / count;
         // The tone keeps its own pitch to the end of the loop. Looked at as if it had whole turns, its high overtones would
         // be missed in part.
-        let mut rows: Vec<Row> = (0..=count as usize).map(|j| short(around(made, place(j), 2.0, period, n))).collect();
+        let mut rows: Vec<Row> = (0..=count as usize).map(|j| short(finder.around(made, place(j)))).collect();
         let from = &made[end..end + around_loop * up];
         let read = |rows: &[Row]| play(rows, false, from.len(), &still, (&[], 0), |i| i * count / len, |i| (end as f64 + i) / period);
         let leaves = |rows: &[Row]| from.iter().zip(read(rows)).map(|(v, y)| v - y).collect::<Vec<f32>>();
         let lacks = leaves(&rows).repeat(3);
         for (j, row) in rows.iter_mut().enumerate() {
             // It lies elsewhere in this one, so it has turned less.
-            let mut more = short(around(&lacks, place(j) - end as f64 + len, 2.0, period, n));
+            let mut more = short(finder.around(&lacks, place(j) - end as f64 + len));
             turned(&mut more, (len - end as f64) / period);
             row.iter_mut().zip(more).for_each(|(r, m)| *r = (r.0 + m.0, r.1 + m.1));
         }
@@ -1100,7 +1147,7 @@ mod tests {
             let right = sound(4000, UP, 312);
             // By octaves above its top.
             for (from, to) in [(40, 80), (80, 160), (160, 300)] {
-                let strong = |x: &[f32]| around(x, 16_000.0, 8.0, 80.0 * UP as f64, 310)[from..to].iter().map(|c| c.0 * c.0 + c.1 * c.1).sum::<f64>();
+                let strong = |x: &[f32]| Finder::new(80.0 * UP as f64, 8.0, 310).around(x, 16_000.0)[from..to].iter().map(|c| c.0 * c.0 + c.1 * c.1).sum::<f64>();
                 let off = db(strong(&y), strong(&right).max(strong(&old)));
                 println!("{falls} from {from}: {off:.1} dB, and with images {:.1} from the instrument", db(strong(&old), strong(&right)));
                 assert!(off.abs() < 3.5, "{falls} {from}: {off}");
@@ -1127,7 +1174,8 @@ mod tests {
         assert!(take_apart(&x, Some(&x[from..]), &topped, 1).unwrap().joined.is_some());
         // The most that the overtones change from one half turn to the next, against what is usual.
         let leap = |y: &[f32], at: std::ops::Range<usize>| {
-            let rows: Vec<Row> = at.step_by(31).map(|i| short(around(y, i as f64, 2.0, 61.3, 9))).collect();
+            let finder = Finder::new(61.3, 2.0, 9);
+            let rows: Vec<Row> = at.step_by(31).map(|i| short(finder.around(y, i as f64))).collect();
             rows.windows(2).map(|w| w[0].iter().zip(&w[1]).skip(1).map(|(a, b)| {
                 f64::from((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2))
             }).sum::<f64>().sqrt()).fold(0.0, f64::max)
@@ -1319,5 +1367,39 @@ mod tests {
         some(&x, Some(&[f32::NAN; 613]));
         some(&x, Some(&[]));
         assert!(take_apart(&x, None, &x[..5000], 1).is_none());
+    }
+
+    /// Against the sum that each overtone is.
+    #[test]
+    fn all_overtones_at_once_are_those_found_one_by_one() {
+        let x = string(3000);
+        for period in [7.3, 61.3, 64.0, 200.7] {
+            let n = ((period / 2.0 - 0.01) as usize).max(1);
+            for turns in [2.0, 4.0, 8.0] {
+                let finder = Finder::new(period, turns, n);
+                // In the middle, and at both ends, where there is no room for a soft window.
+                for at in [0.0, 1.7, period, 1000.0, 1500.4, 2990.0, 2999.0] {
+                    let half = turns * period / 2.0;
+                    let window: Vec<(usize, f64)> = if at - half >= 0.0 && at + half <= 2999.0 {
+                        ((at - half).ceil() as usize..=(at + half) as usize).map(|i| (i, 0.5 + 0.5 * (TAU * (i as f64 - at) / (2.0 * half)).cos())).collect()
+                    } else {
+                        let begin = (at - period / 2.0).clamp(0.0, 3000.0 - period);
+                        (begin as usize..=((begin + period).ceil() as usize).min(2999)).map(|i| (i, (i as f64 - begin + 1.0).min(begin + period - i as f64).clamp(0.0, 1.0))).collect()
+                    };
+                    let all: f64 = window.iter().map(|w| w.1).sum();
+                    let found = finder.around(&x, at);
+                    assert_eq!(found.len(), n + 1);
+                    for (k, found) in found.iter().enumerate() {
+                        let right = window.iter().fold((0.0, 0.0), |sum, (i, w)| {
+                            let (s, c) = (TAU * k as f64 * *i as f64 / period).sin_cos();
+                            (sum.0 + f64::from(x[*i]) * w * c, sum.1 - f64::from(x[*i]) * w * s)
+                        });
+                        let much = if k == 0 { 1.0 } else { 2.0 } / all;
+                        let off = (found.0 - right.0 * much).hypot(if k == 0 { 0.0 } else { found.1 - right.1 * much });
+                        assert!(off < 1e-9, "{period} {turns} {at} {k}: {found:?}, off by {off:e}");
+                    }
+                }
+            }
+        }
     }
 }

@@ -5,7 +5,7 @@ use super::front::{Front, Note, Sound, Stretch};
 use super::{Block, Mode, Options, Player, Quality, front};
 use crate::song::Song;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, OnceLock};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Sounds {
@@ -86,30 +86,46 @@ type Bands = [f32; OWN];
 
 fn bands(x: &[f64], weight: f64) -> Bands {
     let mut out = [0.0; OWN];
-    for (k, v) in spectrum(x).into_iter().enumerate().skip(1) {
-        // The last band ends at half the rate.
-        let b = OWN as f64 + FINE * (2.0 * k as f64 / x.len() as f64).log2();
-        out[(b.max(0.0) as usize).min(OWN - 1)] += ((v.0 * v.0 + v.1 * v.1) * weight) as f32;
+    for (v, b) in spectrum(x).into_iter().zip(bands_of(x.len())).skip(1) {
+        out[*b] += ((v.0 * v.0 + v.1 * v.1) * weight) as f32;
     }
     out
 }
 
+/// In which band each frequency of so many points is. Kept, since they take longer to work out than to use.
+fn bands_of(n: usize) -> &'static [usize] {
+    static BANDS: [OnceLock<Vec<usize>>; 32] = [const { OnceLock::new() }; 32];
+    BANDS[n.trailing_zeros() as usize].get_or_init(|| (0..n / 2).map(|k| {
+        // The last band ends at half the rate.
+        let b = OWN as f64 + FINE * (2.0 * k as f64 / n as f64).log2();
+        (b.max(0.0) as usize).min(OWN - 1)
+    }).collect())
+}
+
+/// Fades a stretch of so many points in and out.
+fn hann(n: usize) -> Vec<f64> {
+    (0..n).map(|i| 0.5 - 0.5 * (std::f64::consts::TAU * (i as f64 + 0.5) / n as f64).cos()).collect()
+}
+
 /// Of one that is played once, or goes round.
 fn look(x: &[f32], round: bool) -> Bands {
-    let hann = |i: usize, n: usize| 0.5 - 0.5 * (std::f64::consts::TAU * (i as f64 + 0.5) / n as f64).cos();
+    /// Most are as long as that.
+    static USUAL: LazyLock<Vec<f64>> = LazyLock::new(|| hann(POINTS));
     if x.is_empty() {
         return [0.0; OWN];
     }
     let (short, n) = (x.len() < POINTS, x.len().min(POINTS));
     let places = if short { 1 } else { ((x.len() - POINTS) / (POINTS / 2) + 1).min(PLACES) };
+    let long = if short && round { POINTS } else { n };
+    let own = (long != POINTS).then(|| hann(long));
+    let window = own.as_ref().unwrap_or(&USUAL);
     let mut all = [0.0; OWN];
     for p in 0..places {
         let from = if places > 1 { (x.len() - n) * p / (places - 1) } else { 0 };
-        let long = if short && round { POINTS } else { n };
         let mut part: Vec<f64> = (0..long).map(|i| f64::from(x[(from + i) % x.len()])).collect();
         // Silence that lies beside nought is not a sound.
         let middle = part.iter().sum::<f64>() / long as f64;
-        part.iter_mut().enumerate().for_each(|(i, v)| *v = (*v - middle) * hann(i, long));
+        part.iter_mut().zip(window).for_each(|(v, w)| *v = (*v - middle) * w);
         part.resize(POINTS, 0.0);
         let one = bands(&part, 1.0 / (long as f64 * POINTS as f64 * places as f64));
         all.iter_mut().zip(one).for_each(|(a, b)| *a += b);

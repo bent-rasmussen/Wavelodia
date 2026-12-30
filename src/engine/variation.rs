@@ -15,6 +15,7 @@
 //! and a little chance.
 use super::cycle::Table;
 use super::front::{Note, Place, Sound};
+use super::past::{PIECE, Past};
 use std::collections::VecDeque;
 use std::f64::consts::TAU;
 use std::sync::Arc;
@@ -237,10 +238,9 @@ fn late(line: &[f32], at: usize, echoes: &[(usize, f32)]) -> f32 {
 /// The colour of one note.
 pub struct Variation {
     /// Of each copy, the body without its bass and what is above the body.
-    lines: Vec<[Vec<f32>; 2]>,
+    lines: Vec<[Past; 2]>,
     parts: Vec<Parts>,
     speeds: [f64; 2],
-    at: usize,
     echoes: [(usize, f32); ECHOES],
     close: [(usize, f32); CLOSE.len()],
     bright: f32,
@@ -295,12 +295,11 @@ impl Variation {
         }
         let echoes = echoes.map(|(late, g)| (late, g * depth));
         let fine = |(late, g): (usize, f32)| (((late as f64 * rate / GRID).round() as usize).max(1), g);
-        let size = ((WITHIN * rate) as usize + 2).next_power_of_two();
+        let most = (WITHIN * rate) as usize + 2;
         Self {
-            lines: vec![[vec![0.0; size], vec![0.0; size]]; copies],
+            lines: (0..copies).map(|_| [Past::new(most), Past::new(most)]).collect(),
             parts: vec![Parts::default(); copies],
             speeds: Parts::speeds(rate),
-            at: 0,
             echoes: echoes.map(fine),
             close: close.map(fine),
             bright,
@@ -326,22 +325,44 @@ impl Variation {
         self.amount *= (-seconds / FADE).exp() as f32;
     }
 
-    /// The next sample of all copies.
-    pub fn run(&mut self, copies: &mut [f32]) {
-        let around = self.lines[0][0].len() - 1;
-        let amount = (self.amount - LEAST).max(0.0);
-        for (((x, [line, above]), parts), dull) in copies.iter_mut().zip(&mut self.lines).zip(&mut self.parts).zip(&mut self.dull) {
-            let [body, inner, upper] = parts.of(*x, self.speeds);
-            (line[self.at], above[self.at]) = (inner, upper);
-            let new = *x - body - upper + (body + late(line, self.at, &self.echoes)) * self.even[0] + (upper + late(above, self.at, &self.close)) * self.even[1];
-            *x += (new - *x) * amount;
-            // Not as loud either: the composer said how loud the whole is, and a softer stroke has less treble in it.
-            *dull += (f64::from(*x) - *dull) * self.dull_speed;
-            *x -= (*x - *dull as f32) * (1.0 - self.bright) * amount;
+    /// The next points of all copies, `PIECE` at most and as many of each.
+    pub fn run<const COPIES: usize>(&mut self, copies: [&mut [f32]; COPIES]) {
+        let mut amount = [0.0f32; PIECE];
+        for a in amount.iter_mut().take(copies.first().map_or(0, |x| x.len())) {
+            *a = (self.amount - LEAST).max(0.0);
+            self.amount *= self.fall;
         }
-        self.at = (self.at + 1) & around;
-        self.amount *= self.fall;
+        for (((x, [line, above]), parts), dull) in copies.into_iter().zip(&mut self.lines).zip(&mut self.parts).zip(&mut self.dull) {
+            let n = x.len();
+            let [mut body, mut inner, mut upper] = [[0.0f32; PIECE]; 3];
+            for (i, x) in x.iter().enumerate() {
+                [body[i], inner[i], upper[i]] = parts.of(*x, self.speeds);
+            }
+            line.hear(&inner[..n]);
+            above.hear(&upper[..n]);
+            let (echoes, close) = (after(line, n, &self.echoes), after(above, n, &self.close));
+            for i in 0..n {
+                let new = x[i] - body[i] - upper[i] + (body[i] + echoes[i]) * self.even[0] + (upper[i] + close[i]) * self.even[1];
+                x[i] += (new - x[i]) * amount[i];
+            }
+            // Not as loud either: the composer said how loud the whole is, and a softer stroke has less treble in it.
+            for (x, amount) in x.iter_mut().zip(amount) {
+                *dull += (f64::from(*x) - *dull) * self.dull_speed;
+                *x -= (*x - *dull as f32) * (1.0 - self.bright) * amount;
+            }
+        }
     }
+}
+
+/// The same as `late`, for each of the `n` points heard last.
+fn after(line: &Past, n: usize, echoes: &[(usize, f32)]) -> [f32; PIECE] {
+    let mut sum = [0.0f32; PIECE];
+    for &(late, g) in echoes {
+        for (sum, x) in sum.iter_mut().zip(line.before(n, late)) {
+            *sum += x * g;
+        }
+    }
+    sum
 }
 
 #[cfg(test)]
@@ -371,11 +392,9 @@ mod tests {
 
     fn play(stroke: &Stroke, sound: impl Fn(f64) -> f32, seconds: f64) -> Vec<f32> {
         let mut v = Variation::new(stroke, 1, RATE, &sound);
-        (0..(seconds * RATE) as usize).map(|i| {
-            let mut x = [sound((i as f64 + 0.5) / RATE)];
-            v.run(&mut x);
-            x[0]
-        }).collect()
+        let mut x: Vec<f32> = (0..(seconds * RATE) as usize).map(|i| sound((i as f64 + 0.5) / RATE)).collect();
+        x.chunks_mut(PIECE).for_each(|x| v.run([x]));
+        x
     }
 
     /// Level in dB in bands of a third of an octave from 200 Hz to 10 kHz.
@@ -514,5 +533,24 @@ mod tests {
         assert_eq!(tick(&[note(8000.0, false)]), [None]);
         let next = tick(&[note(8000.0, true)]);
         assert!(next[0].is_some() && next[0] != two[0]);
+    }
+
+    #[test]
+    fn it_is_the_same_however_many_points_come_at_a_time() {
+        let all = strokes(0.0, 0.1, |_| 1.0);
+        let x: Vec<f32> = (0..5000).map(|i| stroke((i as f64 + 0.5) / RATE)).collect();
+        let run = |pieces: &[usize]| {
+            let mut v = Variation::new(&all[5], 1, RATE, stroke);
+            let mut x = x.clone();
+            let (mut at, mut k) = (0, 0);
+            while at < x.len() {
+                let n = pieces[k % pieces.len()].min(x.len() - at);
+                v.run([&mut x[at..at + n]]);
+                (at, k) = (at + n, k + 1);
+            }
+            x
+        };
+        let one = run(&[1]);
+        assert!(one != x && one == run(&[PIECE]) && one == run(&[3, 200, 17, PIECE]));
     }
 }

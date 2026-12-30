@@ -10,6 +10,7 @@ use crate::Audible;
 use crate::formats::tracker::Ease;
 use super::hands::Hands;
 use super::movement::{Movement, SLOWEST};
+use super::past::PIECE;
 use super::paula::Paula;
 use super::reverb::Reverb;
 use super::space::Spot;
@@ -76,15 +77,23 @@ impl Ladder {
 /// Where a filter has the other side, behind the copies.
 const BESIDE: usize = 3;
 
-/// The same for a sound in up to three copies, and for what its right side lacks, if it has another.
-fn run_all(c: &mut Variation, s: &mut [f32; 3], lacks: &mut f32) {
-    if c.copies() == 2 {
-        let mut both = [s[0], *lacks];
-        c.run(&mut both);
-        [s[0], *lacks] = both;
-    } else {
-        c.run(s);
+/// The colour of a note for a sound in up to three copies, and for what its right side lacks, if it has another. That is done to
+/// the first `n` points.
+fn colour(c: &mut Variation, [a, b, d]: &mut [Piece; 3], lacks: &mut Piece, n: usize) {
+    match c.copies() {
+        1 => c.run([&mut a[..n]]),
+        2 => c.run([&mut a[..n], &mut lacks[..n]]),
+        _ => c.run([&mut a[..n], &mut b[..n], &mut d[..n]]),
     }
+}
+
+/// Some points of a voice, worked out together.
+type Piece = [f32; PIECE];
+
+/// A place in a turn, which is never below nought. Most are still in the same turn, and `fract` alone would take longer than
+/// the rest.
+fn in_turn(phase: f64) -> f64 {
+    if phase < 1.0 { phase } else { phase.fract() }
 }
 
 /// What a note brings with it besides its sound: how wide samples and waveforms are, how much goes to the room and to its
@@ -171,6 +180,8 @@ struct Desk {
     pace: Pace,
     /// Whether voices have first echoes of their own.
     walls: bool,
+    /// Whether anything rings along with them.
+    wood: bool,
     /// Where each instrument has its place, if it has one.
     chairs: Chairs,
     /// Those that are drums though they have a pitch.
@@ -183,7 +194,7 @@ struct Buses {
     sum: Vec<[f32; 2]>,
     /// What goes to the reverb.
     send: Vec<[f32; 2]>,
-    /// One side is for the body of an instrument, and the other for strings that ring along.
+    /// One side is for the body of an instrument, and the other for strings that ring along. Empty if there is neither.
     wood: Vec<[f32; 2]>,
     /// First echoes, and those that will be heard after this tick, for voices that have their own.
     walls: [Vec<f32>; 2],
@@ -193,7 +204,7 @@ impl Buses {
     fn new(made: usize, desk: &Desk) -> Self {
         let more = if desk.enhanced { made } else { 0 };
         let late = if desk.walls { reach(made, desk.rate) } else { 0 };
-        Self { sum: vec![[0.0; 2]; made], send: vec![[0.0; 2]; more], wood: vec![[0.0; 2]; more], walls: [vec![0.0; late], vec![0.0; late]] }
+        Self { sum: vec![[0.0; 2]; made], send: vec![[0.0; 2]; more], wood: vec![[0.0; 2]; if desk.wood { more } else { 0 }], walls: [vec![0.0; late], vec![0.0; late]] }
     }
 
     fn add(&mut self, other: Self) {
@@ -350,6 +361,7 @@ impl Modern {
                 walls: (enhanced && o.placed && o.room > 0.0).then(|| Walls::new(rate, o.headphones, side * o.width, depth * o.depth)),
             }
         };
+        let strings = Strings::new(&o.tuned, o.strings, f64::from(o.rate));
         Self {
             voices: (0..sides.len()).map(&make).collect(),
             tails: Vec::new(),
@@ -373,6 +385,7 @@ impl Modern {
                 stage: stage::Curve::new(o.stage, o.warmth, rate),
                 pace: Pace::new(rate as f32),
                 walls: enhanced && o.placed && o.room > 0.0,
+                wood: o.body != 0.0 || !strings.silent(),
                 chairs: if enhanced { o.chairs } else { Chairs::default() },
                 struck: o.struck,
                 heard: o.heard,
@@ -386,7 +399,7 @@ impl Modern {
             halvers: (0..over.trailing_zeros()).rev().map(|k| std::array::from_fn(|_| Halver::new(grade.care, 1 << k))).collect(),
             reverb: Reverb::new(o.rate as f32, 1.4),
             body: Body::new(o.rate as f32),
-            strings: Strings::new(&o.tuned, o.strings, f64::from(o.rate)),
+            strings,
             ring: o.body,
             iron: Iron::new(o.stage, o.warmth, full, f64::from(o.rate)),
             bass: Bass::new(o.rate as f32, o.bass, full, grade.care),
@@ -580,8 +593,8 @@ impl Modern {
                 *s = [s[0] + a[0] * 0.5, s[1] + a[1] * 0.5];
             }
             let mut own = own.into_iter();
-            for (i, ((b, s), w)) in sum.iter_mut().zip(&send).zip(&wood).enumerate() {
-                let ring = self.body.run(w[0]).map(|r| r * self.ring);
+            for (i, (b, s)) in sum.iter_mut().zip(&send).enumerate() {
+                let ring = if self.ring == 0.0 { [0.0; 2] } else { self.body.run(wood[i][0]).map(|r| r * self.ring) };
                 // Strings and bodies are everywhere.
                 let a = along.get(i).copied().unwrap_or_default();
                 let placed = own.next().map(|own| [[(a[0] + ring[0]) * 0.5, (a[1] + ring[1]) * 0.5], own]);
@@ -908,6 +921,9 @@ impl Desk {
         let manner: Manner = [if self.enhanced && recorded && !outputs { 0.4 * spread } else { 0.0 }, wide, sent, outer, v.spot.depth, v.spot.dull, loud[0], loud[1], ring, along];
         // One that is silent has nothing left that could change.
         let before = v.manner.replace(manner).filter(|b| self.enhanced && !(was_silent && v.beside.is_silent()) && *b != manner);
+        // On the way from the one to the other, for so many points, and where that ends.
+        let way = (quick * 4.0).min(n as f32);
+        let there: Manner = before.map_or(manner, |b| std::array::from_fn(|k| ramp(b[k], manner[k], n, way)));
         let widens = manner[0] > 0.0 || before.is_some_and(|b| b[0] > 0.0) || !v.beside.is_silent();
         if let Some(c) = &mut v.copies {
             c.tick(time, n, n as f64 / self.rate);
@@ -920,150 +936,206 @@ impl Desk {
             Care::Usual => read(table, phase),
             Care::Utmost => read_finely(table, phase),
         };
-        for i in 0..n {
-            let t = ((i + 1) as f32 / quick).min(1.0);
-            let fading = t < 1.0;
-            let gain = glide.at(i);
-            let mut s = [0.0f32; 3];
-            let mut under = [0.0f32; 3];
+        // The old sound is heard for so many points.
+        let goes = (0..n).take_while(|i| ((i + 1) as f32 / quick) < 1.0).count();
+        for from in (0..n).step_by(PIECE) {
+            let m = PIECE.min(n - from);
+            let old = goes.saturating_sub(from).min(m);
+            let t: Piece = std::array::from_fn(|j| ((from + j + 1) as f32 / quick).min(1.0));
+            let gain: Piece = std::array::from_fn(|j| glide.at(from + j));
+            // The sound itself and its copies on both sides, and the same of what goes.
+            let (mut s, mut under) = ([[0.0; PIECE]; 3], [[0.0; PIECE]; 3]);
             // Half of what the right side lacks, and that of what fades. Whatever is done to the left one is done to it too.
-            let (mut lacks, mut lacked) = (0.0f32, 0.0f32);
+            let (mut lacks, mut lacked): (Piece, Piece) = ([0.0; PIECE], [0.0; PIECE]);
             if toned {
-                let m = span[0] + (span[1] - span[0]) * ((i + 1) as f32 / n as f32);
-                for k in 0..count {
-                    let phase = v.tone.phases[k];
-                    s[k] = read(&v.tone.to, phase);
-                    if m < 1.0 {
-                        let o = read(&v.tone.from, phase);
-                        s[k] = o + (s[k] - o) * m;
+                for j in 0..m {
+                    let i = from + j;
+                    let part = span[0] + (span[1] - span[0]) * ((i + 1) as f32 / n as f32);
+                    for k in 0..count {
+                        let phase = v.tone.phases[k];
+                        let mut x = read(&v.tone.to, phase);
+                        if part < 1.0 {
+                            let o = read(&v.tone.from, phase);
+                            x = o + (x - o) * part;
+                        }
+                        if changed && j < old {
+                            let o = read(&old_tone.to, ghost[k]);
+                            let f = if old_morph < 1.0 { read(&old_tone.from, ghost[k]) } else { o };
+                            under[k][j] = f + (o - f) * old_morph;
+                            x *= t[j];
+                            ghost[k] = in_turn(ghost[k] + old_tone.hz / self.rate * ratios[k]);
+                        }
+                        s[k][j] = x;
                     }
-                    if changed && fading {
-                        let o = read(&old_tone.to, ghost[k]);
-                        let f = if old_morph < 1.0 { read(&old_tone.from, ghost[k]) } else { o };
-                        under[k] = f + (o - f) * old_morph;
-                        s[k] *= t;
+                    let step = (from_hz + (hz - from_hz) * f64::from(((i + 1) as f32 / whole).min(1.0))) / self.rate;
+                    for k in 0..3 {
+                        v.tone.phases[k] = in_turn(v.tone.phases[k] + step * ratios[k]);
                     }
-                }
-                let step = (from_hz + (hz - from_hz) * f64::from(((i + 1) as f32 / whole).min(1.0))) / self.rate;
-                for k in 0..3 {
-                    v.tone.phases[k] = (v.tone.phases[k] + step * ratios[k]).fract();
-                    ghost[k] = (ghost[k] + old_tone.hz / self.rate * ratios[k]).fract();
                 }
             }
             if let Some(strand) = &mut v.strand {
-                let speed = from_speed + (speed - from_speed) * f64::from(((i + 1) as f32 / whole).min(1.0));
-                if gain == 0.0 {
-                    strand.skip(speed / self.rate);
-                    if let Some(half) = &mut v.half {
-                        half.skip(speed / self.rate);
+                let steady = speed / self.rate;
+                for j in 0..m {
+                    let step = if from_speed == speed { steady } else { (from_speed + (speed - from_speed) * f64::from(((from + j + 1) as f32 / whole).min(1.0))) / self.rate };
+                    if gain[j] == 0.0 {
+                        strand.skip(step);
+                        if let Some(half) = &mut v.half {
+                            half.skip(step);
+                        }
+                        if let Some(c) = &mut v.copies {
+                            c.skip(step, 0.0);
+                        }
+                        continue;
                     }
-                    if let Some(c) = &mut v.copies {
-                        c.skip(speed / self.rate, 0.0);
-                    }
-                } else {
-                    if let Some(c) = &mut v.copies {
-                        let both = c.next(&self.curve, speed / self.rate);
-                        s[1..].iter_mut().zip(both).for_each(|(s, b)| *s += if sharing { b * t } else { b });
-                    }
-                    if let Some(half) = &mut v.half {
-                        lacks += half.next(&self.curve, speed / self.rate) * if sharing { t } else { 1.0 };
-                    }
-                    let x = strand.next(&self.curve, speed / self.rate);
                     // The same note from somewhere else comes in as the old one goes.
-                    s[0] += if sharing { x * t } else { x };
+                    let t = if sharing { t[j] } else { 1.0 };
+                    if let Some(c) = &mut v.copies {
+                        let both = c.next(&self.curve, step);
+                        (s[1][j], s[2][j]) = (s[1][j] + both[0] * t, s[2][j] + both[1] * t);
+                    }
+                    if let Some(half) = &mut v.half {
+                        lacks[j] = half.next(&self.curve, step) * t;
+                    }
+                    s[0][j] += strand.next(&self.curve, step) * t;
                 }
             }
-            if let Some(v) = synth.get(i) {
-                s[0] += v;
+            if !synth.is_empty() {
+                s[0].iter_mut().zip(&synth[from..from + m]).for_each(|(s, v)| *s += v);
             }
-            if let Some(strand) = old_strand.as_mut().filter(|_| fading) {
-                under[0] += strand.next(&self.curve, old_speed / self.rate);
+            let step = old_speed / self.rate;
+            if let Some(strand) = &mut old_strand {
+                under[0][..old].iter_mut().for_each(|u| *u += strand.next(&self.curve, step));
             }
-            if let Some(c) = old_copies.as_mut().filter(|_| fading) {
-                let both = c.next(&self.curve, old_speed / self.rate);
-                under[1..].iter_mut().zip(both).for_each(|(u, b)| *u += b);
+            if let Some(c) = &mut old_copies {
+                for j in 0..old {
+                    let both = c.next(&self.curve, step);
+                    (under[1][j], under[2][j]) = (under[1][j] + both[0], under[2][j] + both[1]);
+                }
             }
-            if let Some(half) = old_half.as_mut().filter(|_| fading) {
-                lacked += half.next(&self.curve, old_speed / self.rate);
+            if let Some(half) = &mut old_half {
+                lacked[..old].iter_mut().for_each(|l| *l += half.next(&self.curve, step));
             }
             // What is still the same note has only one filter to go through, which rings only once.
             if !anew {
-                for (s, u) in s.iter_mut().zip(&mut under) {
-                    *s += std::mem::take(u) * (1.0 - t);
+                for (s, u) in s.iter_mut().chain([&mut lacks]).zip(under.iter_mut().chain([&mut lacked])) {
+                    for j in 0..old {
+                        s[j] += std::mem::take(&mut u[j]) * (1.0 - t[j]);
+                    }
                 }
-                lacks += std::mem::take(&mut lacked) * (1.0 - t);
             }
             if let (Some(ladder), Some(to)) = (&mut v.ladder, filter) {
-                let t = ((i + 1) as f64 / f64::from(if self.enhanced { whole } else { quick })).min(1.0);
-                let now = [0, 1].map(|k| ladder.now[k] + (to[k] - ladder.now[k]) * t);
-                let much = through[0] + (through[1] - through[0]) * smoothstep(0.0, 1.0, t as f32);
-                for (copy, s) in s.iter_mut().enumerate().take(if toned || v.copies.is_some() { count } else { 1 }) {
-                    if comes && i == 0 {
-                        // As if it had been there, or it would swing first.
-                        ladder.state[copy][1] = f64::from(*s);
+                let copies = if toned || v.copies.is_some() { count } else { 1 };
+                for j in 0..m {
+                    let first = comes && from + j == 0;
+                    let t = ((from + j + 1) as f64 / f64::from(if self.enhanced { whole } else { quick })).min(1.0);
+                    let now = [0, 1].map(|k| ladder.now[k] + (to[k] - ladder.now[k]) * t);
+                    let much = through[0] + (through[1] - through[0]) * smoothstep(0.0, 1.0, t as f32);
+                    for (copy, s) in s.iter_mut().enumerate().take(copies) {
+                        if first {
+                            // As if it had been there, or it would swing first.
+                            ladder.state[copy][1] = f64::from(s[j]);
+                        }
+                        let out = ladder.run(s[j], copy, now);
+                        s[j] = if much < 1.0 { s[j] + (out - s[j]) * much } else { out };
                     }
-                    let out = ladder.run(*s, copy, now);
-                    *s = if much < 1.0 { *s + (out - *s) * much } else { out };
-                }
-                if outputs {
-                    if comes && i == 0 {
-                        ladder.state[BESIDE][1] = f64::from(lacks);
+                    if outputs {
+                        if first {
+                            ladder.state[BESIDE][1] = f64::from(lacks[j]);
+                        }
+                        lacks[j] += (ladder.run(lacks[j], BESIDE, now) - lacks[j]) * much;
                     }
-                    lacks += (ladder.run(lacks, BESIDE, now) - lacks) * much;
                 }
             }
             if let Some(c) = &mut v.variation {
-                run_all(c, &mut s, &mut lacks);
+                colour(c, &mut s, &mut lacks, m);
             }
-            if let Some(c) = old_variation.as_mut().filter(|_| fading) {
-                run_all(c, &mut under, &mut lacked);
+            if let Some(c) = &mut old_variation {
+                colour(c, &mut under, &mut lacked, old);
             }
-            if let Some(m) = v.movement.as_mut().filter(|_| !v.over) {
-                (s[0], lacks) = m.run_both(s[0], outputs.then_some(lacks));
-            }
-            if let Some(ladder) = old_ladder.as_mut().filter(|_| fading) {
-                for (copy, s) in under.iter_mut().enumerate().take(if toned || old_copies.is_some() { count } else { 1 }) {
-                    *s = ladder.run(*s, copy, ladder.now);
+            if let Some(moves) = v.movement.as_mut().filter(|_| !v.over) {
+                moves.run(&mut s[0][..m], outputs.then_some(&mut lacks[..m]));
+                if !outputs {
+                    lacks = [0.0; PIECE];
                 }
-                if old_half.is_some() {
-                    lacked = ladder.run(lacked, BESIDE, ladder.now);
+            }
+            if let Some(ladder) = &mut old_ladder {
+                for j in 0..old {
+                    for (copy, s) in under.iter_mut().enumerate().take(if toned || old_copies.is_some() { count } else { 1 }) {
+                        s[j] = ladder.run(s[j], copy, ladder.now);
+                    }
+                    if old_half.is_some() {
+                        lacked[j] = ladder.run(lacked[j], BESIDE, ladder.now);
+                    }
                 }
             }
             // The old sound keeps its old volume while it goes.
-            let old_gain = v.gain * (1.0 - t);
-            let on = if hissing { v.noise_on + (noise_on - v.noise_on) * t } else { 0.0 };
-            let h = if hissing { hiss[i] } else { [0.0; 2] };
-            let lacks = lacks * gain + lacked * old_gain;
+            let old_gain = t.map(|t| v.gain * (1.0 - t));
+            let mut noise = [[0.0; PIECE]; 2];
+            if hissing {
+                for (j, h) in hiss[from..from + m].iter().enumerate() {
+                    let on = v.noise_on + (noise_on - v.noise_on) * t[j];
+                    (noise[0][j], noise[1][j]) = (h[0] * on, h[if self.enhanced { 1 } else { 0 }] * on);
+                }
+            }
+            for j in 0..PIECE {
+                lacks[j] = lacks[j] * gain[j] + lacked[j] * old_gain[j];
+            }
             // Alone it is heard in the middle.
-            plain[i] = (s[0] + h[0] * on) * gain + under[0] * old_gain - if v.stereo { lacks } else { 0.0 };
-            if let Some(Buses { sum, send, wood, .. }) = to.as_deref_mut().filter(|_| self.placed) {
-                v.spot.turn(ramp(v.pan, pan, i, quick * turn));
-                let [aside, wide, sent, outer, far, dull, left, right, ring, along] = before.map_or(manner, |b| std::array::from_fn(|k| ramp(b[k], manner[k], i, (quick * 4.0).min(n as f32))));
-                (v.spot.depth, v.spot.dull) = (far, dull);
-                let loud = [left, right];
-                let hit = if self.enhanced { 1.0 + self.punch * v.attack.run(plain[i], &self.pace) } else { 1.0 };
-                let beside = if !widens { 0.0 } else if v.over { aside * v.beside.run_out() } else { aside * v.beside.run(if aside > 0.0 { plain[i] } else { 0.0 }) };
-                // The copies of a sample come with what the straight sound gives way by.
-                let more = v.copies.as_mut().map_or([wide * s[1], wide * s[2]], |c| c.add(s[0], [s[1], s[2]]));
-                let gone = old_copies.as_ref().map_or([wide * under[1], wide * under[2]], |c| c.leave(under[0], [under[1], under[2]]));
-                let dry = [0, 1].map(|side| {
-                    let x = (s[0] + more[side] + h[if self.enhanced { side } else { 0 }] * on) * gain + (under[0] + gone[side]) * old_gain;
-                    let x = if side == 0 { x + beside - over * lacks } else { x - beside - apart * lacks } * hit;
-                    if self.enhanced { self.stage.run(x, &mut v.track[side]) } else { x }
-                });
-                let y = v.spot.run(dry);
-                if self.enhanced {
-                    let middle = (dry[0] + dry[1]) * 0.5 * self.loud;
-                    wood[i] = [wood[i][0] + middle * ring, wood[i][1] + middle * along];
-                    if let Some(e) = echoed.get_mut(i) {
-                        *e = middle * outer;
+            for (j, plain) in plain[from..from + m].iter_mut().enumerate() {
+                *plain = (s[0][j] + noise[0][j]) * gain[j] + under[0][j] * old_gain[j] - if v.stereo { lacks[j] } else { 0.0 };
+            }
+            let Some(Buses { sum, send, wood, .. }) = to.as_deref_mut().filter(|_| self.placed) else { continue };
+            // What the note brings with it.
+            let mut brings = there.map(|b| [b; PIECE]);
+            if let Some(b) = before {
+                for (k, brings) in brings.iter_mut().enumerate() {
+                    for (j, b_) in brings.iter_mut().enumerate().filter(|(j, _)| (from + j + 1) as f32 / way < 1.0) {
+                        *b_ = ramp(b[k], manner[k], from + j, way);
                     }
                 }
-                for side in 0..2 {
-                    sum[i][side] += y[side] * loud[side];
-                    if self.enhanced {
-                        send[i][side] += y[side] * loud[side] * sent;
+            }
+            let [aside, wide, sent, outer, far, dull, left, right, ring, along] = &brings;
+            let mut beside = [0.0; PIECE];
+            if widens && v.over {
+                (0..m).for_each(|j| beside[j] = aside[j] * v.beside.run_out());
+            } else if widens {
+                (0..m).for_each(|j| beside[j] = if aside[j] > 0.0 { plain[from + j] } else { 0.0 });
+                v.beside.run(&mut beside[..m]);
+                (0..m).for_each(|j| beside[j] *= aside[j]);
+            }
+            // The copies of a sample come with what the straight sound gives way by.
+            for j in 0..m {
+                let more = v.copies.as_mut().map_or([wide[j] * s[1][j], wide[j] * s[2][j]], |c| c.add(s[0][j], [s[1][j], s[2][j]]));
+                let gone = old_copies.as_ref().map_or([wide[j] * under[1][j], wide[j] * under[2][j]], |c| c.leave(under[0][j], [under[1][j], under[2][j]]));
+                let [a, b] = [0, 1].map(|side| (s[0][j] + more[side] + noise[side][j]) * gain[j] + (under[0][j] + gone[side]) * old_gain[j]);
+                (s[1][j], s[2][j]) = (a + beside[j] - over * lacks[j], b - beside[j] - apart * lacks[j]);
+            }
+            if self.enhanced && self.punch != 0.0 {
+                for j in 0..m {
+                    let hit = 1.0 + self.punch * v.attack.run(plain[from + j], &self.pace);
+                    (s[1][j], s[2][j]) = (s[1][j] * hit, s[2][j] * hit);
+                }
+            }
+            for j in 0..m {
+                let i = from + j;
+                v.spot.turn(ramp(v.pan, pan, i, quick * turn));
+                (v.spot.depth, v.spot.dull) = (far[j], dull[j]);
+                let mut dry = [s[1][j], s[2][j]];
+                if self.enhanced {
+                    dry = [self.stage.run(dry[0], &mut v.track[0]), self.stage.run(dry[1], &mut v.track[1])];
+                    let middle = (dry[0] + dry[1]) * 0.5 * self.loud;
+                    if let Some(w) = wood.get_mut(i) {
+                        *w = [w[0] + middle * ring[j], w[1] + middle * along[j]];
                     }
+                    if let Some(e) = echoed.get_mut(i) {
+                        *e = middle * outer[j];
+                    }
+                }
+                let y = v.spot.run(dry);
+                let y = [y[0] * left[j], y[1] * right[j]];
+                sum[i] = [sum[i][0] + y[0], sum[i][1] + y[1]];
+                if self.enhanced {
+                    send[i] = [send[i][0] + y[0] * sent[j], send[i][1] + y[1] * sent[j]];
                 }
             }
         }

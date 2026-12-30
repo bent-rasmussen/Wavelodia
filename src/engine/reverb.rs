@@ -14,13 +14,13 @@ impl Delay {
 
     fn push(&mut self, x: f32) {
         self.line[self.at] = x;
-        self.at = (self.at + 1) % self.line.len();
+        self.at = if self.at + 1 == self.line.len() { 0 } else { self.at + 1 };
     }
 
     /// The sample pushed `back` steps ago, 1 being the latest.
     fn get(&self, back: usize) -> f32 {
-        let n = self.line.len();
-        self.line[(self.at + n - back) % n]
+        // A division for each of the hundred that are read for one point would take longer than all the rest.
+        self.line[if self.at >= back { self.at - back } else { self.at + self.line.len() - back }]
     }
 
     /// The same between samples, along a cubic so that no treble is lost.

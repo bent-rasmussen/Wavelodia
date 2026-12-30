@@ -111,7 +111,9 @@ impl Wide {
         if self.is_silent() {
             return 0.0;
         }
-        let x = self.pass(0.0) * self.faded();
+        let mut x = [0.0];
+        self.pass(&mut x);
+        let x = x[0] * self.faded();
         self.left -= self.fades;
         if self.left <= 0.0 {
             self.hush();
@@ -119,7 +121,7 @@ impl Wide {
         x
     }
 
-    pub fn run(&mut self, x: f32) -> f32 {
+    pub fn run(&mut self, x: &mut [f32]) {
         if self.left < 1.0 {
             // The next note is here before that was gone. It goes on as soft as it is.
             self.shrink(self.faded());
@@ -127,21 +129,32 @@ impl Wide {
         }
         // Each time round it has 0.55 of its strength left: 16 times are 83 dB.
         const ROUNDS: usize = 16;
-        self.rings = if x.abs() > 1e-6 { self.stages[2].0.len() * ROUNDS } else { self.rings.saturating_sub(1) };
-        self.pass(x)
+        self.rings = match x.iter().rposition(|x| x.abs() > 1e-6) {
+            Some(last) => (self.stages[2].0.len() * ROUNDS).saturating_sub(x.len() - 1 - last),
+            None => self.rings.saturating_sub(x.len()),
+        };
+        self.pass(x);
     }
 
-    fn pass(&mut self, x: f32) -> f32 {
-        self.low += (x - self.low) * self.speed;
-        let mut x = x - self.low;
-        for (line, at) in &mut self.stages {
-            let old = line[*at];
-            let v = x - 0.55 * old;
-            line[*at] = v;
-            *at = if *at + 1 == line.len() { 0 } else { *at + 1 };
-            x = old + 0.55 * v;
+    fn pass(&mut self, x: &mut [f32]) {
+        for x in x.iter_mut() {
+            self.low = settle(self.low + (*x - self.low) * self.speed);
+            *x -= self.low;
         }
-        x
+        for (line, at) in &mut self.stages {
+            // What goes into a line comes out later, so until its end all points can be done at once.
+            let mut left = &mut *x;
+            while !left.is_empty() {
+                let (now, rest) = left.split_at_mut(left.len().min(line.len() - *at));
+                for (x, old) in now.iter_mut().zip(&mut line[*at..]) {
+                    let v = *x - 0.55 * *old;
+                    *x = *old + 0.55 * v;
+                    *old = settle(v);
+                }
+                *at = (*at + now.len()) % line.len();
+                left = rest;
+            }
+        }
     }
 }
 
@@ -375,12 +388,10 @@ mod tests {
     #[test]
     fn widening_keeps_the_level() {
         let mut w = Wide::new(96_000.0, 3);
-        let (mut a, mut b) = (0.0, 0.0);
-        for i in 0..96_000 {
-            let x = (TAU * 2300.0 * i as f32 / 96_000.0).sin();
-            a += x * x;
-            b += w.run(x).powi(2);
-        }
+        let power = |x: &[f32]| x.iter().map(|v| v * v).sum::<f32>();
+        let mut x: Vec<f32> = (0..96_000).map(|i| (TAU * 2300.0 * i as f32 / 96_000.0).sin()).collect();
+        let (a, _) = (power(&x), w.run(&mut x));
+        let b = power(&x);
         assert!((b / a - 1.0).abs() < 0.1, "{}", b / a);
     }
 
@@ -390,5 +401,21 @@ mod tests {
         let y: Vec<f32> = (0..48_000).map(|i| a.run((TAU * 440.0 * i as f32 / 96_000.0).sin(), &pace)).collect();
         assert!(y[..600].iter().any(|v| *v > 0.9));
         assert!(y[24_000..].iter().all(|v| *v < 0.12), "{:?}", y[24_000..].iter().fold(0.0f32, |m, v| m.max(*v)));
+    }
+
+    #[test]
+    fn widening_is_the_same_however_many_points_come_at_a_time() {
+        // It ends, and what still rings is over at the same point.
+        let x: Vec<f32> = (0..20_000).map(|i| if i < 3000 { (i as f32 * 0.07).cos() } else { 0.0 }).collect();
+        let run = |piece: usize| {
+            let (mut w, mut x, mut silent) = (Wide::new(96_000.0, 3), x.clone(), Vec::new());
+            for x in x.chunks_mut(piece) {
+                w.run(x);
+                silent.push(w.is_silent());
+            }
+            (x, silent.iter().position(|s| *s).map(|k| k * piece / 1000), w.rings)
+        };
+        let one = run(1);
+        assert!(one == run(1000) && one == run(250) && one.1.is_some(), "{:?}", one.1);
     }
 }

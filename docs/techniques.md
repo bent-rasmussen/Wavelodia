@@ -48,6 +48,7 @@ Begun on 23 December 2026. This says what has been tried, what was measured, and
 | New treble for MP3 and other recordings that are cut off | Error typically 4-14 dB, against 35-45 dB without | Kept, needs listening |
 | 96 kHz out | The same sound in the audible range | Optional |
 | Our own FLAC encoder | 71 % of the WAV in 24 files, against 96 % and at worst 152 % before | Kept |
+| Less work for the same sound | Songs are ready in 55 % of the time, Enhanced takes half the work, and all is the same to the last bit but Rebuilt synths | Kept |
 
 ## 1. Short waveforms
 
@@ -513,6 +514,24 @@ long enough, does this loop click, was this drum cut short.
   - **Other libraries.** The fix is in flacenc's source, but not in a version that has been released. flac-codec (Rust) can do it and libflac-sys (C) is libFLAC itself; neither was tried, since they would be new libraries, and the second needs a C compiler and cmake. *Kept. flacenc and eight libraries that only it used are gone.*
 - **Changing song.** Loudness and tone are measured in 8 parts at once, so it takes 0.1-0.7 s instead of 0.4-2 s, and it happens outside the window's own thread. The next song is made ready while the current one plays. The longest standstill in the window was measured to be 20-60 ms.
 - **AVX2** (`src/wide.rs`). The processor can work on 8 numbers at a time if it has AVX2, otherwise 4. The program asks it and chooses by itself. Reading samples is 1.2-1.5 times faster, whole songs 8-20 %, and the sound is the same to the last bit. 16 and 32 numbers at a time were slower, and the loop for recordings gained nothing, so it does without. *Kept.*
+- **Half the work, the same sound,** on 30 December 2026. A sampling profiler told where the time goes, and each place was made quicker without changing the sound.
+
+  | 9 songs in 5 formats, each the quickest of a few tries | Enhanced | Rebuilt and Fuller synths | Best live |
+  |---|---|---|---|
+  | Until the song is ready, by the clock | 2.1 -> 1.1 s | 3.3 -> 1.6 s | not measured |
+  | The same, work for all cores together | 62 % | 58 % | 58 % |
+  | Work while it plays | 48 % | 46 % | 51 % |
+
+  - **Almost zero, again.** Numbers below 1e-38 take the processor many times as long. They came each time a voice died away, in what makes it wide and in the air between it and the listener. With 32 voices that was a third of the work. What is below −400 dB is zero now (`settle`).
+  - **256 points at a time** (`src/engine/past.rs`). A voice did everything for one point and then for the next. Now each part does 256 before the next one has its turn, so several can be worked out at once. That saved another 17-26 % in Enhanced.
+  - **Fourier transforms** do two passes at a time with AVX2, and are three times as fast. Restoring samples needs thousands of them before a song begins.
+  - **All overtones at once** (`Finder` in `src/engine/tones.rs`). To rebuild a synth, each overtone was looked for by itself. Bluestein's method finds all in one go, also when a turn is no whole number of points. It rounds differently, but less.
+  - **Small things that were done for every point:** divisions to find a place in a delay, logarithms to pick a filter that was the same as before, and fades that had ended long ago. In the restoring it was powers and sorting, over and over.
+  - **The notes are gone through while the loudness is measured,** and not after it. That was about half of the wait: 0.1 to 1.7 s in 30 songs.
+  - **Is it the same?** 46 songs in 7 formats were rendered with the build before and the one after, in 10 to 12 ways each: the three modes, best and max, headphones, all four output stages, presets, and the switches on and off. Of 479 pairs 433 had nothing to do with Rebuilt synths, and all of those are the same bit for bit. So are two recordings in 5 ways. Of the 46 pairs with Rebuilt and Fuller synths 35 differ, by −132 dB at most: one or two steps of a 24-bit file. *Tests:* each quicker way is held against the plain one, such as `a_transform_is_the_same_on_every_processor_and_right` and `all_overtones_at_once_are_those_found_one_by_one`.
+  - **Dropped:** optimising across all libraries at once (`lto`) gave between −2 and +1 %. Building the whole program for AVX2 gave another 3-19 %, but then it would not start on older processors. Reading samples straight from where they lie, without a window of their own, gave nothing.
+  - **The window** took 0.2-0.25 of a core and the sound 0.25-0.3. The spectrum worked out the same 8192 cosines a hundred times a second, and keeps them now. A minimised window needs nothing: the driver lets it draw only 16 times a second already. A window in sight draws more often and takes more. That was not measured, for the tests run where nobody sees them, at 18 pictures a second.
+  - Processor: Intel i7-1185G7, 4 cores. All builds from the same compiler, and nothing else heavy was running. *Kept.*
 - **Best live.** Works internally at about 384 kHz. Under load that gave gaps live. Now 3 seconds are worked out ahead, and the test gave no gaps.
 - **A busy computer.** With other programs wanting all of the processor, the sound broke up, although a song with 12 voices takes only a quarter of one core. A test on half of the processor, with twice as many threads in the way as it has room for, played 5.7 of 20 seconds. There were two reasons, and neither was the arithmetic. Enhanced shares many voices among threads, and made new ones for every tick; each had to get in line behind everything else before it could begin, and all waited for the last. And the thread that feeds the sound card was meant to go before all others, but the library (cpal 0.15) tells Windows the wrong thread. Now six threads stay, go before ordinary work, and take from the same line as the one that waits for them, so nobody waits for a thread that is late. The same test plays 20.0 of 20 seconds without a gap, and the sound is the same to the last bit.
 - **A busy computer with Linux.** There an ordinary program cannot go before others, so the above does nothing. An export from the window therefore steps back (`nice` 10) for what is playing. Recorded from PipeWire on a virtual machine with 8 processors, playing beside its own export had no holes in 4 recordings of 10 seconds, stepping back or not. With four more programs wanting all of the processor, the version that did not step back broke up for a second in 1 of 3 recordings, and with the step back 1 of 4 had a hole of 21 ms. That is too few to say how much it helps. *Kept.*
@@ -1079,6 +1098,7 @@ So a new octave that might be heard comes to 37 samples, in at most 2 to 3 % of 
 | Where each instrument gets its place | `cargo run --release -p wavelodia-tools --bin chairs -- SONGS` |
 | All songs in a folder to the end | `cargo run --release -p wavelodia-tools --bin all_songs -- FOLDER LOG original` |
 | What each enhancement does to five bands, and what pairs of them do | `cargo test --release --lib what_each_ -- --ignored --nocapture`, with `SONGS` set to a file of paths |
+| Work for the processor in two builds, to begin a song and to play it | `tools/compare/compare_speed.py OLD NEW SONGS` |
 | Presets | `cargo run --release -p wavelodia-tools --bin presets -- 5 SONGS` |
 | Reverb and interpolation | `cargo test --release --lib -- --nocapture` |
 

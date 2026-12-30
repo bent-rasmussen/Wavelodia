@@ -628,14 +628,19 @@ fn enhance(x: &[f32], round: Option<(usize, usize)>, tone: Option<f64>, Care { b
     let weights: Vec<f64> = (0..N * up).map(|i| (PI * (i as f64 + 0.5 * up as f64) / (N * up) as f64).sin().powi(2) / (1.5 * N as f64)).collect();
     let fades: Vec<f64> = (0..HALF * up).map(fade).collect();
     let images = kind.images(HALF * up);
-    let octaves: Vec<f64> = (0..HALF * up).map(|k| (k.max(1) as f64 / (HALF as f64 * 0.75)).log2()).collect();
+    // How far each frequency has fallen, for the tones and for the hiss, when they fall by one octave in each octave.
+    let falls = FALLS.map(|[steep, more]| (0..HALF * up).map(|k| (k.max(1) as f64 / (HALF as f64 * 0.75)).log2() * steep + more).collect::<Vec<f64>>());
+    let mut fallen = [vec![0.0; HALF * up], vec![0.0; HALF * up]];
+    let mirrored = mirrored(&fades, &images, kind);
+    // They are used again for each piece.
+    let (mut a, mut s) = (vec![(0.0, 0.0); N], vec![(0.0, 0.0); N * up]);
     for (frame, at) in (0..x.len() + N).step_by(HOP).enumerate() {
-        let mut a: Vec<(f64, f64)> = (0..N).map(|i| {
+        for (i, (a, window)) in a.iter_mut().zip(&window).enumerate() {
             let v = (at + i).checked_sub(N).and_then(|k| x.get(k)).copied().unwrap_or(0.0);
-            (f64::from(v) * window[i], 0.0)
-        }).collect();
+            *a = (f64::from(v) * window, 0.0);
+        }
         fft(&mut a, false);
-        let mut s = vec![(0.0, 0.0); N * up];
+        s.fill((0.0, 0.0));
         let power: Vec<f64> = a[..=HALF].iter().map(|v| (v.0 * v.0 + v.1 * v.1) / noise).collect();
         // Rounding a pure tone gives false overtones rather than hiss. They stand out one by one,
         // but a whole region together is no louder than the noise would be.
@@ -661,15 +666,11 @@ fn enhance(x: &[f32], round: Option<(usize, usize)>, tone: Option<f64>, Care { b
         // The middle of this piece.
         let looping = round.is_some_and(|(start, _)| at + HALF >= start + N);
         let (tone, shift) = if looping { later } else { first };
-        let mirror = from_spectrum(&image(&a, &fades, &images, kind));
+        let mirror = from_spectrum(&mirrored.iter().map(|&(below, re, im)| (a[below].0 * re, a[below].1 * im)).collect::<Vec<_>>());
         let level: Vec<f64> = s[..=HALF].iter().map(|v| v.0 * v.0 + v.1 * v.1).collect();
         // Hiss fills the valleys between the tones, and what stands above it is tone. The average of hiss is 1.44
         // times what lies in the middle.
-        let hiss: Vec<f64> = (0..=HALF).map(|k| {
-            let mut near = level[k.saturating_sub(VALLEY).min(HALF - 3)..(k + VALLEY + 1).min(HALF - 2)].to_vec();
-            let middle = near.len() / 2;
-            (*near.select_nth_unstable_by(middle, f64::total_cmp).1 * 1.44).min(level[k])
-        }).collect();
+        let hiss: Vec<f64> = middles(&level).zip(&level).map(|(middle, all)| (middle * 1.44).min(*all)).collect();
         // How fast each kind falls towards the top of the sample, per octave.
         let tones: Vec<f64> = level.iter().zip(&hiss).map(|(all, hiss)| all - hiss).collect();
         let band = |x: &[f64], from: usize, to: usize| x[from..to].iter().sum::<f64>() / (to - from) as f64 + 1e-12;
@@ -677,6 +678,11 @@ fn enhance(x: &[f32], round: Option<(usize, usize)>, tone: Option<f64>, Care { b
             let falling = (band(kind, HALF * 3 / 4, HALF - 4) / band(kind, HALF * 3 / 8, HALF / 2)).sqrt().clamp(0.01, 0.6);
             *tilt += (falling - *tilt) * if frame == 0 { 1.0 } else { 0.4 };
         }
+        for ((fallen, falls), tilt) in fallen.iter_mut().zip(&falls).zip(tilts) {
+            crate::wide::powers(&mut fallen[HALF - 2..], &falls[HALF - 2..], tilt.log2());
+        }
+        // How much of each is hiss.
+        let hissing: Vec<f64> = hiss.iter().zip(&level).map(|(hiss, all)| (hiss / (all + 1e-12)).sqrt()).collect();
         let source: Vec<(f64, f64)> = s[..HALF - 2].to_vec();
         let mut top = HALF - 2;
         let mut far = 0.0;
@@ -689,11 +695,8 @@ fn enhance(x: &[f32], round: Option<(usize, usize)>, tone: Option<f64>, Care { b
             let from = top;
             while top < HALF * up - 2 {
                 let Some(from) = top.checked_sub(whole).filter(|k| *k < source.len()) else { break };
-                let v = source[from];
-                let octaves = octaves[top];
-                let hissing = (hiss[from] / (level[from] + 1e-12)).sqrt();
-                let [tone, hiss] = [0, 1].map(|i| tilts[i].powf(octaves * FALLS[i][0] + FALLS[i][1]));
-                let gain = tone * (1.0 - hissing) + hiss * hissing;
+                let (v, hissing) = (source[from], hissing[from]);
+                let gain = fallen[0][top] * (1.0 - hissing) + fallen[1][top] * hissing;
                 s[top] = ((v.0 * cos - v.1 * sin) * gain, (v.0 * sin + v.1 * cos) * gain);
                 top += 1;
             }
@@ -746,21 +749,36 @@ fn fade(k: usize) -> f64 {
     (PI / 2.0 * ((k as f64 / HALF as f64 - 1.1) / 0.4).clamp(0.0, 1.0)).sin().powi(2)
 }
 
-/// What the old player put above the top of the sample, whose spectrum begins `s`: its images, one after another.
-fn image(s: &[(f64, f64)], fades: &[f64], images: &[f64], kind: Top) -> Vec<(f64, f64)> {
-    let mut out = vec![(0.0, 0.0); fades.len()];
-    for k in HALF..fades.len() {
-        let around = k % N;
-        let below = around.min(N - around);
-        let mut gain = images[k] * fades[k];
-        // Held points turn every other image upside down.
-        if matches!(kind, Top::Steps | Top::Heard { .. }) && k / N % 2 == 1 {
-            gain = -gain;
+/// What the old player put above the top of the sample: its images, one after another. For each place, which one of the sample's
+/// frequencies is heard there, and what its two parts are multiplied by.
+fn mirrored(fades: &[f64], images: &[f64], kind: Top) -> Vec<(usize, f64, f64)> {
+    fades.iter().zip(images).enumerate().map(|(k, (fade, image))| {
+        if k < HALF {
+            return (0, 0.0, 0.0);
         }
-        let v = s[below];
-        out[k] = (v.0 * gain, if around > HALF { -v.1 } else { v.1 } * gain);
-    }
-    out
+        let around = k % N;
+        // Held points turn every other image upside down.
+        let gain = image * fade * if matches!(kind, Top::Steps | Top::Heard { .. }) && k / N % 2 == 1 { -1.0 } else { 1.0 };
+        (around.min(N - around), gain, if around > HALF { -gain } else { gain })
+    }).collect()
+}
+
+/// For each of a spectrum up to `HALF`, the one in the middle when those around it, up to `VALLEY` away, stand in line by size.
+/// The very top is left out.
+fn middles(x: &[f64]) -> impl Iterator<Item = f64> {
+    let (mut line, mut from, mut to) = (Vec::with_capacity(2 * VALLEY + 1), 0, 0);
+    (0..=HALF).map(move |k| {
+        // Only one comes and one goes from each to the next, so they stay in line.
+        while to < (k + VALLEY + 1).min(HALF - 2) {
+            line.insert(line.partition_point(|v: &f64| v.total_cmp(&x[to]).is_lt()), x[to]);
+            to += 1;
+        }
+        while from < k.saturating_sub(VALLEY).min(HALF - 3) {
+            line.remove(line.partition_point(|v| v.total_cmp(&x[from]).is_lt()));
+            from += 1;
+        }
+        line[line.len() / 2]
+    })
 }
 
 /// How closely the new treble follows the old in time, in points of the sample: about a millisecond.
@@ -1242,5 +1260,17 @@ mod tests {
         let l = y.looped.unwrap();
         let (last, first) = (l.data[l.start + l.len - 1], l.data[l.start]);
         assert!((last - first).abs() < 0.05, "{last} {first}");
+    }
+
+    #[test]
+    fn the_one_in_the_middle_is_found_however_they_stand() {
+        // Some of them are alike.
+        let x: Vec<f64> = (0..=HALF as u32).map(|i| f64::from(i.wrapping_mul(2_654_435_761) >> 26)).collect();
+        for (k, middle) in middles(&x).enumerate() {
+            let mut near = x[k.saturating_sub(VALLEY).min(HALF - 3)..(k + VALLEY + 1).min(HALF - 2)].to_vec();
+            near.sort_unstable_by(f64::total_cmp);
+            assert_eq!(middle, near[near.len() / 2], "{k}");
+        }
+        assert_eq!(middles(&x).count(), HALF + 1);
     }
 }

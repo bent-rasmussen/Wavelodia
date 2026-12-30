@@ -155,9 +155,9 @@ fn turns(n: usize) -> &'static [(f64, f64)] {
 pub fn spectrum(x: &[f64]) -> Vec<(f64, f64)> {
     let mut z: Vec<(f64, f64)> = x.chunks_exact(2).map(|p| (p[0], p[1])).collect();
     fft(&mut z, false);
-    let half = z.len();
+    let (half, turns) = (z.len(), turns(x.len()));
     (0..half).map(|k| {
-        let (a, b, w) = (z[k], z[(half - k) % half], turns(x.len())[k]);
+        let (a, b, w) = (z[k], z[(half - k) % half], turns[k]);
         let (even, odd) = ((a.0 + b.0, a.1 - b.1), (a.1 + b.1, b.0 - a.0));
         ((even.0 + odd.0 * w.0 + odd.1 * w.1) / 2.0, (even.1 + odd.1 * w.0 - odd.0 * w.1) / 2.0)
     }).collect()
@@ -165,9 +165,9 @@ pub fn spectrum(x: &[f64]) -> Vec<(f64, f64)> {
 
 /// The way back, unscaled, to twice as many points. Nothing at the very top of the spectrum.
 pub fn from_spectrum(half: &[(f64, f64)]) -> Vec<f64> {
-    let n = half.len();
+    let (n, turns) = (half.len(), turns(2 * half.len()));
     let mut z: Vec<(f64, f64)> = (0..n).map(|k| {
-        let (a, w) = (half[k], turns(2 * n)[k]);
+        let (a, w) = (half[k], turns[k]);
         let b = if k == 0 { (0.0, 0.0) } else { half[n - k] };
         let (even, odd) = ((a.0 + b.0, a.1 - b.1), (a.0 - b.0, a.1 + b.1));
         let odd = (odd.0 * w.0 - odd.1 * w.1, odd.0 * w.1 + odd.1 * w.0);
@@ -179,23 +179,30 @@ pub fn from_spectrum(half: &[(f64, f64)]) -> Vec<f64> {
 
 /// In-place radix-2 FFT of (re, im) pairs; the inverse is unscaled.
 pub fn fft(a: &mut [(f64, f64)], inverse: bool) {
-    let n = a.len();
-    assert!(n.is_power_of_two());
-    let mut j = 0;
-    for i in 1..n {
-        let mut bit = n >> 1;
-        while j & bit != 0 {
-            j ^= bit;
-            bit >>= 1;
-        }
-        j |= bit;
-        if i < j {
-            a.swap(i, j);
-        }
+    assert!(a.len().is_power_of_two());
+    for &(i, j) in swaps(a.len()) {
+        a.swap(i as usize, j as usize);
     }
     let sign = if inverse { 1.0 } else { -1.0 };
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("avx2") {
+        // SAFETY: the processor has just said that it can.
+        return unsafe { crate::wide::passes(a, sign, turns) };
+    }
+    passes(a, sign);
+}
+
+/// Which places change with each other before a transform of `n` points, for each has its bits the other way round.
+fn swaps(n: usize) -> &'static [(u32, u32)] {
+    static SWAPS: [OnceLock<Vec<(u32, u32)>>; 32] = [const { OnceLock::new() }; 32];
+    let bits = n.trailing_zeros();
+    SWAPS[bits as usize].get_or_init(|| (0..n as u32).map(|i| (i, i.reverse_bits().unbounded_shr(32 - bits))).filter(|(i, j)| i < j).collect())
+}
+
+/// For processors without AVX2. `wide::passes` does the same.
+fn passes(a: &mut [(f64, f64)], sign: f64) {
     let mut len = 2;
-    while len <= n {
+    while len <= a.len() {
         let turns = turns(len);
         for block in a.chunks_exact_mut(len) {
             let (lo, hi) = block.split_at_mut(len / 2);
@@ -282,6 +289,26 @@ pub fn settle<T: Copy + Default + Into<f64>>(v: T) -> T {
     if v.into().abs() < 1e-20 { T::default() } else { v }
 }
 
+/// Two to the power of `x`, for so many at once that the usual function would take most of the time. Within 1e-15 of it, as a
+/// share, for powers from -1000 to 1000.
+#[inline(always)]
+pub fn power_of_two(x: f64) -> f64 {
+    // The bits of a number that is this large count its whole steps.
+    const WHOLE: f64 = 6_755_399_441_055_744.0;
+    const LN_2: f64 = std::f64::consts::LN_2;
+    let whole = x + WHOLE;
+    let r = (x - (whole - WHOLE)) * LN_2;
+    // The series of e to the power of `r`, which is 0.35 at most.
+    const PARTS: [f64; 13] = [6_227_020_800.0, 479_001_600.0, 39_916_800.0, 3_628_800.0, 362_880.0, 40_320.0, 5040.0, 720.0, 120.0, 24.0, 6.0, 2.0, 1.0];
+    let mut sum = 0.0;
+    let mut k = 0;
+    while k < PARTS.len() {
+        sum = sum * r + 1.0 / PARTS[k];
+        k += 1;
+    }
+    (sum * r + 1.0) * f64::from_bits(whole.to_bits().wrapping_add(1023) << 52)
+}
+
 pub fn smoothstep(lo: f32, hi: f32, x: f32) -> f32 {
     let t = ((x - lo) / (hi - lo)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
@@ -362,5 +389,29 @@ pub mod tests {
         // BS.1770: a full-scale 997 Hz sine in one channel reads -3.01 LUFS.
         let x: Vec<[f32; 2]> = (0..96_000).map(|i| [(i as f32 * 997.0 / 48_000.0 * std::f32::consts::TAU).sin(), 0.0]).collect();
         assert!((loudness(&x, 48_000.0) + 3.01).abs() < 0.05);
+    }
+
+    #[test]
+    fn a_transform_is_the_same_on_every_processor_and_right() {
+        for bits in 0..15 {
+            let n = 1usize << bits;
+            let x: Vec<(f64, f64)> = (0..n as u32).map(|i| [i.wrapping_mul(2_654_435_761), i.wrapping_mul(40_503).wrapping_add(7).wrapping_mul(2_654_435_761)].map(|v| f64::from(v) / 2f64.powi(31) - 1.0)).map(|[a, b]| (a, b)).collect();
+            for inverse in [false, true] {
+                let sign = if inverse { 1.0 } else { -1.0 };
+                let mut y = x.clone();
+                fft(&mut y, inverse);
+                let mut plain: Vec<(f64, f64)> = (0..n as u32).map(|i| x[if n == 1 { 0 } else { (i.reverse_bits() >> (32 - bits)) as usize }]).collect();
+                passes(&mut plain, sign);
+                assert!(y.iter().zip(&plain).all(|(a, b)| a.0.to_bits() == b.0.to_bits() && a.1.to_bits() == b.1.to_bits()), "{n} {inverse}");
+                // Some of them against the sum that it is.
+                for k in (0..n).step_by(n / 8 + 1) {
+                    let right = x.iter().enumerate().fold((0.0, 0.0), |sum, (i, v)| {
+                        let (s, c) = (sign * std::f64::consts::TAU * (i * k % n) as f64 / n as f64).sin_cos();
+                        (sum.0 + v.0 * c - v.1 * s, sum.1 + v.0 * s + v.1 * c)
+                    });
+                    assert!((y[k].0 - right.0).hypot(y[k].1 - right.1) < 1e-9, "{n} {inverse} {k}: {:?} {right:?}", y[k]);
+                }
+            }
+        }
     }
 }
