@@ -8,7 +8,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 
 - **A window about the song.** Click the i next to the title. *Overview* shows which enhancements change this song, and how Original and Enhanced differ from bass to treble.
 - **Every sample in a song, in a list.** *Samples* shows its waveform, length, loop, how fast it's played, and what Enhanced fixes in it. If the composer left a message in the song, you can read it there.
-- **Measurements of a whole song.** *Sound* compares spectrum, loudness, peaks and stereo width in Original, Clean and Enhanced. *Patterns* isn't finished yet. A song is only measured once: the program remembers it, also after it has been closed.
+- **Measurements of a whole song.** *Sound* compares spectrum, loudness, peaks and stereo width in Original, Clean and Enhanced. *Patterns* isn't finished yet. While a song is analyzed, dots dance to what is heard, and settle into the curve when it is done. The settings can turn that off. A song is only analyzed once: the program remembers it, also after it has been closed.
 
 ### The sound
 

@@ -52,6 +52,8 @@ All tests can pass while strings lose their treble. That happened: Rebuilt synth
 - Without `--shot` it also writes to the settings of the player that is in use: last song, history and switches.
 - **Look at the picture itself, enlarged.** Letters stand in the middle by what is seen of them (`widgets::level` for a line of words, `widgets::centred` for one letter), not by the box of the font. Numbers that count stand still (`widgets::count`). Things in one line share one number (`scope::head_line`), not one each.
 - Where a thing does nothing, the window says why.
+- **The window about the song must not ask for its own next picture.** Windows draws the one in front first, and the main window behind it stands still. The main window asks for both; see `SongWindow::show`.
+- An unseen window (`--shot`) gets about 20 pictures a second and one that is seen gets 60. What it costs the processor has to be counted for each picture.
 
 ## Building on Windows
 

@@ -44,6 +44,14 @@ pub struct Portrait {
     pub through: Vec<f32>,
 }
 
+/// What is known in the middle of the work: the last piece by itself, about a third of a second, and how loud it was until now.
+#[derive(Clone, Debug)]
+pub struct Glimpse {
+    pub strength: Vec<f32>,
+    pub width: Vec<Option<f32>>,
+    pub through: Vec<f32>,
+}
+
 /// Hears a song piece by piece, however it is cut.
 struct Painter {
     listener: Listener,
@@ -54,6 +62,8 @@ struct Painter {
     power: Vec<f64>,
     /// How much of that is the same on both sides; less than nought if it is turned against itself.
     shared: Vec<f64>,
+    /// Both of these for the last piece alone.
+    last: [Vec<f64>; 2],
     pieces: usize,
     /// The power of left and right, and of what they share.
     sides: [f64; 3],
@@ -63,7 +73,7 @@ impl Painter {
     fn new(rate: u32) -> Self {
         let points = POINTS << (rate.div_ceil(48_000).next_power_of_two().ilog2());
         let window = (0..points).map(|i| (PI * (i as f64 + 0.5) / points as f64).sin().powi(2)).collect();
-        Self { listener: Listener::new(rate), rate: rate.into(), points, window, held: Vec::new(), power: vec![0.0; points / 2 + 1], shared: vec![0.0; points / 2 + 1], pieces: 0, sides: [0.0; 3] }
+        Self { listener: Listener::new(rate), rate: rate.into(), points, window, held: Vec::new(), power: vec![0.0; points / 2 + 1], shared: vec![0.0; points / 2 + 1], last: [(); 2].map(|_| vec![0.0; points / 2 + 1]), pieces: 0, sides: [0.0; 3] }
     }
 
     fn hear(&mut self, x: &[[f32; 2]]) {
@@ -89,20 +99,23 @@ impl Painter {
         fft(&mut z, false);
         for (k, (p, s)) in self.power.iter_mut().zip(&mut self.shared).enumerate() {
             let (a, b) = (z[k], z[(self.points - k) % self.points]);
-            *p += (a.0 * a.0 + a.1 * a.1 + b.0 * b.0 + b.1 * b.1) / 2.0;
-            *s += a.0 * b.1 + a.1 * b.0;
+            let [power, shared] = [(a.0 * a.0 + a.1 * a.1 + b.0 * b.0 + b.1 * b.1) / 2.0, a.0 * b.1 + a.1 * b.0];
+            (self.last[0][k], self.last[1][k]) = (power, shared);
+            *p += power;
+            *s += shared;
         }
         self.pieces += 1;
     }
 
-    /// None if there was nothing to hear.
-    fn portrait(mut self) -> Option<Portrait> {
-        let level = self.listener.level()?;
-        if self.pieces == 0 {
-            self.look();
-        }
+    fn glimpse(&self) -> Glimpse {
+        let (strength, width) = self.places(&self.last[0], &self.last[1], 1);
+        Glimpse { strength, width, through: self.listener.through() }
+    }
+
+    /// How strong and how wide it is at each place, from so many pieces.
+    fn places(&self, power: &[f64], shared: &[f64], pieces: usize) -> (Vec<f32>, Vec<Option<f32>>) {
         // A full tone has the same strength here whatever the window and the number of points.
-        let whole = self.window.iter().map(|w| w * w).sum::<f64>() * self.points as f64 * self.pieces as f64;
+        let whole = self.window.iter().map(|w| w * w).sum::<f64>() * self.points as f64 * pieces as f64;
         let step = self.rate / self.points as f64;
         let of = |all: &[f64], i: usize| -> f64 {
             let half = 2f64.powf(WIDE / 2.0);
@@ -113,15 +126,25 @@ impl Painter {
                 all[k] * ((k0 + 0.5).min(to) - (k0 - 0.5).max(from)).max(0.0)
             }).sum()
         };
-        let power: Vec<f64> = (0..PLACES).map(|i| of(&self.power, i)).collect();
+        let power: Vec<f64> = (0..PLACES).map(|i| of(power, i)).collect();
         let strength: Vec<f32> = power.iter().map(|p| (10.0 * (2.0 * p / whole + 1e-20).log10()).max(SILENT) as f32).collect();
         let strongest = strength.iter().copied().fold(f32::MIN, f32::max);
         let width = power.iter().enumerate().map(|(i, all)| {
             // What is the sum of both sides, and what is their difference.
-            let shared = of(&self.shared, i);
+            let shared = of(shared, i);
             let [middle, sides] = [all + shared, all - shared].map(|p| p.max(1e-9 * all));
             (strength[i] > (strongest + UNHEARD).max(SILENT as f32)).then(|| ((10.0 * (sides / middle).log10()) as f32).clamp(NARROW, -NARROW))
         }).collect();
+        (strength, width)
+    }
+
+    /// None if there was nothing to hear.
+    fn portrait(mut self) -> Option<Portrait> {
+        let level = self.listener.level()?;
+        if self.pieces == 0 {
+            self.look();
+        }
+        let (strength, width) = self.places(&self.power, &self.shared, self.pieces);
         let [l, r, both] = self.sides;
         let alike = (l.min(r) > 1e-6 * l.max(r)).then(|| (both / (l * r).sqrt()) as f32);
         Some(Portrait { level, strength, width, alike, through: self.listener.through() })
@@ -132,12 +155,21 @@ impl Painter {
 /// minute in Enhanced. `goes_on` hears before each piece how many seconds have been measured, may wait as long as it likes, and tells
 /// whether anybody still wants it. None if not, or if there is nothing to hear.
 pub fn portrait(song: &Song, mode: Mode, o: &Options, goes_on: &dyn Fn(f64) -> bool) -> Option<Portrait> {
+    portrait_seen(song, mode, o, goes_on, &|_| {})
+}
+
+/// The same for those who want to see it done: after each piece `shows` gets something that makes a `Glimpse`, and need not ask for it.
+pub fn portrait_seen(song: &Song, mode: Mode, o: &Options, goes_on: &dyn Fn(f64) -> bool, shows: &dyn Fn(&dyn Fn() -> Glimpse)) -> Option<Portrait> {
     let (mut player, mut block, mut painter) = (Player::new(song, mode, o), Block::default(), Painter::new(o.rate));
     while goes_on(player.time()) {
         if !player.next_block(&mut block) {
             return painter.portrait();
         }
+        let before = painter.pieces;
         painter.hear(&block.frames);
+        if painter.pieces > before {
+            shows(&|| painter.glimpse());
+        }
     }
     None
 }

@@ -2,7 +2,8 @@
 //! elsewhere: what it shows is put together by the main window, which also does what is asked for here.
 use crate::better::{Better, Does, PARTS};
 use crate::details::Facts;
-use crate::portraits::Found;
+use crate::dots::{Dance, Floor};
+use crate::portraits::{Found, Seen};
 use crate::{clock, colour, song_samples, song_sound, text, widgets};
 use eframe::egui::{self, Align, Color32, ColorImage, FontId, Key, Layout, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, ViewportCommand, ViewportId, pos2, vec2};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -48,6 +49,9 @@ pub struct View {
     pub deeds: Option<Vec<Deed>>,
     /// Of Original and of Enhanced.
     pub curves: [Found; 3],
+    /// What is heard in the one that is measured, and whether dots go with it.
+    pub seen: Option<Arc<Seen>>,
+    pub dots: bool,
     /// Where the samples end, in kHz, if there are any.
     pub false_above: Option<u32>,
     pub seconds: f64,
@@ -68,7 +72,7 @@ impl View {
     /// For tests, which fill in what they are about.
     pub fn nothing() -> Self {
         Self {
-            title: String::new(), artist: None, line: String::new(), mode: Mode::Enhanced, preset: String::new(), deeds: None, curves: Default::default(),
+            title: String::new(), artist: None, line: String::new(), mode: Mode::Enhanced, preset: String::new(), deeds: None, curves: Default::default(), seen: None, dots: false,
             false_above: None, seconds: 0.0, facts: Default::default(), sounds: 0, work: None, unlisted: Default::default(), on: Better::default(), tunes: false,
         }
     }
@@ -91,6 +95,7 @@ pub struct Inside {
     /// Whether the page with the samples shows what the composer wrote instead.
     pub letter: bool,
     asks: Vec<Ask>,
+    dance: Dance,
     /// When the details were copied last. Not by the time of egui, for each window has its own.
     copied: Option<Instant>,
     /// Whether it has been drawn, where it is, and a picture of it if one was asked for.
@@ -186,7 +191,15 @@ impl SongWindow {
         }
         if s.view != view || s.opening != opening {
             (s.view, s.opening) = (view, opening);
-            ctx.request_repaint_of(id());
+            if !s.dance.moves {
+                ctx.request_repaint_of(id());
+            }
+        }
+        if s.dance.moves {
+            // The two take turns. If this window asked for itself, the one behind it would never be drawn, for Windows takes the one in
+            // front first. Without a delay it would be drawn twice.
+            ctx.request_repaint_after_for(std::time::Duration::from_millis(1), id());
+            ctx.request_repaint();
         }
         drop(s);
         let inside = self.inside.clone();
@@ -260,12 +273,17 @@ fn draw(ctx: &egui::Context, inside: &Mutex<Inside>) {
         };
         header(ui, r.with_max_y(r.top() + HEADER), &view, &mut s.page);
         let body = Rect::from_min_max(pos2(r.left(), r.top() + HEADER), r.max).shrink2(EDGE);
+        let mut dance = std::mem::take(&mut s.dance);
+        dance.moves = false;
+        let glimpse = view.seen.as_ref().filter(|_| view.dots).and_then(|s| s.last());
+        let mut floor = Floor { dance: &mut dance, curves: &view.curves, glimpse, now: ctx.input(|i| i.time), on: view.dots };
         match s.page {
-            0 => overview(ui, body, &view, &mut s),
+            0 => overview(ui, body, &view, &mut s, &mut floor),
             1 => song_samples::page(ui, body, &view, &mut s),
-            2 => song_sound::page(ui, body, &view),
+            2 => song_sound::page(ui, body, &view, &mut floor),
             _ => drop(widgets::level(ui.painter(), body.center(), Align::Center, text::NOT_MADE, 14.0, colour::quiet())),
         }
+        s.dance = dance;
     });
     if !s.asks.is_empty() {
         ctx.request_repaint_of(ViewportId::ROOT);
@@ -317,14 +335,14 @@ pub fn line(p: &Painter, at: Pos2, words: &str, sizes: &[f32], ink: Color32, roo
     widgets::place(p, at, Align::Min, widgets::fitted(p, words, &[size], ink, room), size, ink)
 }
 
-fn overview(ui: &mut Ui, r: Rect, view: &View, s: &mut Inside) {
+fn overview(ui: &mut Ui, r: Rect, view: &View, s: &mut Inside, floor: &mut Floor) {
     const LINE: f32 = 24.5;
     let lines = view.facts.left.len().max(view.facts.right.len() + 1);
     let details = r.with_min_y(r.bottom() - 48.0 - LINE * lines as f32 - 9.0);
     let above = r.with_max_y(details.top() - GAP);
     let left = above.with_max_x(above.left() + ((above.width() - GAP) * 0.604).round());
     done(ui, left, view);
-    curves(ui, above.with_min_x(left.right() + GAP), view);
+    curves(ui, above.with_min_x(left.right() + GAP), view, floor);
     known(ui, details, LINE, view, s);
 }
 
@@ -458,7 +476,7 @@ pub fn floor(lowest: f32) -> (i32, i32) {
     (step * (down / step as f32).ceil() as i32, step)
 }
 
-fn curves(ui: &mut Ui, r: Rect, view: &View) {
+fn curves(ui: &mut Ui, r: Rect, view: &View, dots: &mut Floor) {
     named(ui, r, text::TWO_CURVES, "");
     let p = ui.painter().clone();
     let (left, right) = (r.left() + INSIDE, r.right() - INSIDE);
@@ -503,6 +521,7 @@ fn curves(ui: &mut Ui, r: Rect, view: &View) {
         widgets::level(&p, pos2(x(hz), plot.bottom() + 11.0), Align::Center, name, 10.5, colour::quiet());
     }
     let points: Vec<Vec<Pos2>> = heights.iter().map(|h| h.iter().enumerate().map(|(i, v)| pos2(x(frequency(i)), y(*v))).collect()).collect();
+    let seen = dots.dance(&p, song_sound::places(plot), "both", &[0, 1], |i| song_sound::shares(|n| heights[i][n], [-down as f32, 0.0]), |g| song_sound::heard(g, down as f32));
     if let [a, b] = &points[..] {
         // What lies between them, in strips, for the two cross each other.
         let mut between = egui::Mesh::default();
@@ -514,11 +533,12 @@ fn curves(ui: &mut Ui, r: Rect, view: &View) {
             between.add_triangle(n, n + 1, n + 2);
             between.add_triangle(n + 1, n + 2, n + 3);
         }
-        p.add(between);
+        song_sound::part(&p, plot, seen[0].min(seen[1])).add(between);
     }
-    for (points, m) in points.iter().zip(modes).filter(|p| !p.0.is_empty()) {
-        p.add(Shape::line(points.clone(), Stroke::new(2.0_f32, colour::mode(m))));
+    for (i, points) in points.iter().enumerate().filter(|p| !p.1.is_empty()) {
+        song_sound::part(&p, plot, seen[i]).add(Shape::line(points.clone(), Stroke::new(2.0_f32, colour::mode(modes[i]))));
     }
+    song_sound::analyzing(&p, plot, &view.curves, &[0, 1], !dots.on && !ready.iter().any(Option::is_some));
     let at = ui.interact(plot, ui.id().with("curves"), Sense::hover()).hover_pos().filter(|_| ready.iter().any(Option::is_some));
     let at = at.map(|c| (0..PLACES).min_by(|a, b| (x(frequency(*a)) - c.x).abs().total_cmp(&(x(frequency(*b)) - c.x).abs())).unwrap_or(0));
     if let Some(i) = at {

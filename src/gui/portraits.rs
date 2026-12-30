@@ -3,9 +3,9 @@
 use crate::even::{Job, Key};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
-use wavelodia::engine::{Mode, Options, loudness::Level, portrait::{PLACES, Portrait, portrait}};
+use wavelodia::engine::{Mode, Options, loudness::Level, portrait::{Glimpse, PLACES, Portrait, portrait_seen}};
 use wavelodia::preset;
 use wavelodia::urgent::{self, Urgency};
 use wavelodia::guarded;
@@ -18,8 +18,39 @@ const KEPT: usize = 24;
 /// kilobytes, and a song three of them.
 const WRITTEN: (&str, usize) = ("measured", 3000);
 
+/// What is heard at the moment while a song is measured. It is only worked out for those who look.
+#[derive(Debug, Default)]
+pub struct Seen {
+    wanted: AtomicBool,
+    last: Mutex<Option<Arc<Glimpse>>>,
+}
+
+impl Seen {
+    pub fn last(&self) -> Option<Arc<Glimpse>> {
+        self.wanted.store(true, Relaxed);
+        self.last.lock().ok()?.clone()
+    }
+
+    fn show(&self, what: &dyn Fn() -> Glimpse) {
+        if self.wanted.swap(false, Relaxed) {
+            let g = Arc::new(what());
+            if let Ok(mut last) = self.last.lock() {
+                *last = Some(g);
+            }
+        }
+    }
+}
+
+/// It is the same if it is about the same work.
+impl PartialEq for Seen {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+    }
+}
+
 struct Measuring {
     key: Key,
+    seen: Arc<Seen>,
     found: Arc<OnceLock<Option<Arc<Portrait>>>>,
     /// Milliseconds of the song that have been measured.
     at: Arc<AtomicU32>,
@@ -153,6 +184,11 @@ impl Portraits {
         self.measuring.as_ref().filter(|m| m.key == job.key).map_or(Found::Nothing, |m| Found::So(f64::from(m.at.load(Relaxed)) / 1000.0))
     }
 
+    /// What is heard in the work that goes on.
+    pub fn seen(&self) -> Option<Arc<Seen>> {
+        self.measuring.as_ref().map(|m| m.seen.clone())
+    }
+
     /// Measures the first of these that is not known. What is none of them any more is given up. While the music `waits` for the
     /// computer, so does this.
     pub fn work(&mut self, jobs: Vec<Job>, waits: bool, now: f64) {
@@ -187,6 +223,8 @@ impl Portraits {
 
 fn begin(Job { key, song, mode, options }: Job) -> Measuring {
     let (found, wanted, at, waits) = (Arc::new(OnceLock::new()), Arc::new(()), Arc::new(AtomicU32::new(0)), Arc::new(AtomicBool::new(false)));
+    let seen = Arc::new(Seen::default());
+    let shown = seen.clone();
     let (to, weak, so, hold) = (found.clone(), Arc::downgrade(&wanted), at.clone(), waits.clone());
     std::thread::spawn(move || {
         urgent::give_way();
@@ -202,17 +240,18 @@ fn begin(Job { key, song, mode, options }: Job) -> Measuring {
             so.store((seconds * 1000.0) as u32, Relaxed);
             wanted()
         };
-        let p = guarded(|| portrait(&song, mode, &options, &goes_on)).ok().flatten();
+        let p = guarded(|| portrait_seen(&song, mode, &options, &goes_on, &|what| shown.show(what))).ok().flatten();
         if wanted() {
             let _ = to.set(p.map(Arc::new));
         }
     });
-    Measuring { key, found, at, waits, _wanted: wanted }
+    Measuring { key, seen, found, at, waits, _wanted: wanted }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wavelodia::engine::portrait::portrait;
     use crate::loading::{Loaded, Loading};
     use crate::playlist::Entry;
     use std::time::Instant;

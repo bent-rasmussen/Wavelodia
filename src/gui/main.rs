@@ -3,6 +3,7 @@
 mod better;
 mod colour;
 mod details;
+mod dots;
 mod ears;
 mod even;
 mod favourites;
@@ -228,6 +229,8 @@ struct App {
     twice: bool,
     /// Which of `text::PANELS` are shown.
     panels: [bool; 3],
+    /// Whether something moves in the diagrams until their curves are there.
+    dots: bool,
     /// Whether the line that is selected can be seen, and is not somewhere else in the list.
     in_sight: bool,
     /// Whether something simpler may play while the computer is too busy.
@@ -612,6 +615,7 @@ impl App {
             simpler: true,
             twice: true,
             panels: [true; 3],
+            dots: true,
             in_sight: false,
             even: false,
             levels: Levels::default(),
@@ -790,13 +794,13 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, twice: self.twice, panels: self.panels, even: self.even, fuller: self.fuller, groups: self.groups }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, groups: self.groups }
     }
 
     fn turn(&mut self, k: Knobs) {
         self.options = k.on(self.options);
         self.preset = k.place(&self.presets);
-        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.resume, self.remembers, self.steady, self.simpler, self.twice, self.panels, self.even, self.fuller, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.resume, k.remember, k.steady, k.simpler, k.twice, k.panels, k.even, k.fuller, k.groups, k.arranged);
+        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.resume, self.remembers, self.steady, self.simpler, self.twice, self.panels, self.dots, self.even, self.fuller, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.resume, k.remember, k.steady, k.simpler, k.twice, k.panels, k.dots, k.even, k.fuller, k.groups, k.arranged);
     }
 
     /// Writes down how the knobs stand, when no hand is on them any more.
@@ -1790,6 +1794,8 @@ impl App {
                 }
                 ui.add_space(9.0);
                 widgets::several(ui, text::PANELS_ABOVE, text::PANELS_WHAT, &mut self.panels, &text::PANELS);
+                ui.add_space(9.0);
+                self.dots ^= widgets::setting(ui, text::DOTS, text::DOTS_WHAT, self.dots).clicked();
                 ui.add_space(9.0);
                 let mut enough = self.history.enough;
                 widgets::numbers(ui, text::ENOUGH, text::ENOUGH_WHAT, text::OR, [(&mut enough.seconds, knobs::SECONDS, "s"), (&mut enough.percent, knobs::PERCENT, "%")]);
@@ -3865,6 +3871,8 @@ impl App {
             preset: format!("{}{}", self.presets[self.preset].name, if edited { text::EDITED } else { "" }),
             deeds: does.map(|d| song_window::deeds(&l.analysis.sounds, l.analysis.edge[0], &d, better, recorded)),
             curves: curves.map(coarse),
+            seen: self.portraits.seen(),
+            dots: self.dots,
             false_above: song_window::ends(&l.analysis.sounds, recorded),
             seconds: l.seconds,
             facts: l.facts.clone(),

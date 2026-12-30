@@ -27,6 +27,8 @@ pub struct Knobs {
     pub twice: bool,
     /// Which of `text::PANELS` are shown.
     pub panels: [bool; 3],
+    /// Whether something moves in the diagrams until their curves are there.
+    pub dots: bool,
     /// Whether something simpler plays while the computer is too busy.
     pub simpler: bool,
     /// Whether all songs are brought to the same loudness.
@@ -65,9 +67,9 @@ fn called<T: Copy + PartialEq>(all: &[(&'static str, T)], what: T) -> &'static s
 impl Knobs {
     pub fn write(&self) -> String {
         format!(
-            "mode = {}\npreset = {}\nsound = {}\namiga = {}\namiga width = {:.3}\nbest live = {}\nrepeat = {}\nvolume = {:.3}\nfiles = {}\nbits = {}\nheard after = {}\nheard percent = {}\nlist = {:.0}\nplay at start = {}\nremember = {}\nkeep playing = {}\nsimpler when busy = {}\ndouble click = {}\nspectrogram = {}\nspectrum = {}\nstereo image = {}\nequally loud = {}\nfuller bass = {}\ngrouped by = {}\nsorted by = {}\nturned round = {}\noff = {}\n",
+            "mode = {}\npreset = {}\nsound = {}\namiga = {}\namiga width = {:.3}\nbest live = {}\nrepeat = {}\nvolume = {:.3}\nfiles = {}\nbits = {}\nheard after = {}\nheard percent = {}\nlist = {:.0}\nplay at start = {}\nremember = {}\nkeep playing = {}\nsimpler when busy = {}\ndouble click = {}\nspectrogram = {}\nspectrum = {}\nstereo image = {}\ndancing dots = {}\nequally loud = {}\nfuller bass = {}\ngrouped by = {}\nsorted by = {}\nturned round = {}\noff = {}\n",
             self.mode.name(), self.preset, self.sound.write(), called(&AMIGAS, self.amiga), self.amiga_width, called(&ANSWERS, self.best),
-            called(&ANSWERS, self.repeat), self.volume, called(&FILES, self.finish), called(&BITS, self.bits), self.enough.seconds, self.enough.percent, self.list, called(&ANSWERS, self.resume), called(&ANSWERS, self.remember), called(&ANSWERS, self.steady), called(&ANSWERS, self.simpler), called(&ANSWERS, self.twice), called(&ANSWERS, self.panels[0]), called(&ANSWERS, self.panels[1]), called(&ANSWERS, self.panels[2]), called(&ANSWERS, self.even), called(&ANSWERS, self.fuller), called(&UNDER, self.arranged.under), called(&SORTS, self.arranged.sort), called(&ANSWERS, self.arranged.turned), self.groups.write(),
+            called(&ANSWERS, self.repeat), self.volume, called(&FILES, self.finish), called(&BITS, self.bits), self.enough.seconds, self.enough.percent, self.list, called(&ANSWERS, self.resume), called(&ANSWERS, self.remember), called(&ANSWERS, self.steady), called(&ANSWERS, self.simpler), called(&ANSWERS, self.twice), called(&ANSWERS, self.panels[0]), called(&ANSWERS, self.panels[1]), called(&ANSWERS, self.panels[2]), called(&ANSWERS, self.dots), called(&ANSWERS, self.even), called(&ANSWERS, self.fuller), called(&UNDER, self.arranged.under), called(&SORTS, self.arranged.sort), called(&ANSWERS, self.arranged.turned), self.groups.write(),
         )
     }
 
@@ -91,6 +93,7 @@ impl Knobs {
             steady: one(&ANSWERS, value("keep playing"), self.steady),
             twice: one(&ANSWERS, value("double click"), self.twice),
             panels: [("spectrogram", 0), ("spectrum", 1), ("stereo image", 2)].map(|(key, i)| one(&ANSWERS, value(key), self.panels[i])),
+            dots: one(&ANSWERS, value("dancing dots"), self.dots),
             simpler: one(&ANSWERS, value("simpler when busy"), self.simpler),
             even: one(&ANSWERS, value("equally loud"), self.even),
             fuller: one(&ANSWERS, value("fuller bass"), self.fuller),
@@ -122,7 +125,7 @@ mod tests {
 
     fn usual() -> Knobs {
         let o = preset::first(Options::default());
-        Knobs { mode: Mode::Enhanced, preset: "Neutral".into(), sound: Sound::of(&o), amiga: o.amiga, amiga_width: 1.0, best: false, resume: false, remember: true, steady: false, simpler: true, twice: true, panels: [true; 3], even: false, fuller: false, repeat: false, volume: 0.8, finish: Quality::Best, bits: 24, enough: Enough::default(), list: 380.0, arranged: Arranged::default(), groups: Groups::default() }
+        Knobs { mode: Mode::Enhanced, preset: "Neutral".into(), sound: Sound::of(&o), amiga: o.amiga, amiga_width: 1.0, best: false, resume: false, remember: true, steady: false, simpler: true, twice: true, panels: [true; 3], dots: true, even: false, fuller: false, repeat: false, volume: 0.8, finish: Quality::Best, bits: 24, enough: Enough::default(), list: 380.0, arranged: Arranged::default(), groups: Groups::default() }
     }
 
     #[test]
@@ -130,7 +133,7 @@ mod tests {
         let presets = preset::built_in();
         for (i, p) in presets.iter().enumerate() {
             for (n, mode) in MODES.into_iter().enumerate() {
-                let k = Knobs { mode, preset: p.name.clone(), sound: p.sound, amiga: AMIGAS[i % 2].1, amiga_width: 0.25, best: i % 3 == 0, resume: i % 2 == 0, remember: i % 2 == 1, steady: i % 3 == 1, simpler: i % 4 > 1, twice: i % 5 > 2, panels: [i % 2 == 0, i % 3 == 0, i % 5 == 0], even: i % 3 == 2, fuller: i % 4 == 1, repeat: i % 2 == 1, volume: 0.125 * i as f32, finish: FILES[n].1, bits: BITS[i % 2].1, enough: Enough { seconds: 7.0 * i as f32, percent: i as f32 }, list: 200.0 + 40.0 * i as f32, arranged: Arranged { under: UNDER[n].1, sort: SORTS[i % 4].1, turned: i % 2 == 1 }, groups: Groups::read(["", "tone", "space, stage"][n]) };
+                let k = Knobs { mode, preset: p.name.clone(), sound: p.sound, amiga: AMIGAS[i % 2].1, amiga_width: 0.25, best: i % 3 == 0, resume: i % 2 == 0, remember: i % 2 == 1, steady: i % 3 == 1, simpler: i % 4 > 1, twice: i % 5 > 2, panels: [i % 2 == 0, i % 3 == 0, i % 5 == 0], dots: i % 5 < 2, even: i % 3 == 2, fuller: i % 4 == 1, repeat: i % 2 == 1, volume: 0.125 * i as f32, finish: FILES[n].1, bits: BITS[i % 2].1, enough: Enough { seconds: 7.0 * i as f32, percent: i as f32 }, list: 200.0 + 40.0 * i as f32, arranged: Arranged { under: UNDER[n].1, sort: SORTS[i % 4].1, turned: i % 2 == 1 }, groups: Groups::read(["", "tone", "space, stage"][n]) };
                 let again = usual().read(&k.write());
                 assert_eq!((again.place(&presets), &again), (i, &k));
                 let o = again.on(Options::default());

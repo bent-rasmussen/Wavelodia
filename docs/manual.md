@@ -89,8 +89,8 @@ Click the **i** next to the title to open a window about the song that's playing
   facts like the tracker, the length and the number of samples.
 - **Samples** lists every sample with its waveform, length, loop and how fast it's played, and what Enhanced fixes in it. If
   the composer left a message in the song, you can read it here.
-- **Sound** compares Original, Clean and Enhanced over the whole song: spectrum, loudness, peaks and stereo width. Measuring takes
-  a while, and it waits if the computer is busy. Louder or wider isn't always better.
+- **Sound** compares Original, Clean and Enhanced over the whole song: spectrum, loudness, peaks and stereo width. Analyzing a
+  song takes a while the first time, and it waits if the computer is busy. Louder or wider isn't always better.
 - **Patterns** isn't finished yet.
 
 ## Headphones and other settings

@@ -16,6 +16,8 @@ pub const STEADY_WHAT: &str = "When you turn a knob or a switch, play on in the 
 pub const TWICE: &str = "Double-click a song to play it";
 pub const TWICE_WHAT: &str = "One click then selects it, for the arrow keys and for the stars of + and -. When this is off, one click plays it.";
 pub const RESUME: &str = "Resume playing on start";
+pub const DOTS: &str = "Animate the diagrams while a song is analyzed";
+pub const DOTS_WHAT: &str = "In the song window, dots dance to what is heard, and settle into the curve when it's done. When this is off, it only says Analyzing\u{2026}";
 pub const ENOUGH: &str = "A song counts as heard after";
 pub const OR: &str = "or";
 pub const ENOUGH_WHAT: &str = "Whichever comes first. The dot in the list then goes, and the history counts the song. Click a number or roll the wheel to change it. 0\u{a0}leaves it out; with 0 in both, the whole song must be heard.";
@@ -502,9 +504,11 @@ pub fn curves(false_above: Option<u32>) -> String {
     let false_tones = false_above.map_or(String::new(), |khz| format!(" Above {khz} kHz, Original is mostly artefacts."));
     format!("Average level in dB, matched for loudness.{false_tones}")
 }
-pub const MEASURE_SOON: &str = "Waiting to measure\u{2026}";
+/// In each picture that has no curve yet, or not all of them.
+pub const ANALYZING: &str = "Analyzing\u{2026}";
+pub const MEASURE_SOON: &str = "Waiting to analyze\u{2026}";
 pub fn measuring(what: &str, at: &str, long: &str) -> String {
-    format!("Measuring {what}: {at} of {long}")
+    format!("Analyzing {what}: {at} of {long}")
 }
 pub const NOTHING_HEARD: &str = "This song is silent, so there's nothing to measure.";
 pub fn at_frequency(hz: f64) -> String {

@@ -1,11 +1,12 @@
 //! The page about how a whole song measures, played in each of the three ways. It tells what is different and never which is better.
+use crate::dots::{Floor, Heights};
 use crate::portraits::Found;
 use crate::song_window::{GAP, INSIDE, View, floor, line, named, wide};
 use crate::{clock, colour, text, widgets};
 use eframe::egui::{Align, Color32, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 use wavelodia::engine::Mode;
 use wavelodia::engine::loudness::STEP;
-use wavelodia::engine::portrait::{DEEPEST, HIGHEST, PLACES, Portrait, frequency};
+use wavelodia::engine::portrait::{DEEPEST, Glimpse, HIGHEST, PLACES, Portrait, frequency};
 
 /// In the order in which they are measured, and with that in `View::curves`.
 pub const MODES: [Mode; 3] = [Mode::Original, Mode::Enhanced, Mode::Clean];
@@ -126,7 +127,7 @@ fn shade(i: usize, known: bool) -> Color32 {
     colour::mode(MODES[i]).gamma_multiply(if known { 1.0 } else { 0.35 })
 }
 
-pub fn page(ui: &mut Ui, r: Rect, view: &View) {
+pub fn page(ui: &mut Ui, r: Rect, view: &View, floor: &mut Floor) {
     let ready: Ready = std::array::from_fn(|i| if let Found::All(Some(p)) = &view.curves[i] { Some(&**p) } else { None });
     let foot = r.with_min_y(r.bottom() - FOOT);
     let cards = r.with_max_y(foot.top() - 8.0);
@@ -134,11 +135,47 @@ pub fn page(ui: &mut Ui, r: Rect, view: &View) {
     let lower = cards.with_min_y(upper.bottom() + GAP);
     // The numbers need so much, and curves are glad of the rest.
     let split = r.right() - (r.width() * 0.4235).clamp(376.0, 460.0).round();
-    spectrum(ui, upper.with_max_x(split - GAP), view, &ready);
+    spectrum(ui, upper.with_max_x(split - GAP), view, &ready, floor);
     numbers(ui, upper.with_min_x(split), &ready, view.curves.contains(&Found::All(None)));
-    through(ui, lower.with_max_x(split - GAP), view, &ready);
-    width(ui, lower.with_min_x(split), &ready);
+    through(ui, lower.with_max_x(split - GAP), view, &ready, floor);
+    width(ui, lower.with_min_x(split), view, &ready, floor);
     state(ui, foot, view);
+}
+
+/// Where the values of a curve are in its picture, as a share of its height from above, for the dots.
+pub fn shares(v: impl Fn(usize) -> f32, up: [f32; 2]) -> Heights {
+    std::array::from_fn(|i| ((up[1] - v(i)) / (up[1] - up[0])).clamp(0.0, 1.0))
+}
+
+/// From the middle of the first place in a spectrum to the middle of the last.
+pub fn places(r: Rect) -> Rect {
+    r.shrink2(vec2(r.width() / PLACES as f32 * 0.5, 0.0))
+}
+
+/// What is heard at the moment, below its strongest place.
+pub fn heard(g: &Glimpse, down: f32) -> (Heights, usize) {
+    let top = g.strength.iter().copied().fold(f32::MIN, f32::max);
+    (shares(|i| g.strength.get(i).map_or(-down, |v| v - top), [-down, 0.0]), PLACES)
+}
+
+/// As much of a picture as can be seen of its curve.
+pub fn part(p: &Painter, r: Rect, seen: f32) -> Painter {
+    // A line may be a little over the edge, where nothing is hidden.
+    p.with_clip_rect(if seen < 1.0 { r.expand(3.0).with_max_x(r.left() + r.width() * seen) } else { p.clip_rect() })
+}
+
+/// Says in a picture that some of the curves in `which` are still to come, and tells where: in the middle of it, or near its lower edge
+/// if there is something in it already.
+pub fn analyzing(p: &Painter, plot: Rect, curves: &[Found; 3], which: &[usize], empty: bool) -> Option<Rect> {
+    if curves.contains(&Found::All(None)) || which.iter().all(|i| matches!(curves[*i], Found::All(_))) {
+        return None;
+    }
+    let size = vec2(wide(p, text::ANALYZING, 13.0) + 20.0, 24.0);
+    let y = if empty { plot.center().y } else { plot.bottom() - 8.0 - size.y * 0.5 };
+    let r = Rect::from_center_size(pos2(plot.center().x, y).round(), size);
+    p.rect_filled(r, 6.0, colour::card());
+    widgets::level(p, r.center(), Align::Center, text::ANALYZING, 13.0, colour::text());
+    Some(r)
 }
 
 /// How far the measuring is, or how it was done.
@@ -177,7 +214,7 @@ fn nearest(plot: &Plot, x: f32) -> usize {
     (0..PLACES).min_by(|a, b| (plot.x(frequency(*a)) - x).abs().total_cmp(&(plot.x(frequency(*b)) - x).abs())).unwrap_or(0)
 }
 
-fn spectrum(ui: &mut Ui, r: Rect, view: &View, ready: &Ready) {
+fn spectrum(ui: &mut Ui, r: Rect, view: &View, ready: &Ready, dots: &mut Floor) {
     const STRIP: f32 = 42.0;
     named(ui, r, text::SPECTRUM, "");
     explained(ui, r, text::SPECTRUM, text::SPECTRUM_HINT);
@@ -193,11 +230,13 @@ fn spectrum(ui: &mut Ui, r: Rect, view: &View, ready: &Ready) {
     let strip = Plot { r: Rect::from_min_max(pos2(left, r.bottom() - 16.0 - STRIP), pos2(right, r.bottom() - 16.0)), across: [DEEPEST, HIGHEST], up: [-3.0, 3.0], octaves: true, beyond: [false; 2] };
     let plot = Plot { r: Rect::from_min_max(pos2(left, r.top() + 47.0), pos2(right, strip.r.top() - 48.0)), up: [-down as f32, 0.0], ..strip }.holding(heights.iter().flatten());
     plot.grid(&p, &(0..=down).step_by(step as usize).map(|v| -v as f32).collect::<Vec<_>>(), &hertz(), false);
+    let seen = dots.dance(&p, places(plot.r), "spectrum", &READ, |i| shares(|n| heights[i][n], plot.up), |g| heard(g, down as f32));
     let at = plot.pointed(ui, "spectrum", known).or(strip.pointed(ui, "strip", known)).map(|c| nearest(&plot, c.x));
     for (i, h) in heights.iter().enumerate().filter(|h| !h.1.is_empty()) {
         let points: Vec<Pos2> = h.iter().enumerate().map(|(n, v)| pos2(plot.x(frequency(n)), plot.y(*v))).collect();
-        p.add(Shape::line(points, Stroke::new(2.0_f32, colour::mode(MODES[i]))));
+        part(&p, plot.r, seen[i]).add(Shape::line(points, Stroke::new(2.0_f32, colour::mode(MODES[i]))));
     }
+    analyzing(&p, plot.r, &view.curves, &READ, !known && !dots.on);
     // What is above and what is below nought, place by place.
     let y = strip.r.top() - 17.0;
     let name = widgets::level(&p, pos2(r.left() + INSIDE, y), Align::Min, text::AGAINST, 12.5, colour::quiet());
@@ -208,11 +247,19 @@ fn spectrum(ui: &mut Ui, r: Rect, view: &View, ready: &Ready) {
     let high = [3.0, 6.0, 12.0, 24.0].into_iter().find(|h| most <= *h).unwrap_or(72.0);
     let strip = Plot { up: [-high, high], ..strip };
     strip.grid(&p, &[high, 0.0, -high], &[], true);
+    let both = matches!(view.curves[..2], [Found::All(_), Found::All(_)]);
+    let seen = dots.dance(&p, places(strip.r), "strip", if both { &[1] } else { &[0, 1] }, |_| shares(|n| apart.get(n).copied().unwrap_or(0.0), strip.up), |_| ([0.5; PLACES], 0))[1];
+    if dots.on && !both && !view.curves.contains(&Found::All(None)) {
+        // It would cover too much of so low a picture.
+        widgets::level(&p, pos2(right, y), Align::Max, text::ANALYZING, 12.5, colour::quiet());
+    } else {
+        analyzing(&p, strip.r, &view.curves, &[0, 1], true);
+    }
     let wide = strip.r.width() / PLACES as f32;
     for (n, v) in apart.iter().enumerate() {
         let (x, a, b) = (strip.r.left() + wide * (n as f32 + 0.5), strip.y(v.max(0.0)), strip.y(v.min(0.0)));
         let ink = colour::accent().gamma_multiply(if Some(n) == at { 1.0 } else if *v > 0.0 { 0.85 } else { 0.5 });
-        p.rect_filled(Rect::from_min_max(pos2(x - wide * 0.36, a), pos2(x + wide * 0.36, b.max(a + 1.0))), 1.0, ink);
+        part(&p, strip.r, seen).rect_filled(Rect::from_min_max(pos2(x - wide * 0.36, a), pos2(x + wide * 0.36, b.max(a + 1.0))), 1.0, ink);
     }
     let Some(n) = at else { return };
     if let Some(v) = apart.get(n) {
@@ -297,7 +344,7 @@ fn fewer(all: &[f32], most: usize) -> Vec<(f64, f32)> {
     }).collect()
 }
 
-fn through(ui: &mut Ui, r: Rect, view: &View, ready: &Ready) {
+fn through(ui: &mut Ui, r: Rect, view: &View, ready: &Ready, floor: &mut Floor) {
     const SHOWN: [usize; 2] = [0, 1];
     named(ui, r, text::THROUGH, "");
     explained(ui, r, text::THROUGH, text::THROUGH_HINT);
@@ -313,11 +360,17 @@ fn through(ui: &mut Ui, r: Rect, view: &View, ready: &Ready) {
     let every = times(long, (plot.r.width() / 62.0) as usize);
     let names: Vec<(f64, String)> = (0..=(long / every) as usize).map(|i| (i as f64 * every, clock(i as f64 * every))).collect();
     plot.grid(&p, &(0..=((high - low) / step).round() as usize).map(|i| low + step * i as f32).collect::<Vec<_>>(), &names, false);
+    // At equal steps through the song.
+    let along = |c: &[f32], i: usize| c.get((i as f64 / (PLACES - 1) as f64 * long / STEP).round() as usize).copied();
+    let seen = floor.dance(&p, plot.r, "through", &SHOWN, |i| shares(|n| along(curves[i], n).unwrap_or(low), plot.up), |g| {
+        (shares(|n| along(&g.through, n).unwrap_or(low), plot.up), (0..PLACES).filter(|n| along(&g.through, *n).is_some()).count())
+    });
     for (i, c) in SHOWN.iter().zip(&curves).filter(|c| c.1.len() > 1) {
         // They need not be equally long, for a room rings on after the last note.
         let points = fewer(c, plot.r.width() as usize).into_iter().map(|(at, v)| pos2(plot.x(at * STEP), plot.y(v))).collect();
-        p.add(Shape::line(points, Stroke::new(1.8_f32, colour::mode(MODES[*i]))));
+        part(&p, plot.r, seen[*i]).add(Shape::line(points, Stroke::new(1.8_f32, colour::mode(MODES[*i]))));
     }
+    analyzing(&p, plot.r, &view.curves, &SHOWN, !known && !floor.on);
     if let Some(c) = plot.pointed(ui, "through", known) {
         let at = (f64::from((c.x - plot.r.left()) / plot.r.width()).clamp(0.0, 1.0) * long / STEP).round();
         let rows: Vec<_> = SHOWN.iter().zip(&curves).filter_map(|(i, c)| c.get(at as usize).map(|v| (colour::mode(MODES[*i]), plot.number(*v), plot.y(*v)))).collect();
@@ -325,7 +378,7 @@ fn through(ui: &mut Ui, r: Rect, view: &View, ready: &Ready) {
     }
 }
 
-fn width(ui: &mut Ui, r: Rect, ready: &Ready) {
+fn width(ui: &mut Ui, r: Rect, view: &View, ready: &Ready, floor: &mut Floor) {
     named(ui, r, text::ACROSS, text::ACROSS_WHAT);
     explained(ui, r, text::ACROSS, text::ACROSS_HINT);
     let p = ui.painter().clone();
@@ -341,13 +394,16 @@ fn width(ui: &mut Ui, r: Rect, ready: &Ready) {
         let points: Vec<Option<Pos2>> = all.iter().enumerate().map(|(i, w)| w.map(|w| pos2(plot.x(frequency(i)), plot.y(w)))).collect();
         points.split(Option::is_none).filter(|l| l.len() > 1).map(|l| l.iter().flatten().copied().collect()).collect()
     }).collect();
-    for i in [0, 2, 1] {
+    let of = |w: &[Option<f32>]| shares(|i| w.get(i).copied().flatten().unwrap_or(-36.0), plot.up);
+    let seen = floor.dance(&p, places(plot.r), "width", &READ, |i| of(ready[i].map_or(&[], |p| &p.width)), |g| (of(&g.width), PLACES));
+    for i in READ {
         for l in &lines[i] {
-            p.add(Shape::line(l.clone(), Stroke::new(2.0_f32, colour::mode(MODES[i]))));
+            part(&p, plot.r, seen[i]).add(Shape::line(l.clone(), Stroke::new(2.0_f32, colour::mode(MODES[i]))));
         }
     }
+    let words = analyzing(&p, plot.r, &view.curves, &READ, !known && !floor.on);
     let Some(at) = plot.pointed(ui, "width", known) else {
-        for (i, at) in names(&plot, &lines, |i| MARK + wide(&p, MODES[i].title(), 12.0)) {
+        for (i, at) in names(&plot, &lines, words, |i| MARK + wide(&p, MODES[i].title(), 12.0)) {
             dash(&p, pos2(at.left() + 3.0, at.center().y), colour::mode(MODES[i]));
             widgets::level(&p, pos2(at.left() + 3.0 + MARK, at.center().y), Align::Min, MODES[i].title(), 12.0, colour::text());
         }
@@ -363,11 +419,11 @@ const MARK: f32 = 20.0;
 
 /// Where the names of the curves stand, each as long as `long` says. Those that find no room beside their own curve stand where nothing
 /// else is, for each has the colour of its curve before it.
-fn names(plot: &Plot, lines: &[Vec<Vec<Pos2>>], long: impl Fn(usize) -> f32) -> Vec<(usize, Rect)> {
+fn names(plot: &Plot, lines: &[Vec<Vec<Pos2>>], not_there: Option<Rect>, long: impl Fn(usize) -> f32) -> Vec<(usize, Rect)> {
     let mut all: Vec<(usize, Rect)> = Vec::new();
     for anywhere in [false, true] {
         for i in READ {
-            let taken: Vec<Rect> = all.iter().map(|n| n.1).collect();
+            let taken: Vec<Rect> = all.iter().map(|n| n.1).chain(not_there).collect();
             if let Some(r) = (!all.iter().any(|n| n.0 == i)).then(|| beside(plot, lines, i, long(i), &taken, anywhere)).flatten() {
                 all.push((i, r));
             }
@@ -422,6 +478,7 @@ fn beside(plot: &Plot, lines: &[Vec<Vec<Pos2>>], which: usize, long: f32, taken:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dots::Dance;
     use eframe::egui::{self, Pos2, Shape};
     use std::sync::Arc;
     use wavelodia::engine::{loudness::Level, portrait::NARROW};
@@ -458,7 +515,10 @@ mod tests {
             ([Found::All(None), Found::All(None), Found::All(None)], 10.0), (std::array::from_fn(|_| all(holes.clone())), 20.0), (std::array::from_fn(|_| all(bare.clone())), 0.5),
         ];
         let (mut words, mut boxes) = (0, 0);
-        for (n, (curves, seconds)) in songs.into_iter().enumerate() {
+        // What is heard in the middle of the work, and nothing at all.
+        let glimpse = Arc::new(Glimpse { strength: made(-9.0, 60.0, [0.0; 2], 0).strength, width: vec![None; PLACES], through: vec![-70.0; 30] });
+        for ((n, (curves, seconds)), on) in songs.into_iter().enumerate().flat_map(|s| [(s.clone(), false), (s, true)]) {
+            let glimpse = Some(glimpse.clone()).filter(|_| curves.iter().any(|c| matches!(c, Found::So(_))));
             let sizes = [(820.0, 600.0), (920.0, 670.0), (1300.0, 860.0), (2200.0, 1300.0)];
             for ((w, h), ctx) in sizes.into_iter().flat_map(|s| looks.iter().map(move |c| (s, c))) {
                 let window = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
@@ -466,13 +526,13 @@ mod tests {
                 let view = View { curves: curves.clone(), seconds, false_above: Some(8), ..View::nothing() };
                 let points = [None, Some((0.2, 0.3)), Some((0.5, 0.3)), Some((0.3, 0.53)), Some((0.07, 0.8)), Some((0.5, 0.8)), Some((0.7, 0.8)), Some((0.95, 0.8))];
                 for at in points.map(|p| p.map(|(x, y)| body.min + body.size() * vec2(x, y))) {
-                    let mut drawn = Vec::new();
+                    let (mut drawn, mut dance) = (Vec::new(), Dance::default());
                     // The second time it is known where the pointer is.
-                    for _ in 0..3 {
+                    for now in [0.0, 0.1, 0.2] {
                         let events = at.map(egui::Event::PointerMoved).into_iter().collect();
                         let raw = egui::RawInput { screen_rect: Some(window), events, ..egui::RawInput::default() };
                         drawn = ctx.run(raw, |ctx| {
-                            egui::CentralPanel::default().frame(egui::Frame::none()).show(ctx, |ui| page(ui, body, &view));
+                            egui::CentralPanel::default().frame(egui::Frame::none()).show(ctx, |ui| page(ui, body, &view, &mut Floor { dance: &mut dance, curves: &view.curves, glimpse: glimpse.clone(), now, on }));
                         }).shapes;
                     }
                     let seen: Vec<(Rect, String)> = drawn.iter().filter_map(|c| match &c.shape {
@@ -501,6 +561,13 @@ mod tests {
         assert!(words > 5000 && boxes > 80, "{words} {boxes}");
     }
 
+    #[test]
+    fn dots_stand_where_the_curve_goes() {
+        let plot = Plot { r: Rect::from_min_size(pos2(40.0, 0.0), vec2(300.0, 100.0)), across: [DEEPEST, HIGHEST], up: [0.0, 1.0], octaves: true, beyond: [false; 2] };
+        let r = places(plot.r);
+        assert!((0..PLACES).all(|i| (plot.x(frequency(i)) - (r.left() + r.width() * i as f32 / (PLACES - 1) as f32)).abs() < 0.01));
+    }
+
     /// The room of Enhanced rings on after the last note. Original was once drawn as if it did so too.
     #[test]
     fn each_curve_ends_with_its_song() {
@@ -510,7 +577,7 @@ mod tests {
         let view = View { curves: [all(41), all(81), all(81)], seconds: 20.0, ..View::nothing() };
         let window = Rect::from_min_size(Pos2::ZERO, vec2(920.0, 670.0));
         let drawn = ctx.run(egui::RawInput { screen_rect: Some(window), ..egui::RawInput::default() }, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| through(ui, window, &view, &std::array::from_fn(|i| if let Found::All(Some(p)) = &view.curves[i] { Some(&**p) } else { None })));
+            egui::CentralPanel::default().show(ctx, |ui| through(ui, window, &view, &std::array::from_fn(|i| if let Found::All(Some(p)) = &view.curves[i] { Some(&**p) } else { None }), &mut Floor { dance: &mut Dance::default(), curves: &view.curves, glimpse: None, now: 0.0, on: false }));
         }).shapes;
         let ends: Vec<[f32; 2]> = drawn.iter().filter_map(|c| if let Shape::Path(p) = &c.shape { Some([p.points[0].x, p.points[p.points.len() - 1].x]) } else { None }).collect();
         let [[a, b], [c, d]] = ends[..] else { panic!("{ends:?}") };
@@ -554,7 +621,7 @@ mod tests {
         let curve = |f: &dyn Fn(f32) -> f32| vec![(0..PLACES).map(|i| pos2(plot.x(frequency(i)), plot.y(f(i as f32 / PLACES as f32)))).collect::<Vec<_>>()];
         let wave = |x: f32| -24.0 * (1.0 - x) + 6.0 * (12.0 * x).sin();
         for all in [[curve(&|_| 0.0), curve(&|x| wave(x) - 1.0), curve(&wave)], [curve(&|_| 0.0), curve(&|_| 0.0), curve(&|_| 0.0)], [curve(&|x| -36.0 * x), curve(&|x| -36.0 * x), curve(&|x| -36.0 + 48.0 * x)]] {
-            let found = names(&plot, &all, |_| 70.0);
+            let found = names(&plot, &all, None, |_| 70.0);
             assert_eq!(found.len(), 3, "{found:?}");
             for (n, (_, r)) in found.iter().enumerate() {
                 assert!(plot.r.contains_rect(*r) && found[..n].iter().all(|o| !o.1.intersects(*r)), "{found:?}");
@@ -563,7 +630,7 @@ mod tests {
             }
         }
         // What is not measured has no curve and no name.
-        assert_eq!(names(&plot, &[curve(&|_| 0.0), Vec::new(), Vec::new()], |_| 70.0).len(), 1);
+        assert_eq!(names(&plot, &[curve(&|_| 0.0), Vec::new(), Vec::new()], None, |_| 70.0).len(), 1);
     }
 
     #[test]
