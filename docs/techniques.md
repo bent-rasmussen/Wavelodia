@@ -124,6 +124,16 @@ An 8-bit sample itself has a signal-to-noise of about 50 dB, so the difference b
 - **The bass was the bottleneck in Enhanced,** not the sinc. Its measure of loudness has corners, and their overtones folded back. Now it looks 8 times per frame and gives the mean.
 - **Samples in two steps.** First four points for each one, with the long filter, once per point. Then only 16 points for each place between them. The old way weighed all 128 for every inner sample. It gives the same sound (−127 dB from before) and takes a fifth off the time for Best. Maximum takes about twice as long as Best.
 - **Longer is not better for ever.** Before a sharp beginning in a sample of 8 kHz, a filter of 512 points rings at −55 dB 10 ms ahead, and one of 256 at −77 dB. That is still below the hiss of 8 bits, but it is why there is no longer one.
+- **All three ring before a stroke, the longer ones sooner.** Noise that begins at once in a sample of 8,287 Hz, against the stroke itself:
+
+  | Before the stroke | Live, 32 points | Best, 128 | Maximum, 512 |
+  |---|---|---|---|
+  | 1-2 ms | −49 dB | −28 dB | −24 dB |
+  | 2-5 ms | none | −39 dB | −30 dB |
+  | 5-10 ms | none | −68 dB | −39 dB |
+
+  In music it does not seem to matter: `checknobankh`, `raunio`, `sonarbreaks` and `enlighten vector` in Clean, 14 seconds of each, had nothing that `compare_builds.py` thinks an ear would notice, between any two of the three. That is a measurement and four songs, and nobody has listened for it. If drums in a file are ever softer than while listening, look here first: a shorter filter could be chosen beforehand for samples that begin sharply.
+- **Splines and Hermite curves** through four points were not built. They are for saving time, and leave more of the mirror images of the bass, which nearly every old sample has below 48 kHz.
 - **In real music** (`aryx`) the difference from Best is −53 dB in Clean and −58 dB in Enhanced without effects. It sits right at the top of what each sample can hold, where the longer filter is sharper.
 
 *Kept, but Best is still what the menu begins with, since the difference cannot be expected to be heard.*
