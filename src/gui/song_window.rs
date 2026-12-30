@@ -180,6 +180,10 @@ impl SongWindow {
             b = b.with_position(at);
         }
         let mut s = lock(&self.inside);
+        if !s.drawn && cfg!(windows) {
+            // Windows fills it with white until there is something in it, which takes a third of a second. `draw` shows it.
+            b = b.with_visible(false);
+        }
         if s.view != view || s.opening != opening {
             (s.view, s.opening) = (view, opening);
             ctx.request_repaint_of(id());
@@ -230,6 +234,10 @@ pub fn ends(s: &Sounds, recorded: bool) -> Option<u32> {
 
 fn draw(ctx: &egui::Context, inside: &Mutex<Inside>) {
     let mut s = lock(inside);
+    if !s.drawn {
+        // It is done when this picture is there.
+        ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+    }
     s.drawn = true;
     let (shut, pressed, picture, place) = ctx.input(|i| {
         let v = i.viewport();
