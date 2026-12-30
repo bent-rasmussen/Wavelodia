@@ -3492,23 +3492,41 @@ fn rebuilt_list(ui: &mut Ui, w: &Work, l: &Loaded) -> bool {
     back.clicked()
 }
 
-fn style(ctx: &egui::Context) {
+/// The fonts. Those in `folder` are part of Windows. Where they are missing, as on Linux, the ones that come with egui are used.
+fn letters(ctx: &egui::Context, folder: &str) {
     let mut fonts = egui::FontDefinitions::default();
-    // The lettering of front panels everywhere; part of Windows.
-    if let Ok(b) = std::fs::read("C:/Windows/Fonts/bahnschrift.ttf") {
+    // The lettering of front panels everywhere.
+    if let Ok(b) = std::fs::read(format!("{folder}/bahnschrift.ttf")) {
         fonts.font_data.insert("panel".into(), egui::FontData::from_owned(b));
         fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "panel".into());
     }
     // For what composers have written. Many drew something with letters that are all equally wide.
     let plain = fonts.families.get(&FontFamily::Monospace).cloned().unwrap_or_default();
     let mut names = Vec::new();
-    if let Ok(b) = std::fs::read("C:/Windows/Fonts/consola.ttf") {
+    if let Ok(b) = std::fs::read(format!("{folder}/consola.ttf")) {
         fonts.font_data.insert("names".into(), egui::FontData::from_owned(b));
         names.push("names".to_owned());
     }
     names.extend(plain);
     fonts.families.insert(FontFamily::Name("names".into()), names);
     ctx.set_fonts(fonts);
+}
+
+/// For tests: the window as it looks on Windows, and with the fonts it has on Linux. Letters are not equally wide in both.
+#[cfg(test)]
+fn looks() -> [egui::Context; 2] {
+    [FONTS, "nowhere"].map(|folder| {
+        let ctx = egui::Context::default();
+        style(&ctx);
+        letters(&ctx, folder);
+        ctx
+    })
+}
+
+const FONTS: &str = "C:/Windows/Fonts";
+
+fn style(ctx: &egui::Context) {
+    letters(ctx, FONTS);
     ctx.set_theme(egui::Theme::Dark);
     ctx.style_mut(|s| {
         s.visuals.panel_fill = colour::background();

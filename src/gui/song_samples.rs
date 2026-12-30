@@ -317,14 +317,13 @@ mod tests {
     }
 
     /// Every song there is here, also those that were damaged on purpose, on the page as it is drawn at several sizes: no two words lie
-    /// upon each other, and none goes over the edge.
+    /// upon each other, and none goes over the edge. With the fonts of Windows and with those of Linux.
     #[test]
     fn everything_has_its_place_on_the_page() {
         use crate::details::Facts;
         use eframe::egui::{self, Shape};
         use wavelodia::{Song, engine::{struck::Struck, work::work}};
-        let ctx = egui::Context::default();
-        crate::style(&ctx);
+        let looks = crate::looks();
         let (mut rows, mut letters) = (0, 0);
         for f in std::fs::read_dir("testdata").unwrap() {
             let path = f.unwrap().path();
@@ -341,7 +340,8 @@ mod tests {
             // As long as names may be, and longer.
             facts.listed.iter_mut().step_by(3).for_each(|l| l.name = "a name that is much too long for its column".to_owned());
             let facts = std::sync::Arc::new(facts);
-            for (n, (w, h)) in [(820.0, 600.0), (920.0, 670.0), (1600.0, 1000.0)].into_iter().enumerate() {
+            let sizes = [(820.0, 600.0), (920.0, 670.0), (1600.0, 1000.0)].into_iter().enumerate();
+            for ((n, (w, h)), ctx) in sizes.flat_map(|s| looks.iter().map(move |c| (s, c))) {
                 for (mode, letter, work) in [(Mode::Enhanced, false, Some(found.clone())), (Mode::Original, true, Some(found.clone())), (Mode::Clean, false, None)] {
                     let mut on = Better::default();
                     on.0[REBUILT] = n == 1;
@@ -364,11 +364,12 @@ mod tests {
                     assert!(!words.is_empty(), "{} {w}", path.display());
                     rows += words.len();
                     let clash = |all: &[(Rect, String)]| {
-                        let small = |r: &Rect| r.shrink2(vec2(0.5, 1.5));
+                        // A letter fills whole points, and so it may seem to touch the next one by one of them.
+                        let small = |r: &Rect| r.shrink2(vec2(1.0, 1.5));
                         all.iter().enumerate().find_map(|(i, a)| all[i + 1..].iter().find(|b| small(&a.0).intersects(small(&b.0))).map(|b| (a.clone(), b.clone())))
                     };
                     assert_eq!(clash(&words), None, "{} {w} {mode:?}", path.display());
-                    assert!(clash(&[words[0].clone(), (words[0].0.translate(vec2(1.0, 0.0)), String::new())]).is_some());
+                    assert!(clash(&[words[0].clone(), (words[0].0.translate(vec2(words[0].0.width() - 3.0, 0.0)), String::new())]).is_some());
                     for (r, t) in &words {
                         assert!(window.shrink(16.0).x_range().contains(r.left()) && r.right() <= w - 16.0, "{} {w} {mode:?}: {t} at {r:?}", path.display());
                     }

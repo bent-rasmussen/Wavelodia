@@ -441,8 +441,7 @@ mod tests {
     /// words lie upon each other, and none goes over the edge. A curve stays in its picture.
     #[test]
     fn everything_has_its_place_on_the_page() {
-        let ctx = egui::Context::default();
-        crate::style(&ctx);
+        let looks = crate::looks();
         let all = |p: Portrait| Found::All(Some(Arc::new(p)));
         let usual = |long| [all(made(-14.7, 25.0, [0.5, 0.0], long)), all(made(-14.6, 21.0, [-36.0, -4.0], long)), all(made(-14.4, 22.0, [-4.0, -4.5], long))];
         let holes = {
@@ -460,7 +459,8 @@ mod tests {
         ];
         let (mut words, mut boxes) = (0, 0);
         for (n, (curves, seconds)) in songs.into_iter().enumerate() {
-            for (w, h) in [(820.0, 600.0), (920.0, 670.0), (1300.0, 860.0), (2200.0, 1300.0)] {
+            let sizes = [(820.0, 600.0), (920.0, 670.0), (1300.0, 860.0), (2200.0, 1300.0)];
+            for ((w, h), ctx) in sizes.into_iter().flat_map(|s| looks.iter().map(move |c| (s, c))) {
                 let window = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
                 let body = window.shrink2(vec2(16.0, 14.0)).with_min_y(82.0);
                 let view = View { curves: curves.clone(), seconds, false_above: Some(8), ..View::nothing() };
