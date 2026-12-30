@@ -12,6 +12,7 @@ unsafe extern "system" {
     fn EnumThreadWindows(thread: u32, each: extern "system" fn(*mut c_void, isize) -> i32, with: isize) -> i32;
     fn GetWindowTextW(window: *mut c_void, text: *mut u16, room: i32) -> i32;
     fn SetWindowLongPtrW(window: *mut c_void, which: i32, value: isize) -> isize;
+    fn SetActiveWindow(window: *mut c_void) -> *mut c_void;
 }
 
 #[link(name = "kernel32")]
@@ -28,7 +29,8 @@ fn handle(window: &impl HasWindowHandle) -> Option<*mut c_void> {
 }
 
 /// Lets another window of ours, which has this title, belong to the main one: it stays in front of it, and comes and goes with
-/// it. It gets its icons as well. Tells whether there was one. eframe has no word for that.
+/// it. It gets its icons as well, and the keys, unless somebody has gone to another program meanwhile. Tells whether there was
+/// one. eframe has no word for that.
 pub fn belongs(title: &str, to: &impl HasWindowHandle, scale: f32) -> bool {
     struct Wanted {
         title: Vec<u16>,
@@ -56,6 +58,7 @@ pub fn belongs(title: &str, to: &impl HasWindowHandle, scale: f32) -> bool {
             return false;
         }
         SetWindowLongPtrW(wanted.found, OWNER, owner as isize);
+        SetActiveWindow(wanted.found);
     }
     give(wanted.found, scale);
     true

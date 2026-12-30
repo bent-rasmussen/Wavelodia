@@ -205,8 +205,7 @@ impl SongWindow {
         }
         let mut s = lock(&self.inside);
         if !s.drawn && cfg!(windows) {
-            // Windows fills it with white until there is something in it, which takes a third of a second. `draw` shows it.
-            b = b.with_visible(false);
+            b = hidden(b);
         }
         if s.view != view || s.opening != opening {
             if s.view.as_ref().map(|v| &v.song) != view.as_ref().map(|v| &v.song) {
@@ -232,6 +231,13 @@ impl SongWindow {
     pub fn title(view: Option<&View>) -> String {
         view.map_or("Wavelodia".to_owned(), |v| text::titled(&v.title))
     }
+}
+
+/// Windows fills a window with white until there is something in it, which takes a third of a second. `draw` shows it.
+fn hidden(b: egui::ViewportBuilder) -> egui::ViewportBuilder {
+    // This is asked for again with every picture until the main window has drawn itself anew. egui looks whether it is `active` to see
+    // whether it is hidden already, and would hide it once more after `draw` has shown it. `taskbar::belongs` makes it the active one.
+    b.with_visible(false).with_active(false)
 }
 
 /// Which of `PARTS` come first: those that tell most about this very song, and last those that find something in nearly all.
@@ -666,6 +672,18 @@ pub fn picture(ctx: &egui::Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// It was seen for a moment and then gone, while the main window took it for open.
+    #[test]
+    fn once_shown_it_is_not_hidden_again() {
+        let plain = || egui::ViewportBuilder::default().with_title("a song").with_inner_size(SIZE);
+        let mut window = hidden(plain());
+        assert_eq!(window.visible, Some(false));
+        for next in [hidden(plain()), hidden(plain()), plain(), plain()] {
+            let (commands, anew) = window.patch(next);
+            assert!(commands.is_empty() && !anew, "{commands:?}, made anew: {anew}");
+        }
+    }
 
     #[test]
     fn each_part_has_its_place() {
