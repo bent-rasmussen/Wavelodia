@@ -1,4 +1,4 @@
-![Wavelodia, tracker music player. Retro music, reconstructed, remade, reimagined.](docs/logo.png)
+![Wavelodia, tracker music player. Retro music, reconstructed, remade, reimagined.](docs/logo.webp)
 
 # Wavelodia
 

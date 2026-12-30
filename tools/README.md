@@ -52,6 +52,7 @@ The frame rate is part of the call. 44336.1875 Hz is one frame for 80 clocks, an
 | `research/fetch_modland.py` | Gets songs from Modland. Keep them outside this folder: they are the music of others |
 | `notices.py` | Writes `licenses/libraries.txt` |
 | `icon.py` | Makes the icon from the pictures in `packaging/icon/`. Needs [ImageMagick](https://imagemagick.org) |
+| `logo.py` | Makes the logo on top of the README, with the moving tagline. Needs ImageMagick and numpy |
 
 ## Programs
 
