@@ -365,7 +365,7 @@ impl Synth {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::engine::restore::{Care, More, Top, restore_with};
     use std::sync::Arc;
@@ -410,6 +410,11 @@ mod tests {
             (seed >> 16) as f32 / 65536.0 - 0.5
         }).collect();
         assert!(find(&hiss).is_none() && find(&[0.0; 3000]).is_none() && find(&[]).is_none() && find(&[f32::NAN; 3000]).is_none());
+    }
+
+    /// The first of the sounds, as a song would have it.
+    pub fn famous() -> Vec<f32> {
+        one(0).0
     }
 
     fn one(which: usize) -> (Vec<f32>, Synth) {

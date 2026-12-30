@@ -7,6 +7,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 ### The sound
 
 - **Filters of ModPlug Tracker in Clean and Enhanced.** Songs from there can ask for filters that reach up to 10.7 kHz instead of 5.1, and that ring half as much. Six by Skaven do, `beyond the network` and `bookworm` among them. Filtered sounds in them rang too much, up to 1.8 dB in the middle of the range. Original still plays them as Impulse Tracker did.
+- **Rebuilt synths no longer click at the beginning of some notes.** In `sonarbreaks` by Skope one could hear it. Notes that were played higher than usual leapt after their first turn, and deep basses ticked softly.
 
 ### When the computer is busy
 

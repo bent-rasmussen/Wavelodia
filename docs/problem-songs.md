@@ -35,6 +35,8 @@ Most mistakes in Clean and Enhanced were found because somebody listened, or bec
 | Basehead, `walking blindfold` (IT) | 5.3 dB too loud, and six more songs of 25 by 1 dB or more | Only the first 90 seconds were measured, and it begins softly | `a_song_is_measured_in_parts` |
 | Awesome, `the night`; Malmen, `sunburst` (XM), and 232 loops in all | A click each time a loop began again | The loops begin where the samples begin, so there was nothing to fade into | `a_loop_that_clicks_is_mended_and_others_are_left_alone` |
 | Necros, `ascent of the cloud eagle` (S3M) | With Rebuilt synths much less treble than in Original and Clean: 26 dB at 4-6 kHz in one voice | Its sample is played one and two octaves down, and the synthesizer had next to nothing above the top of it, where the old player and Enhanced have treble | `a_dark_bass_stays_as_open_as_it_was_heard`, `above_the_sample_it_goes_on_as_it_falls` |
+| Skope, `sonarbreaks` (MOD) | Clicks with Rebuilt synths, seven of them from 1:28. *Heard by a listener* | The first turn of a sound was made as if it went round, and its end does not meet its beginning. A note that goes slower than the sample leapt there | `a_first_turn_unlike_the_others_does_not_click`, and `no_synthesizer_clicks` for every kind of synthesizer |
+| The same | A deep bass ticked with Rebuilt synths, eight times in 95 seconds as loud as a click | The treble that the old player put above a dark bass was given back as overtones, and those met at one moment of the turn, another one each time | `a_dark_bass_does_not_tick` |
 
 Not solved: in our own `torture2.s3m`, which is made of chance, a voice goes on sounding on the Ultrasound after it was stopped, and is silent in Clean. No real song is known to do that.
 

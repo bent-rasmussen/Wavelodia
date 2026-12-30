@@ -297,7 +297,7 @@ impl Instead {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::super::restore::{More, Top, restore};
     use super::*;
 
@@ -308,6 +308,127 @@ mod tests {
     fn sounds(n: &Option<Note>) -> (Option<&Stretch>, Option<&Stretch>) {
         let Some(Note { sound: Sound::Pcm { now, then, .. }, .. }) = n else { panic!() };
         (now.as_ref(), then.as_ref())
+    }
+
+    /// Where a sound has, for half a thousandth of a second, far more of what is highest than even the sharpest of what is around
+    /// it, and how many times as much: clicks. A deep and bright tone has a sharp point in each turn, and that is none. `step` is
+    /// how many of its points go by in one of 48,000 a second, and less than `far` times is no click. What it begins and ends with
+    /// is its own business.
+    pub fn clicks(y: &[f32], step: f64, far: f32) -> Vec<(usize, f32)> {
+        const PART: usize = 24;
+        const AROUND: usize = 100;
+        /// So much of what is around it is less sharp.
+        const MOST: f32 = 0.95;
+        const EDGE: usize = 4;
+        // The middle of all that goes by meanwhile, also of parts of points.
+        let sums: Vec<f64> = std::iter::once(0.0).chain(y.iter().scan(0.0, |all, v| { *all += f64::from(*v); Some(*all) })).collect();
+        let until = |t: f64| sums[t as usize] + (sums[t as usize + 1] - sums[t as usize]) * t.fract();
+        let heard: Vec<f32> = (0..((y.len() as f64 - 2.0) / step).max(0.0) as usize).map(|i| ((until((i + 1) as f64 * step) - until(i as f64 * step)) / step) as f32).collect();
+        let loud = (heard.iter().map(|v| v * v).sum::<f32>() / heard.len().max(1) as f32).sqrt();
+        let high: Vec<f32> = heard.windows(4).map(|w| (w[3] - 3.0 * w[2] + 3.0 * w[1] - w[0]).powi(2)).collect();
+        let parts: Vec<f32> = high.chunks(PART).map(|p| (p.iter().sum::<f32>() / PART as f32).sqrt()).collect();
+        let mut all: Vec<(usize, f32)> = Vec::new();
+        for (i, p) in parts.iter().enumerate().take(parts.len().saturating_sub(EDGE)).skip(EDGE) {
+            let mut near = parts[i.saturating_sub(AROUND)..(i + AROUND + 1).min(parts.len())].to_vec();
+            near.sort_by(f32::total_cmp);
+            let more = p / (near[(near.len() as f32 * MOST) as usize] + loud * 6e-4);
+            // The parts beside it are the same one.
+            if more > far && all.last().is_none_or(|l| (i * PART) as f64 * step > l.0 as f64 + 100.0 * step) {
+                all.push((((i * PART) as f64 * step) as usize, more));
+            }
+        }
+        all
+    }
+
+    /// Clicks in a sample that goes round its loop a few times, and in a note that a synthesizer plays instead: higher and lower
+    /// than usual, softer and stronger, and one that differs by chance. Told is how far the sample itself goes.
+    pub fn clicks_of(s: &super::super::restore::Sample, synth: &Synth, rate: f64) -> Vec<(f64, f32, f32, Vec<(usize, f32)>)> {
+        const FAR: f32 = 4.0;
+        let round = |l: Option<&Stretch>| l.map_or(Vec::new(), |l| l.data[l.start..l.start + l.len].repeat((20_000 / l.len.max(1)).clamp(2, 10)));
+        let plain = [&s.data[..s.first], &round(s.looped.as_ref())[..]].concat();
+        [(1.0, 1.0, 0), (0.6, 1.0, 1), (1.05, 1.0, 2), (2.0, 1.0, 0), (1.3, 0.4, 3)].into_iter().map(|(higher, touch, turn)| {
+            let (note, looped) = synth.whole(rate * higher, higher, touch, turn);
+            let y = [&note.data[note.start..note.start + note.len], &round(looped.as_ref())[..]].concat();
+            let step = rate * higher * synth.up as f64 / 48_000.0;
+            let was = clicks(&plain, step, 0.0).iter().fold(0.0, |a: f32, b| a.max(b.1));
+            (higher, touch, was, clicks(&y, step, FAR.max(1.5 * was)))
+        }).collect()
+    }
+
+    /// How much more of the highest there is in a note than in its sample, in dB, where that is most in steps of 4 ms of the first
+    /// 0.1 s. A step counts against all that the sample has near it, and against what the note has all along.
+    pub fn strokes_of(s: &super::super::restore::Sample, synth: &Synth, rate: f64) -> Vec<(f64, f32, f64)> {
+        let high = |y: &[f32], step: usize| -> Vec<f64> {
+            let part = |p: &[f32]| p.windows(4).map(|w| f64::from(w[3] - 3.0 * w[2] + 3.0 * w[1] - w[0]).powi(2)).sum::<f64>() / p.len() as f64;
+            y.chunks_exact(step).take(50).map(part).collect()
+        };
+        [(1.0, 1.0), (0.6, 1.0), (1.05, 1.0), (2.0, 1.0), (1.3, 0.4)].into_iter().map(|(higher, touch)| {
+            let note = synth.whole(rate * higher, higher, touch, 0).0;
+            let step = (rate * higher * synth.up as f64 * 0.004) as usize;
+            let (is, was) = (high(&note.data[note.start..note.start + note.len], step), high(&s.data[..s.first], step));
+            let mut later = is[is.len() / 2..].to_vec();
+            later.sort_by(f64::total_cmp);
+            let usual = later.get(later.len() / 2).copied().unwrap_or(0.0);
+            let most = is.iter().take(25).enumerate().map(|(i, v)| {
+                let near = was[i.saturating_sub(2).min(was.len())..(i + 3).min(was.len())].iter().copied().fold(usual, f64::max);
+                // Below this it is softer than the rounding of a sample with 8 bits.
+                10.0 * (v / near.max(1e-7)).log10()
+            }).fold(f64::MIN, f64::max);
+            (higher, touch, most)
+        }).collect()
+    }
+
+    /// The bass of "sonarbreaks" began with a soft hiss that the sample has not. A search for clicks does not find that, for it
+    /// lasted for a whole turn.
+    #[test]
+    fn a_note_begins_with_no_stroke_of_its_own() {
+        const TURN: f64 = 244.0;
+        let mut worst = 0.0_f64;
+        for rises in [30.0, 100.0, 400.0] {
+            let x: Vec<f32> = (0..30 * TURN as usize).map(|i| {
+                let i = i as f64;
+                let tone: f64 = (1..14).map(|k| (std::f64::consts::TAU * f64::from(k) * i / TURN - 1.0 / f64::from(k)).cos() * 0.6 / f64::from(k).powf(1.7)).sum();
+                ((tone * (1.0 - (-i / rises).exp()) * 128.0).round() / 128.0) as f32
+            }).collect();
+            let more = More { rebuilt: true, ..Default::default() };
+            for top in [Top::Heard(more), Top::Drawn(more)] {
+                let s = restore(&x, None, top);
+                for (higher, touch, more) in strokes_of(&s, s.synth.as_ref().expect("a clear tone"), 13_000.0) {
+                    println!("rises in {rises}, {top:?}, {higher} as high, {touch} as strong: {more:.1} dB more");
+                    worst = worst.max(more);
+                }
+            }
+        }
+        assert!(worst < 6.0, "{worst:.1} dB more");
+    }
+
+    /// All kinds of synthesizers and of notes. Whatever plays a sound anew can leap where the sample does not.
+    #[test]
+    fn no_synthesizer_clicks() {
+        // It rises from silence and is high up after one turn.
+        let soft = |len: usize| -> Vec<f32> {
+            (0..len).map(|i| i as f32).map(|i| {
+                let tone = (1..6).map(|k| (std::f32::consts::TAU * k as f32 * i / 64.0 - 1.0 / k as f32).cos() * 0.4 / (k * k) as f32).sum::<f32>();
+                (tone * (1.0 - (-i / 20.0).exp()) * (0.3 + 0.7 * (-i / 4000.0).exp()) * 128.0).round() / 128.0
+            }).collect()
+        };
+        let poly = super::super::poly::tests::famous();
+        let half = poly.len() / 2;
+        let sounds = [
+            ("clear", string(6000), None), ("clear, with a loop", string(6000), Some(6000 - 1280)),
+            ("rises", soft(6000), None), ("rises, with a loop", soft(6000), Some(6000 - 1280)), ("rises, with a short loop", soft(3906), Some(3906 - 64)),
+            ("swirls", strings(9000), None), ("a Yamaha", super::super::rebuilt::tests::famous(), None), ("a Korg", poly.clone(), None), ("a Korg, with a loop", poly, Some(half)),
+        ];
+        for (name, x, from) in sounds {
+            let s = restore(&x, from.map(|f| &x[f..]), Top::Heard(More { rebuilt: true, ..Default::default() }));
+            let synth = s.synth.as_ref().unwrap_or_else(|| panic!("{name}: no synthesizer"));
+            for (higher, touch, was, mut is) in clicks_of(&s, synth, 11_025.0) {
+                // This one is struck: its first few turns bite, and more in a deep note.
+                is.retain(|c| name != "a Yamaha" || c.0 > 4 * 128 * synth.up);
+                println!("{name}, {higher} times as high, touch {touch}: {was:.1} in the sample, {is:?}");
+                assert!(is.is_empty(), "{name} {higher} {touch}");
+            }
+        }
     }
 
     fn string(len: usize) -> Vec<f32> {
@@ -365,6 +486,36 @@ mod tests {
                 let off = bands_against([&s.data[..s.first], &[]], [&note.data[note.start..note.start + note.len], &[]], s.first / x.len());
                 println!("{top:?}, {higher} as high, {touch} as strong, note {turn}: {off:.1?} dB");
                 assert!(off[5..].iter().all(|d| (-2.0..3.0).contains(d)), "{top:?} {higher} {touch} {turn}: {off:?}");
+            }
+        }
+    }
+
+    /// The treble that a dark bass had in the old player was everywhere in its turn. Given back as overtones it came all at
+    /// once, and the bass of "sonarbreaks" ticked.
+    #[test]
+    fn a_dark_bass_does_not_tick() {
+        const TURN: usize = 244;
+        let mut seed = 7u32;
+        let x: Vec<f32> = (0..30 * TURN).map(|i| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let tone: f64 = (1..14).map(|k| (std::f64::consts::TAU * f64::from(k) * i as f64 / TURN as f64 + 0.3 * f64::from(k * k)).sin() * 0.5 / f64::from(k).powf(1.7)).sum();
+            ((tone * 128.0 + f64::from(seed as i32) / f64::from(i32::MAX) * 0.5).round() / 128.0) as f32
+        }).collect();
+        let more = More { rebuilt: true, ..Default::default() };
+        for top in [Top::Heard(more), Top::Drawn(more)] {
+            let s = restore(&x, None, top);
+            let synth = s.synth.as_ref().expect("a clear tone");
+            for (higher, touch) in [(1.0, 1.0), (0.6, 1.0), (1.6, 1.0), (1.0, 0.5)] {
+                let y = synth.whole(16_000.0, higher, touch, 0).0;
+                let high: Vec<f32> = y.data[y.start..y.start + y.len].windows(4).map(|w| (w[3] - 3.0 * w[2] + 3.0 * w[1] - w[0]).powi(2)).collect();
+                // The strongest thirtieth of each turn, against the whole of it.
+                let turns: Vec<f32> = high.chunks_exact(TURN * synth.up).skip(3).take(20).map(|t| {
+                    let part = t.len() / 30;
+                    t.chunks_exact(part).map(|p| p.iter().sum::<f32>()).fold(0.0, f32::max) / t.iter().sum::<f32>()
+                }).collect();
+                let most = turns.iter().fold(0.0, |a: f32, b| a.max(*b));
+                println!("{top:?}, {higher} as high, {touch} as strong: {:.0} % at once", 100.0 * most);
+                assert!(most < 0.2, "{top:?} {higher} {touch}: {most}");
             }
         }
     }

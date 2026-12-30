@@ -359,6 +359,40 @@ mod tests {
         }
     }
 
+    /// Clicks in what a synthesizer plays that the sample has not: SONGS is a file with one path in each line. Every sound that
+    /// it can play is heard higher, lower, softer and stronger.
+    #[test]
+    #[ignore = "asks for songs"]
+    fn where_a_synthesizer_clicks() {
+        use super::super::instead::tests::{clicks_of, strokes_of};
+        let names = std::fs::read_to_string(std::env::var("SONGS").unwrap()).unwrap();
+        let (mut sounds, mut notes, mut bad) = (0, 0, 0);
+        for name in names.lines() {
+            let Ok(song) = Song::open(name.as_ref()) else { continue };
+            let mut l = Listener::default();
+            l.follow(&song, 0, 40.0, &Struck::default(), false, &|| true);
+            println!("SONG {name}");
+            for p in l.parts.iter().filter(|p| p.loud > 0.0) {
+                let (x, then) = p.points();
+                let s = restore::rebuilt_for_a_test(&x, then.as_deref(), p.care);
+                let Some(synth) = s.synth.as_ref() else { continue };
+                sounds += 1;
+                for (higher, touch, more) in strokes_of(&s, synth, p.care.rate).into_iter().filter(|s| s.2 > 6.0) {
+                    println!("STROKE {higher:<4} {touch:<3} {more:>5.1} dB more at the beginning of {}+{} {}", x.len(), then.as_ref().map_or(0, Vec::len), name.rsplit('/').next().unwrap());
+                }
+                for (higher, touch, was, is) in clicks_of(&s, synth, p.care.rate) {
+                    notes += 1;
+                    if !is.is_empty() {
+                        bad += 1;
+                        let most = is.iter().fold((0, 0.0), |a, b| if b.1 > a.1 { *b } else { a });
+                        println!("CLICK {higher:<4} {touch:<3} {was:>5.1} in the sample; {:>3}, {:>5.0} times at {:>7} of {}+{} {}", is.len(), most.1, most.0 / p.care.up, x.len(), then.as_ref().map_or(0, Vec::len), name.rsplit('/').next().unwrap());
+                    }
+                }
+            }
+        }
+        println!("CLICKS in {bad} of {notes} notes, {sounds} sounds");
+    }
+
     /// What is said about a part, against what comes out with nothing else on: if it is to do something it does, and if not
     /// there is nothing that anybody could hear.
     #[test]
