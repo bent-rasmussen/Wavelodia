@@ -72,6 +72,8 @@ pub struct ChipFront {
     hurry: bool,
     /// Whether there is nothing but samples, as in ProTracker. TFMX makes sounds of the shortest of them.
     plain: bool,
+    /// The notes come from a PC, and nothing has to be put right.
+    in_tune: bool,
     /// By which table the notes are put right, if they are.
     tuning: Option<&'static Tuning>,
 }
@@ -103,6 +105,7 @@ impl ChipFront {
             mode,
             hurry: false,
             plain: false,
+            in_tune: false,
             tuning: None,
         }
     }
@@ -121,6 +124,7 @@ impl ChipFront {
         let mut f = Self::new(pt::replay(song.clone()), 4, song.memory.clone(), whole.clone(), mode, grade);
         f.shelf = f.shelf.with_restored(song.restored.clone());
         f.plain = true;
+        f.in_tune = song.made_with == pt::Tracker::Other;
         // Here it is known beforehand what each sample goes on with.
         let loops = song.loops().map(|(start, len)| Part { start, len });
         let all = whole.into_iter().zip(loops).filter_map(|(first, l)| Some((f.shelf.trim(first)?, f.shelf.trim(l)))).collect();
@@ -144,9 +148,9 @@ impl ChipFront {
     }
 
     /// What a sound that begins now goes on with: what the chip is told before it is needed. A short one that is through
-    /// before that begins again. `period` is how fast it goes, and `clocks` how long this tick is.
-    fn sequel(&self, v: usize, first: Segment, now: Segment, period: u16, clocks: u64) -> Segment {
-        let long = first.len as u64 * u64::from(period);
+    /// before that begins again. `period` is how fast it goes, in quarters of a clock, and `clocks` how long this tick is.
+    fn sequel(&self, v: usize, first: Segment, now: Segment, period: u64, clocks: u64) -> Segment {
+        let long = first.len as u64 * period / 4;
         let (mut last, mut told) = (now, clocks);
         for tick in &self.ahead {
             let t = &tick.voices[v];
@@ -160,9 +164,9 @@ impl ChipFront {
     }
 
     fn sound(&mut self, v: usize, voice: &Voice, clocks: u64) -> (Sound, [f64; 2]) {
-        let speed = PAULA_HZ / tuning::period(self.tuning, voice.tuned, voice.period.max(1));
+        let speed = PAULA_HZ / (tuning::period(self.tuning, voice.tuned, voice.period.max(1)) + f64::from(voice.quarters) / 4.0);
         let enhanced = self.mode == Mode::Enhanced;
-        let next = if let Some(s) = voice.start { self.sequel(v, s, voice.next, voice.period, clocks) } else { voice.next };
+        let next = if let Some(s) = voice.start { self.sequel(v, s, voice.next, 4 * u64::from(voice.period) + u64::from(voice.quarters), clocks) } else { voice.next };
         let looped = self.shelf.trim(part(next));
         let wave = match &voice.made {
             Some(bytes) => Some(Wave::Made(bytes.iter().map(|&b| f32::from(b) / 128.0).collect())),
@@ -329,7 +333,7 @@ impl Front for ChipFront {
     }
 
     fn true_tuning(&mut self, on: bool) {
-        self.tuning = on.then(|| if self.plain { &*tuning::PROTRACKER } else { &*tuning::TFMX });
+        self.tuning = (on && !self.in_tune).then(|| if self.plain { &*tuning::PROTRACKER } else { &*tuning::TFMX });
     }
 
     fn notes(&mut self) -> Vec<Option<Note>> {
@@ -393,7 +397,7 @@ mod tests {
 
     fn voice(period: u16, start: Option<(usize, usize)>, next: (usize, usize)) -> Voice {
         let s = |(start, len)| Segment { start, len };
-        Voice { period, tuned: 0, volume: 1.0, start: start.map(s), next: s(next), on: true, made: None }
+        Voice { period, quarters: 0, tuned: 0, volume: 1.0, start: start.map(s), next: s(next), on: true, made: None }
     }
 
     #[test]

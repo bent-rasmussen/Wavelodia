@@ -21,7 +21,10 @@ fn damaged_modules_never_panic() {
         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         (seed >> 8) as usize
     };
-    let goods = [&include_bytes!("../../../testdata/torture1.mod")[..], include_bytes!("../../../testdata/torture2.mod"), include_bytes!("../../../testdata/torture4.mod"), include_bytes!("../../../testdata/demo.mod")];
+    // With this sign it is from a PC, and has other limits.
+    let mut pc = include_bytes!("../../../testdata/torture1.mod").to_vec();
+    pc[super::SIGNATURE..PATTERNS].copy_from_slice(b"4CHN");
+    let goods = [&include_bytes!("../../../testdata/torture1.mod")[..], &pc, include_bytes!("../../../testdata/torture2.mod"), include_bytes!("../../../testdata/torture4.mod"), include_bytes!("../../../testdata/demo.mod")];
     let mut played = 0;
     for good in goods {
         for round in 0..200 {

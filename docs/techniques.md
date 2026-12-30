@@ -729,6 +729,31 @@ Other things worth knowing:
 - **Restored samples stay with the song.** Restoring a long sample takes 0.2 seconds. It used to happen all over again each time one turned a knob. Now they are made once, in the background, when the song is opened.
 - **The oldest songs, with 15 samples,** have nothing to be recognised by: see [The first MODs](#the-first-mods). Modules with 6, 8 and more voices are played as FastTracker 2 does it.
 
+**MODs with four voices that were made on a PC** (`src/formats/pt/pc.rs`)
+
+ProTracker has three octaves, C-1 to B-3 (periods 856 to 113). FastTracker, Scream Tracker 3, TakeTracker, ModPlug Tracker and others had more, and saved songs with four voices under ProTracker's own sign, `M.K.`. We played them as ProTracker would. It has no note above B-3 and finds a zero there instead, which the chip plays as a deep rumble. Everything below C-1 became C-1. In `spanish blues` by Josss 78 % of the energy of the first minute lay below 60 Hz.
+
+- **How they are told apart.** By notes outside the three octaves that are true half tones, because ProTracker could not write them. A single one is enough. In 80 of the 112 songs below there is a second sign that ProTracker did not save them, a loop with length 0, but 301 songs without such notes have one too, and nothing in those has to change. Not every number outside is a note: some songs have patterns full of rubbish, or a stray number, and those stay with ProTracker. So true half tones have to outnumber the others by three to one. Periods below 56 count for neither side, since half tones lie so close there that any number looks like one. Neither do 108 to 112 and 857 to 907, which ProTracker has itself for samples that are tuned up or down. Only patterns that are played are looked at.
+- **What the count rests on.** All 4,836 MOD files in one collection on 30 December 2026, of which 4,781 have the sign of ProTracker and are long enough to read. 112 of those have notes outside the three octaves. 103 are now taken for songs from a PC. The other nine were looked at one by one: `netrunner` and `troddlers 1` have one stray number each, `kicker 2`, `playitloud2` and `retrogress` have rubbish, and the rest a few numbers that are no half tones. A song from a PC that keeps to the three octaves cannot be told from one by ProTracker this way, and is played as before. Whether the collection is typical nobody knows.
+- **Which player.** They stay with the MOD player. That of FastTracker 2 has the notes, but would put all four voices in the middle, and the files don't say which program it was: what follows the last sample points to several. OpenMPT keeps them left and right as well.
+- **What is different for them**, and only for them. It is what FastTracker 2, Scream Tracker 3 and OpenMPT have in common. Pitch is counted in quarters of a clock, since notes that are rounded to whole ones are up to 29 cents off in the highest octave, and more where a program cut off the rest instead. Slides go on beyond B-3 and C-1. A loop at the beginning of a sample goes round at once, where ProTracker plays the whole sample first. `9xx` always counts from the beginning of the sample, where ProTracker goes further in each time if there is no sample number. And Original has no words to repeat above B-3, for there was no Amiga that had to fetch them. True tuning has nothing to do in these songs.
+- **Checked against the player for FastTracker 2.** It is in the program anyway, and has been held against ft2play. A copy of each song with the sign `04CH` goes there. We compared how strong each half tone is, moment by moment, for 40 seconds. 1 is the same:
+
+| Song | Before | Now |
+|---|---|---|
+| `spanish blues` | 0.914 | 0.993 |
+| `sounds in one box` | 0.941 | 0.995 |
+| `free blues` | 0.948 | 0.997 |
+| `hit the ground` | 0.957 | 0.995 |
+| `no excuse` | 0.964 | 0.996 |
+| `double dragon` | 0.973 | 0.996 |
+| `space experience` | 0.981 | 0.997 |
+| `cyberride`, from an Amiga, for comparison | 0.997 | 0.997 |
+
+- **Songs that should not change** are the same bit for bit in Original, Clean and Enhanced, against a build of the version before: 48 songs, up to 40 seconds of each. They are the nine that were looked at, 16 other MODs with `M.K.`, five with signs of their own or eight voices, and two or more each of XM, S3M, IT, AHX, Art of Noise, Future Composer, MusicLine and TFMX.
+- **Not done.** Nine of the 103 use `8xx` to place a voice between left and right, `saxxonpike theme` 721 times. It is ignored, as ProTracker does. So is the place where a song begins again, which some of these programs wrote into the file.
+- *Tests:* `notes_that_protracker_had_not_tell_of_a_pc`, `only_what_is_played_counts`, `every_note_has_its_pitch`, `what_moves_goes_on_above_and_below`, `a_sample_begins_and_goes_round_where_it_is_told_to`, `notes_beyond_three_octaves_are_heard_as_written`.
+
 **Impulse Tracker: a PC that works it all out by itself**
 
 Here there is no sound chip to imitate. Impulse Tracker 2.14 mixes up to 128 voices in the processor, with a ramp on the volume and a filter on each voice, and the result is whole numbers. So the sound can be compared number by number. The right answer is it2play, a translation of the original source code, with the driver for Sound Blaster 16 and MMX at 45,454 Hz.

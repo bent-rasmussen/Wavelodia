@@ -12,6 +12,7 @@ use super::struck::Struck;
 use super::variation::Hits;
 use super::{Mode, Quality, front};
 use crate::Audible;
+use crate::formats::pt::Tracker;
 use crate::song::Song;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -337,7 +338,7 @@ pub fn work(song: &Song, tune: usize, seconds: f64, struck: &Struck, wanted: &dy
     }
     let mut all = Listener::default();
     all.follow(song, tune, seconds, struck, true, wanted);
-    let amiga = matches!(song, Song::Pt(_) | Song::Ahx(_) | Song::Aon(_) | Song::Fc(_)) || matches!(song, Song::Tfmx(_)) && !song.atari();
+    let amiga = matches!(song, Song::Pt(s) if s.made_with != Tracker::Other) || matches!(song, Song::Ahx(_) | Song::Aon(_) | Song::Fc(_)) || matches!(song, Song::Tfmx(_)) && !song.atari();
     all.found.untrue = amiga && wanted();
     all.read(struck, wanted)
 }

@@ -20,6 +20,8 @@ pub struct Segment {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Voice {
     pub period: u16,
+    /// So many quarters of a clock more. Only trackers on a PC had them.
+    pub quarters: u8,
     /// Which row of the player's table of periods its sample is tuned by.
     pub tuned: u8,
     /// 0..=1
@@ -103,6 +105,10 @@ pub struct Chip {
     /// The sound that began last, unless somebody has taken it: where and how many words.
     pub struck: Option<(i64, u16)>,
     latched: u16,
+    /// No chip, but a PC that does the same: it has the words when it needs them, and counts periods in quarters of a clock.
+    free: bool,
+    /// The quarters that are left over.
+    rest: u64,
     /// Every change of what is heard, -1..=1, and when.
     pub steps: Vec<(u64, f32)>,
     /// Nobody wants to know them.
@@ -145,6 +151,8 @@ impl Chip {
             sample: 0,
             struck: None,
             latched: 0,
+            free: false,
+            rest: 0,
             steps: Vec::new(),
             mute: false,
         }
@@ -241,7 +249,9 @@ impl Chip {
             }
             self.word = self.came;
             if self.on {
-                self.coming = Some(self.slot(now));
+                // High notes want more words than there are lines of the picture.
+                let hasty = self.free && u64::from(self.period) < 4 * LINE / 2;
+                self.coming = Some(if hasty { now + 1 } else { self.slot(now) });
                 if std::mem::take(&mut self.last) {
                     self.ask(now);
                 }
@@ -249,7 +259,12 @@ impl Chip {
         }
         self.sample = self.word[usize::from(self.second)];
         self.second = !self.second;
-        self.next = now + if self.period == 0 { 0x10000 } else { self.period.into() };
+        let mut wait = if self.period == 0 { 0x10000 } else { self.period.into() };
+        if self.free {
+            self.rest += wait;
+            (wait, self.rest) = (self.rest / 4, self.rest % 4);
+        }
+        self.next = now + wait;
         self.heard(now);
     }
 
@@ -338,6 +353,14 @@ impl Board {
         Self { now, memory, chips: std::array::from_fn(Chip::new), regs: [(150, 0, 0, 1); 4], log: None }
     }
 
+    /// Plays as a PC would, which has no such chip. From here on, every period is given in quarters of a clock.
+    pub fn set_free(&mut self) {
+        for (chip, regs) in self.chips.iter_mut().zip(&mut self.regs) {
+            (chip.free, chip.period) = (true, 4 * chip.period);
+            regs.0 = chip.period;
+        }
+    }
+
     /// So many new lines of the picture, so that the chip notices what it was told.
     pub fn lines(&mut self, n: u64) {
         self.now = (self.now / LINE + n) * LINE + 4;
@@ -399,7 +422,8 @@ impl Board {
         let segment = |at: usize, words: u16| Segment { start: at & !1, len: 2 * reach(words) as usize };
         self.chips.iter_mut().zip(self.regs).map(|(c, (period, volume, at, words))| Voice {
             // The chip counts down from nothing as from the highest number and one.
-            period: if period == 0 { u16::MAX } else { period },
+            period: if period == 0 { u16::MAX } else if c.free { period / 4 } else { period },
+            quarters: if c.free { (period % 4) as u8 } else { 0 },
             tuned: 0,
             volume: f32::from(volume) / 64.0,
             start: c.struck.take().map(|(at, words)| segment(at as usize, words)),

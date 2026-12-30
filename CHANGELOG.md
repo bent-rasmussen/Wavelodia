@@ -19,6 +19,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **Fresh hiss and Rebuilt synths work together.** With both on, a string or choir that got new hiss wasn't played by the synth, though the list said it was. Now the synth plays it, with the new hiss over its notes. `antimatter` by Basehead has two voices like that.
 - **Full tails and Rebuilt synths work together.** With both on, a plucked or struck note that had been cut short wasn't played by the synth, though the list said it was. Now the synth plays it and lets it fade out. `the dark half` by Mosez has a bass like that.
 - **Enhanced no longer clicks between the notes of some instruments.** One could hear it in the Moog of `first encounters` by Quazar and Phandral. Fast lines that leap and arpeggios on samples clicked most, in songs with many voices above all.
+- **MOD songs from a PC play the right notes.** Some songs with four channels were made on a PC, with notes that ProTracker did not have. High ones came out as a deep rumble and low ones too high, in all modes. `spanish blues` by Josss and `sounds in one box` by Netpoet are two of 103 in a collection of 4,836 MODs.
 
 ### The window
 

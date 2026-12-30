@@ -1,5 +1,5 @@
-//! ProTracker modules with four voices, those of its relatives NoiseTracker and StarTrekker, and the older ones
-//! with 15 samples.
+//! ProTracker modules with four voices, those of its relatives NoiseTracker and StarTrekker, those from trackers on a PC,
+//! and the older ones with 15 samples.
 //!
 //! After the replayer of ProTracker 2.3 as Olav Sørensen has written it down in PT2.3F (68000) and
 //! pt2-clone (C), see licenses/pt2-clone.txt. StarTrekker has its own. They run on a model of the Amiga's sound chip.
@@ -7,6 +7,7 @@
 mod fuzz;
 mod load;
 mod old;
+mod pc;
 mod replay;
 mod star;
 mod tables;

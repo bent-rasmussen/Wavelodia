@@ -93,6 +93,57 @@ fn high_notes_repeat_words() {
     }
 }
 
+/// Songs from trackers on a PC have notes above B-3 and below C-1 under the sign of ProTracker. Every mode plays them at their pitch, as
+/// strong as the others, and Original without the words that the Amiga's chip would have to repeat.
+#[test]
+fn notes_beyond_three_octaves_are_heard_as_written() {
+    // A note of ProTracker, and after four rows the one at this period: so many points for a turn, with one overtone or none.
+    let song = |period: u16, turn: f64, overtone: f64| {
+        let mut b = vec![0u8; crate::formats::pt::SIGNATURE + 4 + 1024];
+        for (i, w) in [512u16, 64, 0, 512].into_iter().enumerate() {
+            b[42 + 2 * i..][..2].copy_from_slice(&w.to_be_bytes());
+        }
+        b[950] = 1;
+        b[1080..1084].copy_from_slice(b"M.K.");
+        // The last one tells where it is from, for the highest could be any number.
+        for (row, p) in [(0, 226), (4, period), (60, 107)] {
+            b[1084 + 16 * row..][..4].copy_from_slice(&[(p >> 8) as u8, p as u8, 0x10, 0]);
+        }
+        let at = |i: i32, k: f64| (k * f64::from(i) / turn * 2.0 * PI).sin();
+        b.extend((0..1024).map(|i| (60.0 * (at(i, 1.0) + if overtone > 0.0 { at(i, overtone) } else { 0.0 })).round() as i8 as u8));
+        Song::load(&b).unwrap()
+    };
+    let o = Options { movement: false, variation: false, placed: false, ringing: false, room: 0.0, stage: super::Stage::Off, max_seconds: 1.2, ..Options::default() };
+    // Every octave, and between them where a whole clock is far from the right pitch.
+    for (up, period) in [(-24.0, 3424), (-12.0, 1712), (-3.0, 1018), (12.0, 428), (36.0, 107), (39.0, 90), (42.0, 76), (45.0, 64), (48.0, 53), (50.0, 48), (54.0, 38), (57.0, 32), (59.0, 28)] {
+        // Low notes with a short turn, or they would be too deep to hear. In high ones the overtone lies above all that can be heard, up to
+        // 49 kHz, and must not come back as a false tone.
+        let (turn, overtone) = if up < 0.0 { (16.0, 0.0) } else { (64.0, if up > 49.0 { 25.0 } else { 0.0 }) };
+        let right = PAULA_HZ / 856.0 * f64::exp2(up / 12.0) / turn;
+        let song = song(period, turn, overtone);
+        for mode in Mode::ALL {
+            let x: Vec<f64> = super::render(&song, mode, &o).iter().map(|f| f64::from(f[0]) + f64::from(f[1])).collect();
+            // The wave at a pitch, from a place on and for so long, and all that sounds there.
+            let hann = |i: usize, n: usize| 1.0 - (2.0 * PI * i as f64 / n as f64).cos();
+            let wave = |hz: f64, from: usize, n: usize| (0..n).fold([0.0; 2], |a, i| {
+                let (sin, cos) = (2.0 * PI * hz * (from + i) as f64 / 48_000.0).sin_cos();
+                [a[0] + x[from + i] * hann(i, n) * cos, a[1] + x[from + i] * hann(i, n) * sin]
+            });
+            // How far it gets ahead of the right one in eight turns, and then in an eighth of a second.
+            let (from, mut hz) = (25_000, right);
+            for n in [(8.0 * 48_000.0 / right) as usize, 6000] {
+                let [a, b] = [wave(hz, from, n), wave(hz, from + n, n)];
+                hz -= (b[1] * a[0] - b[0] * a[1]).atan2(a[0] * b[0] + a[1] * b[1]) / (2.0 * PI) * 48_000.0 / n as f64;
+            }
+            let cents = 1200.0 * (hz / right).log2();
+            let (note, all) = (wave(hz, from, 6000), (0..6000).map(|i| (x[from + i] * hann(i, 6000)).powi(2)).sum::<f64>());
+            let part = (note[0] * note[0] + note[1] * note[1]) * 3.0 / 6000.0 / all;
+            println!("{period}: {mode:?} {cents:.1} cents off, {:.0} % of all that sounds", 100.0 * part);
+            assert!(cents.abs() < 1200.0 * (1.0 + 0.13 / f64::from(period)).log2() + 1.0 && part > 0.8, "{mode:?} at {period}: {cents:.1} cents off, {:.0} % of all that sounds", 100.0 * part);
+        }
+    }
+}
+
 /// What follows a loop is settled when its last word begins, not when it ends.
 #[test]
 fn the_next_loop_is_chosen_one_word_ahead() {

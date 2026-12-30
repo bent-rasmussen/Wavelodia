@@ -1,5 +1,6 @@
 //! Tick by tick what ProTracker 2.3 does, with its mistakes.
 use super::load::{ROWS, Song, Tracker};
+use super::pc;
 use super::tables::{INVERT, NOTES, PERIODS, SINE};
 use crate::chips::amiga::{Board, Register, Replay, Segment, Voice};
 use crate::engine::Place;
@@ -73,17 +74,29 @@ impl Channel {
 struct Table {
     all: Vec<i16>,
     width: usize,
+    /// Of a tracker on a PC: it goes further, and counts in quarters of a clock.
+    pc: bool,
 }
 
 impl Table {
     /// Of the notes for this tuning, which one the period belongs to. The zero at the end takes them all, and
     /// one that has slid below zero counts as very low.
     fn find(&self, finetune: u8, period: i16) -> Option<usize> {
+        if self.pc {
+            return Some(pc::nearest(&self.all[usize::from(finetune) * self.width..][..self.width], period));
+        }
         self.all[usize::from(finetune) * self.width..][..NOTES].iter().position(|&p| period as u16 >= p as u16)
     }
 
     fn period(&self, finetune: u8, note: usize) -> i16 {
+        // On a PC nothing is read that lies behind the last note.
+        let note = if self.pc { note.min(self.width - 1) } else { note };
         self.all.get(usize::from(finetune) * self.width + note).copied().unwrap_or(0)
+    }
+
+    /// The one that is written in the file.
+    fn written(&self, period: i16) -> Option<usize> {
+        self.find(0, if self.pc { period * pc::PARTS } else { period })
     }
 
     /// The last note if it is too high for all.
@@ -148,8 +161,13 @@ pub struct Replayer {
 
 impl Replayer {
     pub fn new(song: Arc<Song>) -> Self {
-        let board = Board::new(FIRST, song.memory.clone());
+        let mut board = Board::new(FIRST, song.memory.clone());
         let timer = song.timer;
+        let pc = song.made_with == Tracker::Other;
+        let table = if pc { Table { all: pc::PERIODS.clone(), width: pc::NOTES, pc } } else { Table { all: PERIODS.to_vec(), width: NOTES, pc } };
+        if pc {
+            board.set_free();
+        }
         Self {
             board,
             song,
@@ -157,7 +175,7 @@ impl Replayer {
             begun: FIRST,
             due: FIRST,
             wait: WAIT,
-            table: Table { all: PERIODS.to_vec(), width: NOTES },
+            table,
             mask: 0xff,
             timer,
             speed: 6,
@@ -227,6 +245,7 @@ impl Replayer {
         if c.pitch() == 0 {
             return self.more(v);
         }
+        let pc = self.table.pc;
         if self.song.made_with == Tracker::Early {
             if c.command() == 0xe {
                 c.fade = c.value();
@@ -243,7 +262,8 @@ impl Replayer {
                 self.aim(v);
                 self.more(v);
             }
-            9 => {
+            // Without a sample number, it begins further and further in.
+            9 if !pc => {
                 self.more(v);
                 self.begin(v);
             }
@@ -254,7 +274,7 @@ impl Replayer {
     fn begin(&mut self, v: usize) {
         let c = &mut self.channels[v];
         // One that is too high for all notes finds the zero.
-        c.period = if self.song.made_with.old() { c.pitch() } else { self.table.period(c.finetune, self.table.find(0, c.pitch()).unwrap_or(NOTES)) };
+        c.period = if self.song.made_with.old() { c.pitch() } else { self.table.period(c.finetune, self.table.written(c.pitch()).unwrap_or(NOTES)) };
         // A note that is to come later.
         if c.note[1] & 0xff0 != 0xed0 {
             if c.waves & 4 == 0 {
@@ -266,7 +286,12 @@ impl Replayer {
             if c.start == 0 {
                 (c.loop_start, c.turned, c.loop_words) = (0, 0, 1);
             }
-            let (start, words) = (c.start, if c.start == 0 { 1 } else { c.words });
+            let (mut start, mut words) = (c.start, if c.start == 0 { 1 } else { c.words });
+            if self.table.pc && c.command() == 9 {
+                c.offset = if c.value() == 0 { c.offset } else { c.value() };
+                let skip = u16::from(c.offset) << 7;
+                (start, words) = if skip < words { (start + 2 * usize::from(skip), words - skip) } else { (start, 1) };
+            }
             self.board.off(v);
             self.board.sound(v, start, words);
             self.set_period(v);
@@ -278,10 +303,10 @@ impl Replayer {
     /// What a tone portamento is to reach.
     fn aim(&mut self, v: usize) {
         let c = &mut self.channels[v];
-        let mut n = self.table.nearest(c.finetune, c.pitch());
-        if c.finetune & 8 != 0 && n > 0 {
-            n -= 1;
-        }
+        let n = match self.table.written(c.pitch()) {
+            Some(n) if self.table.pc => n,
+            _ => self.table.nearest(c.finetune, c.pitch()).saturating_sub(usize::from(c.finetune & 8 != 0)),
+        };
         let to = self.table.period(c.finetune, n);
         c.up = c.period > to;
         c.wanted = if c.period == to { 0 } else { to };
@@ -292,6 +317,7 @@ impl Replayer {
         let c = &mut self.channels[v];
         let value = c.value();
         match c.command() {
+            9 if self.table.pc => self.set_period(v),
             9 => {
                 if value != 0 {
                     c.offset = value;
@@ -415,6 +441,10 @@ impl Replayer {
     fn slide_up(&mut self, v: usize, by: u8) {
         let by = by & std::mem::replace(&mut self.mask, 0xff);
         let c = &mut self.channels[v];
+        if self.table.pc {
+            c.period = (c.period - i16::from(by) * pc::PARTS).max(pc::ends()[0]);
+            return self.set_period(v);
+        }
         c.period = c.period.wrapping_sub(by.into());
         // It looks at twelve bits only, so what falls below zero is not noticed.
         if c.period & 0xfff < 113 {
@@ -426,6 +456,10 @@ impl Replayer {
     fn slide_down(&mut self, v: usize, by: u8) {
         let by = by & std::mem::replace(&mut self.mask, 0xff);
         let c = &mut self.channels[v];
+        if self.table.pc {
+            c.period = (c.period + i16::from(by) * pc::PARTS).min(pc::ends()[1]);
+            return self.set_period(v);
+        }
         c.period = c.period.wrapping_add(by.into());
         if c.period & 0xfff > 856 {
             c.period = (c.period as u16 & 0xf000 | 856) as i16;
@@ -495,7 +529,7 @@ impl Replayer {
         if c.wanted == 0 {
             return;
         }
-        let by = i16::from(c.glide);
+        let by = i16::from(c.glide) * if self.table.pc { pc::PARTS } else { 1 };
         c.period = if c.up { c.period.wrapping_sub(by) } else { c.period.wrapping_add(by) };
         if if c.up { c.period <= c.wanted } else { c.period >= c.wanted } {
             (c.period, c.wanted) = (c.wanted, 0);
@@ -507,8 +541,10 @@ impl Replayer {
     fn vibrato(&mut self, v: usize) {
         let c = &mut self.channels[v];
         let down = c.vibrato_at >= 128;
-        let off = swing(c.waves, c.vibrato_at, down, c.vibrato) >> 7;
-        let period = c.period as u16;
+        let pc = self.table.pc;
+        let off = swing(c.waves, c.vibrato_at, down, c.vibrato) >> if pc { 5 } else { 7 };
+        // It must not get so high that it comes out at the bottom.
+        let period = if pc && down { (c.period as u16).max(off + pc::ends()[0] as u16) } else { c.period as u16 };
         let heard = if down { period.wrapping_sub(off) } else { period.wrapping_add(off) };
         c.vibrato_at = c.vibrato_at.wrapping_add(c.vibrato >> 2 & 0x3c);
         self.board.period(v, heard);
@@ -624,7 +660,9 @@ impl Replay for Replayer {
         // silences the first four bytes of every sample.
         // The one for the programs before ProTracker gets it right.
         (self.wait, self.mask) = (10, if self.song.made_with.old() { 0xff } else { 0 });
-        self.table = Table { all: PERIODS[..NOTES * 16].chunks(NOTES).flat_map(|r| &r[..NOTES - 1]).chain(&PERIODS[NOTES * 16..]).copied().collect(), width: NOTES - 1 };
+        if !self.table.pc {
+            self.table = Table { all: PERIODS[..NOTES * 16].chunks(NOTES).flat_map(|r| &r[..NOTES - 1]).chain(&PERIODS[NOTES * 16..]).copied().collect(), width: NOTES - 1, pc: false };
+        }
         self.board.chips.iter_mut().for_each(|c| c.late = true);
         for s in self.song.samples.iter().filter(|s| s.words > 2) {
             self.board.memory[s.start..s.start + 4].fill(0);

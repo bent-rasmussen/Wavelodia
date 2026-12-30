@@ -1,6 +1,6 @@
 use super::star::Synth;
 use super::tables::{NOTES, PERIODS};
-use super::{old, replay};
+use super::{old, pc, replay};
 use crate::engine::Restored;
 use crate::score::{Cell, Command, Note};
 use std::fmt;
@@ -39,7 +39,7 @@ pub enum Tracker {
     ProTracker,
     NoiseTracker,
     StarTrekker,
-    /// A program on a PC.
+    /// A program on a PC, which one is not known. It has more notes, and no sound chip that lags behind.
     Other,
     /// Those with 15 samples: Karsten Obarski's Ultimate SoundTracker, which was the first of all, SoundTracker II to VI,
     /// SoundTracker IX, Master SoundTracker, and SoundTracker 2.0 to 2.2.
@@ -165,13 +165,16 @@ impl Song {
             return Err(LoadError::Truncated);
         }
         let order: Vec<u8> = all[..positions].to_vec();
-        let made_with = sign.unwrap_or_else(|| {
-            let mut played = order.clone();
-            played.sort_unstable();
-            played.dedup();
-            let of = |p: u8| data.get(from + usize::from(p) * PATTERN..).map_or(&[][..], |d| &d[..d.len().min(PATTERN)]);
-            old::version(data, &played.into_iter().flat_map(of).copied().collect::<Vec<_>>())
-        });
+        let mut played = order.clone();
+        played.sort_unstable();
+        played.dedup();
+        let played: Vec<&[u8]> = played.into_iter().map(|p| data.get(from + usize::from(p) * PATTERN..).map_or(&[][..], |d| &d[..d.len().min(PATTERN)])).collect();
+        let made_with = match sign {
+            // Many trackers on a PC used its sign.
+            Some(Tracker::ProTracker) if pc::made(&played) => Tracker::Other,
+            Some(sign) => sign,
+            None => old::version(data, &played.concat()),
+        };
         let timer = sign.is_none().then(|| old::timer(data, made_with)).flatten().unwrap_or(replay::TEMPO / 125);
         let patterns = (0..count * ROWS * 4).map(|n| from + 4 * n).map(|at| {
             let mut c = word(data, at + 2);
@@ -210,6 +213,8 @@ impl Song {
             if loop_words > 1 && u32::from(loop_start) + u32::from(loop_words) > words.into() && u32::from(loop_start / 2) + u32::from(loop_words) <= words.into() {
                 loop_start /= 2;
             }
+            // ProTracker plays all of a sample once before it goes round in the beginning of it. No other program does.
+            let heard = if made_with == Tracker::Other && loop_start == 0 && loop_words > 1 { words.min(loop_words) } else { words };
             let (start, bytes) = (memory.len(), 2 * usize::from(words));
             let held = data.get(at.min(data.len())..(at + bytes).min(data.len())).unwrap_or_default();
             memory.extend(held.iter().map(|&b| b as i8));
@@ -232,7 +237,7 @@ impl Song {
                 return Sample { start: start + 2 * usize::from(loop_start), words: loop_words, finetune: 0, volume: volume.min(64), loop_start: 0, loop_words };
             }
             let finetune = if made_with.old() { 0 } else { finetune & 15 };
-            let sample = Sample { start, words, finetune, volume: volume.min(64), loop_start, loop_words };
+            let sample = Sample { start, words: heard, finetune, volume: volume.min(64), loop_start, loop_words };
             if words == 0 { Sample { start: 0, loop_start: 0, loop_words: 1, ..sample } } else { sample }
         });
         let synths = std::array::from_fn(|n| sounds.filter(|_| made_with == Tracker::StarTrekker).and_then(|s| synth(s, n)));
@@ -310,10 +315,14 @@ impl Song {
         const LOWEST: u8 = 12;
         let period = first & 0xfff;
         // Some play any pitch, and the others only those that are in the table.
-        let any = self.made_with.old() || self.made_with == Tracker::StarTrekker;
+        let any = self.made_with.old() || matches!(self.made_with, Tracker::StarTrekker | Tracker::Other);
         let note = match PERIODS[..NOTES - 1].iter().position(|&p| period >= p as u16) {
             _ if period == 0 => Note::None,
-            _ if any => Note::Key((f32::from(LOWEST) + 12.0 * (f32::from(PERIODS[0]) / f32::from(period)).log2()).round().max(0.0) as u8),
+            // Below C-0 they have no name.
+            _ if any => match (f32::from(LOWEST) + 12.0 * (f32::from(PERIODS[0]) / f32::from(period)).log2()).round() {
+                key @ 0.0.. => Note::Key(key as u8),
+                _ => Note::Unknown,
+            },
             Some(n) => Note::Key(LOWEST + n as u8),
             None => Note::Unknown,
         };
@@ -327,6 +336,8 @@ impl Song {
             (0xd, _) if star => Some((0xd, 0)),
             (0xf, speed) if star => Some((0xf, speed.clamp(1, 31))),
             (8, _) => None,
+            // On a PC, only a note can begin further in.
+            (9, _) if self.made_with == Tracker::Other && period == 0 => None,
             (0xe, value) if value >> 4 == 8 && self.made_with != Tracker::Early => None,
             (0xd, row) if usize::from(row >> 4) * 10 + usize::from(row & 15) >= ROWS => Some((0xd, 0)),
             _ => Some(c),
