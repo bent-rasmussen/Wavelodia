@@ -73,6 +73,7 @@ hold Ctrl to pick only one. If you export the song, the file has only the voices
 
 - **The spectrogram** is at the top, with treble at the top and bass at the bottom. Next to it are the spectrum right now and the
   stereo image.
+- **To hide one of the three**, point at it and click the cross. Right-click a channel to show it again. Settings has them too.
 - **The dot under the stereo image** moves right when the left and right channels agree, and turns red when they work against each other.
 - **Each voice** has its own waveform and level. Voices the song never uses are hidden.
 - **The marks under the timeline** show where instruments come in or drop out. Click near one to start there.

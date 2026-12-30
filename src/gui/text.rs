@@ -361,6 +361,19 @@ pub const ONLY_HEARD: &str = "Only what you hear:";
 pub const BOTH: [&str; 2] = ["LEFT", "RIGHT"];
 pub const SPECTRUM: &str = "Spectrum";
 pub const SPECTROGRAM: &str = "Spectrogram";
+/// Those above the channels, from left to right.
+pub const PANELS: [&str; 3] = [SPECTROGRAM, SPECTRUM, STEREO];
+pub const PANELS_ABOVE: &str = "Panels above the channels";
+pub const PANELS_WHAT: &str = "The channels get the space of those you hide. You can also hide and show them by right-clicking a panel or a channel.";
+pub const HIDE: &str = "Hide";
+
+pub fn hide_or_show(panel: usize, on: bool) -> String {
+    format!("{} {}", if on { HIDE } else { "Show" }, PANELS[panel].to_lowercase())
+}
+
+pub fn hidden(panel: usize) -> String {
+    format!("{} is hidden. Right-click a channel to show it again.", PANELS[panel])
+}
 pub const STEREO: &str = "Stereo image";
 pub const STEREO_WHAT: &str = "How the sound is spread. M is the middle: the same on both sides. S is the sides: what is different left and right. L and R are one side alone.\n\nThe dot below stands to the right when both sides go together. To the left of the middle it turns red, and some of the sound would be lost on a single speaker.";
 pub const LOW_RATE: &str = "Your sound output runs below 44.1 kHz, so the treble is missing. A headset does this while its microphone is in use.";

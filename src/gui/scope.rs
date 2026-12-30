@@ -81,7 +81,8 @@ impl Scopes {
         }
     }
 
-    pub fn feed(&mut self, ui: &Ui, shown: Vec<Shown>) {
+    /// `spectra` tells whether anybody looks at the spectrum or the spectrogram, which take most of the work.
+    pub fn feed(&mut self, ui: &Ui, shown: Vec<Shown>, spectra: bool) {
         let dt = ui.input(|i| i.stable_dt).min(0.1);
         for t in &mut self.voices {
             t.level *= (-dt * 9.0).exp();
@@ -97,7 +98,11 @@ impl Scopes {
         for b in self.bands.iter_mut() {
             *b = (*b - dt * 70.0).max(FLOOR);
         }
-        let picture = self.picture.get_or_insert_with(|| ui.ctx().load_texture("spectrogram", ColorImage::new([COLUMNS, ROWS], colour::heat(0.0)), TextureOptions::LINEAR));
+        if !spectra {
+            // What was in it is too old when it comes back.
+            (self.picture, self.column) = (None, 0);
+        }
+        let mut picture = spectra.then(|| self.picture.get_or_insert_with(|| ui.ctx().load_texture("spectrogram", ColorImage::new([COLUMNS, ROWS], colour::heat(0.0)), TextureOptions::LINEAR)));
         for s in shown {
             let speed = std::f32::consts::TAU * 2.5 / self.rate;
             for (i, (t, v)) in self.voices.iter_mut().zip(s.voices).enumerate() {
@@ -119,7 +124,7 @@ impl Scopes {
             }
             push(&mut self.mix, &s.frames);
             self.pending += s.frames.len();
-            if self.pending >= 512 {
+            if let Some(picture) = picture.as_mut().filter(|_| self.pending >= 512) {
                 self.pending = 0;
                 let db = spectrum(&self.mix, self.rate);
                 for ((b, p), new) in self.bands.iter_mut().zip(&mut self.peaks).zip(&db) {

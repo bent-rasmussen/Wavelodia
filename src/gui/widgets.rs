@@ -120,6 +120,35 @@ pub fn setting(ui: &mut Ui, name: &str, what: &str, on: bool) -> Response {
     response.on_hover_cursor(eframe::egui::CursorIcon::PointingHand)
 }
 
+/// Several switches that belong together, in a frame like that of one. True when one of them was turned.
+pub fn several(ui: &mut Ui, name: &str, what: &str, switches: &mut [bool], names: &[&str]) -> bool {
+    const EDGE: f32 = 13.0;
+    const HIGH: f32 = 26.0;
+    let width = ui.available_width();
+    let p = ui.painter().clone();
+    let name = p.layout_no_wrap(name.into(), FontId::proportional(16.0), colour::text());
+    let what = p.layout(what.into(), FontId::proportional(13.0), colour::quiet(), width - EDGE * 2.0);
+    let (r, _) = ui.allocate_exact_size(vec2(width, name.size().y + what.size().y + 6.0 + 9.0 + HIGH + EDGE * 2.0), Sense::hover());
+    p.rect_filled(r, 8.0, colour::oklch(0.245, 0.026, 270.0));
+    p.rect_stroke(r.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::line()));
+    let at = r.min + vec2(EDGE, EDGE);
+    let below = at + vec2(0.0, name.size().y + 6.0);
+    p.galley(at, name, colour::text());
+    p.galley(below, what, colour::quiet());
+    let mut turned = false;
+    let line = Rect::from_min_max(pos2(at.x, r.bottom() - EDGE - HIGH), pos2(r.right() - EDGE, r.bottom() - EDGE));
+    // A child of its own, which leaves the place after the frame where it is.
+    let mut row = ui.new_child(eframe::egui::UiBuilder::new().max_rect(line).layout(eframe::egui::Layout::left_to_right(Align::Center)));
+    row.spacing_mut().item_spacing.x = 0.0;
+    for (on, name) in switches.iter_mut().zip(names) {
+        if small_toggle(&mut row, name, *on, line.width() / names.len() as f32, HIGH).clicked() {
+            *on ^= true;
+            turned = true;
+        }
+    }
+    turned
+}
+
 /// Two numbers that belong together, in a frame like that of a switch. They can be written, or pulled to the side.
 pub fn numbers(ui: &mut Ui, name: &str, what: &str, between: &str, numbers: [(&mut f32, [f32; 2], &str); 2]) {
     const EDGE: f32 = 13.0;

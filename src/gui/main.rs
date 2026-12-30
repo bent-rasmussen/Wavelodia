@@ -226,6 +226,8 @@ struct App {
     steady: bool,
     /// Whether it takes two clicks to play a song in the list. One only selects it then.
     twice: bool,
+    /// Which of `text::PANELS` are shown.
+    panels: [bool; 3],
     /// Whether the line that is selected can be seen, and is not somewhere else in the list.
     in_sight: bool,
     /// Whether something simpler may play while the computer is too busy.
@@ -609,6 +611,7 @@ impl App {
             steady: false,
             simpler: true,
             twice: true,
+            panels: [true; 3],
             in_sight: false,
             even: false,
             levels: Levels::default(),
@@ -787,13 +790,13 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, twice: self.twice, even: self.even, fuller: self.fuller, groups: self.groups }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, twice: self.twice, panels: self.panels, even: self.even, fuller: self.fuller, groups: self.groups }
     }
 
     fn turn(&mut self, k: Knobs) {
         self.options = k.on(self.options);
         self.preset = k.place(&self.presets);
-        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.resume, self.remembers, self.steady, self.simpler, self.twice, self.even, self.fuller, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.resume, k.remember, k.steady, k.simpler, k.twice, k.even, k.fuller, k.groups, k.arranged);
+        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.resume, self.remembers, self.steady, self.simpler, self.twice, self.panels, self.even, self.fuller, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.resume, k.remember, k.steady, k.simpler, k.twice, k.panels, k.even, k.fuller, k.groups, k.arranged);
     }
 
     /// Writes down how the knobs stand, when no hand is on them any more.
@@ -1785,6 +1788,8 @@ impl App {
                     self.remembers ^= true;
                     self.listening = None;
                 }
+                ui.add_space(9.0);
+                widgets::several(ui, text::PANELS_ABOVE, text::PANELS_WHAT, &mut self.panels, &text::PANELS);
                 ui.add_space(9.0);
                 let mut enough = self.history.enough;
                 widgets::numbers(ui, text::ENOUGH, text::ENOUGH_WHAT, text::OR, [(&mut enough.seconds, knobs::SECONDS, "s"), (&mut enough.percent, knobs::PERCENT, "%")]);
@@ -3316,6 +3321,16 @@ impl App {
         pressed
     }
 
+    /// To hide and show the panels above the channels.
+    fn panels_menu(&mut self, ui: &mut Ui) {
+        for (i, on) in self.panels.iter_mut().enumerate() {
+            if ui.button(text::hide_or_show(i, *on)).clicked() {
+                *on ^= true;
+                ui.close_menu();
+            }
+        }
+    }
+
     fn pictures(&mut self, ui: &mut Ui) {
         let r = ui.max_rect();
         let gap = 10.0;
@@ -3323,22 +3338,39 @@ impl App {
         let shown = self.scopes.shown(self.loaded.as_ref().map_or(Audible::ALL, |l| l.analysis.used));
         let voices = shown.len();
         let bottom = widgets::HEAD + 118.0;
-        let rest = r.height() - bottom - gap * 2.0;
-        let Rack { across, rows, close, height: scopes, one: egui::Vec2 { x: w, y: h }, rolls } = Rack::new(voices, r.width(), rest);
+        let panels: Vec<usize> = (0..3).filter(|i| self.panels[*i]).collect();
+        let rest = r.height() - bottom - gap * if panels.is_empty() { 1.0 } else { 2.0 };
+        let Rack { across, rows, close, height: scopes, one: egui::Vec2 { x: w, y: h }, rolls } = Rack::new(voices, r.width(), rest, !panels.is_empty());
         let p = ui.painter().clone();
         let top = Rect::from_min_size(r.min, vec2(r.width(), rest - scopes));
-        // All three are as wide.
-        let third = (top.width() - gap * 2.0) / 3.0;
-        let [long, bars, square] = [0.0, 1.0, 2.0].map(|i| Rect::from_min_size(top.min + vec2(i * (third + gap), 0.0), vec2(third, top.height())));
-        self.scopes.spectrogram(&p, long);
-        if self.loaded.is_none() && self.loading.is_none() && self.reading.is_none() {
-            // There is nothing else to see yet.
-            self.mark.show(&p, Rect::from_center_size(long.center(), vec2(1.0, 1.0 / logo::WIDE) * MARK.min(third * 0.8)));
+        // All of them are as wide.
+        let wide = (top.width() + gap) / panels.len().max(1) as f32 - gap;
+        for (n, panel) in panels.iter().copied().enumerate() {
+            let r = Rect::from_min_size(top.min + vec2(n as f32 * (wide + gap), 0.0), vec2(wide, top.height()));
+            match panel {
+                0 => self.scopes.spectrogram(&p, r),
+                1 => self.scopes.spectrum(&p, r),
+                _ => self.scopes.stereo(&p, r),
+            }
+            if n == 0 && self.loaded.is_none() && self.loading.is_none() && self.reading.is_none() {
+                // There is nothing else to see yet.
+                self.mark.show(&p, Rect::from_center_size(r.center(), vec2(1.0, 1.0 / logo::WIDE) * MARK.min(wide * 0.8)));
+            }
+            let over = ui.interact(r, ui.id().with(("panel", panel)), Sense::click());
+            over.context_menu(|ui| self.panels_menu(ui));
+            // The cross comes with the mouse, in the corner where nothing else is.
+            let zone = Rect::from_center_size(r.min + vec2(17.0, 16.0), vec2(22.0, 22.0));
+            if ui.rect_contains_pointer(r) && widgets::icon(ui, zone, ui.id().with(("hide", panel)), true, |p, c, ink| widgets::cross(p, c, 5.0, true, ink)).on_hover_text(text::hide_or_show(panel, true)).clicked() {
+                self.panels[panel] = false;
+                self.say(ui.ctx(), text::hidden(panel));
+            } else if panel == 2 {
+                over.on_hover_text(text::STEREO_WHAT);
+            }
         }
-        self.scopes.spectrum(&p, bars);
-        self.scopes.stereo(&p, square);
-        ui.interact(square, ui.id().with("stereo"), Sense::hover()).on_hover_text(text::STEREO_WHAT);
-        let y = top.bottom() + gap;
+        let y = if panels.is_empty() { r.top() } else { top.bottom() + gap };
+        // Below the keys of the channels.
+        let place = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), scopes));
+        ui.interact(place, ui.id().with("channels"), Sense::click()).context_menu(|ui| self.panels_menu(ui));
         let mut pressed = false;
         // Where a synthesizer plays in place of samples, if that is on.
         let on = self.mode == Mode::Enhanced && self.groups.heard(self.options, self.better).1.0[better::REBUILT];
@@ -3370,7 +3402,6 @@ impl App {
             }
             pressed |= self.loaded.is_some() && self.solo_keys(ui, r, voice);
         };
-        let place = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), scopes));
         if rolls {
             let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(place));
             // One must see that there are more.
@@ -3689,7 +3720,7 @@ impl eframe::App for App {
         egui::TopBottomPanel::top("header").exact_height(HEADER).show_separator_line(false).frame(plain(colour::panel(), EDGE, 10.0)).show(ctx, |ui| self.header(ui, list));
         egui::CentralPanel::default().frame(plain(colour::background(), EDGE, EDGE)).show(ctx, |ui| {
             let shown = self.live.as_ref().map(Live::take_shown).unwrap_or_default();
-            self.scopes.feed(ui, shown);
+            self.scopes.feed(ui, shown, self.panels[0] || self.panels[1]);
             self.left = ui.max_rect().left();
             self.pictures(ui);
         });

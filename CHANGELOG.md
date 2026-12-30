@@ -16,6 +16,10 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **Rebuilt synths no longer click at the beginning of some notes.** In `sonarbreaks` by Skope one could hear it. Notes that were played higher than usual leapt after their first turn, and deep basses ticked softly.
 - **Enhanced no longer clicks between the notes of some instruments.** One could hear it in the Moog of `first encounters` by Quazar and Phandral. Fast lines that leap and arpeggios on samples clicked most, in songs with many voices above all.
 
+### The window
+
+- **The spectrogram, the spectrum and the stereo image can be hidden,** one by one, and the channels get the space. Click the cross that comes when you point at one. A right click on a channel, or the settings, brings it back.
+
 ### When the computer is busy
 
 - **The display tells when the sound drops out,** how often it did so in this song, why, and what helps. Point at the line to read it. It says nothing of the short wait after a jump or another song.
