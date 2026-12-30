@@ -339,7 +339,7 @@ impl Song {
             Self::Tfmx(s) => format!("{}, {} tunes, {} bytes of samples", self.format(0), s.tunes.len(), s.samples.len()),
             Self::It(s) => format!("{}, {} channels, {} positions, {} patterns, {} instruments, {} samples", self.format(0), s.hosts, s.positions(), s.counts[2], s.counts[0], s.sounds()),
             Self::Xm(s) => format!("{}, {} channels, {} positions, {} patterns, {} instruments, {} samples", self.format(0), s.channels, s.length, s.patterns.len(), s.instruments.iter().skip(1).flatten().count(), s.sounds().count()),
-            Self::S3m(s) => format!("{} for {}, {} channels, {} positions, {} patterns, {} samples, {} instruments for the synthesizer", self.format(0), s.card(), s.channels(), s.positions(), s.patterns.len(), s.count(|k| *k == s3m::Kind::Sample), s.count(|k| matches!(k, s3m::Kind::Fm(_)))),
+            Self::S3m(s) => format!("{} for {}, {} channels, {} positions, {} patterns, {} samples, {} instruments for the synthesizer", self.format(0), s.card(), s.channels(), s.positions(), s.patterns.len(), s.sounds(), s.count(|k| matches!(k, s3m::Kind::Fm(_)))),
             Self::Pt(s) => {
                 let made = if s.made() > 0 { format!(", {} sounds of its own", s.made()) } else { String::new() };
                 format!("{}, {} positions, {} patterns, {} samples{made}", self.format(0), s.positions(), s.patterns(), s.samples())

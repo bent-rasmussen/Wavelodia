@@ -415,6 +415,11 @@ impl Song {
         self.orders.iter().take_while(|o| **o != 255).filter(|o| **o != 254).count()
     }
 
+    /// How many samples there are with any sound in them.
+    pub fn sounds(&self) -> usize {
+        self.instruments.iter().filter(|i| i.kind == Kind::Sample && i.length > 0).count()
+    }
+
     pub fn count(&self, kind: impl Fn(&Kind) -> bool) -> usize {
         self.instruments.iter().filter(|i| kind(&i.kind)).count()
     }

@@ -181,7 +181,7 @@ fn samples(song: &Song) -> usize {
         Song::Pt(s) => s.samples(),
         Song::It(s) => s.sounds(),
         Song::Xm(s) => s.sounds().count(),
-        Song::S3m(s) => s.count(|k| *k == s3m::Kind::Sample),
+        Song::S3m(s) => s.sounds(),
         Song::Ml(s) => s.samples.len().saturating_sub(1),
         Song::Fc(s) => s.samples(),
         Song::Ahx(_) | Song::Aon(_) | Song::Tfmx(_) | Song::Audio(_) => 0,
@@ -276,6 +276,9 @@ mod tests {
                 assert!(f.left.len() >= 2 && f.left.len() <= 5 && f.right.len() >= 2 && f.right.len() <= 4, "{}: {f:?}", path.display());
                 assert!(f.left.iter().chain(&f.right).all(|f| !f.is.trim().is_empty() && !f.is.contains(['\n', '\r'])));
             }
+            // Both are seen in the same window.
+            let listed = song.listed(&[]).iter().filter(|l| !l.spare && matches!(l.kind, wavelodia::listed::Kind::Sample | wavelodia::listed::Kind::Waves(..))).count();
+            assert!(samples(&song) == listed || matches!(song, Song::Aon(_)), "{}: {} samples, and {listed} in the list", path.display(), samples(&song));
             gone_through += 1;
         }
         assert!(gone_through > 30, "{gone_through}");
