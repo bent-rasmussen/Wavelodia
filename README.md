@@ -35,7 +35,7 @@ like, it also deepens the bass and sends it all through tube or tape. The switch
 Each voice shows its waveform and its level while it plays. Press **S** to hear it alone or **M** to leave it out, for as many
 voices as you like. That's how you find out who plays that bass line. If you export the song, the file has just the voices you hear.
 
-### 16 enhancements, each with its own switch
+### 17 enhancements, each with its own switch
 
 Samples on the Amiga were short, 8-bit and often cut off to save memory. Enhanced works on that, one problem at a time.
 A few examples:
@@ -50,7 +50,7 @@ A few examples:
 <img src="docs/enhancements.png" width="820" alt="The list of enhancements, with switches and what each one does in this song">
 
 The list shows which ones make a difference in the song you're playing, and in how many of its samples. You can turn them on and off
-while you listen. Six of them, like Flowing loops and True tuning, are off until you do. [All 16 enhancements](docs/sound.md#the-enhancements)
+while you listen. Seven of them, like Flowing loops and True tuning, are off until you do. [All 17 enhancements](docs/sound.md#the-enhancements)
 
 ### Synths instead of samples
 
@@ -58,7 +58,7 @@ while you listen. Six of them, like Flowing loops and True tuning, are off until
 
 **Rebuilt synths** plays samples that have a clear tone on a synthesizer. Every note is made for its own pitch and volume, so low
 notes keep their bite and long ones don't jump at the loop. It recognises a few sounds from Yamaha and Korg synths, and plays those
-on a model of the real one. It's off until you turn it on. [How it works](docs/rebuilt-synths.md)
+on a model of the real one. **Fuller synths** gives the thin ones several voices, slightly out of tune. Both are off until you turn them on. [How it works](docs/rebuilt-synths.md)
 
 ### Compare by ear
 

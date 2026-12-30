@@ -35,7 +35,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # threads that wait for each
 import numpy as np
 
 RATE = 48000
-SWITCHES = "balance movement varied-hits placed-echoes written-echoes ringing-drums full-tails fixed-places clean-loops flowing-loops less-hiss fresh-hiss true-tuning rebuilt-synths both-sides treble".split()
+SWITCHES = "balance movement varied-hits placed-echoes written-echoes ringing-drums full-tails fixed-places clean-loops flowing-loops less-hiss fresh-hiss true-tuning rebuilt-synths fuller-synths both-sides treble".split()
 MODES = ("original", "clean", "enhanced")
 # How strong the loudest part is thought to be played, in dB. Loud, so that much can be heard.
 LOUD = 90.0
@@ -557,17 +557,17 @@ def main():
             for (n, song, way, voice), found, gain, without in pool.map(one, jobs):
                 if without and (way, *without) not in told:
                     told.add((way, *without))
-                    print(f"NOTE: one of them does not know {', '.join(without)}: both play with their own usual there")
+                    print(f"NOTE: one of them does not know {', '.join(without)} and plays without, the other one with it")
                 much = sum(v[1] for v in found or [])
                 total.append((much, way, os.path.basename(song), found is None))
-                words = "the same, bit for bit" if found is None else "nothing" if a.against and not found else f"nothing to hear, {gain:+.1f} dB as a whole" if not found else f"{len(found)} kinds" + (f", {gain:+.1f} dB as a whole" if abs(gain) >= 0.1 else "")
+                words = "the same, bit for bit" if found is None else "nothing" if a.against and not found else f"{'no faults' if a.faults else 'nothing to hear'}, {gain:+.1f} dB as a whole" if not found else f"{len(found)} kinds" + (f", {gain:+.1f} dB as a whole" if abs(gain) >= 0.1 else "")
                 print(f"{os.path.basename(song)} [{way}]{f' voice {voice}' if voice else ''}: {words}", flush=True)
                 for v in (found or [])[: a.show]:
                     print(("  !! " if v[0] in FAULTS else "     ") + v[2], flush=True)
     print()
     for way in ways:
         of = [t for t in total if t[1] == way]
-        print(f"{way}: {len(of)} {'voices' if a.alone else 'songs'}, {sum(t[3] for t in of)} the same, {sum(not t[3] and not t[0] for t in of)} with nothing to hear, {sum(t[0] > 0 for t in of)} to look at. Most: " + "; ".join(f"{t[2]} {t[0]:.0f}" for t in sorted(of, reverse=True)[:5] if t[0] > 0))
+        print(f"{way}: {len(of)} {'voices' if a.alone else 'songs'}, {sum(t[3] for t in of)} the same, {sum(not t[3] and not t[0] for t in of)} with {'no faults' if a.faults else 'nothing to hear'}, {sum(t[0] > 0 for t in of)} to look at. Most: " + "; ".join(f"{t[2]} {t[0]:.0f}" for t in sorted(of, reverse=True)[:5] if t[0] > 0))
     sys.exit(any(t[0] > 0 for t in total))
 
 

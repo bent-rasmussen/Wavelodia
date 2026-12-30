@@ -41,6 +41,20 @@ something else than overtones.
   was, for that may be a rhythm.
 - **The end:** without a loop a note dies away softly instead of stopping.
 
+## Fuller synths
+
+Many synths in tracker songs were sampled with one oscillator, and sound thin next to a real one that plays several at once. *Fuller
+synths* is a switch of its own, off at first, and does nothing unless Rebuilt synths is on (`--fuller-synths` on the command line).
+
+- **Four copies** of the same note, two on each side, up to 10 cents higher and lower. Each drifts slowly by itself. They come in just after the note has
+  begun, so that its beginning stays sharp. The note itself stays in the middle and in tune.
+- **More overtones.** A pure tone gets five soft ones, and others get their upper ones lifted by up to 5 dB, as when a filter opens a little.
+- **As loud as before,** whatever is added.
+- **Only thin sounds.** It listens to how the overtones swell and fade. If each does so at a pace of its own, there are several voices in
+  the sample already, and the sound is left alone. So are drums, chords and the Poly-800, which has its own chorus.
+- **A bass keeps its bottom.** Neither the copies nor the new overtones reach below about 200 Hz, and deep notes get less of all this.
+- **Where the composer had two voices play the same,** the copies are softer.
+
 ## Sounds from a known synth
 
 The two basses were found by trying the settings of a Yamaha until the calculated sound was the same as the recording, point by point. So

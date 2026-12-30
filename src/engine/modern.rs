@@ -16,6 +16,7 @@ use super::space::Spot;
 use super::stage::{self, Iron};
 use super::strand::{Curve, Strand};
 use super::strings::Strings;
+use super::fuller::{self, Copies};
 use super::instead::{Half, Instead};
 use super::struck::Struck;
 use super::variation::{Hits, Stroke, Variation, beginning};
@@ -104,6 +105,10 @@ struct Voice {
     /// It is a sample. With no width at all, one hears both of its sides, and only the left output of a synthesizer.
     stereo: bool,
     other: Option<Half>,
+    /// What makes a thin sound fuller, how strong that is to be in the next note, and how many notes there were.
+    copies: Option<Copies>,
+    fuller: f32,
+    turn: u64,
     speed: f64,
     synth: Option<Box<Fm>>,
     noise: [Paula; 2],
@@ -319,6 +324,9 @@ impl Modern {
                 half: None,
                 stereo: false,
                 other: None,
+                copies: None,
+                fuller: 0.0,
+                turn: 0,
                 speed: 0.0,
                 synth: None,
                 noise: std::array::from_fn(|_| Paula::new(rate, &kind)),
@@ -345,7 +353,7 @@ impl Modern {
         Self {
             voices: (0..sides.len()).map(&make).collect(),
             tails: Vec::new(),
-            instead: Instead::new(o.usual),
+            instead: Instead::new(o.usual, Some(o.struck).filter(|_| enhanced && o.fuller)),
             synths: Audible::NONE,
             skips: false,
             another: ringing.then(|| Box::new(make) as _),
@@ -453,6 +461,9 @@ impl Modern {
         })).collect();
         self.let_ring(&mut voices, &notes);
         voices.iter_mut().enumerate().for_each(|(c, v)| v.other = self.instead.half(c));
+        for (c, v) in voices.iter_mut().enumerate() {
+            v.fuller = fuller::strength(c, &notes, self.instead.room(c));
+        }
         let echoes = self.echoes.as_mut().map(|e| e.hear(&notes, self.place));
         desk.seat(&mut voices, &notes, echoes.as_deref());
         if let Some(hits) = &mut self.hits {
@@ -632,6 +643,9 @@ impl Modern {
             for s in v.strand.iter_mut().chain(&mut v.half) {
                 s.skip(v.speed / desk.rate * made as f64);
             }
+            if let Some(c) = &mut v.copies {
+                c.skip(v.speed / desk.rate * made as f64, made as f64 / desk.rate);
+            }
             if v.noise_on > 0.0 {
                 v.noise.iter_mut().for_each(|p| p.skip_on(made));
             }
@@ -655,6 +669,9 @@ impl Modern {
                 s.skip(passed);
                 s
             };
+            if let Some(c) = &mut v.copies {
+                c.there(&note, then.as_ref(), &self.desk.curve, v.speed / self.desk.rate);
+            }
             *old = there(note, then);
             v.half = self.instead.half(c).map(|(now, then)| there(now, then));
         }
@@ -664,7 +681,7 @@ impl Modern {
 impl Voice {
     /// The next note begins as if there had been none.
     fn forget(&mut self) {
-        (self.last, self.strand, self.half, self.ladder, self.synth, self.over) = (None, None, None, None, None, false);
+        (self.last, self.strand, self.half, self.copies, self.ladder, self.synth, self.over) = (None, None, None, None, None, None, false);
     }
 
     /// In the place where `old` is.
@@ -716,13 +733,16 @@ impl Desk {
         let mut old_half = if matches!(note.sound, Sound::Pcm { .. }) { None } else { v.half.take() };
         // A sample begins, and not just goes on.
         let mut fresh = false;
+        let mut old_copies = if note.start || !matches!(note.sound, Sound::Pcm { .. }) { v.copies.take() } else { None };
+        // It has nothing in common with what the voice played before.
+        let anew = note.start || old_copies.is_some();
         // The filter that the old note goes out through, and the one of this.
-        let mut old_ladder = v.ladder.filter(|_| note.start);
+        let mut old_ladder = v.ladder.filter(|_| anew);
         let own = note.seat.and_then(|s| s.filter).map(|f| Ladder::numbers(f, self.rate));
         // One that comes or goes in the middle of a note does so little by little.
-        let had = v.ladder.filter(|_| !note.start);
+        let had = v.ladder.filter(|_| !anew);
         let filter = own.or(had.map(|l| l.now));
-        let comes = had.is_none() && !note.start && v.last.is_some();
+        let comes = had.is_none() && !anew && v.last.is_some();
         let through = [if comes { 0.0f32 } else { 1.0 }, if own.is_some() { 1.0 } else { 0.0 }];
         v.ladder = filter.map(|now| had.unwrap_or(Ladder { now, state: [[0.0; 2]; 4] }));
         let (mut span, mut noise_on, mut speed) = ([1.0; 2], 0.0, v.speed);
@@ -765,6 +785,14 @@ impl Desk {
                 if let Some(now) = now {
                     let begin = |now: &Stretch, then: Option<Stretch>| Strand::new(now.clone(), then, &self.curve, speed / self.rate, *part);
                     old_strand = v.strand.replace(begin(now, then.clone()));
+                    let old = old_copies.take().or_else(|| v.copies.take());
+                    let much = if side.is_some() || v.other.is_some() { 0.0 } else { v.fuller };
+                    if much > 0.02 || !anew && old.is_some() {
+                        v.turn += 1;
+                        let new = Copies::new(now, then.as_ref(), &self.curve, [speed, self.rate, f64::from(note.tone)], c, v.turn, much);
+                        v.copies = Some(if let Some(old) = old.as_ref().filter(|_| !anew) { new.go_on(old) } else { new });
+                    }
+                    old_copies = old;
                     let other = v.other.take();
                     if other.is_some() || side.is_some() {
                         v.stereo = other.is_none();
@@ -782,6 +810,9 @@ impl Desk {
                         }
                     }
                     s.then = then.clone();
+                    if let Some(c) = &mut v.copies {
+                        c.then(then.as_ref());
+                    }
                 }
             }
             Sound::Synth(_) => {
@@ -824,7 +855,7 @@ impl Desk {
         if note.start {
             old_variation = v.variation.take();
             v.variation = v.hit.take().map(|stroke| {
-                let copies = if matches!(note.sound, Sound::Cycle { .. }) { 3 } else if v.half.is_some() { 2 } else { 1 };
+                let copies = if matches!(note.sound, Sound::Cycle { .. }) || v.copies.is_some() { 3 } else if v.half.is_some() { 2 } else { 1 };
                 let made = |t: f64| synth.get((t * self.rate) as usize).copied().unwrap_or(0.0);
                 let sound = beginning(&note.sound, |table, phase| read(table, phase));
                 Variation::new(&stroke, copies, self.rate, |t| sound(t) + made(t))
@@ -878,6 +909,9 @@ impl Desk {
         // One that is silent has nothing left that could change.
         let before = v.manner.replace(manner).filter(|b| self.enhanced && !(was_silent && v.beside.is_silent()) && *b != manner);
         let widens = manner[0] > 0.0 || before.is_some_and(|b| b[0] > 0.0) || !v.beside.is_silent();
+        if let Some(c) = &mut v.copies {
+            c.tick(time, n, n as f64 / self.rate);
+        }
         // The copies wander like the oscillators of an analogue synth, each voice at its own pace.
         let wander = |k: f64| (self.detune - 1.0) * 0.45 * (std::f64::consts::TAU * (time * (0.23 + 0.05 * c as f64) * k + 0.37 * c as f64)).sin();
         let ratios = [1.0, self.detune + wander(1.0), 1.0 / self.detune + wander(1.37)];
@@ -923,7 +957,14 @@ impl Desk {
                     if let Some(half) = &mut v.half {
                         half.skip(speed / self.rate);
                     }
+                    if let Some(c) = &mut v.copies {
+                        c.skip(speed / self.rate, 0.0);
+                    }
                 } else {
+                    if let Some(c) = &mut v.copies {
+                        let both = c.next(&self.curve, speed / self.rate);
+                        s[1..].iter_mut().zip(both).for_each(|(s, b)| *s += if sharing { b * t } else { b });
+                    }
                     if let Some(half) = &mut v.half {
                         lacks += half.next(&self.curve, speed / self.rate) * if sharing { t } else { 1.0 };
                     }
@@ -938,11 +979,15 @@ impl Desk {
             if let Some(strand) = old_strand.as_mut().filter(|_| fading) {
                 under[0] += strand.next(&self.curve, old_speed / self.rate);
             }
+            if let Some(c) = old_copies.as_mut().filter(|_| fading) {
+                let both = c.next(&self.curve, old_speed / self.rate);
+                under[1..].iter_mut().zip(both).for_each(|(u, b)| *u += b);
+            }
             if let Some(half) = old_half.as_mut().filter(|_| fading) {
                 lacked += half.next(&self.curve, old_speed / self.rate);
             }
             // What is still the same note has only one filter to go through, which rings only once.
-            if !note.start {
+            if !anew {
                 for (s, u) in s.iter_mut().zip(&mut under) {
                     *s += std::mem::take(u) * (1.0 - t);
                 }
@@ -952,7 +997,7 @@ impl Desk {
                 let t = ((i + 1) as f64 / f64::from(if self.enhanced { whole } else { quick })).min(1.0);
                 let now = [0, 1].map(|k| ladder.now[k] + (to[k] - ladder.now[k]) * t);
                 let much = through[0] + (through[1] - through[0]) * smoothstep(0.0, 1.0, t as f32);
-                for (copy, s) in s.iter_mut().enumerate().take(if toned { count } else { 1 }) {
+                for (copy, s) in s.iter_mut().enumerate().take(if toned || v.copies.is_some() { count } else { 1 }) {
                     if comes && i == 0 {
                         // As if it had been there, or it would swing first.
                         ladder.state[copy][1] = f64::from(*s);
@@ -977,7 +1022,7 @@ impl Desk {
                 (s[0], lacks) = m.run_both(s[0], outputs.then_some(lacks));
             }
             if let Some(ladder) = old_ladder.as_mut().filter(|_| fading) {
-                for (copy, s) in under.iter_mut().enumerate().take(if toned { count } else { 1 }) {
+                for (copy, s) in under.iter_mut().enumerate().take(if toned || old_copies.is_some() { count } else { 1 }) {
                     *s = ladder.run(*s, copy, ladder.now);
                 }
                 if old_half.is_some() {
@@ -998,8 +1043,11 @@ impl Desk {
                 let loud = [left, right];
                 let hit = if self.enhanced { 1.0 + self.punch * v.attack.run(plain[i], &self.pace) } else { 1.0 };
                 let beside = if !widens { 0.0 } else if v.over { aside * v.beside.run_out() } else { aside * v.beside.run(if aside > 0.0 { plain[i] } else { 0.0 }) };
+                // The copies of a sample come with what the straight sound gives way by.
+                let more = v.copies.as_mut().map_or([wide * s[1], wide * s[2]], |c| c.add(s[0], [s[1], s[2]]));
+                let gone = old_copies.as_ref().map_or([wide * under[1], wide * under[2]], |c| c.leave(under[0], [under[1], under[2]]));
                 let dry = [0, 1].map(|side| {
-                    let x = (s[0] + wide * s[1 + side] + h[if self.enhanced { side } else { 0 }] * on) * gain + (under[0] + wide * under[1 + side]) * old_gain;
+                    let x = (s[0] + more[side] + h[if self.enhanced { side } else { 0 }] * on) * gain + (under[0] + gone[side]) * old_gain;
                     let x = if side == 0 { x + beside - over * lacks } else { x - beside - apart * lacks } * hit;
                     if self.enhanced { self.stage.run(x, &mut v.track[side]) } else { x }
                 });

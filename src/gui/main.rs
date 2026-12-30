@@ -2341,6 +2341,7 @@ impl App {
                                     let note = does.map(|d| match d {
                                         Does::Nothing if (part.name, part.hint) == text::TREBLE => (text::NOT_CUT.to_owned(), false),
                                         Does::Nothing => (text::NOTHING_HERE.to_owned(), false),
+                                        Does::Waits => (text::NEEDS_SYNTHS.to_owned(), false),
                                         Does::Something => (text::WORKS.to_owned(), true),
                                         Does::In(some, all) => (text::in_samples(some, all), true),
                                     });

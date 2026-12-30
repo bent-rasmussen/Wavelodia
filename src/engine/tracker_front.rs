@@ -297,7 +297,7 @@ mod tests {
         // 10 turns in 1000 points on the left and 16 on the right, held, let go, and through a filter; and drums.
         // Enhanced has its bass in the middle, whoever plays it, so there a high overtone of each is asked.
         let hz = |mode: Mode, turns: f64| turns * 22.05 * if mode == Mode::Enhanced { 13.0 } else { 1.0 };
-        for (mode, o) in [(Mode::Clean, none()), (Mode::Enhanced, none()), (Mode::Enhanced, Options { movement: true, variation: true, less_hiss: true, flowing_loops: true, full_tails: true, rebuilt: true, ..none() })] {
+        for (mode, o) in [(Mode::Clean, none()), (Mode::Enhanced, none()), (Mode::Enhanced, Options { movement: true, variation: true, less_hiss: true, flowing_loops: true, full_tails: true, rebuilt: true, fuller: true, ..none() })] {
             let x = play(&it, mode, &o);
             for (from, long, left, right) in [(0.5, 2.0, 10.0, 16.0), (3.1, 1.2, 10.0, 16.0), (5.0, 1.5, 10.0, 16.0), (7.7, 0.25, 22.0, 9.0), (8.6, 0.25, 22.0, 9.0)] {
                 let [l, r] = [strong(&x, hz(mode, left), from, long), strong(&x, hz(mode, right), from, long)];
@@ -430,6 +430,7 @@ mod tests {
                 ("placed", Options { room: 1.0, depth: 1.0, placed: true, ..none() }),
                 ("varied", Options { variation: true, movement: true, ringing: true, clean_loops: true, ..none() }),
                 ("rebuilt", Options { rebuilt: true, ..none() }),
+                ("fuller", Options { rebuilt: true, fuller: true, ..none() }),
                 ("usual", Options::default()),
             ] {
                 let enhanced = sharp(song, Mode::Enhanced, &o);
@@ -460,15 +461,120 @@ mod tests {
             b[1084 + n * 128 + 28..][..3].copy_from_slice(&[0, period as u8, 0x10]);
         }
         let song = Song::load(&b).unwrap();
-        let (clean, enhanced) = (play(&song, Mode::Clean, &none()), play(&song, Mode::Enhanced, &none()));
+        let clean = play(&song, Mode::Clean, &none());
         // In the pauses and when the next note begins: how sharply the wave turns against how it does in the note.
         let turn = |x: &[[f32; 2]], side: usize, at: usize| (x[at + 3][side] - 3.0 * x[at + 2][side] + 3.0 * x[at + 1][side] - x[at][side]).abs();
         let quiet = |at: usize| clean[at.saturating_sub(48)..(at + 52).min(clean.len())].iter().all(|f| f[0].abs().max(f[1].abs()) < 0.002);
-        for side in 0..2 {
+        let kinds = [("nothing", none()), ("rebuilt", Options { rebuilt: true, ..none() }), ("fuller", Options { rebuilt: true, fuller: true, ..none() })];
+        for ((name, o), side) in kinds.iter().flat_map(|k| [(k, 0), (k, 1)]) {
+            let enhanced = play(&song, Mode::Enhanced, o);
             let most = (0..48_000 * 7).map(|at| turn(&enhanced, side, at)).fold(0.0, f32::max);
             let (worst, when) = (0..48_000 * 7).filter(|at| quiet(*at)).map(|at| (turn(&enhanced, side, at), at)).fold((0.0, 0), |a, b| if b.0 > a.0 { b } else { a });
-            println!("side {side}: {worst:.6} at {:.3} s, {most:.6} in the notes", when as f64 / 48_000.0);
-            assert!(worst < most * 0.5, "side {side}: {worst:.6} at {:.3} s, {most:.6} in the notes", when as f64 / 48_000.0);
+            println!("{name}, side {side}: {worst:.6} at {:.3} s, {most:.6} in the notes", when as f64 / 48_000.0);
+            assert!(worst < most * 0.5, "{name}, side {side}: {worst:.6} at {:.3} s, {most:.6} in the notes", when as f64 / 48_000.0);
+        }
+    }
+
+    /// 128 turns of a tone, going round, and what is played with it, by row, period and volume.
+    fn line(turn: &dyn Fn(f64, f64) -> f64, notes: &[(usize, u16, u8)]) -> Song {
+        let mut b = module(b"8CHN", 8);
+        let from = b.len() - 200;
+        b.truncate(from);
+        const LONG: usize = 8192;
+        let half = (LONG as u16 / 2).to_be_bytes();
+        b[42..50].copy_from_slice(&[half[0], half[1], 0, 64, 0, 0, half[0], half[1]]);
+        b.extend((0..LONG).map(|i| (100.0 * turn(i as f64 / 64.0, i as f64 / LONG as f64)).clamp(-127.0, 127.0) as i8 as u8));
+        b[1084..1084 + 2048].fill(0);
+        for (row, period, volume) in notes {
+            b[1084 + row * 32..][..4].copy_from_slice(&[(period >> 8) as u8, *period as u8, 0x1c, *volume]);
+        }
+        Song::load(&b).unwrap()
+    }
+
+    /// Hz of that tone.
+    fn hz(period: u16) -> f64 {
+        8363.0 * 428.0 / 64.0 / f64::from(period)
+    }
+
+    fn sawtooth(turns: f64) -> f64 {
+        (1..=12).map(|k| (std::f64::consts::TAU * turns * f64::from(k)).sin() / f64::from(k)).sum::<f64>() * 0.6
+    }
+
+    /// Several voices must not move a note to one side, or out of tune, or make it louder, and much of it must not be gone where
+    /// there is only one loudspeaker.
+    #[test]
+    fn a_fuller_synth_stays_where_it_is() {
+        let loud = |x: &mut dyn Iterator<Item = f32>| 10.0 * x.map(|v| f64::from(v).powi(2)).sum::<f64>().max(1e-12).log10();
+        // 261 Hz and 523 Hz, for seven seconds.
+        for period in [214, 107] {
+            let hz = hz(period);
+            for (name, turn) in [("sawtooth", &(|t: f64, _: f64| sawtooth(t)) as &dyn Fn(f64, f64) -> f64), ("sine", &|t, _| (std::f64::consts::TAU * t).sin())] {
+                let song = line(turn, &[(0, period, 64), (62, 0, 0)]);
+                let [one, more] = [false, true].map(|fuller| play(&song, Mode::Enhanced, &Options { rebuilt: true, fuller, ..none() })[4_800..48_000 * 7].to_vec());
+                let apart = loud(&mut one.iter().zip(&more).flat_map(|(a, b)| [a[0] - b[0], a[1] - b[1]])) - loud(&mut one.iter().flatten().copied());
+                let all = [&one, &more].map(|x| loud(&mut x.iter().flatten().copied()));
+                let sides = [&one, &more].map(|x| { let [l, r] = [0, 1].map(|s| loud(&mut x.iter().map(|f| f[s]))); l - r });
+                let mono = [&one, &more].map(|x| loud(&mut x.iter().map(|f| f[0] + f[1])));
+                // How high its first overtone is on both sides together, where it is loud more than where it is soft.
+                let high = |x: &[[f32; 2]]| {
+                    const PART: usize = 2_400;
+                    let parts: Vec<(f64, f64)> = x.chunks_exact(PART).enumerate().map(|(n, x)| x.iter().enumerate().fold((0.0, 0.0), |(a, b), (i, f)| {
+                        let (sin, cos) = (std::f64::consts::TAU * hz * (n * PART + i) as f64 / 48_000.0).sin_cos();
+                        let w = (std::f64::consts::PI * i as f64 / PART as f64).sin().powi(2) * f64::from(f[0] + f[1]);
+                        (a + w * cos, b - w * sin)
+                    })).collect();
+                    let (a, b) = parts.windows(2).fold((0.0, 0.0), |(a, b), w| (a + w[0].0 * w[1].0 + w[0].1 * w[1].1, b + w[0].0 * w[1].1 - w[0].1 * w[1].0));
+                    b.atan2(a) / std::f64::consts::TAU * 48_000.0 / PART as f64
+                };
+                let cents = 1200.0 * (1.0 + (high(&more) - high(&one)) / hz).log2();
+                println!("{name} {period}: {apart:.1} dB apart, {:.2} dB louder, sides {:.2} dB, mono {:.2} dB, {cents:.2} cents", all[1] - all[0], sides[1] - sides[0], mono[1] - mono[0]);
+                assert!(apart > -12.0, "{name} {period}: only {apart:.1} dB is new");
+                assert!((all[1] - all[0]).abs() < 0.5 && (sides[1] - sides[0]).abs() < 1.5, "{name} {period}: {all:?}, {sides:?}");
+                assert!(mono[1] - mono[0] > -3.0, "{name} {period}: {mono:?}");
+                assert!(cents.abs() < 1.0, "{name} {period}: {cents} cents");
+            }
+        }
+    }
+
+    /// What is thick already stays as it is, and so do drums and all that no synthesizer plays.
+    #[test]
+    fn only_thin_synths_become_fuller() {
+        let melody: Vec<_> = (0..16).map(|n| (n * 4, [214, 190, 170, 160, 143][n * 3 % 5], 64)).collect();
+        let drum: Vec<_> = (0..16).map(|n| (n * 4, 214, 64)).collect();
+        let thin = |t: f64, _: f64| sawtooth(t);
+        // One of the two has a turn more in the loop, which is 13 cents, and that beats.
+        let two = |t: f64, at: f64| 0.5 * (sawtooth(t) + sawtooth(t + at + 0.3));
+        let falls = |t: f64, at: f64| sawtooth(t) * (-at * 12.0).exp();
+        // Of three such sounds, in tune with each other and as a piano has them.
+        let chord = |t: f64, _: f64| 0.4 * (sawtooth(t) + sawtooth(1.25 * t) + sawtooth(1.5 * t));
+        let piano = |t: f64, _: f64| 0.4 * (sawtooth(t) + sawtooth(t * 161.0 / 128.0 + 0.2) + sawtooth(1.5 * t + 0.4));
+        for (name, song, changes) in [("thin", line(&thin, &melody), true), ("two oscillators", line(&two, &melody), false), ("chord", line(&chord, &melody), false), ("piano", line(&piano, &melody), false), ("struck", line(&falls, &drum), false), ("hiss", line(&|t, _| ((t * 64.0 + 1.0).round() * 12.9898).sin() * 43_758.547 % 1.0, &melody), false)] {
+            let a = crate::engine::analyse(&song, 0);
+            let at = |rebuilt, fuller| play(&song, Mode::Enhanced, &Options { rebuilt, fuller, struck: a.struck, usual: a.usual, ..none() });
+            let apart = |a: &[[f32; 2]], b: &[[f32; 2]]| {
+                let (new, all) = a.iter().flatten().zip(b.iter().flatten()).fold((0.0, 1e-12), |(n, s), (a, b)| (n + f64::from(a - b).powi(2), s + f64::from(*a).powi(2)));
+                10.0 * (new / all + 1e-20).log10()
+            };
+            let (one, more) = (at(true, false), at(true, true));
+            println!("{name}: {:?}, {:.1} dB", a.struck.all().collect::<Vec<_>>(), apart(&one, &more));
+            assert_eq!(apart(&one, &more) > -12.0, changes, "{name}");
+            assert!(changes || apart(&one, &more) < -40.0 || name == "two oscillators" && apart(&one, &more) < -15.0, "{name}");
+            assert_eq!(a.struck.all().count() > 0, name == "struck");
+            // Without the synthesizer it does nothing at all.
+            assert!(at(false, true) == at(false, false), "{name}");
+        }
+    }
+
+    /// The bottom of a bass is held together by being one, and in the middle.
+    #[test]
+    fn a_fuller_bass_has_one_bottom() {
+        // 65 Hz.
+        let song = line(&|t, _| sawtooth(t), &[(0, 856, 64), (62, 0, 0)]);
+        let [one, more] = [false, true].map(|fuller| play(&song, Mode::Enhanced, &Options { rebuilt: true, fuller, ..none() }));
+        for k in 1..=3 {
+            let [a, b] = [&one, &more].map(|x| strong(x, hz(856) * f64::from(k), 0.5, 3.0));
+            println!("overtone {k}: {a:.1?} and {b:.1?} dB");
+            assert!((a[0] - b[0]).abs() < 0.6 && (b[0] - b[1]).abs() < 1.0, "overtone {k}: {a:?}, {b:?}");
         }
     }
 

@@ -112,6 +112,7 @@ pub const LESS_HISS: (&str, &str) = ("Less hiss", "Turns down the hiss in sample
 pub const FRESH_HISS: (&str, &str) = ("Fresh hiss", "Keeps the hiss in strings and choirs, but stops it from looping");
 pub const TRUE_TUNING: (&str, &str) = ("True tuning", "Corrects the Amiga's notes, which are up to 6 cents off");
 pub const REBUILT: (&str, &str) = ("Rebuilt synths", "Plays samples with a clear tone on a synthesizer instead");
+pub const FULLER_SYNTHS: (&str, &str) = ("Fuller synths", "Several voices for thin synths, slightly out of tune");
 pub const BOTH_SIDES: (&str, &str) = ("Both sides", "Plays stereo samples in stereo, not just the left side");
 /// For all of them at once.
 pub const ALL: (&str, &str) = ("All of them", "Turn all off and then one on, to hear what it does");
@@ -720,6 +721,7 @@ pub fn on_of(on: usize, of: usize, busy: Option<usize>) -> String {
 /// What an enhancement finds to do in this song, whether it is on or not.
 pub const WORKS: &str = "applies";
 pub const NOTHING_HERE: &str = "does not apply";
+pub const NEEDS_SYNTHS: &str = "needs Rebuilt synths";
 /// The same for a new treble, or one might take it for broken.
 pub const NOT_CUT: &str = "treble not cut off here";
 

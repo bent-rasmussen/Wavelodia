@@ -226,7 +226,7 @@ impl SongWindow {
 }
 
 /// Which of `PARTS` come first: those that tell most about this very song, and last those that find something in nearly all.
-const FIRST: [usize; PARTS.len()] = [15, 13, 10, 8, 9, 6, 11, 14, 12, 4, 5, 0, 7, 2, 3, 1];
+const FIRST: [usize; PARTS.len()] = [15, 13, 16, 10, 8, 9, 6, 11, 14, 12, 4, 5, 0, 7, 2, 3, 1];
 
 /// What there is to tell about a song. `better` is what is on. What finds nothing to do is left out.
 pub fn deeds(s: &Sounds, edge: f32, does: &[Does; PARTS.len()], better: Better, recorded: bool) -> Vec<Deed> {
@@ -240,6 +240,7 @@ pub fn deeds(s: &Sounds, edge: f32, does: &[Does; PARTS.len()], better: Better, 
         let (found, count) = match does[i] {
             _ if Better::idle(i, recorded).is_some() => continue,
             Does::Nothing => continue,
+            Does::Waits => (text::NEEDS_SYNTHS.to_owned(), None),
             Does::Something => (text::WORKS.to_owned(), None),
             Does::In(some, all) => (text::in_samples(some, all), Some(some)),
         };

@@ -13,6 +13,7 @@ Begun on 23 December 2026. This says what has been tried, what was measured, and
 | The treble that held points gave a waveform | From 10-20 dB too little above 8 kHz to within about 3 dB of Original, and in tune | Kept |
 | Voices that play the same begin in step | +5.4 dB when a second one joins in, against anything from −17 to +5 by chance | Kept |
 | Samples with a clear tone played by a synthesizer | At the usual pitch the sample itself, to −110 dB or better; elsewhere freer | Kept as a switch, off, needs listening |
+| Several voices for thin synths, out of tune by up to 10 cents | Liked best by a listener in all six comparisons, from three songs | Kept as a switch, off |
 | Removing noise from samples | 1.5 dB better signal-to-noise on average | Kept |
 | New treble for samples | Error of 6-7 dB from moment to moment, against 12-28 dB without | Kept |
 | The same strength for the new treble in Enhanced, in place of a guess | Sharp bursts that Original does not have from 36 to 6 in five PC songs | Kept |
@@ -419,6 +420,24 @@ It finds none in `stardust memories`, `testlast`, `solar wind`, `jesus stole my 
 
 *Kept as a switch, off, because it changes what the composer heard. Needs listening.* Its numbers are chosen, not measured from instruments.
 
+**Several voices for a thin synth** (`src/engine/fuller.rs`, `fuller` in `src/engine/tones.rs`, the switch "Fuller synths"). A synth with one oscillator sounds small beside one that plays two or more, a little out of tune. Until now only the drawn waves of AHX and its like got that. With this switch a note of Rebuilt synths is read four times more:
+
+- **Two copies a side,** 10 cents up and down and 5.5 the other way, at 260 Hz. Deep notes are further apart and high ones closer, or the beating would be too slow in the bass and too fast above. Each wanders by up to 2 cents by itself. The straight note stays in the middle at its own pitch, so nothing is out of tune, and in mono at most 1.4 dB is gone in a test with a sawtooth.
+- **The stroke stays one.** The copies come in 20 to 120 ms after it and begin up to 12 ms further on in the sound. Copies that begin together make the start of a note thinner.
+- **As loud as before,** evened over 0.12 s.
+- **Nothing below 180 Hz,** and less of all of it for deep notes: 40 % at 80 Hz.
+- **More overtones,** inside the note and not by bending the finished sound. That was tried first, and a listener heard at once that it was wrong, for it bends echoes and chords together. A pure tone gets five soft ones, 22 to 48 dB down. In others the upper ones are lifted by 4 dB three octaves above the first and a little more in the stroke. Less above 4 kHz, nothing for hiss, and nothing below 200 Hz (all of it from 400 Hz on). At first those of a deep bass were lifted too. That lies in the bottom of the song, and one song had 1.9 dB more bass.
+- **Which sounds are thin** (`restless`). How strong each overtone is, is followed through the sample. What all do together is taken away, and each one's own smooth way as well. What is left is beating. One oscillator has 0.1 to 0.3 dB of it, also with vibrato or while a filter closes. Two that are 5 or 12 cents apart have 4 to 6, seven have 4.5 to 5, and a pulse whose width moves has 5 to 6. All is given up to 1.3 dB and nothing from 3 dB on.
+- **How pure it is.** Overtone 5 beats five times as fast as the first, and a sound with many of them lives. A tone with hardly any only gets louder and softer, by 7 to 8 dB. So it gets half: from -14 to -22 dB, all others together against the first.
+- **Chords in one sample** have several notes already. Taken apart, they are overtones of a tone far below them that nobody plays: in those of 120 songs their first overtone is 21 to 55 dB below the strongest. Single notes have it at most 15 dB down. The limit is 20.
+- **Who gets nothing:** chords, drums, the Poly-800 with its own chorus, and samples that no synthesizer plays. Where another voice plays the same note, the copies are a third as strong.
+- **A listener** compared it in `first encounters`, `umbrellas of peru` and `masqrade`, with one voice, with two soft copies and with these, and liked these best in every pair. *One listener, three songs, with the names in view.*
+- **Looking for harm.** 150 songs of all formats, 120 of them picked by chance, were played with and without it, 25 or 30 seconds of each. In 85 of them it does something. No new click was found, and no note out of tune or late; one click was gone. The largest change in a band was 2.4 dB more between 600 and 2500 Hz, in `wind in the reeds` with its thin lead. A file can become up to 1.3 dB softer as a whole, for its peaks are higher and it is written as loud as those allow. The bass was mended after that, and the twelve songs that had changed most were measured again. The comparison calls a few places uneven between 4 and 9 kHz, 2 to 4 % of the time and up to 2.3 dB. That is the beating of the voices, high up where 10 cents are 25 to 50 beats a second: with copies 1 cent apart it is gone, and the overtones alone do not make it.
+- **Together with the other switches.** With all of them on, nothing new was found in 42 songs. Where *Fresh hiss* gives a loop new hiss, no synthesizer plays that sound, so there is nothing to make fuller.
+- **Not built:** an oscillator an octave lower (*Bass* does that), longer endings (the composer often cut them on purpose), a chorus on the whole song (it does harm to chords), and copies that vanish in mono (hollow in headphones).
+
+*Kept as a switch, off, because it changes what the composer heard.* It does nothing without Rebuilt synths.
+
 **Clicks where loops are joined** (`src/engine/restore.rs`). In 10 ProTracker songs, 6 of 48 loops of more than 1000 points had a jump of more than 4 times what is usual in that sample. The last 64 points of such a loop now turn into what comes before its beginning, as loud on the way as at both ends. Loops without a click are not touched, and neither are short ones, where what is sharp belongs to the tone. *Kept as a switch. A small gain, in few songs.*
 
 The three together take 9-21 % more time to calculate, measured in two songs.
@@ -443,6 +462,7 @@ in that moment does not count.
 | Movement | 0.00 dB | 0.05 dB | 0 % | 1 |
 | Clean loops | 0.00 dB | 0.02 dB | 0 % | 1 |
 | Rebuilt synths (23 other songs) | 0.8 dB | 3 dB | 70 % | 3 |
+| Fuller synths, against Rebuilt synths alone (120 other songs, 25 seconds) | 0.22 dB | 1.37 dB | 43 % | 2 |
 
 Three steps are for more than 0.5 dB on average, two for more than 0.2.
 New treble is for recordings alone. Three songs were cut off at 11 and at 16 kHz as MP3 does, and measured with 26 bands up to 20 kHz:

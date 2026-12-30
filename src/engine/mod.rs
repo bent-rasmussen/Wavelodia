@@ -20,6 +20,7 @@ mod fc_front;
 mod finished;
 pub mod flow;
 mod front;
+mod fuller;
 mod hands;
 pub mod hiss;
 pub mod instead;
@@ -242,6 +243,8 @@ pub struct Options {
     pub full_tails: bool,
     /// Whether a synthesizer plays the sounds that it can in `Enhanced`, instead of their samples.
     pub rebuilt: bool,
+    /// Whether those that are thin get several voices and more overtones in `Enhanced`.
+    pub fuller: bool,
     /// Whether samples in stereo have both sides in `Enhanced`. In `Clean` they always do.
     pub both_sides: bool,
     /// How high and how loud each instrument usually is, as `analyse` found. That synthesizer plays such a note as the
@@ -265,7 +268,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), ringing: true, struck: Struck::default(), clean_loops: true, flowing_loops: false, less_hiss: false, fresh_hiss: false, true_tuning: false, full_tails: false, rebuilt: false, both_sides: true, usual: Usual::default(), tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false, heard: Audible::ALL }
+        Self { rate: 48_000, quality: Quality::Live, subsong: 0, loops: 0, max_seconds: 3600.0, width: 0.6, room: 1.0, depth: 0.7, stage: Stage::Tape, warmth: 0.5, bass: 0.3, body: 0.3, strings: 0.0, tuned: [0.0; STRINGS], punch: 0.4, movement: true, variation: true, placed: true, chairs: Chairs::default(), written: Written::default(), ringing: true, struck: Struck::default(), clean_loops: true, flowing_loops: false, less_hiss: false, fresh_hiss: false, true_tuning: false, full_tails: false, rebuilt: false, fuller: false, both_sides: true, usual: Usual::default(), tone: [0.0; 5], level: 1.0, edge: [0.0; 2], amiga: Amiga::A1200, amiga_width: 1.0, headphones: false, heard: Audible::ALL }
     }
 }
 
@@ -1033,8 +1036,8 @@ mod tests {
     }
 
     /// Everything in Enhanced that has a switch, alone and all at once, with nothing else on.
-    const SWITCHES: [(&str, fn(Options) -> Options); 15] = [
-        ("nothing", |o| Options { movement: false, variation: false, placed: false, chairs: Chairs::default(), written: Written::default(), ringing: false, clean_loops: false, flowing_loops: false, less_hiss: false, fresh_hiss: false, true_tuning: false, full_tails: false, rebuilt: false, both_sides: false, tone: [0.0; 5], room: 0.0, depth: 0.0, bass: 0.0, body: 0.0, punch: 0.0, stage: Stage::Off, ..o }),
+    const SWITCHES: [(&str, fn(Options) -> Options); 16] = [
+        ("nothing", |o| Options { movement: false, variation: false, placed: false, chairs: Chairs::default(), written: Written::default(), ringing: false, clean_loops: false, flowing_loops: false, less_hiss: false, fresh_hiss: false, true_tuning: false, full_tails: false, rebuilt: false, fuller: false, both_sides: false, tone: [0.0; 5], room: 0.0, depth: 0.0, bass: 0.0, body: 0.0, punch: 0.0, stage: Stage::Off, ..o }),
         ("movement", |o| Options { movement: true, ..SWITCHES[0].1(o) }),
         ("varied hits", |o| Options { variation: true, ..SWITCHES[0].1(o) }),
         ("placed echoes", |o| Options { placed: true, room: 1.0, ..SWITCHES[0].1(o) }),
@@ -1047,8 +1050,9 @@ mod tests {
         ("true tuning", |o| Options { true_tuning: true, ..SWITCHES[0].1(o) }),
         ("full tails", |o| Options { full_tails: true, ..SWITCHES[0].1(o) }),
         ("rebuilt synths", |o| Options { rebuilt: true, ..SWITCHES[0].1(o) }),
+        ("fuller synths", |o| Options { rebuilt: true, fuller: true, ..SWITCHES[0].1(o) }),
         ("both sides", |o| Options { both_sides: true, ..SWITCHES[0].1(o) }),
-        ("all", |o| Options { movement: true, variation: true, placed: true, ringing: true, clean_loops: true, flowing_loops: true, less_hiss: true, fresh_hiss: true, true_tuning: true, full_tails: true, rebuilt: true, both_sides: true, ..o }),
+        ("all", |o| Options { movement: true, variation: true, placed: true, ringing: true, clean_loops: true, flowing_loops: true, less_hiss: true, fresh_hiss: true, true_tuning: true, full_tails: true, rebuilt: true, fuller: true, both_sides: true, ..o }),
     ];
 
     /// By how many dB each band is stronger with each of `SWITCHES` than with none of them, as it comes, and not made
@@ -1111,7 +1115,7 @@ mod tests {
     /// all that is new.
     fn each_pair(song: &Song, seconds: f64) -> Vec<Pair> {
         type Change = fn(Options) -> Options;
-        const ON: [(&str, Change); 14] = [
+        const ON: [(&str, Change); 15] = [
             ("movement", |o| Options { movement: true, ..o }),
             ("varied hits", |o| Options { variation: true, ..o }),
             ("placed echoes", |o| Options { placed: true, room: 1.0, ..o }),
@@ -1123,6 +1127,7 @@ mod tests {
             ("true tuning", |o| Options { true_tuning: true, ..o }),
             ("full tails", |o| Options { full_tails: true, ..o }),
             ("rebuilt synths", |o| Options { rebuilt: true, ..o }),
+            ("fuller synths", |o| Options { rebuilt: true, fuller: true, ..o }),
             ("both sides", |o| Options { both_sides: true, ..o }),
             ("punch", |o| Options { punch: 0.4, ..o }),
             ("tape", |o| Options { stage: Stage::Tape, warmth: 0.5, ..o }),

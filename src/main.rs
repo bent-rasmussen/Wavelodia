@@ -60,6 +60,8 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
                              not for recordings
   --rebuilt-synths on|off    a synthesizer plays the samples that have a clear tone, note by note, in enhanced,
                              default off; not for recordings
+  --fuller-synths on|off     with --rebuilt-synths on, gives thin synths several voices, a little out of tune, and more
+                             overtones, in enhanced, default off; not for recordings
   --both-sides on|off        samples in stereo are heard in stereo in enhanced, default on; only a few songs for Impulse
                              Tracker and FastTracker 2 have any, and clean always plays them so
   --less-hiss on|off         turns down the hiss that goes round in the loops of sampled strings, choirs and the like,
@@ -131,6 +133,7 @@ fn parse() -> Result<Args, Error> {
             "--flowing-loops" if matches!(value.as_str(), "on" | "off") => a.options.flowing_loops = value == "on",
             "--full-tails" if matches!(value.as_str(), "on" | "off") => a.options.full_tails = value == "on",
             "--rebuilt-synths" if matches!(value.as_str(), "on" | "off") => a.options.rebuilt = value == "on",
+            "--fuller-synths" if matches!(value.as_str(), "on" | "off") => a.options.fuller = value == "on",
             "--both-sides" if matches!(value.as_str(), "on" | "off") => a.options.both_sides = value == "on",
             "--equal-loudness" if matches!(value.as_str(), "on" | "off") => a.equal = value == "on",
             "--less-hiss" if matches!(value.as_str(), "on" | "off") => a.options.less_hiss = value == "on",

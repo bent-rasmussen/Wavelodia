@@ -4,11 +4,13 @@
 //! usually did with that instrument, for there the sample is as it was meant, and the synthesizer plays the rest as an
 //! instrument would.
 use super::front::{Note, Sound, Stretch};
+use super::fuller;
 use super::poly;
 use super::rebuilt;
-use super::tones::{self, Freely, Tones};
+use super::struck::Struck;
+use super::tones::{self, Freely, Opens, Tones};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// How much of the way the speed of a note follows its pitch, where a sample goes all of it.
 const FOLLOW: f64 = 0.25;
@@ -31,6 +33,8 @@ const KEPT: usize = 6_000_000;
 pub struct Synth {
     up: usize,
     from: From,
+    /// See `room`.
+    room: OnceLock<f32>,
 }
 
 enum From {
@@ -38,12 +42,13 @@ enum From {
     Numbers(rebuilt::Synth),
     /// It is known from a synthesizer that has two outputs.
     Poly800(poly::Synth),
-    /// It was taken apart into its overtones.
-    Tones(Box<Tones>, Mutex<Notes>),
+    /// It was taken apart into its overtones. The second tells how it gets more of them, for those who want that, if it is thin.
+    Tones(Box<Tones>, OnceLock<Option<Opens>>, Mutex<Notes>),
 }
 
-/// By half tones above the usual, strength and turn: the note, and where its loop begins.
-type Notes = HashMap<(i8, u8, u8), (Arc<[f32]>, usize)>;
+/// By half tones above the usual, strength and turn, and by its half tone if it has more overtones: the note, and where its loop
+/// begins.
+type Notes = HashMap<(i8, u8, u8, Option<i16>), (Arc<[f32]>, usize)>;
 
 /// Half of what the right output lacks of the left one, and the loop it goes on with.
 pub type Half = (Stretch, Option<Stretch>);
@@ -59,20 +64,36 @@ struct Made {
 impl Synth {
     /// For a sample with `up` times as many points in `made`, see `tones::take_apart`.
     pub fn of(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) -> Option<Self> {
-        tones::take_apart(x, looped, made, up).map(|t| Self { up, from: From::Tones(Box::new(t), Mutex::default()) })
+        tones::take_apart(x, looped, made, up).map(|t| Self::by(up, From::Tones(Box::new(t), OnceLock::new(), Mutex::default())))
     }
 
     /// A note and its loop, as `play` would have them.
     #[cfg(test)]
     pub fn whole(&self, speed: f64, higher: f64, touch: f32, turn: u32) -> (Stretch, Option<Stretch>) {
-        let m = self.note(speed, higher, touch, turn);
+        let m = self.note(speed, higher, touch, turn, false);
         (m.note, m.looped)
     }
 
     /// The points of a note.
     #[cfg(test)]
     pub fn usually(&self, speed: f64, higher: f64, touch: f32) -> Arc<[f32]> {
-        self.note(speed, higher, touch, 0).note.data
+        self.note(speed, higher, touch, 0, false).note.data
+    }
+
+    /// Whether it changes at all where thin sounds are made fuller.
+    #[cfg(test)]
+    pub fn thin(&self) -> bool {
+        self.room() > 0.0
+    }
+
+    /// What it is played by, for whoever looks.
+    #[cfg(test)]
+    pub fn colour(&self) -> String {
+        match &self.from {
+            From::Numbers(_) => "by numbers".to_owned(),
+            From::Poly800(_) => "Poly-800".to_owned(),
+            From::Tones(t, ..) => format!("restless {:.2}, {}, then {}", t.restless(), t.colour(), self.opens().map_or("the same".to_owned(), |o| t.fuller(o, 440.0).colour())),
+        }
     }
 
     #[cfg(test)]
@@ -80,17 +101,39 @@ impl Synth {
         matches!(self.from, From::Numbers(_))
     }
 
+    fn by(up: usize, from: From) -> Self {
+        Self { up, from, room: OnceLock::new() }
+    }
+
     pub fn numbers(synth: rebuilt::Synth, up: usize) -> Self {
-        Self { up, from: From::Numbers(synth) }
+        Self::by(up, From::Numbers(synth))
     }
 
     pub fn poly_800(synth: poly::Synth, up: usize) -> Self {
-        Self { up, from: From::Poly800(synth) }
+        Self::by(up, From::Poly800(synth))
+    }
+
+    /// How it gets more overtones, if it is thin.
+    fn opens(&self) -> Option<&Opens> {
+        let From::Tones(tones, opens, _) = &self.from else { return None };
+        opens.get_or_init(|| tones.opens()).as_ref()
+    }
+
+    /// How much room there is for more voices that play the same, 0..=1.
+    pub fn room(&self) -> f32 {
+        *self.room.get_or_init(|| match &self.from {
+            From::Numbers(_) => 1.0,
+            // It has two oscillators and a chorus.
+            From::Poly800(_) => 0.0,
+            From::Tones(t, ..) => self.opens().map_or(0.0, |_| t.thin() * fuller::share(t.above_first())),
+        })
     }
 
     /// A note and the loop it goes on with. `speed` is points of the sample per second, `higher` how many times higher it is
     /// than usual, `touch` how strong against the usual, and `turn` counts them.
-    fn note(&self, speed: f64, higher: f64, touch: f32, turn: u32) -> Made {
+    /// If it is to be `fuller` it has more overtones.
+    fn note(&self, speed: f64, higher: f64, touch: f32, turn: u32, fuller: bool) -> Made {
+        let opens = self.opens().filter(|_| fuller);
         let (tones, made) = match &self.from {
             From::Numbers(s) => return Made { note: s.note(speed, touch.min(1.0), turn), looped: None, half: None },
             // It does not feel how hard a key is struck. Its notes are as loud as the song plays them, and no darker.
@@ -103,13 +146,15 @@ impl Synth {
                 let (note, looped) = parts(one);
                 return Made { note, looped, half: Some(parts(half)) };
             }
-            From::Tones(tones, made) => (tones, made),
+            From::Tones(tones, _, made) => (tones, made),
         };
         let tone = (12.0 * higher.log2()).round().clamp(-REACH, REACH) as i8;
         let strong = (touch.clamp(0.0, STRONG) * STEPS).round() as u8;
         let turn = turn as usize % CHANCE.len();
         let made = || made.lock().unwrap_or_else(|e| e.into_inner());
-        let key = (tone, strong, turn as u8);
+        // To the next half tone, so that a note is the same whoever plays it first.
+        let high = opens.map(|_| (12.0 * (speed * self.up as f64 / tones.period() / 440.0).log2()).round() as i16);
+        let key = (tone, strong, turn as u8, high);
         let known = made().get(&key).cloned();
         // Somebody else may want another one meanwhile.
         let (data, first) = known.unwrap_or_else(|| {
@@ -119,7 +164,8 @@ impl Synth {
                 tilt: TOUCH * (f64::from(strong) / f64::from(STEPS) - 1.0) - DEEPER * octaves + CHANCE[turn],
                 ring: RING * speed.clamp(1000.0, 60_000.0) * self.up as f64,
             };
-            let (note, first) = tones.note(&how);
+            let more = opens.zip(high).map(|(o, h)| tones.fuller(o, 440.0 * (f64::from(h) / 12.0).exp2()));
+            let (note, first) = more.as_ref().unwrap_or(tones).note(&how);
             let note: (Arc<[f32]>, usize) = (note.into(), first);
             let mut made = made();
             if made.values().map(|n| n.0.len()).sum::<usize>() > KEPT {
@@ -194,6 +240,8 @@ struct Hand {
     half: Option<Half>,
     /// Its last note was one of these, and no sample.
     plays: bool,
+    /// See `Instead::room`.
+    room: f32,
 }
 
 /// A note that began while the song was being skipped. It takes a while to make one, and most of them are over before
@@ -205,6 +253,7 @@ struct Late {
     higher: f64,
     touch: f32,
     turn: u32,
+    fuller: bool,
     /// The loop of the sample, for as long as the song wants no other.
     then: Option<Stretch>,
     /// Points that have gone by.
@@ -220,11 +269,16 @@ fn same(a: &Stretch, b: &Stretch) -> bool {
 pub struct Instead {
     usual: Usual,
     hands: Vec<Hand>,
+    /// If its sounds are to be fuller: all but those of these.
+    fuller: Option<Struck>,
+    /// The room of the samples that a synthesizer has played, by where they lie. One that is played from the middle is still a
+    /// sample, and it has to be treated like the others.
+    known: HashMap<usize, f32>,
 }
 
 impl Instead {
-    pub fn new(usual: Usual) -> Self {
-        Self { usual, hands: Vec::new() }
+    pub fn new(usual: Usual, fuller: Option<Struck>) -> Self {
+        Self { usual, hands: Vec::new(), fuller, known: HashMap::new() }
     }
 
     /// `skips` if nobody hears them; then `pass` has to follow, and in the end `arrive`.
@@ -239,19 +293,22 @@ impl Instead {
             if let Some(l) = &mut hand.late {
                 l.then = l.then.take().filter(|t| then.as_ref().is_some_and(|n| same(n, t)));
             }
-            if now.is_some() {
+            if let Some(now) = now {
                 (hand.looped, hand.late, hand.plays) = (None, None, own.is_some());
+                let fuller = self.fuller.is_some_and(|struck| !struck.has(*who));
+                let place = Arc::as_ptr(&now.data).cast::<f32>() as usize;
+                hand.room = if !fuller { 0.0 } else if let Some(synth) = own { *self.known.entry(place).or_insert_with(|| synth.room()) } else { self.known.get(&place).copied().unwrap_or_default() };
                 let Some(synth) = own else { continue };
                 let speed = *speed / synth.up as f64;
                 let (higher, touch) = self.usual.of(*who, speed, *gain);
                 let turn = hand.turn;
                 hand.turn = turn.wrapping_add(1);
                 if skips {
-                    hand.late = Some(Late { synth: synth.clone(), speed, higher, touch, turn, then: then.clone(), passed: *part });
+                    hand.late = Some(Late { synth: synth.clone(), speed, higher, touch, turn, fuller, then: then.clone(), passed: *part });
                     continue;
                 }
-                let Made { note, looped, half } = synth.note(speed, higher, touch, turn);
-                (*now, hand.half) = (Some(note), half);
+                let Made { note, looped, half } = synth.note(speed, higher, touch, turn, fuller);
+                (*now, hand.half) = (note, half);
                 hand.looped = then.clone().zip(looped);
             }
             if hand.plays {
@@ -272,6 +329,11 @@ impl Instead {
         self.hands.get(voice).is_some_and(|h| h.plays)
     }
 
+    /// How much room the sound of a voice has for more voices that play the same, 0..=1.
+    pub fn room(&self, voice: usize) -> f32 {
+        self.hands.get(voice).map_or(0.0, |h| h.room)
+    }
+
     /// The other output of the note that has just begun, or was arrived at, if it has one.
     pub fn half(&mut self, voice: usize) -> Option<Half> {
         self.hands.get_mut(voice)?.half.take()
@@ -289,7 +351,7 @@ impl Instead {
     pub fn arrive(&mut self, voice: usize) -> Option<(Stretch, Option<Stretch>, f64)> {
         let hand = self.hands.get_mut(voice)?;
         let l = hand.late.take()?;
-        let Made { note, looped, half } = l.synth.note(l.speed, l.higher, l.touch, l.turn);
+        let Made { note, looped, half } = l.synth.note(l.speed, l.higher, l.touch, l.turn, l.fuller);
         hand.half = half;
         hand.looped = l.then.zip(looped);
         Some((note, hand.looped.as_ref().map(|l| l.1.clone()), l.passed))
@@ -562,10 +624,10 @@ pub mod tests {
         let s = restore(&x, Some(&x[2048..]), Top::Heard(More { rebuilt: true, ..Default::default() }));
         let (all, looped) = (Stretch { data: s.data.clone(), start: 0, len: s.first }, s.looped.clone());
         let synth = s.synth.clone().unwrap();
-        let made = || match &synth.from { From::Tones(_, made) => made.lock().unwrap().len(), _ => panic!() };
+        let made = || match &synth.from { From::Tones(.., made) => made.lock().unwrap().len(), _ => panic!() };
         // The same with somebody listening, and without.
         let [heard, skipped] = [false, true].map(|skips| {
-            let mut i = Instead::new(Usual(std::array::from_fn(|n| if n == 0 { (1, 8000.0, 1.0) } else { (0, 0.0, 0.0) })));
+            let mut i = Instead::new(Usual(std::array::from_fn(|n| if n == 0 { (1, 8000.0, 1.0) } else { (0, 0.0, 0.0) })), None);
             let mut last = None;
             for k in 0..40 {
                 let mut n = [note(1, 1.0, 32_000.0 * (1.0 + f64::from(k) / 80.0), Some(all.clone()), looped.clone(), Some(synth.clone()))];
@@ -581,7 +643,7 @@ pub mod tests {
         assert!(same(&heard.0, &skipped.0) && same(&heard.1, &skipped.1) && heard.2 == skipped.2);
         // Once more without anything made before.
         let before = made();
-        match &synth.from { From::Tones(_, made) => made.lock().unwrap().clear(), _ => panic!() }
+        match &synth.from { From::Tones(.., made) => made.lock().unwrap().clear(), _ => panic!() }
         let mut i = Instead::default();
         for _ in 0..40 {
             i.play(&mut [note(1, 1.0, 32_000.0, Some(all.clone()), looped.clone(), Some(synth.clone()))], true);

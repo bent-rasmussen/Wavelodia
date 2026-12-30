@@ -295,7 +295,7 @@ mod tests {
         let everything = Options {
             width: 0.35, room: 0.4, depth: 0.2, stage: Stage::PushPull, warmth: 0.9, bass: 0.9, body: 0.8, strings: 0.7, tuned: [110.0; 12], punch: 0.9,
             movement: true, variation: true, placed: true, ringing: true, clean_loops: true, flowing_loops: true, less_hiss: true, true_tuning: true,
-            fresh_hiss: true, full_tails: true, rebuilt: true, both_sides: true, tone: [2.0; 5], level: 1.7, edge: [9000.0, 12.0],
+            fresh_hiss: true, full_tails: true, rebuilt: true, fuller: true, both_sides: true, tone: [2.0; 5], level: 1.7, edge: [9000.0, 12.0],
             amiga: Amiga::A500, amiga_width: 0.4, headphones: true, ..Options::default()
         };
         // The first second is enough, for all of them are at work from the beginning.

@@ -32,6 +32,7 @@ const FINE: usize = 16;
 type Row = Vec<(f32, f32)>;
 
 /// A stretch of sound.
+#[derive(Clone)]
 struct Reel {
     rows: Vec<Row>,
     /// What is no overtone.
@@ -60,6 +61,11 @@ fn drift(rows: &[Row]) -> Vec<f64> {
 
 /// Rows to each side of the join of a loop that see it, and so many a loop must have for something to be done about it.
 const SEES: usize = 2;
+/// A sound whose first overtone is so much weaker than its strongest, in dB, is a chord. Those that were looked at have -21 to -55,
+/// and bells, pianos and basses with a weak one down to -15.
+const CHORD: f64 = -20.0;
+/// Hz of a bass, and from where on nobody would call it one.
+const BASS: [f32; 2] = [100.0, 250.0];
 const ROWS: usize = 12;
 
 /// How much louder one row of a loop is than another, at most, and one side of its join than the other, in dB. A stroke that
@@ -168,6 +174,7 @@ fn join(rows: &mut [Row], turns: f64, really: f64) -> Option<Round> {
     Some(round)
 }
 
+#[derive(Clone)]
 pub struct Tones {
     /// Points in a turn.
     period: f64,
@@ -181,6 +188,16 @@ pub struct Tones {
     looped: Option<(Reel, usize)>,
     /// If the loop was joined anew: how many turns of the tone it has, and how far each overtone turns by itself between two rows.
     joined: Option<(f64, Vec<f64>)>,
+}
+
+/// What `Tones::fuller` has to know about a sound.
+pub struct Opens {
+    /// How much of all that it does, 0..=1.
+    much: f64,
+    /// It has hardly any overtones.
+    pure: bool,
+    /// How sure it is of each that it is a tone and no hiss.
+    sure: Vec<f64>,
 }
 
 /// What a note does otherwise than the sample.
@@ -608,7 +625,201 @@ fn play(rows: &[Row], round: bool, n: usize, gains: &[f32], (ahead, since): (&[f
     })
 }
 
+/// How strong an overtone is.
+fn size(c: &(f32, f32)) -> f64 {
+    f64::from(c.0).hypot(f64::from(c.1))
+}
+
 impl Tones {
+    /// What `fuller` wants to know, if there is anything for it to do.
+    pub fn opens(&self) -> Option<Opens> {
+        /// All the others together have less than this share of a pure tone.
+        const PURE: f64 = 0.01;
+        let (much, count) = (f64::from(self.thin()), self.first.rows[0].len());
+        if much <= 0.0 || count < 4 {
+            return None;
+        }
+        let (mut mean, mut steady) = (vec![0.0; count], vec![(0.0, 0.0, 1e-30); count]);
+        for rows in [&self.first.rows[SEES.min(self.first.rows.len() - 1)..]].into_iter().chain(self.looped.iter().map(|l| &l.0.rows[..])) {
+            for row in rows {
+                mean.iter_mut().zip(row).for_each(|(m, c)| *m += size(c).powi(2));
+            }
+            for (a, b) in rows.iter().zip(&rows[1..]) {
+                for (s, (a, b)) in steady.iter_mut().zip(a.iter().zip(b)) {
+                    let [p, q] = [a, b].map(|c| (f64::from(c.0), f64::from(c.1)));
+                    *s = (s.0 + p.0 * q.0 + p.1 * q.1, s.1 + p.0 * q.1 - p.1 * q.0, s.2 + size(a) * size(b));
+                }
+            }
+        }
+        // Hiss turns at random. It stays as strong as it is.
+        let sure = steady.iter().map(|s| f64::from(super::dsp::smoothstep(0.6, 0.95, (s.0.hypot(s.1) / s.2) as f32))).collect();
+        Some(Opens { much, pure: mean[2..].iter().sum::<f64>() < PURE * mean[1], sure })
+    }
+
+    /// The same with more overtones, for a note of `hz`. One that has hardly any gets a few soft ones, and otherwise the upper ones are
+    /// lifted a little, as when a filter opens. There is most of it in the stroke.
+    pub fn fuller(&self, Opens { much, pure, sure }: &Opens, hz: f64) -> Self {
+        /// How strong those of a pure tone are, from the second on, and how much more in the stroke, in dB.
+        const SOFT: [(f64, f64); 5] = [(-22.0, 2.0), (-30.0, 3.0), (-37.0, 3.5), (-43.0, 4.0), (-48.0, 4.0)];
+        /// How much they are lifted three octaves above the first, always and more in the stroke, in dB, and the most, as octaves.
+        const LIFT: [f64; 2] = [4.0, 1.5];
+        const MOST: f64 = 3.6;
+        /// Turns until the stroke has settled, more or less, and rows over which all this comes in.
+        const SETTLES: f64 = 80.0;
+        const COMES: f64 = 16.0;
+        /// Hz of an overtone up to which it stays as it is, and from where on all this is for it. Those of a deep bass lie in the bottom of
+        /// the song themselves, and that is to be as strong as the composer made it.
+        const LOW: [f32; 2] = [200.0, 400.0];
+        /// From here on there is less, for the ear finds it sharp: so many dB an octave.
+        const HIGH: f64 = 4000.0;
+        const LESS: f64 = 4.0;
+        let mut new = self.clone();
+        let place: Vec<(f64, f64)> = (0..self.first.rows[0].len()).map(|k| {
+            let at = k as f64 * hz;
+            (f64::from(super::dsp::smoothstep(LOW[0], LOW[1], at as f32)), LESS * (at / HIGH).max(1.0).log2())
+        }).collect();
+        let high = |k: usize| (k as f64).log2().min(MOST) / 3.0;
+        let change = |row: &mut Row, stroke: f64, comes: f64| {
+            let one = size(&row[1]).max(1e-12);
+            let turn = (f64::from(row[1].0) / one, f64::from(row[1].1) / one);
+            let (mut re, mut im) = turn;
+            for (k, c) in row.iter_mut().enumerate().skip(2) {
+                (re, im) = (re * turn.0 - im * turn.1, re * turn.1 + im * turn.0);
+                let stroke = stroke.powf((k as f64 / 2.0).sqrt());
+                let (comes, less) = (comes * place[k].0, place[k].1);
+                if comes == 0.0 {
+                    continue;
+                }
+                if *pure {
+                    let Some((level, more)) = SOFT.get(k - 2) else { break };
+                    let add = (one * much * 10f64.powf((level + more * stroke - less) / 20.0) - size(c)).max(0.0) * comes;
+                    // As in a sawtooth: each begins to rise where the tone does.
+                    let (a, b) = match k % 4 { 1 => (re, im), 2 => (-im, re), 3 => (-re, -im), _ => (im, -re) };
+                    *c = (c.0 + (a * add) as f32, c.1 + (b * add) as f32);
+                } else {
+                    let by = 10f64.powf((much * high(k) * (LIFT[0] + LIFT[1] * stroke) * sure[k] - less).max(0.0) * comes / 20.0) as f32;
+                    *c = (c.0 * by, c.1 * by);
+                }
+            }
+        };
+        // The loop is what is left when the stroke has settled, however soon that is.
+        let ends = self.looped.as_ref().map(|_| self.first.rest.len() as f64 / self.period);
+        let comes = |i: usize| f64::from(super::dsp::smoothstep(0.0, 1.0, ((i - SEES + 1) as f64 / COMES) as f32));
+        // The first turn stays as it was, see `go_on_above`.
+        new.first.rows.iter_mut().enumerate().skip(SEES).for_each(|(i, r)| {
+            let turns = i as f64 / 2.0;
+            let left = ends.map_or(1.0, |e| (1.0 - (turns / e.max(1.0)).powi(2)).max(0.0));
+            change(r, (-turns / SETTLES).exp() * left, comes(i));
+        });
+        if let Some((l, _)) = &mut new.looped {
+            l.rows.iter_mut().for_each(|r| change(r, 0.0, 1.0));
+        }
+        let power = |t: &Self| t.first.rows.iter().skip(SEES).chain(t.looped.iter().flat_map(|l| &l.0.rows)).flat_map(|r| &r[1..]).map(|c| size(c).powi(2)).sum::<f64>();
+        // As loud as it was, but a bass keeps its bottom.
+        let even = (power(self) / power(&new).max(1e-15)).sqrt().min(1.0).powf(f64::from(super::dsp::smoothstep(BASS[0], BASS[1], hz as f32))) as f32;
+        new.first.rows.iter_mut().chain(new.looped.iter_mut().flat_map(|l| &mut l.0.rows)).flatten().for_each(|c| *c = (c.0 * even, c.1 * even));
+        if *pure {
+            // They belong to the tone, wherever it goes.
+            for drift in [Some(&mut new.drift), new.joined.as_mut().map(|j| &mut j.1)].into_iter().flatten() {
+                let one = drift[1];
+                drift.iter_mut().enumerate().skip(2).take(SOFT.len()).for_each(|(k, d)| *d = one * k as f64);
+            }
+        }
+        new
+    }
+
+    /// How thin it is, 0..=1. A chord is not, for it has several notes.
+    pub fn thin(&self) -> f32 {
+        if self.first_of_all() < CHORD { 0.0 } else { super::fuller::thin(self.restless()) }
+    }
+
+    /// How strong the first overtone is against the strongest, in dB. The turn that all notes of a chord have in common is that of a
+    /// tone far below them, which nobody plays.
+    fn first_of_all(&self) -> f64 {
+        let mut sums = vec![1e-15; self.first.rows[0].len()];
+        for r in self.first.rows.iter().skip(SEES).chain(self.looped.iter().flat_map(|l| &l.0.rows)) {
+            sums.iter_mut().zip(r).for_each(|(s, c)| *s += f64::from(c.0 * c.0 + c.1 * c.1));
+        }
+        let most = sums.iter().skip(1).fold(1e-15f64, |m, s| m.max(*s));
+        10.0 * (sums.get(1).copied().unwrap_or(1e-15) / most).log10()
+    }
+
+    /// How much the overtones swell and fade each by itself, in dB. One oscillator has little of it, also while a filter closes, and
+    /// several that beat against each other have a lot, as has a chorus.
+    pub fn restless(&self) -> f64 {
+        const EVERY: usize = 4;
+        const MOST: usize = 24;
+        let of = |rows: &[Row]| -> Option<(f64, f64)> {
+            let rows = &rows[rows.len() / 8..];
+            let n = rows.len() / EVERY;
+            if n < 8 {
+                return None;
+            }
+            let power = |c: &(f32, f32)| f64::from(c.0 * c.0 + c.1 * c.1);
+            let count = rows[0].len().min(MOST + 1);
+            let level: Vec<Vec<f64>> = (1..count).map(|k| rows.chunks_exact(EVERY).map(|r| 10.0 * (r.iter().map(|r| power(&r[k])).sum::<f64>() / EVERY as f64 + 1e-12).log10()).collect()).collect();
+            let mean: Vec<f64> = level.iter().map(|l| l.iter().sum::<f64>() / n as f64).collect();
+            let top = mean.iter().copied().fold(f64::MIN, f64::max);
+            let share: Vec<f64> = mean.iter().map(|m| if *m > top - 30.0 { 10f64.powf((m - top) / 40.0) } else { 0.0 }).collect();
+            let all: f64 = share.iter().sum();
+            // Without what all do together, and without each one's own way of dying away.
+            let shared: Vec<f64> = (0..n).map(|i| level.iter().zip(&share).map(|(l, s)| l[i] * s).sum::<f64>() / all).collect();
+            // Smooth courses that are square to each other on these places (Gram-Schmidt).
+            let mut smooth: Vec<Vec<f64>> = Vec::new();
+            for degree in 0..=(n / 4).min(6) {
+                let mut v: Vec<f64> = (0..n).map(|i| (2.0 * i as f64 / (n - 1) as f64 - 1.0).powi(degree as i32)).collect();
+                for _ in 0..2 {
+                    for s in &smooth {
+                        let by: f64 = v.iter().zip(s).map(|(v, s)| v * s).sum();
+                        v.iter_mut().zip(s).for_each(|(v, s)| *v -= by * s);
+                    }
+                }
+                let long = v.iter().map(|v| v * v).sum::<f64>().sqrt().max(1e-9);
+                v.iter_mut().for_each(|v| *v /= long);
+                smooth.push(v);
+            }
+            let sum: f64 = level.iter().zip(&share).filter(|(_, s)| **s > 0.0).map(|(l, s)| {
+                let own: Vec<f64> = l.iter().zip(&shared).map(|(l, s)| (l - s).max(-60.0)).collect();
+                let all: f64 = own.iter().map(|v| v * v).sum();
+                let even: f64 = smooth.iter().map(|c| c.iter().zip(&own).map(|(c, v)| c * v).sum::<f64>().powi(2)).sum();
+                s * (all - even).max(0.0) / n as f64
+            }).sum();
+            Some((sum / all, n as f64))
+        };
+        let (a, b) = (of(&self.first.rows), self.looped.as_ref().and_then(|l| of(&l.0.rows)));
+        let (sum, all) = a.iter().chain(&b).fold((0.0, 0.0), |(s, a), (v, n)| (s + v * n, a + n));
+        if all > 0.0 { (sum / all).sqrt() } else { 0.0 }
+    }
+
+    /// How strong all other overtones together are against the first, in dB. A sawtooth has -2, and a flute may have -20.
+    pub fn above_first(&self) -> f64 {
+        let rows = || self.first.rows.iter().skip(SEES).chain(self.looped.iter().flat_map(|l| &l.0.rows));
+        let power = |c: &(f32, f32)| f64::from(c.0 * c.0 + c.1 * c.1);
+        let (one, others) = rows().filter(|r| r.len() > 1).fold((1e-15, 1e-15), |(a, b), r| (a + power(&r[1]), b + r[2..].iter().map(power).sum::<f64>()));
+        10.0 * (others / one).log10()
+    }
+
+    /// How many overtones lie within 30 and 50 dB of the strongest, and how fast they fall, in dB for each octave.
+    #[cfg(test)]
+    pub fn colour(&self) -> String {
+        let rows = || self.first.rows.iter().skip(SEES).chain(self.looped.iter().flat_map(|l| &l.0.rows));
+        let level: Vec<f64> = (1..self.first.rows[0].len()).map(|k| 10.0 * (rows().map(|r| f64::from(r[k].0 * r[k].0 + r[k].1 * r[k].1)).sum::<f64>() + 1e-15).log10()).collect();
+        let top = level.iter().copied().fold(f64::MIN, f64::max);
+        let within = |db: f64| level.iter().filter(|l| **l > top - db).count();
+        let seen: Vec<(f64, f64)> = level.iter().enumerate().filter(|(_, l)| **l > top - 50.0).map(|(i, l)| (((i + 1) as f64).log2(), *l)).collect();
+        let n = seen.len() as f64;
+        let (x, y) = seen.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0 / n, s.1 + p.1 / n));
+        let (up, wide) = seen.iter().fold((0.0, 1e-9), |s, p| (s.0 + (p.0 - x) * (p.1 - y), s.1 + (p.0 - x).powi(2)));
+        // The first nine against the strongest.
+        let low: Vec<String> = level.iter().take(9).map(|l| format!("{:.0}", l - top)).collect();
+        format!("{}/{} overtones, {:.1} dB an octave, {} from {:.0} points", within(30.0), within(50.0), up / wide, low.join(" "), self.period)
+    }
+
+    /// Points in a turn.
+    pub fn period(&self) -> f64 {
+        self.period
+    }
+
     pub fn loops(&self) -> bool {
         self.looped.is_some()
     }

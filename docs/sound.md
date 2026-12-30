@@ -57,7 +57,7 @@ The **Enhancements** button opens a list where you can turn each one on or off w
 on. The switch at the top controls all of them, so you can turn everything off and then try one at a time. Wavelodia remembers your
 choice and uses it for exported files too.
 
-Six of them are off at first: Full tails, Flowing loops, Less hiss, Fresh hiss, True tuning and Rebuilt synths. None of
+Seven of them are off at first: Full tails, Flowing loops, Less hiss, Fresh hiss, True tuning, Rebuilt synths and Fuller synths. None of
 them do anything in Original or Clean, except Both sides, which is always on in Clean.
 
 The three small steps next to each name show how much it usually changes the sound, [based on
@@ -79,6 +79,7 @@ measurements](techniques.md#how-much-each-enhancement-changes). One that changes
 | Fresh hiss | The hiss in a looped string or choir repeats with the loop. This keeps it just as strong, but never the same twice, so a flute keeps its breath. It doesn't touch the tones. If Less hiss is on too, the hiss that's left is the part that changes. Only for loops, and the difference is small in most songs. Off at first | `--fresh-hiss` |
 | True tuning | The Amiga's notes are up to 6 cents too high or too low, which makes chords beat a little. This corrects them. Slides and vibrato don't change. For ProTracker, AHX, Art of Noise, Future Composer and TFMX songs. The composer heard the notes out of tune, so it's off at first | `--true-tuning` |
 | Rebuilt synths | Plays samples that have a clear tone on a synthesizer, which makes each note for its own pitch and volume. Low notes keep more of their speed and bite, quiet notes are darker, long notes don't jump, and no two in a row are quite the same. The note an instrument plays most sounds like its sample. Pitch and loudness stay as the composer wrote them. Drums, noise and speech are still samples. It changes the sound the composer had, so it's off at first. [How it works](rebuilt-synths.md) | `--rebuilt-synths` |
+| Fuller synths | Belongs to Rebuilt synths and does nothing without it. A thin synth gets four soft copies, slightly out of tune and out to the sides, like a synthesizer that plays with several oscillators, and a few more overtones. The note itself stays in the middle, at its own pitch and loudness. Drums, chords, the bottom of a bass and sounds that already have several voices are left alone. It changes the sound the composer had, so it's off at first. [How it works](rebuilt-synths.md#fuller-synths) | `--fuller-synths` |
 | Both sides | A few Impulse Tracker and FastTracker 2 songs have stereo samples, which the old trackers couldn't handle. Impulse Tracker only played the left side. This plays both, like the programs those songs were made with. The bass still comes from the middle. Rebuilt synths, Full tails and Flowing loops leave these samples alone. Always on in Clean | `--both-sides` |
 | New treble | Only for [recordings](#recordings) | `--treble` |
 
@@ -156,7 +157,7 @@ buttons, it keeps going. If a file has several tunes, they're listed below it.
 
 A WAV, FLAC, MP3 or OGG doesn't have separate voices, so the knobs work on the whole recording. Depth, Body, Strings, Movement,
 Varied hits, Placed echoes, Written echoes, Ringing drums, Full tails, Fixed places, Clean loops, Flowing loops, Less hiss,
-Fresh hiss, True tuning, Both sides and Rebuilt synths don't apply.
+Fresh hiss, True tuning, Both sides, Rebuilt synths and Fuller synths don't apply.
 
 - **Original** is the recording as it is. While you listen, all three modes play at the same loudness, so a loud recording is
   quieter than in other players, and the sample rate follows your sound card. If you export it **unchanged**, nothing is touched:

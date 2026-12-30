@@ -554,35 +554,38 @@ fn seeking_finds_rebuilt_notes_in_the_middle() {
     let mut tried = 0;
     for name in ["demo.mod", "demo.xm", "demo.it", "demo.s3m", "demo8.aon", "demo8.ml", "eight.mod", "star.mod"] {
         let song = song(name);
-        let o = Options { rebuilt: true, usual: super::analyse(&song, 0).usual, ..dry };
-        let play = |from: f64, o: &Options| {
-            let (mut p, mut block, mut out) = (Player::new(&song, Mode::Enhanced, o), super::Block::default(), Vec::new());
-            p.seek(from);
-            let start = p.frame();
-            while p.time() < from.max(3.0) + 1.0 && p.next_block(&mut block) {
-                out.extend(block.frames.iter().map(|f| f[0] + f[1]));
+        let a = super::analyse(&song, 0);
+        for fuller in [false, true] {
+            let o = Options { rebuilt: true, fuller, usual: a.usual, struck: a.struck, ..dry };
+            let play = |from: f64, o: &Options| {
+                let (mut p, mut block, mut out) = (Player::new(&song, Mode::Enhanced, o), super::Block::default(), Vec::new());
+                p.seek(from);
+                let start = p.frame();
+                while p.time() < from.max(3.0) + 1.0 && p.next_block(&mut block) {
+                    out.extend(block.frames.iter().map(|f| f[0] + f[1]));
+                }
+                (start, out)
+            };
+            let apart = |a: &[f32], b: &[f32]| {
+                let (wrong, all) = a.iter().zip(b).fold((0.0, 1e-9), |(w, s), (a, b)| (w + (a - b).powi(2), s + a * a));
+                10.0 * (wrong / all).log10()
+            };
+            // The first moment settles, and what follows soon begins anew.
+            let part = 9_600..38_400;
+            let mut off = [0.0; 2];
+            for (off, o) in off.iter_mut().zip([&o, &dry]) {
+                let (whole, (start, there)) = (play(0.0, o).1, play(3.0, o));
+                *off = apart(&whole[start..][part.clone()], &there[part.clone()]);
             }
-            (start, out)
-        };
-        let apart = |a: &[f32], b: &[f32]| {
-            let (wrong, all) = a.iter().zip(b).fold((0.0, 1e-9), |(w, s), (a, b)| (w + (a - b).powi(2), s + a * a));
-            10.0 * (wrong / all).log10()
-        };
-        // The first moment settles, and what follows soon begins anew.
-        let part = 9_600..38_400;
-        let mut off = [0.0; 2];
-        for (off, o) in off.iter_mut().zip([&o, &dry]) {
-            let (whole, (start, there)) = (play(0.0, o).1, play(3.0, o));
-            *off = apart(&whole[start..][part.clone()], &there[part.clone()]);
-        }
-        let differs = apart(&play(3.0, &dry).1[part.clone()], &play(3.0, &o).1[part.clone()]);
-        println!("{name}: {:.1} dB apart after a jump, {:.1} without; rebuilt itself changes {differs:.1}", off[0], off[1]);
-        if differs > -40.0 {
-            tried += 1;
-            assert!(off[0] < (off[1] + 3.0).max(-30.0), "{name}: {off:?}");
+            let differs = apart(&play(3.0, &dry).1[part.clone()], &play(3.0, &o).1[part.clone()]);
+            println!("{name}, fuller {fuller}: {:.1} dB apart after a jump, {:.1} without; rebuilt itself changes {differs:.1}", off[0], off[1]);
+            if differs > -40.0 {
+                tried += 1;
+                assert!(off[0] < (off[1] + 3.0).max(-30.0), "{name}: {off:?}");
+            }
         }
     }
-    assert!(tried > 1, "{tried}");
+    assert!(tried > 3, "{tried}");
 }
 
 /// Where parts are found: SONGS=file;file;...
@@ -835,7 +838,7 @@ fn damaged_songs_never_stop_the_program() {
                 let Ok(song) = Song::load(&b) else { continue };
                 played += 1;
                 let (mode, seconds) = [(Mode::Original, 8.0), (Mode::Original, 8.0), (Mode::Clean, 2.0), (Mode::Enhanced, 1.0)][round % 4];
-                let (mut p, mut block) = (Player::new(&song, mode, &Options { subsong: random(3), less_hiss: true, full_tails: true, rebuilt: true, ..Options::default() }), super::Block::default());
+                let (mut p, mut block) = (Player::new(&song, mode, &Options { subsong: random(3), less_hiss: true, full_tails: true, rebuilt: true, fuller: true, ..Options::default() }), super::Block::default());
                 let mut ticks = 0;
                 while p.time() < seconds && p.next_block(&mut block) {
                     ticks += 1;

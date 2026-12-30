@@ -33,6 +33,8 @@ pub struct Work {
     pub flows: usize,
     pub tails: usize,
     pub rebuilt: usize,
+    /// How many of those are made fuller, for they are thin and no drums.
+    pub fuller: usize,
     /// How many of them are in stereo.
     pub stereo: usize,
     /// Of loops, hiss, fresh, flows and tails: those in samples that a synthesizer makes from numbers alone, if it is on. Nothing of
@@ -224,7 +226,7 @@ impl Listener {
     }
 
     /// Looks at the samples, for as long as they are wanted.
-    fn read(&self, wanted: &dyn Fn() -> bool) -> Work {
+    fn read(&self, struck: &Struck, wanted: &dyn Fn() -> bool) -> Work {
         let mut all = self.found.clone();
         let mut heard = self.heard.clone();
         for p in self.parts.iter().filter(|p| p.loud > 0.0).take_while(|_| wanted()) {
@@ -248,6 +250,7 @@ impl Listener {
             }
             let Some(known) = restore::playable(&x, then.as_deref()).filter(|_| !p.stereo) else { continue };
             all.rebuilt += 1;
+            all.fuller += usize::from(!struck.has(p.who) && restore::thin(&x, then.as_deref(), known));
             let set = patch(&x, then.as_deref());
             let alone = matches!(known, Recipe::Oscillators(..)) || matches!(known, Recipe::Numbers(..)) && then.is_none();
             if let Some(h) = one.filter(|h| p.loud > h.loud) {
@@ -336,7 +339,7 @@ pub fn work(song: &Song, tune: usize, seconds: f64, struck: &Struck, wanted: &dy
     all.follow(song, tune, seconds, struck, true, wanted);
     let amiga = matches!(song, Song::Pt(_) | Song::Ahx(_) | Song::Aon(_) | Song::Fc(_)) || matches!(song, Song::Tfmx(_)) && !song.atari();
     all.found.untrue = amiga && wanted();
-    all.read(wanted)
+    all.read(struck, wanted)
 }
 
 /// Whether a synthesizer can play at least half of what is heard in a tune, instead of samples.
@@ -481,10 +484,13 @@ mod tests {
                 (w.tails > 0, Options { full_tails: true, ..none }),
                 (w.rebuilt > 0, Options { rebuilt: true, ..none }),
                 (w.stereo > 0, Options { both_sides: true, ..none }),
+                (w.fuller > 0, Options { rebuilt: true, fuller: true, ..none }),
             ];
             assert!(w.sounds > 0 || matches!(name, "demo.ahx" | "atari.tfx"), "{name}");
             for (n, (said, o)) in parts.into_iter().enumerate() {
                 let x = play(&o);
+                // This one belongs to another.
+                let plain = &if o.fuller { play(&Options { fuller: false, ..o }) } else { plain.clone() };
                 let power = |x: &mut dyn Iterator<Item = f32>| x.map(|v| f64::from(v).powi(2)).sum::<f64>();
                 let apart = power(&mut x.iter().flatten().zip(plain.iter().flatten()).map(|(a, b)| a - b));
                 let share = 10.0 * (apart / power(&mut plain.iter().flatten().copied()) + 1e-30).log10();
@@ -492,12 +498,12 @@ mod tests {
             }
             parts.map(|p| p.0)
         };
-        let seen: Vec<[bool; 10]> = std::thread::scope(|s| {
+        let seen: Vec<[bool; 11]> = std::thread::scope(|s| {
             let all = ["demo.mod", "demo.xm", "demo.it", "demo.ahx", "demo4.ml", "demo4.aon", "demo.fc", "demo.tfx", "stereo.it"].map(|name| s.spawn(move || one(name)));
             all.into_iter().map(|t| t.join().unwrap()).collect()
         });
         // Most of them were tried both ways.
-        assert!((0..10).filter(|&n| [true, false].iter().all(|v| seen.iter().any(|s| s[n] == *v))).count() >= 6, "{seen:?}");
+        assert!((0..11).filter(|&n| [true, false].iter().all(|v| seen.iter().any(|s| s[n] == *v))).count() >= 6, "{seen:?}");
     }
 
     /// The voices in which a synthesizer is said to play are those in which it does. PLACE is a folder with more songs.
