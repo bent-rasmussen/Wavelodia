@@ -4,19 +4,25 @@ A measure that looks for one fault finds only that one. This looks for none in p
 20 Hz to 20 kHz, how strong an ear would have it: what is near in pitch or in time hides what is softer, and nobody hears
 below the threshold of hearing. Then it tells everything that differs, by kind:
 
-    more, less   something came or went, for a moment or all along
-    sudden       a leap in the wave: a click
+    click        treble that is over in a moment and stands out of what is just before and after it
+    sudden       a leap in the wave: a click too, but sharp enough to stand out of everything
     uneven       strength that comes in ticks where it was even, or the other way round
+    unclean      more between the overtones of a tone (only with --alone, where there is but one)
     pitch, late  out of tune, out of time
+    more, less   something came or went, for a moment or all along
     place        moved between left, right and middle
     whole        bands over the whole song, peaks, length, a middle that is not zero
 
-What is told is not always wrong. For each finding ask if the change was meant to do that; if nobody can say so, it is a fault.
+The first five kinds are never what somebody wants: they are told first, marked with "!!", and are faults whatever the change was
+for. The others are not always wrong. For each of them ask if the change was meant to do that; if nobody can say so, it is a
+fault as well. --faults tells only the first, for a change that is meant to be heard.
 
     compare_builds.py OLD NEW SONGS [--ways "original,clean,enhanced,all"] [--seconds 40] [--jobs 2] [--show 6]
     compare_builds.py --against clean PROGRAM SONGS [...]   one build: what it has for a moment that the song in Clean has
                                                             not, or in another way to play
     compare_builds.py --prove PROGRAM SONG                  puts known faults into a song and sees that all are found
+    ... --alone [--voices 1,3]                              each voice of the song by itself and without the room: what others
+                                                            hide in this song is heard in the next
 
 OLD and NEW are the command line programs, built with the same compiler. SONGS is a file with one path in each line, or one
 song. "all" is Enhanced with every switch on, "none" with every one off, "NAME" with that one alone, such as rebuilt-synths.
@@ -35,14 +41,23 @@ MODES = ("original", "clean", "enhanced")
 LOUD = 90.0
 # From here on a difference counts: in one moment, and over the whole song. In dB.
 MOMENT, WHOLE = 3.0, 1.0
+# So far a click stands out of what is around it, and so much further than at the same moment in the other sound.
+OUT, FURTHER = 6.0, 4.0
+# Without what makes one voice sound in the time of the next.
+DRY = ["--room", "0", "--depth", "0", "--strings", "0", "--body", "0"]
+# Nobody ever wants these.
+FAULTS = ("click", "sudden", "uneven", "unclean", "pitch", "late", "failed")
 WIDE = ((30, 150), (150, 600), (600, 2500), (2500, 7000), (7000, 14000), (14000, 20000))
 
 
-def play(program, song, way, seconds, out):
-    """The song as the program plays it. Switches that it does not know yet are left out, and told."""
+def play(program, song, way, seconds, out, voice=None):
+    """The song as the program plays it, or one voice of it. Switches that it does not know yet are left out, and told."""
     flags = ["--mode", way if way in MODES else "enhanced"]
     if way not in MODES:
         flags += [f for s in SWITCHES for f in ("--" + s, "on" if way == "all" or s == way else "off")]
+    if voice:
+        flags = [f for i, f in enumerate(flags) if not {"--placed-echoes", "--written-echoes"} & {f, flags[i - 1]}]
+        flags += ["--voices", str(voice), *DRY, "--placed-echoes", "off", "--written-echoes", "off"]
     without = []
     while True:
         r = subprocess.run([program, "render", song, "--quality", "live", "--preset", "neutral", "--seconds", str(seconds), "--out", out, *flags], capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -62,6 +77,12 @@ def play(program, song, way, seconds, out):
     b = np.frombuffer(b[at + 8:at + 8 + int.from_bytes(b[at + 4:at + 8], "little")], np.uint8)
     b = b[:len(b) // 6 * 6].reshape(-1, 3).astype(np.int32)
     return ((b[:, 0] << 8 | b[:, 1] << 16 | b[:, 2] << 24) >> 8).reshape(-1, 2) / 2.0**23, without
+
+
+def voices(program, song):
+    said = subprocess.run([program, "info", song], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    many = re.search(r"\b(\d+) (?:channels|voices)\b", said)
+    return int(many[1]) if many else 4
 
 
 # --- what an ear has of it ---------------------------------------------------------------------------------------------
@@ -204,21 +225,95 @@ def clicks(a, b):
     return out
 
 
+def moments(x, loud):
+    """In each half of a millisecond, how far the treble stands out of the 15 ms before and after, on the side where it does more. In
+    dB, as the middle of the bands of an ear, each with what is hidden in it filled up: hiss rises in some of them all the time,
+    but only a click does in all. Before it counts the strongest, for sounds ring on; after it the middle, or two clicks would hide
+    each other."""
+    look, out = Look(96, 24, 3000, 15000), []
+    for side in (0, 1):
+        h = look.heard(look.strengths(x[:, side]), loud).mean(1)
+        if len(h) < 80:
+            return np.zeros(0)
+        view = np.lib.stride_tricks.sliding_window_view(np.pad(h, 30, mode="edge"), 61)
+        out.append(h - np.maximum(view[:, :25].max(1), np.median(view[:, 36:], 1)))
+    return np.maximum(*out)
+
+
+def ticks(a, b, loud, own_ones=False):
+    """What is over in a moment, in one and not in the other. With `own_ones` a has clicks of its own, which are the song's, and b may have
+    them stronger: it widens and brightens all there is."""
+    out, step = [], 24 / RATE
+    A, B = moments(a, loud), moments(b, loud)
+    n = min(len(A), len(B))
+    for name, own, other in (("click", B[:n], A[:n]), ("click, gone", A[:n], B[:n])):
+        near = around(np.maximum(other, 0), 8)
+        further = np.where(own_ones & (near > OUT), 3 * FURTHER, FURTHER)
+        there = np.flatnonzero((own > OUT) & (own > near + further) & (own >= around(own, 6)))
+        there = [i for k, i in enumerate(there) if not k or i - there[k - 1] > 6]
+        if there:
+            worst = sorted(there, key=lambda i: -own[i])[:6]
+            out.append((name, float(sum(own[i] for i in there)) * 3, f"{name}: {len(there)}, up to {own[there].max():.0f} dB over what is around; at {', '.join('%.3f' % (i * step) for i in sorted(worst))} s"))
+    return out
+
+
+def unclean(a, b):
+    """For one voice: what lies between the overtones of a note that holds, against all of it. A tone that is bent, folded or played
+    beside another gets more there, though it is as strong and as bright as before. Copies of a tone within 30 cents are none."""
+    size, step, low, high = 16384, 4096, 60.0, 1500.0
+    w, f = np.blackman(size), np.fft.rfftfreq(size, 1 / RATE)
+    grid = np.exp(np.arange(np.log(low), np.log(high), np.log(2) / 300))
+    bands, rows = ((40, 2000), (2000, 6000), (6000, 18000)), []
+    for i in range(0, min(len(a), len(b)) - size, step):
+        p, q = (abs(np.fft.rfft(x[i:i + size].T * w, axis=1)) ** 2 for x in (a, b))
+        p, q = p.sum(0), q.sum(0)
+        if min(p.max(), q.max()) < 1e-2:
+            continue
+        l = 0.5 * np.log(p / p.max() + 1e-8)
+        k = np.arange(1, 9)
+        score = np.array([np.interp(k * h, f, l).mean() - np.interp((k - 0.5) * h, f, l).mean() for h in grid])
+        hz = grid[score.argmax()]
+        off = abs(f - np.maximum(np.round(f / hz), 1) * hz)
+        free = (off > 4 * RATE / size + f * 0.0175) & (f > low * 0.7)
+        if free[(f > low) & (f < 6000)].mean() < 0.3:
+            continue
+        both = [[10 * np.log10(v[free & (f >= lo) & (f < hi)].sum() / v.sum() + 1e-12) for lo, hi in bands] for v in (p, q)]
+        if both[0][0] < -30:  # one clear note, and no chord
+            rows.append((i, *both))
+    out = []
+    for n, (lo, hi) in enumerate(bands if len(rows) > 3 else ()):
+        d = np.array([r[2][n] - r[1][n] for r in rows])
+        there = np.array([r[2][n] for r in rows]) > -75
+        d = np.where(there, d, 0)
+        if np.median(d) > 4 or np.mean(d > 9) > 0.15:
+            worst = np.argsort(-d)[:4]
+            out.append(("unclean", float(np.maximum(d, 0).sum()), f"unclean {lo}-{hi} Hz: {np.median(d):+.0f} dB between the overtones, up to {d.max():+.0f}; at {', '.join('%.1f' % (rows[j][0] / RATE) for j in sorted(worst))} s"))
+    return out
+
+
 def evenness(a, b, loud):
     """How much the strength of the treble moves within 60 ms, in steps of 1 ms. A tone that ticks has the same strength as
     before, and the same bands."""
     look, out = LOOKS[2], []
     for lo, hi in ((4000, 9000), (9000, 20000)):
         in_it = (HERTZ >= lo) & (HERTZ < hi)
-        crest, power = [], []
+        crest, power, later, ends = [], [], [], []
         for x in (a, b):
-            p = look.strengths(x.mean(1))[:, in_it].sum(1)
-            p = p[: len(p) // 60 * 60].reshape(-1, 60)
-            # The fourth part of a millisecond in twenty: a click alone is not unevenness.
-            crest.append(10 * np.log10((np.sort(p, 1)[:, -5] + 1e-13) / (p.mean(1) + 1e-13)))
+            whole = look.strengths(x.mean(1))[:, in_it].sum(1)
+            for to, p in ((crest, whole), (later, np.r_[whole[30:], np.zeros(30)])):
+                p = p[: len(p) // 60 * 60].reshape(-1, 60)
+                # The fourth part of a millisecond in twenty: a click alone is not unevenness.
+                to.append(10 * np.log10((np.sort(p, 1)[:, -5] + 1e-13) / (p.mean(1) + 1e-13)))
+            p = whole[: len(whole) // 60 * 60].reshape(-1, 60)
             power.append(p.mean(1))
+            ends.append(p.argmax(1) > 50)
         n = min(map(len, crest))
         d, both = crest[1][:n] - crest[0][:n], np.minimum(power[0][:n], power[1][:n]) > loud * 10 ** (-65 / 10)
+        # A note that begins at the very end of the 60 ms looks uneven there, and is not in the 60 ms that begin in the middle of these.
+        half = later[1][:n] - later[0][:n]
+        before = np.r_[half[:1], half[:-1]]
+        less = np.where(d > 0, np.minimum(d, np.maximum(half, before)), np.maximum(d, np.minimum(half, before)))
+        d = np.where(ends[0][:n] | ends[1][:n], less, d)
         for name, there in (("uneven", both & (d > 1.5)), ("evener", both & (d < -1.5))):
             if there.sum() > max(3, 0.02 * both.sum()):
                 at = np.flatnonzero(there)[:: max(1, there.sum() // 4)][:4] * 60 * look.step / RATE
@@ -303,8 +398,13 @@ def whole(a, b, gain):
     return out
 
 
-def compare(a, b):
-    """All that differs, the strongest first, and how much louder b was made as a whole."""
+def in_order(found):
+    """Faults first, and each kind the strongest first."""
+    return sorted(found, key=lambda v: (v[0] not in FAULTS, -v[1]))
+
+
+def compare(a, b, alone=False):
+    """All that differs, faults first, and how much louder b was made as a whole."""
     n = min(len(a), len(b))
     if len(a) == len(b) and np.array_equal(a, b):
         return None, 0.0
@@ -314,11 +414,11 @@ def compare(a, b):
     b = b / 10 ** (gain / 20)
     loud = loudest(a)
     c, d = a[:n], b[:n]
-    found = came_and_went(c, d, loud) + clicks(c, d) + evenness(c, d, loud) + tune_and_time(c, d) + places(c, d, loud) + whole(a, b, gain)
-    return sorted(found, key=lambda v: -v[1]), gain
+    found = came_and_went(c, d, loud) + ticks(c, d, loud) + clicks(c, d) + evenness(c, d, loud) + tune_and_time(c, d) + places(c, d, loud) + whole(a, b, gain)
+    return in_order(found + (unclean(c, d) if alone else [])), gain
 
 
-def stands_out(clean, own):
+def stands_out(clean, own, alone=False):
     """What Enhanced has for a moment, and Clean, or another way to play, has not. More treble all along is what Enhanced is for: only what stands out
     of the usual difference in its band counts."""
     loud, out = loudest(clean), []
@@ -345,7 +445,8 @@ def stands_out(clean, own):
     new = [i for i in q if q[i] > 1.6 * max((p.get(i + k, 4.0) for k in range(-6, 7)), default=4.0)]
     if new:
         best["leap"] = ("sudden", sum(q[i] for i in new), f"sudden: {len(new)} leaps, up to {max(q[i] for i in new):.0f} times what is around; at {', '.join('%.2f' % (i / 2000) for i in sorted(sorted(new, key=lambda i: -q[i])[:4]))} s")
-    return sorted(best.values(), key=lambda v: -v[1])
+    n = min(len(clean), len(own))
+    return in_order([*best.values(), *(v for v in ticks(clean[:n], own[:n], loud, True) if v[0] == "click"), *(unclean(clean[:n], own[:n]) if alone else [])])
 
 
 # --- does it find what is there? ---------------------------------------------------------------------------------------
@@ -362,6 +463,9 @@ def prove(x):
     read = lambda at: np.stack([np.interp(at, np.arange(len(x)), x[:, s]) for s in (0, 1)], 1)
     x = x * np.clip(np.minimum(t, t[-1] - t) * 10, 0, 1)[:, None]  # its ends meet, as the filters here want it
     beat = (t % 0.5 < 0.02) * 1.0
+    # As far as the wave is from silence, times this: what a note does that is cut off, or begins, in the middle of its turn.
+    after = lambda every, long: np.where(t > every, np.exp(-(t % every) / long), 0.0)
+    top = bend(x, 1 / (1 + (2000 / np.maximum(F, 1)) ** 8))
     tick = np.zeros(len(x)); tick[:: RATE // 50] = level * 0.5
     click = np.zeros(len(x)); click[RATE * np.array([2, 5, 7])] = 1.0
     click = np.convolve(click, np.exp(-np.arange(200) / 40.0))[: len(x)] * level * 1.5
@@ -372,6 +476,8 @@ def prove(x):
     faults = {
         "a soft hiss for 20 ms at every note": (x + 0.05 * (noise * beat)[:, None], "more"),
         "three clicks": (x + click[:, None], "sudden more"),
+        "a small step in the wave, once in 0.7 s": (x + (0.25 * level * after(0.7, 0.004))[:, None], "click sudden more"),
+        "treble that fades in by steps, once a second": (x + top * (np.floor((t % 1.0) / 0.021) % 2 * (t % 1.0 < 0.13))[:, None], "click uneven"),
         "a tick in every turn of a bass, soft": (x + slow[:, None], "more uneven"),
         "3 dB less treble": (bend(x, 10 ** (-3 / 20 * part(6000, 14000))), "less whole"),
         "2 dB more from 150 to 600 Hz": (bend(x, 10 ** (2 / 20 * part(150, 600))), "more whole"),
@@ -386,7 +492,11 @@ def prove(x):
         "the last second missing": (x[:-RATE], "whole"),
     }
     bad = 0
+    narrow = (x[:, 0] - x[:, 1]).std() < 0.18 * (x[:, 0] + x[:, 1]).std()  # 15 dB
     for name, (y, kinds) in faults.items():
+        if narrow and kinds == "place":
+            print(f"{'no test':<10}{name:<42}left and right are nearly the same in this song")
+            continue
         found = compare(x, y)[0] or []
         of = [v for v in found if v[0].split(",")[0] in kinds.split()]
         bad += not of
@@ -404,6 +514,9 @@ def main():
     p.add_argument("what", nargs="+")
     p.add_argument("--against", metavar="WAY")
     p.add_argument("--prove", action="store_true")
+    p.add_argument("--alone", action="store_true")
+    p.add_argument("--voices", help="with --alone: only these")
+    p.add_argument("--faults", action="store_true")
     p.add_argument("--ways", default="original,clean,enhanced,all")
     p.add_argument("--seconds", type=int, default=40)
     p.add_argument("--jobs", type=int, default=2)
@@ -418,36 +531,43 @@ def main():
         if a.prove:
             sys.exit(bool(prove(play(programs[0], songs[0], "clean", 12, os.path.join(folder, "p.wav"))[0])))
 
+        silent = lambda x: x.std() < 1e-6
+        kept = lambda found: [v for v in found if not a.faults or v[0] in FAULTS]
+
         def one(job):
-            n, song, way = job
-            out = lambda k: os.path.join(folder, f"{n}-{way}-{k}.wav")
+            n, song, way, voice = job
+            out = lambda k: os.path.join(folder, f"{n}-{way}-{voice}-{k}.wav")
             try:
                 if a.against:
-                    (x, _), (y, w) = play(programs[0], song, a.against, a.seconds, out(0)), play(programs[0], song, way, a.seconds, out(1))
-                    return job, stands_out(x, y), 0.0, w
-                (x, v), (y, w) = (play(q, song, way, a.seconds, out(k)) for k, q in enumerate(programs))
-                return (job, *compare(x, y), sorted({*v, *w}))
+                    (x, _), (y, w) = play(programs[0], song, a.against, a.seconds, out(0), voice), play(programs[0], song, way, a.seconds, out(1), voice)
+                    return job, [] if silent(x) and silent(y) else kept(stands_out(x, y, a.alone)), 0.0, w
+                (x, v), (y, w) = (play(q, song, way, a.seconds, out(k), voice) for k, q in enumerate(programs))
+                if silent(x) and silent(y):
+                    return job, None, 0.0, []
+                found, gain = compare(x, y, a.alone)
+                return job, found and kept(found), gain, sorted({*v, *w})
             except Exception as e:  # one song that fails must not hide the others
                 return job, [("failed", 1e12, f"FAILED: {e}")], 0.0, []
 
         if a.against:
             ways = [w for w in ways if w not in ("original", "clean", a.against)]
-        jobs, total, told = [(n, s, w) for n, s in enumerate(songs) for w in ways], [], set()
+        of = lambda song: [None] if not a.alone else [int(v) for v in a.voices.split(",")] if a.voices else range(1, voices(programs[-1], song) + 1)
+        jobs, total, told = [(n, s, w, v) for n, s in enumerate(songs) for v in of(s) for w in ways], [], set()
         with ThreadPoolExecutor(a.jobs) as pool:
-            for (n, song, way), found, gain, without in pool.map(one, jobs):
+            for (n, song, way, voice), found, gain, without in pool.map(one, jobs):
                 if without and (way, *without) not in told:
                     told.add((way, *without))
                     print(f"NOTE: one of them does not know {', '.join(without)}: both play with their own usual there")
                 much = sum(v[1] for v in found or [])
                 total.append((much, way, os.path.basename(song), found is None))
                 words = "the same, bit for bit" if found is None else "nothing" if a.against and not found else f"nothing to hear, {gain:+.1f} dB as a whole" if not found else f"{len(found)} kinds" + (f", {gain:+.1f} dB as a whole" if abs(gain) >= 0.1 else "")
-                print(f"{os.path.basename(song)} [{way}]: {words}", flush=True)
+                print(f"{os.path.basename(song)} [{way}]{f' voice {voice}' if voice else ''}: {words}", flush=True)
                 for v in (found or [])[: a.show]:
-                    print("    " + v[2], flush=True)
+                    print(("  !! " if v[0] in FAULTS else "     ") + v[2], flush=True)
     print()
     for way in ways:
         of = [t for t in total if t[1] == way]
-        print(f"{way}: {len(of)} songs, {sum(t[3] for t in of)} the same, {sum(not t[3] and not t[0] for t in of)} with nothing to hear, {sum(t[0] > 0 for t in of)} to look at. Most: " + "; ".join(f"{t[2]} {t[0]:.0f}" for t in sorted(of, reverse=True)[:5] if t[0] > 0))
+        print(f"{way}: {len(of)} {'voices' if a.alone else 'songs'}, {sum(t[3] for t in of)} the same, {sum(not t[3] and not t[0] for t in of)} with nothing to hear, {sum(t[0] > 0 for t in of)} to look at. Most: " + "; ".join(f"{t[2]} {t[0]:.0f}" for t in sorted(of, reverse=True)[:5] if t[0] > 0))
     sys.exit(any(t[0] > 0 for t in total))
 
 

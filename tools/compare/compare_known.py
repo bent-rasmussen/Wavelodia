@@ -32,6 +32,7 @@ SONGS = {
     "enlighten vector.mod": (2, 3),
     "testlast.mod": (2, 3),
     "checknobankh.mod": (2, 3),
+    "first encounters.xm": (2, 3),
 }
 # From 3 to 8 and from 8 to 16 kHz: how far below Original Clean may be, how far below Clean Enhanced may be, and how far above.
 DULLER, BELOW, ABOVE = 1.5, 2.5, 4.5
