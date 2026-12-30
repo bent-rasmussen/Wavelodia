@@ -204,17 +204,50 @@ This is done beforehand, for minutes if need be, and the player is to get only t
 
 | What *Dimp* is | How we know |
 |---|---|
-| Two oscillators, both with the resonance wave and the sawtooth window, the second 27.1 semitones above the first | Between the beats of the first the second is alone, and its peak lies at 13 times a tone that much higher |
+| Two oscillators with the resonance wave, the second 27.1 semitones above the first. The first has the sawtooth window and the second none | Between the beats of the first the second is alone, and its peak lies at 12 times a tone that much higher |
+| The second is not added to the first but multiplied with it: ring modulation, which the CZ-101 has a button for | Around each tone of the second there are others, 12 times the first one away to both sides. All six windows were tried both ways: 3.0 dB off with this, and 5.3 dB at best when added |
 | The bend begins at 789 of 1023 and falls evenly, by 2.10 to 2.19 in a millisecond | Measured in each of the four by itself. The chip has a step of 2.1875 |
 | The pitch begins about 10.4 semitones too high and is down after 6.3 ms | The two higher ones say 10.4 and 10.5 semitones, 6.3 and 6.4 ms. The two lower ones have too few turns in that time to tell (7.9 and 12.2 semitones, 6.1 and 4.1 ms) |
-| The second oscillator begins 7 dB above the first and is 13 dB below it after 130 ms | The two lower ones, each by itself, agree to 1 dB |
+| The second begins with a bend of 770 and falls at 0.8 of the pace of the first. It begins 5 to 10 dB above the first, and falls evenly, by 10 dB in 100 ms in the lowest note and 25 dB in the highest | All four fitted at once, in bands of a sixth of an octave every 5 ms |
+| The highest note has treble between 11 and 15 kHz that is on no overtone | The chip works at 40 kHz, and what is above 20 kHz is thrown back. Tones that should be at 26.5 kHz are at 13.5 |
 | A slow vibrato, and the loudness over time | The two higher ones, and used for all four |
 
 **So the attack is no noise. It is a fast fall in pitch,** and with that the attack comes out of the synth by itself.
 
-*What is not explained:* at single moments the first oscillator alone is like the sample by 0.90 to 0.98. Over the whole note, point by point, both together account for 58 to 86 % of the power, and in the first 16 ms for 37 to 54 %. The mixer he recorded through and small errors in the pitch may be the reason. In four bands of two octaves each, the new sound is within 6 dB of the sample, both in the first 20 ms and after. Nobody has judged it by ear yet, and nothing of this is in the program.
+*What is not explained:* at single moments the first oscillator alone is like the sample by 0.90 to 0.98. Over the whole note, point by point, both together account for 58 to 86 % of the power, and in the first 16 ms for 37 to 54 %. The mixer he recorded through and small errors in the pitch may be the reason. Those numbers are from before the ring modulation was found.
+
+**A listener found the mistake.** In the first version both oscillators were added, and it was heard as "a tone on top of the tone". It was there: the second one brought its own low tones along, 11 to 19 dB above anything the sample has at that pitch. With the ring modulation they are gone, and what is left is a few moments in a hundred. Then the listener heard that the lowest was not as long as the sample, turned downwards, and that the highest had less treble. All three were so: it was 13 cents flat and 40 ms short, and we had left out what the chip throws back. A synth that is built after a chip has to work at the rate of that chip. Nothing of this is in the program.
 
 The other 18 sounds of that song are not done. Seven are drums or too short to have a pitch. The bass and the leads were explained by 0.55 to 0.96 with one oscillator, so they need the second as well.
+
+### Measuring a Juno-60
+
+*29 and 30 December 2026,* with the 167 recordings by [Andy Harman](https://github.com/pendragon-andyh/Juno60) (MIT). Each has one part of the synth by itself. None of them is in our repository; what follows are numbers.
+
+| Part | Measured |
+|---|---|
+| Oscillator | The sawtooth is 0.357 from top to bottom, the pulse 0.340, the sub 0.325. The sub turns over half a turn after the sawtooth falls. Together they are 0.5-1 dB softer than their sum |
+| Filter | Four equal poles, right to 0.04-0.2 dB. The slider at 2.5, 5 and 7.5 is 63 Hz, 1.2 kHz and 18 kHz, and it stops at 37 kHz. At full key follow it is exactly one octave for one octave, around 263 Hz |
+| Resonance | Each stage and the loop have a limit of their own, which is what keeps it from howling |
+| High-pass, positions 1, 2 and 3 | 250, 555 and 1170 Hz |
+| Envelope | The attack aims at 1.74 times the top and is cut off there; decay and release aim just below zero. From 1 ms to 5.4 s |
+| Chorus | A triangle at 0.51 Hz (I) or 0.86 Hz (II), 1.66 to 5.35 ms, the right side the other way round. Both together: 9.75 Hz, 3.3 to 3.7 ms |
+
+**Our voice against the machine,** as what is left when one is taken from the other: a sawtooth at 55 Hz -40 dB, at 440 Hz -31 dB, pulse and sawtooth -45 dB, with the sub as well -25 dB, resonance half way up -47 dB. Overtones are right to 0.1-0.3 dB.
+
+**What the papers tell, and what they do not.** [How its oscillators work](https://blog.thea.codes/the-design-of-the-juno-dco/) is well written up, so are [the differences to the Juno-106](http://sequence15.blogspot.com/2008/10/why-does-juno-60-sound-different-from.html), [the filter chip](https://sdiy.info/wiki/IR3109) and [the service notes](https://archive.org/details/synthmanual-roland-juno-60-service-notes). They give the plan, and it is right. But numbers worked out from a diagram are not always what the machine does: for the high-pass they give 154, 339 and 720 Hz, and this one has 1.6 times as much in all three positions. So: the plan from the papers, the numbers from recordings.
+
+**Tried on a song.** Nine sounds in Mindfuck's *analog talking*, which he says are from a Juno-60, were looked at for the chorus alone, whose speed can be told without knowing the pitch. Seven have that of chorus II (0.0066 to 0.0070 seconds in a second, the machine has 0.0064) and one that of chorus I (0.0042 against 0.0038); one fits neither. With oscillator, filter and envelope fitted as well, three of them are 2.5, 3.9 and 4.3 dB off in the middle. That is not good enough yet.
+
+**For the other synths there is less.**
+
+| Synth | What there is | Where it could make ours better |
+|---|---|---|
+| Korg Poly-800 | [How its oscillators work](https://sequence15.blogspot.com/2013/08/how-korg-poly-800-dco-works.html), and the service manual. No measurements | Its filter chip, once somebody has measured one |
+| Yamaha DX21, DX100, TX81Z | The chips themselves are decoded, in [ymfm](https://github.com/aaronsgiles/ymfm) | Little: ours calculates the same |
+| Roland Alpha Juno | Only [threads that disagree](https://www.kvraudio.com/forum/viewtopic.php?p=8367138) | Unknown until somebody records one |
+| Yamaha AN1x | [A review](https://www.soundonsound.com/reviews/yamaha-an1x), and no numbers | The same |
+| Casio CZ-101 | The chip is decoded in full | Nothing to gain in the chip. The settings are what one has to find |
 
 ### What others have built, and may be built on
 
@@ -229,7 +262,7 @@ A real synth has a plan: which oscillators, which filter, which envelopes. Where
 | Filters with OTA chips, as in many analogue synths | [ReplicantPeak](https://github.com/DanimanX/ReplicantPeak), MIT for its own code. It is modelled on a synth of 2017, which none of the old songs have, and wants that synth's own program from the user, which we would not touch | |
 | Roland D-50, JV, Korg M1, Wavestation and others that play recordings | Nothing. In MAME most of them are only begun, and without sound | The recordings themselves belong to the makers |
 
-**Recordings of the real machines**, to measure against, as long as none of them is shipped. Nothing has been fetched yet.
+**Recordings of the real machines**, to measure against, as long as none of them is shipped. The first of these was fetched on 29 December 2026, see [Measuring a Juno-60](#measuring-a-juno-60).
 
 - [Juno-60](https://github.com/pendragon-andyh/Juno60): 167 files, 297 MB, MIT. Oscillator, envelope, filter, chorus and unison, each by itself. This is the best that was found.
 - [Juno-6, open pad](https://freesound.org/people/modularsamples/packs/17475/): single notes, 24 bits, 44.1 kHz, free of rights, needs an account.
@@ -350,6 +383,21 @@ Strings, organs and voices: overtones of one pitch, each with its own strength o
 - **In our songs** they are in three of 502: "purple bananas", "occ-san-geen" and "vortex 42". The change is 0.11-0.17 dB in the measure of [techniques.md](techniques.md#how-much-each-enhancement-changes), and what differs lies 28 dB below the song. So one hardly hears it there. Alone, the hiss from 8 bits is gone, which one may hear as the sound dies away.
 - **No new top.** The two had lost hardly any treble when they were sampled.
 - **It is off until somebody turns it on,** because they are similar and not the same, and by the rule above that is a matter of choice.
+
+### What a listener turned down, and why
+
+*30 December 2026.* 21 sounds, each as the sample and made again, were judged by one listener on headphones. Better: 11. Worse: 7. Not sure: 3, all of the CZ-101, and mended since.
+
+| Turned down | What was heard | What it was |
+|---|---|---|
+| Two pianos | "A lovely clean synth, but certainly no piano" | Below the top of the sample they are its own sound, and differ from it by 0.7 dB. So the treble that was put on top is what makes a synth of them |
+| A sound without a name, 87 Hz | Flicker, half a click, lo-fi | The new overtones all began at one place in the turn, and the edge of the tone was at another. That is a click 87 times a second. Mended: 21 leaps are now one, the stroke itself |
+| A guitar, and a bell with noise | Larger and wider, but noisy, with clicks; too much ring | Both were made as seven voices slightly out of tune. That is right for a string machine and wrong for these. Overtones 30 and up then beat so fast that they are noise |
+| A pluck and a bass | The attack was missing | Their first 40 ms lack 3 and 9 dB in the treble |
+
+**No number told it beforehand.** Flicker, colour, attack, holes in it and width were measured for all of them, and none sorts better from worse much more often than a coin does (0.58 at best, where 0.5 is chance). The nearest to the sample were not the best. So what goes into the program is decided by ear.
+
+**Pianos later, with every tool there is** except trained models, as the listener asked: a hammer, strings and a soundboard as physics; overtones that are slightly sharp and die each at its own pace, the high ones fast; FM; and the sample's own stroke with a new tone after it. Until then pianos, guitars and bells keep their samples.
 
 ### Not the same, but freer
 
