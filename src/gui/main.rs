@@ -733,6 +733,7 @@ impl App {
         }
         if app.keepers.is_some() {
             app.levels = Levels::load();
+            app.portraits = Portraits::kept();
             app.better = preset::kept(KEPT[1]).map(|t| Better::read(&t)).unwrap_or_default();
             app.ears = preset::kept(KEPT[3]).map(|t| Ears::read(&t)).unwrap_or_default();
             // The songs that are on their way are looked at with these.

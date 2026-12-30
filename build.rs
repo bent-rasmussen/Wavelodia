@@ -4,11 +4,30 @@
 //! from the winapi crate (MIT or Apache-2.0). It has no resource compiler either, so the icon that Explorer and the
 //! taskbar show is put here, as the object file such a compiler would have made.
 const ICON: &str = "packaging/wavelodia.ico";
+/// Where all lies that makes the sound.
+const SOUND: [&str; 3] = ["src/engine", "src/formats", "src/song.rs"];
+
+/// Every file there, always in the same order.
+fn files(at: &std::path::Path, all: &mut Vec<std::path::PathBuf>) {
+    let Ok(within) = std::fs::read_dir(at) else { return all.push(at.into()) };
+    let mut within: Vec<_> = within.flatten().map(|f| f.path()).collect();
+    within.sort();
+    within.iter().for_each(|f| files(f, all));
+}
+
+/// A number that is another one when the sound may be. What was measured with an older program can be used again as long as it stays.
+fn sound() -> u64 {
+    let mut all = Vec::new();
+    SOUND.iter().for_each(|s| files(s.as_ref(), &mut all));
+    let text = all.iter().flat_map(|f| std::fs::read(f).unwrap_or_default());
+    text.filter(|b| *b != b'\r').fold(0xcbf2_9ce4_8422_2325, |s, b| (s ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+}
 
 fn main() {
-    for file in ["native", "build.rs", ICON] {
+    for file in ["native", "build.rs", ICON].iter().chain(&SOUND) {
         println!("cargo:rerun-if-changed={file}");
     }
+    println!("cargo:rustc-env=SOUND={:016x}", sound());
     let of = |name: &str| std::env::var(name).unwrap_or_default();
     if of("CARGO_CFG_TARGET_OS") != "windows" {
         return;

@@ -7,8 +7,8 @@ use wavelodia::{Audible, Song, guarded, preset, urgent};
 
 /// Where the numbers are written down.
 const KEPT: &str = "loudness";
-/// Another version may sound a little different, so it measures anew.
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// A program that may sound different measures anew. `build.rs` makes this number of the whole engine.
+const SOUND: &str = env!("SOUND");
 
 /// A tune, and all that is chosen about how it sounds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -16,6 +16,21 @@ pub struct Key {
     print: Print,
     tune: usize,
     sound: u64,
+}
+
+impl Key {
+    pub fn write(&self) -> String {
+        format!("{SOUND} {} {:016x} {} {:016x}", self.print.size, self.print.sum, self.tune, self.sound)
+    }
+
+    /// None if another sound was measured.
+    pub fn read<'a>(mut next: impl FnMut() -> Option<&'a str>) -> Option<Self> {
+        if next()? != SOUND {
+            return None;
+        }
+        let print = Print { size: next()?.parse().ok()?, sum: u64::from_str_radix(next()?, 16).ok()? };
+        Some(Self { print, tune: next()?.parse().ok()?, sound: u64::from_str_radix(next()?, 16).ok()? })
+    }
 }
 
 /// What is to be measured.
@@ -52,17 +67,13 @@ pub struct Levels {
 }
 
 fn write(k: &Key, l: Level) -> String {
-    format!("{VERSION} {} {:016x} {} {:016x} {:.2} {:.2}", k.print.size, k.print.sum, k.tune, k.sound, l.loud, l.peak)
+    format!("{} {:.2} {:.2}", k.write(), l.loud, l.peak)
 }
 
 fn read(line: &str) -> Option<(Key, Level)> {
     let mut parts = line.split_whitespace();
     let mut next = || parts.next();
-    if next()? != VERSION {
-        return None;
-    }
-    let print = Print { size: next()?.parse().ok()?, sum: u64::from_str_radix(next()?, 16).ok()? };
-    let key = Key { print, tune: next()?.parse().ok()?, sound: u64::from_str_radix(next()?, 16).ok()? };
+    let key = Key::read(&mut next)?;
     let number = |s: &str| s.parse::<f32>().ok().filter(|v| (-200.0..=60.0).contains(v));
     Some((key, Level { loud: number(next()?)?, peak: number(next()?)? }))
 }
@@ -71,7 +82,7 @@ impl Levels {
     pub fn load() -> Self {
         let text = preset::kept(KEPT).unwrap_or_default();
         let known: HashMap<_, _> = text.lines().filter_map(read).collect();
-        // Those of an older version are of no use any more.
+        // Those of another sound are of no use any more.
         if known.len() < text.lines().count() {
             let lines: String = known.iter().map(|(k, l)| write(k, *l) + "\n").collect();
             preset::keep(KEPT, &lines).ok();
@@ -160,7 +171,7 @@ mod tests {
         let key = Key { print: Print { size: 1234, sum: u64::MAX - 5 }, tune: 3, sound: 77 };
         let l = Level { loud: -14.25, peak: 0.5 };
         assert_eq!(read(&write(&key, l)), Some((key, l)));
-        for bad in ["", "0.1.0 5 5 5 5 5 5", VERSION, &format!("{VERSION} 1 2 3 4 NaN 0"), &format!("{VERSION} 1 2 3 4 -9000 0"), &format!("{VERSION} 1 2 3 4 5")] {
+        for bad in ["", "0.1.0 5 5 5 5 5 5", SOUND, &format!("{SOUND} 1 2 3 4 NaN 0"), &format!("{SOUND} 1 2 3 4 -9000 0"), &format!("{SOUND} 1 2 3 4 5")] {
             assert_eq!(read(bad), None, "{bad}");
         }
     }
