@@ -5,24 +5,35 @@
 Wavelodia plays tracker music from the Amiga and the PC: MOD, XM, IT, S3M, AHX, TFMX and more. You can hear a song the
 way it sounded back then, or without the limits of those old machines.
 
-![The Wavelodia window](docs/window.png)
+**[Download for Windows and Linux](../../releases/latest)** · [Manual](docs/manual.md) · [Supported formats](#supported-formats)
 
-There are three ways to play a song, and you can switch between them while it plays:
+![The Wavelodia window while a song plays](docs/window.png)
 
-- **Original** sounds like the old player and its hardware. ([How close is it?](#how-accurate-is-original))
-- **Clean** plays the same notes without 8-bit steps, aliasing and rough mixing.
-- **Enhanced** adds room, depth, deeper bass, tube or tape warmth, and drums that vary a little from hit to hit. You can
-  adjust all of it, or turn it off.
+## Three ways to hear a song
 
-> [!NOTE]
-> Several of the effects in Enhanced are experimental and may sound different in later versions. You can turn each one
-> down or off. Original and Clean don't use them.
+<img src="docs/enhanced.png" width="320" align="right" alt="Enhanced is chosen, and below it some of its enhancements with their switches">
 
-Wavelodia runs on Windows and Linux. Everything happens on your own computer, and nothing is sent anywhere.
+Press 1, 2 or 3 while a song plays. All three are equally loud, so it is easy to hear what each of them does.
 
-*It's vibe-coded with [Claude](https://claude.com/claude-code): a human decides what it should be, and Claude writes the code.*
+**Original** is the song as it was. It follows the old player tick by tick and imitates the hardware too, and for Amiga songs you can
+choose between an A1200 and an A500. ([How close is it?](#how-accurate-is-original))
+
+**Clean** is the same song without the limits of its time. The notes, the slides and the volumes stay as they were written,
+but they are calculated finely, so the 8-bit steps, the aliasing and the rough mixing are gone. Nothing is added.
+
+**Enhanced** goes on from there. It gives the instruments room and depth, and lets cut-off drums ring out. If you
+like, it also deepens the bass and sends it all through tube or tape. The switches are yours; here are some of them.
+
+<br clear="right">
 
 ## Features
+
+### Watch every voice
+
+<img src="docs/voices.png" width="820" alt="Twelve voices, each with its waveform and its level">
+
+Each voice shows its waveform and its level while it plays. Press **S** to hear it alone or **M** to leave it out, for as many
+voices as you like. That's how you find out who plays that bass line. If you export the song, the file has just the voices you hear.
 
 ### 16 enhancements, each with its own switch
 
@@ -43,14 +54,18 @@ while you listen. Six of them, like Flowing loops and True tuning, are off until
 
 ### Synths instead of samples
 
+<img src="docs/rebuilt.png" width="820" alt="The list of samples that a synthesizer plays, and what each became">
+
 **Rebuilt synths** plays samples that have a clear tone on a synthesizer. Every note is made for its own pitch and volume, so low
 notes keep their bite and long ones don't jump at the loop. It recognises a few sounds from Yamaha and Korg synths, and plays those
 on a model of the real one. It's off until you turn it on. [How it works](docs/rebuilt-synths.md)
 
 ### Compare by ear
 
+<img src="docs/ab.png" width="820" alt="The display and the A and B buttons, with B chosen">
+
 All three modes play at the same loudness, so you compare the sound and not the volume. With **A/B** you can compare any two
-settings, down to a single knob, and switch between them without a break. You can also solo or mute each voice.
+settings, down to a single knob, and switch between them without a break.
 
 ### Export files that say what they are
 
@@ -60,15 +75,28 @@ which song it was made from, when, and with which mode, preset, knobs and enhanc
 
 ### See what's inside a song
 
+<img src="docs/song-info.png" width="820" alt="The Song info window: each sample with its waveform, how fast it is played, and what Enhanced does to it">
+
 The **Song info** window lists every sample with its waveform, shows what the enhancements do to each one, and lets you read the
 message if the composer left one. It also measures Original, Clean and Enhanced, so you can compare their spectrum, loudness
 and stereo width. [More about it](docs/manual.md#song-info)
 
 ### Keep track of a big collection
 
+<img src="docs/collection.png" width="290" align="right" alt="The song list with folders, stars and the filter">
+
 Drop in whole folders and find songs by format, stars, what you've heard, or whether they use samples or synths. Sort
 and group them the way you like, for example by artist. Wavelodia recognises a song by what's in the file, so its stars and
 history follow it when you move or rename it. Playlists are ordinary M3U8 files. [Your songs](docs/songs.md)
+
+## Good to know
+
+- Several of the effects in Enhanced are experimental and may sound different in later versions. You can turn each one
+  down or off. Original and Clean don't use them.
+- Everything happens on your own computer, and nothing is sent anywhere.
+- Wavelodia is vibe-coded with [Claude](https://claude.com/claude-code): a human decides what it should be, and Claude writes the code.
+
+<br clear="right">
 
 ## Download
 
