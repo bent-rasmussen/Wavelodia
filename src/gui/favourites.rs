@@ -198,7 +198,8 @@ pub struct Scribe {
 }
 
 impl Scribe {
-    pub fn new() -> Self {
+    /// `news` is called when there is trouble.
+    pub fn new(news: impl Fn() + Send + 'static) -> Self {
         let ((marks, new), (tell, trouble)) = (mpsc::channel::<Mark>(), mpsc::channel());
         let thread = std::thread::spawn(move || {
             for m in new {
@@ -209,6 +210,7 @@ impl Scribe {
                 };
                 if let Err(e) = text.and_then(|t| preset::keep(KEPT, &marked(&t, &m))) {
                     tell.send(e.to_string()).ok();
+                    news();
                 }
             }
         });

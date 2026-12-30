@@ -1,9 +1,9 @@
 //! Pictures of the sound.
-use super::{colour, text, widgets};
-use eframe::egui::{Align2, Color32, ColorImage, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke, TextureHandle, TextureOptions, Ui, pos2, vec2};
-use wavelodia::engine::dsp::fft;
+use super::{colour, line, text, widgets};
+use eframe::egui::{Align2, Color32, ColorImage, FontId, Mesh, Painter, Rect, Shape, Stroke, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use wavelodia::Audible;
 use wavelodia::live::Shown;
+use std::f64::consts::TAU;
 use std::sync::LazyLock;
 
 const HISTORY: usize = 8192;
@@ -16,8 +16,9 @@ const ROWS: usize = 220;
 
 struct Trace {
     history: Vec<f32>,
-    /// What was drawn last, to line the next picture up with.
+    /// What was drawn last, to line the next picture up with, and where in the history that begins.
     drawn: Vec<f32>,
+    begins: usize,
     level: f32,
     peak: f32,
     /// Scale of the picture; follows the level slowly.
@@ -34,6 +35,8 @@ pub struct Scopes {
     voices: Vec<Trace>,
     mix: Vec<[f32; 2]>,
     rate: f32,
+    /// Where each band of the spectrum begins, in bins, and the last one ends.
+    edges: Vec<f32>,
     bands: Vec<f32>,
     peaks: Vec<f32>,
     pending: usize,
@@ -43,7 +46,16 @@ pub struct Scopes {
     /// Left and right: how loud, and the most of the last moments.
     output: [(f32, f32); 2],
     sides: bool,
+    moves: bool,
 }
+
+/// Softer than this is not seen in the meters, nor is a peak below that.
+const SOFT: f32 = 2e-3;
+const PEAK: f32 = 5e-3;
+
+/// The colours of the spectrogram and of the spectrum. To work them out takes longer than all else that is done with them.
+static HEAT: LazyLock<[Color32; 4096]> = LazyLock::new(|| std::array::from_fn(|i| colour::heat(i as f32 / 4095.0)));
+static INKS: LazyLock<[Color32; BANDS]> = LazyLock::new(|| std::array::from_fn(|i| colour::pitch(i as f32 / BANDS as f32)));
 
 /// Points across a voice's picture, two samples apart.
 const POINTS: usize = 480;
@@ -68,9 +80,10 @@ impl Scopes {
     /// `sides` when the two are left and right, and not two voices.
     pub fn new(voices: usize, rate: u32, sides: bool) -> Self {
         Self {
-            voices: (0..voices).map(|_| Trace { history: vec![0.0; HISTORY], drawn: vec![0.0; POINTS], level: 0.0, peak: 0.0, zoom: 1.0, dc: 0.0, sounds: false, synth: false }).collect(),
+            voices: (0..voices).map(|_| Trace { history: vec![0.0; HISTORY], drawn: vec![0.0; POINTS], begins: 0, level: 0.0, peak: 0.0, zoom: 1.0, dc: 0.0, sounds: false, synth: false }).collect(),
             mix: vec![[0.0; 2]; HISTORY],
             rate: rate as f32,
+            edges: edges(rate as f32),
             bands: vec![FLOOR; BANDS],
             peaks: vec![FLOOR; BANDS],
             pending: 0,
@@ -79,7 +92,13 @@ impl Scopes {
             correlation: 1.0,
             output: [(0.0, 0.0); 2],
             sides,
+            moves: false,
         }
+    }
+
+    /// Whether the next picture will be another one, also if nothing more is heard: meters fall for some seconds.
+    pub fn moves(&self) -> bool {
+        self.moves
     }
 
     /// `spectra` tells whether anybody looks at the spectrum or the spectrogram, which take most of the work.
@@ -103,6 +122,7 @@ impl Scopes {
             // What was in it is too old when it comes back.
             (self.picture, self.column) = (None, 0);
         }
+        self.moves = !shown.is_empty();
         let mut picture = spectra.then(|| self.picture.get_or_insert_with(|| ui.ctx().load_texture("spectrogram", ColorImage::new([COLUMNS, ROWS], colour::heat(0.0)), TextureOptions::LINEAR)));
         for s in shown {
             let speed = std::f32::consts::TAU * 2.5 / self.rate;
@@ -127,7 +147,7 @@ impl Scopes {
             self.pending += s.frames.len();
             if let Some(picture) = picture.as_mut().filter(|_| self.pending >= 512) {
                 self.pending = 0;
-                let db = spectrum(&self.mix, self.rate);
+                let db = spectrum(&self.mix, &self.edges);
                 for ((b, p), new) in self.bands.iter_mut().zip(&mut self.peaks).zip(&db) {
                     *b = b.max(*new);
                     *p = p.max(*new);
@@ -137,7 +157,7 @@ impl Scopes {
                     let at = (1.0 - (y as f32 + 0.5) / ROWS as f32) * (BANDS - 1) as f32;
                     let (i, f) = (at as usize, at.fract());
                     let v = db[i] + (db[(i + 1).min(BANDS - 1)] - db[i]) * f;
-                    *c = colour::heat((v - FLOOR) / (-12.0 - FLOOR));
+                    *c = HEAT[(((v - FLOOR) / (-12.0 - FLOOR) * (HEAT.len() - 1) as f32 + 0.5) as usize).min(HEAT.len() - 1)];
                 }
                 picture.set_partial([self.column, 0], column, TextureOptions::LINEAR);
                 self.column = (self.column + 1) % COLUMNS;
@@ -149,7 +169,10 @@ impl Scopes {
             ll += f[0] * f[0];
             rr += f[1] * f[1];
         }
-        self.correlation += (lr / (ll * rr).sqrt() - self.correlation) * (dt * 6.0).min(1.0);
+        let off = lr / (ll * rr).sqrt() - self.correlation;
+        self.correlation += off * (dt * 6.0).min(1.0);
+        let falls = |level: f32, peak: f32| level > SOFT || peak > PEAK;
+        self.moves |= off.abs() > 1e-3 || self.voices.iter().any(|t| falls(t.level, t.peak)) || self.output.iter().any(|o| falls(o.0, o.1)) || self.bands.iter().chain(&self.peaks).any(|b| *b > FLOOR);
     }
 
     /// Those that are shown: the ones that the song uses, and any that is heard all the same. Of a silent song all are.
@@ -160,7 +183,7 @@ impl Scopes {
 
     /// Whether a synthesizer is heard in it now, in place of a sample.
     pub fn synth(&self, voice: usize) -> bool {
-        self.voices.get(voice).is_some_and(|t| t.synth && t.level > 2e-3)
+        self.voices.get(voice).is_some_and(|t| t.synth && t.level > SOFT)
     }
 
     /// `at` is its place among those that are shown, and how many there are. Tells where its name is, and its colour.
@@ -183,12 +206,13 @@ impl Scopes {
         let width = POINTS * STRIDE;
         let slack = HISTORY - width - 1;
         let from = slack - 2400.min(slack);
-        let score = |at: usize| (0..POINTS).step_by(6).map(|k| t.history[at + k * STRIDE] * t.drawn[k]).sum::<f32>();
-        let coarse = (from..slack).step_by(6).max_by(|a, b| score(*a).total_cmp(&score(*b))).unwrap_or(from);
-        let best = (coarse.saturating_sub(6)..coarse + 6).max_by(|a, b| score(*a).total_cmp(&score(*b))).unwrap_or(coarse).min(slack);
-        let quiet = t.drawn.iter().all(|v| v.abs() < 1e-4);
-        // Nothing to line up with yet: begin at a rise through zero.
-        let best = if quiet { (from..slack).find(|&k| t.history[k] <= 0.0 && t.history[k + 1] > 0.0).unwrap_or(from) } else { best };
+        let best = if t.drawn.iter().all(|v| v.abs() < 1e-4) {
+            // Nothing to line up with yet: begin at a rise through zero.
+            (from..slack).find(|&k| t.history[k] <= 0.0 && t.history[k + 1] > 0.0).unwrap_or(from)
+        } else {
+            alike(&t.history, &t.drawn, from, slack)
+        };
+        self.moves |= std::mem::replace(&mut t.begins, best) != best;
         for (k, d) in t.drawn.iter_mut().enumerate() {
             *d = *d * 0.35 + t.history[best + k * STRIDE] * 0.65;
         }
@@ -196,10 +220,10 @@ impl Scopes {
         let peak = t.history[best..best + width].iter().fold(0.02f32, |m, s| m.max(s.abs()));
         let wanted = 0.88 / peak.max(0.18);
         t.zoom = if wanted < t.zoom { wanted } else { t.zoom + (wanted - t.zoom) * 0.05 };
+        self.moves |= wanted - t.zoom > t.zoom * 2e-3;
         let y = |v: f32| picture.center().y - (v * t.zoom).clamp(-1.0, 1.0) * picture.height() * 0.5;
-        let points: Vec<Pos2> = (0..POINTS).map(|k| pos2(picture.left() + picture.width() * k as f32 / (POINTS - 1) as f32, y(t.history[best + k * STRIDE]))).collect();
-        p.add(Shape::line(points.clone(), Stroke::new(4.0_f32, hue.gamma_multiply(0.13))));
-        p.add(Shape::line(points, Stroke::new(1.5_f32, hue)));
+        let points = |k: usize| pos2(picture.left() + picture.width() * k as f32 / (POINTS - 1) as f32, y(t.history[best + k * STRIDE]));
+        line::draw(p, (0..POINTS).map(points), &[Stroke::new(4.0_f32, hue.gamma_multiply(0.13)), Stroke::new(1.5_f32, hue)]);
 
         let bar = Rect::from_min_max(pos2(picture.right() + right - if tight { 8.0 } else { 17.0 }, picture.top()), pos2(picture.right() + right - if tight { 5.0 } else { 11.0 }, picture.bottom()));
         p.rect_filled(bar, 2.0, colour::well());
@@ -207,7 +231,7 @@ impl Scopes {
         let height = |v: f32| ((20.0 * v.max(1e-5).log10() + 48.0) / 48.0).clamp(0.0, 1.0) * bar.height();
         p.rect_filled(Rect::from_min_max(pos2(bar.left(), bar.bottom() - height(t.level)), bar.max), 2.0, hue);
         let top = bar.bottom() - height(t.peak);
-        if t.peak > 0.005 {
+        if t.peak > PEAK {
             p.hline(bar.x_range(), top, Stroke::new(1.5_f32, colour::text()));
         }
         let size = if tight { 10.0 } else { 13.0 };
@@ -232,7 +256,7 @@ impl Scopes {
         for (i, db) in hill.iter().enumerate() {
             // From edge to edge, though a band is highest in its middle.
             let x = across(match i { 0 => 0.0, i if i == BANDS - 1 => BANDS as f32, i => i as f32 + 0.5 });
-            let (top, ink) = (pos2(x, plot.bottom() - height(*db)), colour::pitch(i as f32 / BANDS as f32));
+            let (top, ink) = (pos2(x, plot.bottom() - height(*db)), INKS[i]);
             under.colored_vertex(top, ink.gamma_multiply(0.2));
             under.colored_vertex(pos2(x, plot.bottom()), ink.gamma_multiply(0.03));
             if let Some(n) = (2 * i as u32).checked_sub(2) {
@@ -249,6 +273,7 @@ impl Scopes {
         }
         // Two bands share a bar where one alone would be too thin to have a gap beside it.
         let each = if plot.width() / BANDS as f32 > 4.0 { 1 } else { 2 };
+        let mut bars = Mesh::default();
         for (i, b) in self.bands.chunks(each).enumerate() {
             let db = b.iter().copied().fold(FLOOR, f32::max);
             if db <= FLOOR + 0.5 {
@@ -256,9 +281,10 @@ impl Scopes {
             }
             let [from, to] = [i, i + 1].map(|i| across((i * each) as f32));
             let bar = Rect::from_min_max(pos2(from + 0.5, plot.bottom() - height(db)), pos2(to - 0.5, plot.bottom()));
-            let ink = colour::pitch((i * each) as f32 / BANDS as f32);
-            widgets::gradient(p, bar, ink, ink.gamma_multiply(0.42));
+            let ink = INKS[i * each];
+            widgets::graded(&mut bars, bar, ink, ink.gamma_multiply(0.42));
         }
+        p.add(bars);
     }
 
     /// How loud it is left and right, over the last 48 dB, with the most of the last moments.
@@ -269,7 +295,7 @@ impl Scopes {
             p.rect_filled(bar, 2.0, colour::well());
             let along = |v: f32| bar.left() + ((20.0 * v.max(1e-5).log10() + 48.0) / 48.0).clamp(0.0, 1.0) * bar.width();
             p.rect_filled(bar.with_max_x(along(*level)), 2.0, colour::accent());
-            if *peak > 0.005 {
+            if *peak > PEAK {
                 p.vline(along(*peak), bar.y_range(), Stroke::new(1.5_f32, colour::text()));
             }
         }
@@ -328,8 +354,7 @@ impl Scopes {
         let recent = &self.mix[HISTORY - 1536..];
         let peak = recent.iter().flatten().fold(0.25f32, |m, s| m.max(s.abs()));
         let at = |f: &[f32; 2]| c + vec2((f[1] - f[0]) * 0.5, -(f[0] + f[1]) * 0.5) / peak * size;
-        let points: Vec<Pos2> = recent.iter().map(at).collect();
-        p.add(Shape::line(points, Stroke::new(1.0_f32, colour::accent().gamma_multiply(0.45))));
+        line::draw(p, recent.iter().map(at), &[Stroke::new(1.0_f32, colour::accent().gamma_multiply(0.45))]);
         let bar = Rect::from_min_max(pos2(r.left() + 12.0, r.bottom() - 14.0), pos2(r.right() - 12.0, r.bottom() - 9.0));
         p.rect_filled(bar, 2.0, colour::well());
         let x = bar.center().x + self.correlation.clamp(-1.0, 1.0) * bar.width() * 0.5;
@@ -388,21 +413,86 @@ fn grid(p: &Painter, plot: Rect, labels: bool) {
     }
 }
 
+/// Where in the history between `from` and `to` the sound is most like what was `drawn`.
+fn alike(history: &[f32], drawn: &[f32], from: usize, to: usize) -> usize {
+    // Every sixth point is enough to find it, first at every sixth place.
+    const SOME: usize = 6;
+    let drawn: Vec<f32> = drawn.iter().step_by(SOME).copied().collect();
+    let best = |scores: &mut dyn Iterator<Item = (usize, f32)>| scores.max_by(|a, b| a.1.total_cmp(&b.1)).map(|b| b.0);
+    let every: Vec<f32> = history[from..].iter().step_by(SOME).copied().collect();
+    // Points of the picture are so many of these apart. Side by side they are compared much faster.
+    let lanes: [Vec<f32>; STRIDE] = std::array::from_fn(|lane| every[lane..].iter().step_by(STRIDE).copied().collect());
+    let coarse = best(&mut (0..(to - from).div_ceil(SOME)).map(|i| (from + i * SOME, product(&lanes[i % STRIDE][i / STRIDE..], &drawn)))).unwrap_or(from);
+    let near = |at: usize| drawn.iter().enumerate().map(|(k, d)| history[at + k * SOME * STRIDE] * d).sum::<f32>();
+    best(&mut (coarse.saturating_sub(SOME)..coarse + SOME).map(|at| (at, near(at)))).unwrap_or(coarse).min(to)
+}
+
+/// The sum of the products, for as long as `b` is.
+fn product(a: &[f32], b: &[f32]) -> f32 {
+    let (a, b) = (a[..b.len()].chunks_exact(8), b.chunks_exact(8));
+    let rest: f32 = a.remainder().iter().zip(b.remainder()).map(|(a, b)| a * b).sum();
+    let mut sums = [0.0f32; 8];
+    for (a, b) in a.zip(b) {
+        for ((s, a), b) in sums.iter_mut().zip(a).zip(b) {
+            *s += a * b;
+        }
+    }
+    sums.iter().sum::<f32>() + rest
+}
+
+/// Turns the two into their spectrum, as one complex signal. For pictures this is exact enough, and it is a good deal faster than the one
+/// for the sound.
+fn transform(re: &mut [f32; HISTORY], im: &mut [f32; HISTORY]) {
+    static TURNS: LazyLock<Vec<[Vec<f32>; 2]>> = LazyLock::new(|| {
+        let turn = |half: usize, part: fn(f64) -> f64| (0..half).map(|i| part(-TAU * i as f64 / (2 * half) as f64) as f32).collect();
+        (2..HISTORY.ilog2()).map(|s| [turn(1 << s, f64::cos), turn(1 << s, f64::sin)]).collect()
+    });
+    for i in 0..HISTORY {
+        let j = i.reverse_bits() >> (usize::BITS - HISTORY.ilog2());
+        if i < j {
+            re.swap(i, j);
+            im.swap(i, j);
+        }
+    }
+    // The first two steps at once, for they turn nothing by more than quarters.
+    for (r, i) in re.as_chunks_mut::<4>().0.iter_mut().zip(im.as_chunks_mut::<4>().0) {
+        let two = |[a, b, c, d]: [f32; 4]| [a + b, a - b, c + d, c - d];
+        let ([a, b, c, d], [e, f, g, h]) = (two(*r), two(*i));
+        (*r, *i) = ([a + c, b + h, a - c, b - h], [e + g, f - d, e - g, f + d]);
+    }
+    for [cos, sin] in &*TURNS {
+        let half = cos.len();
+        for (re, im) in re.chunks_exact_mut(2 * half).zip(im.chunks_exact_mut(2 * half)) {
+            let ((a, c), (b, d)) = (re.split_at_mut(half), im.split_at_mut(half));
+            let all = a.as_chunks_mut::<4>().0.iter_mut().zip(b.as_chunks_mut::<4>().0).zip(c.as_chunks_mut::<4>().0.iter_mut().zip(d.as_chunks_mut::<4>().0));
+            for (((a, b), (c, d)), (cos, sin)) in all.zip(cos.as_chunks::<4>().0.iter().zip(sin.as_chunks::<4>().0)) {
+                for k in 0..4 {
+                    let (x, y) = (c[k] * cos[k] - d[k] * sin[k], c[k] * sin[k] + d[k] * cos[k]);
+                    (a[k], b[k], c[k], d[k]) = (a[k] + x, b[k] + y, a[k] - x, b[k] - y);
+                }
+            }
+        }
+    }
+}
+
+fn edges(rate: f32) -> Vec<f32> {
+    (0..=BANDS).map(|i| LOW * (HIGH / LOW).powf(i as f32 / BANDS as f32) * HISTORY as f32 / rate).collect()
+}
+
 /// Level in dB for each band, by the strongest bin in it.
-fn spectrum(mix: &[[f32; 2]], rate: f32) -> Vec<f32> {
+fn spectrum(mix: &[[f32; 2]], edges: &[f32]) -> Vec<f32> {
     // It is needed about a hundred times a second.
-    static SOFTLY: LazyLock<Vec<f64>> = LazyLock::new(|| (0..HISTORY).map(|i| 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / HISTORY as f64).cos()).collect());
+    static SOFTLY: LazyLock<Vec<f32>> = LazyLock::new(|| (0..HISTORY).map(|i| (0.5 - 0.5 * (TAU * i as f64 / HISTORY as f64).cos()) as f32).collect());
     let n = HISTORY;
     // Left and right as one complex signal: one transform serves both.
-    let mut a: Vec<(f64, f64)> = mix.iter().zip(&*SOFTLY).map(|(f, w)| (f64::from(f[0]) * w, f64::from(f[1]) * w)).collect();
-    fft(&mut a, false);
-    let power = |k: usize| {
-        let (p, q) = (a[k], a[n - k]);
-        (p.0 * p.0 + p.1 * p.1 + q.0 * q.0 + q.1 * q.1) as f32
-    };
-    let bin = |x: f32| LOW * (HIGH / LOW).powf(x) * n as f32 / rate;
-    (0..BANDS).map(|i| {
-        let (lo, hi) = (bin(i as f32 / BANDS as f32), bin((i + 1) as f32 / BANDS as f32));
+    let (mut re, mut im) = ([0.0; HISTORY], [0.0; HISTORY]);
+    for (([left, right], w), (re, im)) in mix.iter().zip(&*SOFTLY).zip(re.iter_mut().zip(&mut im)) {
+        (*re, *im) = (left * w, right * w);
+    }
+    transform(&mut re, &mut im);
+    let power = |k: usize| re[k] * re[k] + im[k] * im[k] + re[n - k] * re[n - k] + im[n - k] * im[n - k];
+    edges.windows(2).map(|w| {
+        let (lo, hi) = (w[0], w[1]);
         let most = if hi - lo < 2.0 {
             // Bands narrower than the bins: read between them.
             let at = (lo + hi) * 0.5;
@@ -427,5 +517,40 @@ mod tests {
         let h = hill(&bands);
         assert!(h.len() == BANDS && (h[0], h[BANDS - 1]) == (-60.0, -60.0));
         assert!(h[40] > -30.0 && h.windows(2).all(|w| (w[1] - w[0]).abs() < 20.0), "{:?}", &h[34..47]);
+    }
+
+    /// A sound with a little of everything in it.
+    fn sound(i: usize) -> f32 {
+        let t = i as f32 / 48_000.0;
+        (t * 700.0).sin() * 0.5 + (t * 9000.0).sin() * 0.1 + if i / 900 % 2 == 0 { 0.2 } else { -0.2 }
+    }
+
+    #[test]
+    fn a_picture_begins_where_it_is_like_the_last_one() {
+        let mut dice = 1u32;
+        let history: Vec<f32> = (0..HISTORY).map(|i| {
+            dice = dice.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            sound(i) + (dice >> 20) as f32 / 8192.0
+        }).collect();
+        let (from, to) = (4831, 7231);
+        for place in [5000, 5003, 6100, 7229] {
+            let drawn: Vec<f32> = (0..POINTS).map(|k| history[place + k * STRIDE]).collect();
+            // The same without anything that makes it fast.
+            let score = |at: usize| (0..POINTS).step_by(6).map(|k| history[at + k * STRIDE] * drawn[k]).sum::<f32>();
+            let best = |places: &mut dyn Iterator<Item = usize>| places.max_by(|a, b| score(*a).total_cmp(&score(*b))).unwrap();
+            let coarse = best(&mut (from..to).step_by(6));
+            assert_eq!(alike(&history, &drawn, from, to), best(&mut (coarse - 6..coarse + 6)).min(to));
+        }
+    }
+
+    #[test]
+    fn a_tone_stands_in_its_band_as_loud_as_it_is() {
+        // A tenth of full strength on both sides, in the middle of a bin.
+        let hz = 48_000.0 * 171.0 / HISTORY as f64;
+        let tone: Vec<[f32; 2]> = (0..HISTORY).map(|i| [(i as f64 * TAU * hz / 48_000.0).sin() as f32 * 0.1; 2]).collect();
+        let s = spectrum(&tone, &edges(48_000.0));
+        let at = (place(hz as f32) * BANDS as f32) as usize;
+        assert!((s[at] + 20.0).abs() < 0.3, "{}", s[at]);
+        assert!(s.iter().enumerate().all(|(i, db)| i.abs_diff(at) < 3 || *db < -90.0), "{s:?}");
     }
 }

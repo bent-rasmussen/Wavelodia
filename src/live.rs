@@ -558,6 +558,16 @@ impl Live {
         lock(&self.queue).heard
     }
 
+    /// Looks at the same from another thread, and at whether this output is of no use any more. Nothing once it is closed.
+    pub fn look(&self) -> impl Fn() -> Option<(State, bool)> + Send + 'static {
+        let queue = Arc::downgrade(&self.queue);
+        move || {
+            let queue = queue.upgrade()?;
+            let q = lock(&queue);
+            (!q.leaving).then_some((q.heard, q.lost || q.moved))
+        }
+    }
+
     /// Everything heard since last asked.
     pub fn take_shown(&self) -> Vec<Shown> {
         lock(&self.queue).shown.drain(..).collect()

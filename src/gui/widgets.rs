@@ -30,13 +30,19 @@ fn disc(p: &Painter, c: Pos2, r: f32, top: Color32, bottom: Color32) {
 
 pub fn gradient(p: &Painter, r: Rect, top: Color32, bottom: Color32) {
     let mut m = Mesh::default();
+    graded(&mut m, r, top, bottom);
+    p.add(m);
+}
+
+/// The same, as one of several.
+pub fn graded(m: &mut Mesh, r: Rect, top: Color32, bottom: Color32) {
+    let n = m.vertices.len() as u32;
     m.colored_vertex(r.left_top(), top);
     m.colored_vertex(r.right_top(), top);
     m.colored_vertex(r.right_bottom(), bottom);
     m.colored_vertex(r.left_bottom(), bottom);
-    m.add_triangle(0, 1, 2);
-    m.add_triangle(0, 2, 3);
-    p.add(m);
+    m.add_triangle(n, n + 1, n + 2);
+    m.add_triangle(n, n + 2, n + 3);
 }
 
 /// A plate that things to turn and press are on.

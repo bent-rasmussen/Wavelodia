@@ -13,14 +13,18 @@ mod history;
 mod keeper;
 mod knobs;
 mod last;
+mod line;
 mod loading;
 mod logo;
 mod oklch;
 mod playlist;
 mod portraits;
 mod rack;
+mod rest;
 mod scan;
 mod scope;
+#[cfg(windows)]
+mod shelf;
 mod sieve;
 mod solo;
 mod song_patterns;
@@ -28,6 +32,7 @@ mod song_samples;
 mod song_sound;
 mod song_window;
 mod songs;
+mod still;
 #[cfg(windows)]
 mod taskbar;
 mod text;
@@ -63,6 +68,10 @@ use solo::Solo;
 use song_window::{Ask, SongWindow, View};
 use songs::{Arranged, Line, Played, Reading, Root, Row, Songs, Sort, TOPS, Under, Watch};
 use widgets::Sign;
+
+#[cfg(windows)]
+#[global_allocator]
+static MEMORY: shelf::Shelf = shelf::Shelf::new();
 
 /// Where it is written down what played last, which enhancements are on, for whom the voices are around the head, and how
 /// the knobs stand.
@@ -304,8 +313,14 @@ struct App {
     /// everything; for testing.
     wait: f64,
     until_measured: bool,
-    /// The longest the window stood still, in seconds; for testing.
+    /// How many pictures there were, whether the one before was to be followed by the next at once, and the longest the window stood
+    /// still then, in seconds; for testing.
+    pictures: u32,
+    runs: bool,
     still: f32,
+    /// When it is drawn again, and what of it need not be worked out for that.
+    rest: rest::Rest,
+    stands: still::Still,
     /// Where the pictures begin, right of the song list.
     left: f32,
     /// How wide the song list is to be, if the window has room for it.
@@ -661,11 +676,15 @@ impl App {
             keep: None,
             wait: 1.0,
             until_measured: false,
+            pictures: 0,
+            runs: false,
             still: 0.0,
+            rest: rest::Rest::default(),
+            stands: still::Still::default(),
             left: SIDE + EDGE,
             side: SIDE,
         };
-        // To try the window without hands: --shot FILE saves a picture of it (PPM) and tells how long it stood still,
+        // To try the window without hands: --shot FILE saves a picture of it (PPM) and tells how often it was drawn and how long it stood still,
         // --click X,Y (or X,Y,SECONDS to hold it, or X,Y,-1 for the right button), --type TEXT and --press KEY do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
         // --wait SECONDS, after --shot and --click, is how long to wait before the picture, and --measured does not play and waits until the
         // window about the song has measured all that it shows. --last, after --shot, opens
@@ -756,6 +775,8 @@ impl App {
         }
         app.listen();
         if let Ok(l) = &app.live {
+            let news = cc.egui_ctx.clone();
+            rest::listen(l, move || news.request_repaint());
             l.volume(app.loudness());
             l.fuller_bass(app.fuller);
             l.keep_quality(!app.simpler);
@@ -1042,6 +1063,8 @@ impl App {
         let playing = self.playing;
         self.live = Live::new().map_err(|e| e.to_string());
         if let Ok(l) = &self.live {
+            let news = ctx.clone();
+            rest::listen(l, move || news.request_repaint());
             l.volume(self.loudness());
             l.fuller_bass(self.fuller);
             l.keep_quality(!self.simpler);
@@ -1172,7 +1195,7 @@ impl App {
                 self.listening.iter_mut().for_each(|l| l.jump(at));
             }
         }
-        while let Some(p) = self.historian.as_ref().and_then(|h| h.news.try_recv().ok()) {
+        for p in self.historian.as_mut().map(Historian::news).unwrap_or_default() {
             history::name(Arc::make_mut(&mut self.loved.played), &p);
             self.songs.files.iter_mut().filter(|f| f.path == p.path).for_each(|f| f.print = Some(p.print));
             self.history.add(p);
@@ -1495,8 +1518,11 @@ impl App {
                 let (mut all, mut block) = (Vec::new(), Block::default());
                 while player.next_block(&mut block) && !export.stop.load(Ordering::Relaxed) {
                     all.extend_from_slice(&block.frames);
-                    export.done.store((player.time() / (seconds + 5.0) * 950.0) as u32, Ordering::Relaxed);
-                    ctx.request_repaint();
+                    let done = (player.time() / (seconds + 5.0) * 950.0) as u32;
+                    // Only per cents are shown, and a new picture for each block would take more time than the sound.
+                    if (export.done.swap(done, Ordering::Relaxed) + 5) / 10 != (done + 5) / 10 {
+                        ctx.request_repaint();
+                    }
                 }
                 all
             });
@@ -3263,7 +3289,8 @@ impl App {
                     self.loved.mark(print, tune, stars);
                     self.songs.files.iter_mut().filter(|f| same.contains(&f.path)).for_each(|f| f.print = Some(print));
                     if self.keepers.is_some() {
-                        self.scribe.get_or_insert_with(Scribe::new).write(Mark { print, tune, stars, name });
+                        let news = ctx.clone();
+                        self.scribe.get_or_insert_with(|| Scribe::new(move || news.request_repaint())).write(Mark { print, tune, stars, name });
                     }
                 }
                 Err(e) => self.say(ctx, format!("{}: {e}", text::NOT_MARKED)),
@@ -3751,11 +3778,8 @@ impl eframe::App for App {
         self.dialogs(ctx, frame);
         self.about_the_song(ctx, frame);
         self.screenshot(ctx);
-        if self.playing {
-            ctx.request_repaint();
-        } else {
-            ctx.request_repaint_after(std::time::Duration::from_millis(100));
-        }
+        self.next_picture(ctx);
+        self.stands.keep(ctx);
     }
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
@@ -3769,6 +3793,26 @@ impl eframe::App for App {
 }
 
 impl App {
+    /// Asks for the next picture, if there is anything to see in it. All that changes without being asked for has to be told here.
+    fn next_picture(&mut self, ctx: &egui::Context) {
+        let (now, touched, hidden) = ctx.input(|i| (i.time, !i.events.is_empty(), i.viewport().minimized == Some(true)));
+        // In a window that is minimised there is nothing to see, and only the songs have to go on.
+        self.runs = self.playing && !hidden;
+        if self.runs {
+            ctx.request_repaint();
+            return;
+        }
+        let sound = self.live.as_ref().is_ok_and(|l| l.lost() || l.moved());
+        let window = self.song_window.open && (self.portraits.busy() || !self.song_window.settled());
+        let written = self.historian.as_ref().is_some_and(Historian::busy);
+        let busy = self.playing || self.loading.is_some() || self.reading.is_some() || sound || window || written || self.scopes.moves();
+        let ends = [self.message.as_ref().map_or(0.0, |m| m.1), self.gaps.ends()];
+        let next = self.rest.next(now, touched || ctx.requested_repaint_last_pass(), busy, &ends);
+        if let Some(after) = next.and_then(|s| std::time::Duration::try_from_secs_f64(s).ok()) {
+            ctx.request_repaint_after(after);
+        }
+    }
+
     /// Pictures are taken in silence.
     fn loudness(&self) -> f32 {
         if self.shot.is_some() { 0.0 } else { self.volume }
@@ -3785,16 +3829,17 @@ impl App {
             ctx.request_repaint_of(song_window::id());
         }
         let Some((path, after)) = &mut self.shot else { return };
+        self.pictures += 1;
         if self.export.is_some() || !self.clicks.is_empty() || !self.presses.is_empty() || self.until_measured && !self.song_window.measured() {
             *after = after.max(ctx.input(|i| i.time) + self.wait);
         }
-        // Not counting how long it takes to appear.
-        if ctx.input(|i| i.time) > 2.0 && *after != f64::MAX {
+        // Not counting how long it takes to appear, nor when there was nothing to draw.
+        if self.runs && ctx.input(|i| i.time) > 2.0 && *after != f64::MAX {
             self.still = self.still.max(ctx.input(|i| i.unstable_dt));
         }
         // A window that is minimised has no size, and nothing to picture.
         if ctx.input(|i| i.time) > *after && ctx.input(|i| i.viewport().minimized) != Some(true) && (!self.inside || self.song_window.drawn()) {
-            eprintln!("stood still for at most {:.0} ms", self.still * 1000.0);
+            eprintln!("{} pictures, stood still for at most {:.0} ms", self.pictures, self.still * 1000.0);
             *after = f64::MAX;
             if self.inside { song_window::picture(ctx) } else { ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot) }
         }
@@ -3807,7 +3852,11 @@ impl App {
             }
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        ctx.request_repaint();
+        // Between those that anybody would see, it has only to look at the clock.
+        let now = ctx.input(|i| i.time);
+        let waits = !self.clicks.is_empty() || !self.presses.is_empty() || self.export.is_some() || self.until_measured || self.inside;
+        let next = if waits { 0.05 } else if *after == f64::MAX { 0.0 } else { (*after - now).clamp(0.0, 1.0) };
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(next));
         if self.inside {
             ctx.request_repaint_of(song_window::id());
         }

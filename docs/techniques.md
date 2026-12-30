@@ -518,6 +518,24 @@ long enough, does this loop click, was this drum cut short.
   - **Every number comes back.** libFLAC (through libsndfile) reads 36 files number for number. In the tests Symphonia and claxon do the same with silence, noise at full strength, tones, clicks and lengths from 1 frame up, in 16 and 24 bits.
   - **Other libraries.** The fix is in flacenc's source, but not in a version that has been released. flac-codec (Rust) can do it and libflac-sys (C) is libFLAC itself; neither was tried, since they would be new libraries, and the second needs a C compiler and cmake. *Kept. flacenc and eight libraries that only it used are gone.*
 - **Changing song.** Loudness and tone are measured in 8 parts at once, so it takes 0.1-0.7 s instead of 0.4-2 s, and it happens outside the window's own thread. The next song is made ready while the current one plays. The longest standstill in the window was measured to be 20-60 ms.
+- **Drawing the window.** It was drawn ten times a second in a pause and 60 times while music plays, everything anew each time. Most of the work was for things that nobody sees change.
+
+  | What the window takes, on a laptop with 4 cores | Before | Now |
+  |---|---|---|
+  | One picture, 4 voices and a list of 10,000 songs | 10.0-13.1 ms | 5.4-6.1 ms |
+  | One picture, 8 voices | 9.2 ms | 5.4 ms |
+  | 4 voices again, with all processors busy | 11.6-13.6 ms | 7.8-9.9 ms |
+  | 16 voices, with all processors busy | 19.1-21.4 ms | 9.9-10.1 ms |
+  | In a pause | 8.6 % of a core | 0.6 % |
+
+  *These numbers rest on two or three runs each, old and new in turn, and one for the 8 voices. Other programs were running each time, for the computer was never quiet. On a quiet one both should be lower.*
+
+  - **In a pause** it is drawn when something happens. (What is left in the table is one picture a second, which only the test asks for.) That is the mouse, a key, a message that goes away, news from a thread (`src/gui/rest.rs`). Meters fall first, and that takes up to half a minute.
+  - **Memory was the largest part.** For each picture egui asks for pieces of 16 KB to 2 MB and gives them back. Windows takes them away and clears them when they are asked for a moment later. To make the line of one voice took 76 µs with that and 15 without. Now a few of them are kept until the next picture (`src/gui/shelf.rs`, Windows only, 25 MB at most). The other heap that Windows has was faster with small pieces and slower with those above 500 KB. *Dropped.*
+  - **What stands still** is kept as finished triangles (`src/gui/still.rs`). *Test:* 120 pictures have the same corners with and without.
+  - **Waves** have as many points as there are samples. Those that lie within 0.03 pixels of the line between their neighbours are left out (`src/gui/line.rs`).
+  - **The spectrum** has a transform of its own in 32 bits, 8192 points in 0.08 ms. That is enough for a picture, and the sound keeps the exact one.
+  - *How it was compared:* the same sound in both versions, 120 pictures, four songs with 4 to 16 voices. At most 154 of 2.4 million pixels differ by more than 5 %, all of them at the edge of a wave.
 - **AVX2** (`src/wide.rs`). The processor can work on 8 numbers at a time if it has AVX2, otherwise 4. The program asks it and chooses by itself. Reading samples is 1.2-1.5 times faster, whole songs 8-20 %, and the sound is the same to the last bit. 16 and 32 numbers at a time were slower, and the loop for recordings gained nothing, so it does without. *Kept.*
 - **Half the work, the same sound,** on 30 December 2026. A sampling profiler told where the time goes, and each place was made quicker without changing the sound.
 

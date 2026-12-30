@@ -39,6 +39,11 @@ impl Gaps {
         (self.times, self.slow, self.last) = (times, true, Some(f64::MAX));
     }
 
+    /// When that is not said any more.
+    pub fn ends(&self) -> f64 {
+        self.last.map_or(0.0, |l| l + SAID)
+    }
+
     /// What to say, and what more there is to know about it. `plays` is false in a pause, where nobody hears anything.
     pub fn look(&mut self, s: &State, plays: bool, how: &How, now: f64) -> Option<(&'static str, String, bool)> {
         // It begins again with a new sound output.

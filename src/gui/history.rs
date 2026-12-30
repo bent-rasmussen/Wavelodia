@@ -242,31 +242,45 @@ pub fn name(names: &mut Names, p: &Play) {
 /// Writes down what was heard, beside the window. When it is dropped, all is written.
 pub struct Historian {
     ended: Option<mpsc::Sender<(Listening, Option<Print>)>>,
-    pub news: mpsc::Receiver<Play>,
+    news: mpsc::Receiver<Option<Play>>,
+    /// So many are on their way.
+    waits: usize,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Historian {
     /// Without `keep` nothing is written, but it is told all the same.
     pub fn new(keep: bool) -> Self {
-        let ((ended, new), (tell, news)) = (mpsc::channel::<(Listening, Option<Print>)>(), mpsc::channel());
+        let ((ended, new), (tell, news)) = (mpsc::channel::<(Listening, Option<Print>)>(), mpsc::channel::<Option<Play>>());
         let thread = std::thread::spawn(move || {
             for (l, print) in new {
                 // Songs may be gone by now, and it is no loss worth a message if something cannot be written.
-                let Some(play) = print.or_else(|| Print::of(&l.path).ok()).map(|p| l.play(p)) else { continue };
-                if let Some(line) = play.write().filter(|_| keep) {
+                let play = print.or_else(|| Print::of(&l.path).ok()).map(|p| l.play(p));
+                if let Some(line) = play.as_ref().and_then(Play::write).filter(|_| keep) {
                     preset::add(KEPT, &line).ok();
                 }
                 tell.send(play).ok();
             }
         });
-        Self { ended: Some(ended), news, thread: Some(thread) }
+        Self { ended: Some(ended), news, waits: 0, thread: Some(thread) }
     }
 
-    pub fn write(&self, l: Listening, print: Option<Print>) {
-        if let Some(s) = &self.ended {
-            s.send((l, print)).ok();
+    pub fn write(&mut self, l: Listening, print: Option<Print>) {
+        if self.ended.as_ref().is_some_and(|s| s.send((l, print)).is_ok()) {
+            self.waits += 1;
         }
+    }
+
+    /// What has been written down since the last time this was asked.
+    pub fn news(&mut self) -> Vec<Play> {
+        let new: Vec<_> = self.news.try_iter().collect();
+        self.waits -= new.len();
+        new.into_iter().flatten().collect()
+    }
+
+    /// Whether there is more to come.
+    pub fn busy(&self) -> bool {
+        self.waits > 0
     }
 }
 

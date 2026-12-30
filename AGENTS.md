@@ -53,6 +53,7 @@ All tests can pass while strings lose their treble. That happened: Rebuilt synth
 - **Look at the picture itself, enlarged.** Letters stand in the middle by what is seen of them (`widgets::level` for a line of words, `widgets::centred` for one letter), not by the box of the font. Numbers that count stand still (`widgets::count`). Things in one line share one number (`scope::head_line`), not one each.
 - Where a thing does nothing, the window says why.
 - **The window about the song must not ask for its own next picture.** Windows draws the one in front first, and the main window behind it stands still. The main window asks for both; see `SongWindow::show`.
+- **In a pause the window is only drawn when something happens.** egui does it for the mouse and the keys, and a thread that has news calls `request_repaint`. Anything new that changes by itself, such as a message that goes away or a meter that falls, has to be told in `next_picture` in `src/gui/main.rs`, or nobody sees it until the mouse moves.
 - An unseen window (`--shot`) gets about 20 pictures a second and one that is seen gets 60. What it costs the processor has to be counted for each picture.
 
 ## Building on Windows
@@ -60,4 +61,5 @@ All tests can pass while strings lose their treble. That happened: Rebuilt synth
 - Without Visual Studio: `rustup override set stable-x86_64-pc-windows-gnu`. Use `--locked`, for some libraries are held back on purpose; see CONTRIBUTING.md.
 - A program that runs cannot be built anew: "Permission denied" from the linker means that. Copy it elsewhere before you start it.
 - After the folder was moved, `touch build.rs`.
+- Two checkouts must not share a `target` folder: cargo may take what was built from the other. If they have to, `touch` all sources before each build.
 - Files have LF or CRLF as they are. Keep that.

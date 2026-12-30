@@ -1005,6 +1005,9 @@ impl Songs {
     /// How many of the songs before each place are shown, whether their folders are open or not.
     fn hits(&self, loved: &Favourites) -> Vec<usize> {
         let find = self.find.trim().to_lowercase();
+        if find.is_empty() && !self.filtered() {
+            return (0..=self.files.len()).collect();
+        }
         // A folder that is looked for comes with all that is in it.
         let mut whole = vec![find.is_empty(); self.files.len()];
         if !find.is_empty() {

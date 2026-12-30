@@ -189,6 +189,11 @@ impl Portraits {
         self.measuring.as_ref().map(|m| m.seen.clone())
     }
 
+    /// Whether something that was asked for is not known yet.
+    pub fn busy(&self) -> bool {
+        self.asked.0.iter().any(|key| !self.known.iter().any(|k| k.0 == *key))
+    }
+
     /// Measures the first of these that is not known. What is none of them any more is given up. While the music `waits` for the
     /// computer, so does this.
     pub fn work(&mut self, jobs: Vec<Job>, waits: bool, now: f64) {

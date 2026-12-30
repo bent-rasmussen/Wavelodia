@@ -174,6 +174,15 @@ impl SongWindow {
         lock(&self.inside).drawn
     }
 
+    /// Whether it is there, and belongs to the main window where that has to be told.
+    pub fn settled(&self) -> bool {
+        #[cfg(windows)]
+        let owned = self.owned;
+        #[cfg(not(windows))]
+        let owned = true;
+        owned && self.drawn()
+    }
+
     /// The button tells it for a moment.
     pub fn copied(&self, ctx: &egui::Context) {
         lock(&self.inside).copied = Some(Instant::now());

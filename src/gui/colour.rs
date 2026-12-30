@@ -1,11 +1,21 @@
 //! Colours picked in OKLCH, so equal steps look equal.
 use eframe::egui::Color32;
+use std::cell::RefCell;
 use wavelodia::engine::Mode;
 
 /// Lightness 0..=1, chroma about 0..=0.3, hue in degrees.
 pub fn oklch(l: f32, c: f32, h: f32) -> Color32 {
-    let [r, g, b] = crate::oklch::rgb(l, c, h);
-    Color32::from_rgb(r, g, b)
+    // The same few are asked for hundreds of times in every picture of the window, and take long to work out.
+    thread_local!(static KNOWN: RefCell<[([f32; 3], Color32); 256]> = const { RefCell::new([([0.0; 3], Color32::BLACK); 256]) });
+    let mixed = [l, c, h].iter().fold(0u32, |m, v| (m ^ v.to_bits()).wrapping_mul(0x9e37_79b1).rotate_left(15));
+    KNOWN.with_borrow_mut(|known| {
+        let (of, ink) = &mut known[mixed as usize % 256];
+        if *of != [l, c, h] {
+            let [r, g, b] = crate::oklch::rgb(l, c, h);
+            (*of, *ink) = ([l, c, h], Color32::from_rgb(r, g, b));
+        }
+        *ink
+    })
 }
 
 pub fn background() -> Color32 { oklch(0.17, 0.018, 275.0) }
