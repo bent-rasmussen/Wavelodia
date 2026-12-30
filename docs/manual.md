@@ -91,7 +91,8 @@ Click the **i** next to the title to open a window about the song that's playing
   the composer left a message in the song, you can read it here.
 - **Sound** compares Original, Clean and Enhanced over the whole song: spectrum, loudness, peaks and stereo width. Analyzing a
   song takes a while the first time, and it waits if the computer is busy. Louder or wider isn't always better.
-- **Patterns** isn't finished yet.
+- **Patterns** shows the notes as the tracker did, with the row you hear in the middle. Point at a command to see what it does, or
+  at a sample number to see its name. It stays on screen until you move the mouse. So far this works for MOD songs with four channels.
 
 ## Headphones and other settings
 

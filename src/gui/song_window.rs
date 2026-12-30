@@ -4,12 +4,13 @@ use crate::better::{Better, Does, PARTS};
 use crate::details::Facts;
 use crate::dots::{Dance, Floor};
 use crate::portraits::{Found, Seen};
-use crate::{clock, colour, song_samples, song_sound, text, widgets};
+use crate::song_patterns::{Pointed, Written};
+use crate::{clock, colour, song_patterns, song_samples, song_sound, text, widgets};
 use eframe::egui::{self, Align, Color32, ColorImage, FontId, Key, Layout, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, ViewportCommand, ViewportId, pos2, vec2};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 use wavelodia::engine::portrait::{DEEPEST, HIGHEST, PLACES, Portrait, frequency};
-use wavelodia::engine::{Mode, sounds::Sounds, work::Work};
+use wavelodia::engine::{Mode, Place, sounds::Sounds, work::Work};
 use wavelodia::listed::Listed;
 
 /// How large it is at first, and at least.
@@ -65,6 +66,9 @@ pub struct View {
     pub on: Better,
     /// Whether there are others in the same file.
     pub tunes: bool,
+    /// The song itself, and what is heard of it now. That is only told where somebody looks at the notes.
+    pub song: Option<Written>,
+    pub place: Option<Place>,
 }
 
 #[cfg(test)]
@@ -73,7 +77,7 @@ impl View {
     pub fn nothing() -> Self {
         Self {
             title: String::new(), artist: None, line: String::new(), mode: Mode::Enhanced, preset: String::new(), deeds: None, curves: Default::default(), seen: None, dots: false,
-            false_above: None, seconds: 0.0, facts: Default::default(), sounds: 0, work: None, unlisted: Default::default(), on: Better::default(), tunes: false,
+            false_above: None, seconds: 0.0, facts: Default::default(), sounds: 0, work: None, unlisted: Default::default(), on: Better::default(), tunes: false, song: None, place: None,
         }
     }
 }
@@ -96,6 +100,7 @@ pub struct Inside {
     pub letter: bool,
     asks: Vec<Ask>,
     dance: Dance,
+    pointed: Option<Pointed>,
     /// When the details were copied last. Not by the time of egui, for each window has its own.
     copied: Option<Instant>,
     /// Whether it has been drawn, where it is, and a picture of it if one was asked for.
@@ -150,6 +155,11 @@ impl SongWindow {
         if self.open { [2, 0, 3, 0].get(lock(&self.inside).page).copied().unwrap_or(0) } else { 0 }
     }
 
+    /// Whether it shows the notes, which go with the music.
+    pub fn rolls(&self) -> bool {
+        self.open && lock(&self.inside).page == 3
+    }
+
     /// Whether all of that is known.
     pub fn measured(&self) -> bool {
         let shown = self.measures();
@@ -190,6 +200,10 @@ impl SongWindow {
             b = b.with_visible(false);
         }
         if s.view != view || s.opening != opening {
+            if s.view.as_ref().map(|v| &v.song) != view.as_ref().map(|v| &v.song) {
+                // What the mouse pointed at was in another song.
+                s.pointed = None;
+            }
             (s.view, s.opening) = (view, opening);
             if !s.dance.moves {
                 ctx.request_repaint_of(id());
@@ -271,7 +285,12 @@ fn draw(ctx: &egui::Context, inside: &Mutex<Inside>) {
             widgets::level(ui.painter(), r.center(), Align::Center, if s.opening { text::OPENING } else { text::NO_SONG }, 15.0, colour::quiet());
             return;
         };
+        let before = s.page;
         header(ui, r.with_max_y(r.top() + HEADER), &view, &mut s.page);
+        if s.page != before {
+            // The main window tells what the other page needs.
+            ctx.request_repaint_of(ViewportId::ROOT);
+        }
         let body = Rect::from_min_max(pos2(r.left(), r.top() + HEADER), r.max).shrink2(EDGE);
         let mut dance = std::mem::take(&mut s.dance);
         dance.moves = false;
@@ -281,7 +300,7 @@ fn draw(ctx: &egui::Context, inside: &Mutex<Inside>) {
             0 => overview(ui, body, &view, &mut s, &mut floor),
             1 => song_samples::page(ui, body, &view, &mut s),
             2 => song_sound::page(ui, body, &view, &mut floor),
-            _ => drop(widgets::level(ui.painter(), body.center(), Align::Center, text::NOT_MADE, 14.0, colour::quiet())),
+            _ => song_patterns::page(ui, body, &view, &mut s.pointed),
         }
         s.dance = dance;
     });

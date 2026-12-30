@@ -11,7 +11,7 @@ mod replay;
 mod star;
 mod tables;
 
-pub use load::{LoadError, SIGNATURE, Song, Tracker, is_song};
+pub use load::{LoadError, ROWS, SIGNATURE, Song, Tracker, is_song};
 pub use old::is_old;
 pub use replay::Replayer;
 

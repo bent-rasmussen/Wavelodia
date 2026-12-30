@@ -23,6 +23,7 @@ mod scan;
 mod scope;
 mod sieve;
 mod solo;
+mod song_patterns;
 mod song_samples;
 mod song_sound;
 mod song_window;
@@ -3881,6 +3882,8 @@ impl App {
             unlisted: self.work.as_ref().and_then(Working::listed).cloned().unwrap_or_default(),
             on: better,
             tunes: l.tunes.len() > 1,
+            song: Some(song_patterns::Written(l.song.clone())),
+            place: self.song_window.rolls().then(|| self.live.as_ref().map(Live::state).unwrap_or_default().place),
         }
     }
 }

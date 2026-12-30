@@ -4,6 +4,15 @@ use std::sync::Arc;
 
 const PATTERNS: usize = super::SIGNATURE + 4;
 
+/// Reads all notes, and beyond the end of everything.
+fn look_through(song: &Song) {
+    for (position, row) in (0..=song.positions()).flat_map(|p| (0..=super::ROWS).map(move |r| (p, r))) {
+        for voice in 0..5 {
+            std::hint::black_box(song.cell(position, row, voice));
+        }
+    }
+}
+
 /// Damaged modules must load with an error or play without a panic, and never stand still.
 #[test]
 fn damaged_modules_never_panic() {
@@ -26,6 +35,7 @@ fn damaged_modules_never_panic() {
                 b.truncate(random() % good.len());
             }
             if let Ok(song) = Song::load(&b, None) {
+                look_through(&song);
                 let mut p = Replayer::new(Arc::new(song));
                 p.mute(round % 4 != 0);
                 for _ in 0..600 {
@@ -118,6 +128,7 @@ fn damaged_sounds_of_its_own_never_panic() {
             s.truncate(random(sounds.len()));
         }
         let Ok(song) = Song::load(&b, Some(&s)) else { continue };
+        look_through(&song);
         let mut p = super::replay(Arc::new(song));
         p.mute(round % 3 != 0);
         for _ in 0..600 {

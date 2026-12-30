@@ -13,6 +13,7 @@ Bug reports are most useful with the song, or where to find it, and what the ori
 | `src/engine/` | The sound. `exact.rs` holds the tests that keep Original as it is; `modern.rs` is Clean and Enhanced; `recording.rs`, `polish.rs` and `crown.rs` are for recordings |
 | `src/gui/` | The window. All words are in `text.rs`, `logo.rs` draws the name and the mark, and `last.rs` keeps what was played last |
 | `src/main.rs`, `src/live.rs`, `src/file.rs`, `src/flac.rs`, `src/preset.rs` | The command line, the sound card, exported files, the FLAC encoder, presets |
+| `src/listed.rs`, `src/score.rs` | What a song has in its file, for the window about it: the samples, and the notes as the tracker shows them |
 | `testdata/` | Songs and recordings for the tests, all made by scripts in `tools/` |
 | `tools/` | Programs and scripts that measure and compare. Not needed to build |
 | `packaging/`, `scripts/` | What goes into a release, and how to make one |

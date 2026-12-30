@@ -1,6 +1,7 @@
 //! Every word in the window, so that another language is one more of these.
 use wavelodia::Audible;
 use wavelodia::engine::{Sounds, patch::{Colour, Patch, Wave}, restore::Recipe, work::Rebuilt};
+use wavelodia::formats::pt::Tracker;
 use wavelodia::listed::Maker;
 
 pub const TAGLINE: &str = "Tracker music player";
@@ -398,7 +399,6 @@ pub const SONG_WINDOW_CLOSE: &str = "Close song info";
 pub const PAGES: [&str; 4] = ["Overview", "Samples", "Sound", "Patterns"];
 pub const NO_SONG: &str = "No song open";
 pub const OPENING: &str = "Opening\u{2026}";
-pub const NOT_MADE: &str = "Coming later";
 pub fn titled(song: &str) -> String {
     format!("{song} \u{2013} Wavelodia")
 }
@@ -572,6 +572,92 @@ pub const FORMAT: &str = "Format";
 pub const TRACKER: &str = "Tracker";
 pub const FILE_NAME: &str = "File";
 pub const LENGTH: &str = "Length";
+/// The page with the notes.
+pub const AT_POSITION: &str = "Position";
+pub const AT_PATTERN: &str = "Pattern";
+pub fn in_all(positions: usize) -> String {
+    format!(", {positions} in all")
+}
+pub const ROLLS: &str = "The line in the middle is what you hear. The notes roll past it.";
+pub const POINT_AT_COMMAND: &str = "Point at a command to see what it does.";
+pub const NO_PATTERNS: &str = "A recording has no patterns.";
+pub fn patterns_later(format: &str) -> String {
+    format!("Patterns can't be shown for {format} songs yet.")
+}
+const NO_EFFECT: &str = "Does nothing here";
+const NO_VALUE: &str = "Does nothing without a value";
+const NO_NOTE: &str = "Does nothing without a note";
+
+/// What a command does, told in the way ProTracker writes it. `note` tells whether there is one in the same row, and `target` which
+/// position it goes to, if it is one that does so.
+pub fn mod_command(does: Option<(u8, u8)>, note: bool, made_with: Tracker, target: usize) -> String {
+    let Some((command, value)) = does else { return NO_EFFECT.into() };
+    let (x, y) = (value >> 4, value & 15);
+    let slide = if x != 0 { format!("up {x} per tick") } else { format!("down {y} per tick") };
+    let also = if value == 0 { String::new() } else { format!(", volume {slide}") };
+    // Where one half is nought, that one stays as it was. StarTrekker only looks whether all of it is.
+    let swing = |name: &str| match (x, y) {
+        (0, 0) => format!("{name}, same speed and depth as before"),
+        (0, _) if made_with != Tracker::StarTrekker => format!("{name}, depth {y}, same speed as before"),
+        (_, 0) if made_with != Tracker::StarTrekker => format!("{name}, speed {x}, same depth as before"),
+        _ => format!("{name}, speed {x}, depth {y}"),
+    };
+    let shape = |name: &str| {
+        let shape = ["sine", "ramp", "square", "square"][usize::from(y & 3)];
+        format!("{name} shape: {shape}{}", if y & 4 != 0 { ", not restarted by new notes" } else { "" })
+    };
+    let after = |n: u8| if n == 0 { "at once".to_owned() } else { format!("after {}", so_many(n.into(), "tick")) };
+    match (command, x) {
+        (1 | 2 | 0xa, _) if value == 0 => NO_VALUE.into(),
+        (0, _) => format!("Arpeggio: the note, +{x} and +{y} semitones in turn"),
+        (1, _) => format!("Slides the pitch up, {value} per tick"),
+        (2, _) => format!("Slides the pitch down, {value} per tick"),
+        (3, _) if value == 0 => "Slides to the target note, as fast as before".into(),
+        (3, _) => format!("Slides to {} note, {value} per tick", if note { "this" } else { "the target" }),
+        (4, _) => swing("Vibrato"),
+        (5, _) => format!("Keeps sliding to the target note{also}"),
+        (6, _) => format!("Keeps the vibrato going{also}"),
+        (7, _) => swing("Tremolo"),
+        (9, _) if value == 0 => "Starts as far into the sample as the last 9xx".into(),
+        (9, _) if note => format!("Starts {} points into the sample", number(usize::from(value) * 256)),
+        (9, _) => format!("Sample offset of {} points, for a later note", number(usize::from(value) * 256)),
+        (0xa, _) => format!("Volume {slide}"),
+        (0xb, _) => format!("Jumps to position {target:02}"),
+        (0xc, _) => format!("Sets the volume to {} of 64", value.min(64)),
+        (0xd, _) if value == 0 => "Goes to the next position".into(),
+        (0xd, _) => format!("Goes to row {:02} of the next position", x * 10 + y),
+        // The first programs have a slide there that goes on by itself.
+        (0xe, _) if made_with == Tracker::Early => match (value, note) {
+            (_, false) => NO_NOTE.into(),
+            (0, _) => NO_VALUE.into(),
+            _ => format!("Volume {slide}, and it goes on after this row"),
+        },
+        (0xe, 0) => format!("Turns the Amiga's sound filter {}", if y & 1 == 0 { "on" } else { "off" }),
+        (0xe, 3) => if y == 0 { "Slides to notes smoothly again" } else { "Slides to notes in semitones" }.into(),
+        (0xe, 4) => shape("Vibrato"),
+        (0xe, 5) => format!("Sets the finetune to {}", match y { 0 => "0".to_owned(), 1..8 => format!("+{y}"), _ => format!("\u{2212}{}", 16 - y) }),
+        (0xe, 6) if y == 0 => "The loop starts here".into(),
+        (0xe, 6) => format!("Goes back to the start of the loop, {}", so_many(y.into(), "time")),
+        (0xe, 7) => shape("Tremolo"),
+        (0xe, 0xc) => format!("Cuts the note {}", after(y)),
+        (0xe, 0xd) if !note => NO_NOTE.into(),
+        (0xe, 0xd) => format!("Starts the note {}", after(y)),
+        (0xe, 0xf) if y == 0 => "Stops inverting the loop of the sample".into(),
+        (0xe, 0xf) => format!("Inverts the loop of the sample byte by byte, speed {y}"),
+        (0xe, _) if y == 0 => NO_VALUE.into(),
+        (0xe, 1) => format!("Pitch up {y}, once"),
+        (0xe, 2) => format!("Pitch down {y}, once"),
+        (0xe, 9) => format!("Starts the note again every {}", if y == 1 { "tick".to_owned() } else { format!("{y} ticks") }),
+        (0xe, 0xa) => format!("Volume up {y}, once"),
+        (0xe, 0xb) => format!("Volume down {y}, once"),
+        (0xe, 0xe) => format!("Holds this row as long as {} more", so_many(y.into(), "row")),
+        (0xf, _) if value == 0 => "Stops the song".into(),
+        (0xf, _) if value < 32 => format!("Speed: {} per row", so_many(value.into(), "tick")),
+        (0xf, _) => format!("Tempo: {value} BPM"),
+        _ => NO_EFFECT.into(),
+    }
+}
+
 pub const LOUDNESS: &str = "Loudness";
 pub const LOUDNESS_WHAT: &str = "Average loudness of the whole song (EBU R 128), before Normalize and volume. Closer to 0 is louder.";
 pub const CHANNELS: &str = "Channels";

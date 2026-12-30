@@ -1,6 +1,8 @@
 use super::star::Synth;
+use super::tables::{NOTES, PERIODS};
 use super::{old, replay};
 use crate::engine::Restored;
+use crate::score::{Cell, Command, Note};
 use std::fmt;
 use std::sync::Arc;
 
@@ -24,7 +26,7 @@ impl std::error::Error for LoadError {}
 
 /// Where a module says what it is.
 pub const SIGNATURE: usize = 1080;
-pub(super) const ROWS: usize = 64;
+pub const ROWS: usize = 64;
 const SAMPLES: usize = 31;
 /// Bytes of a wave that StarTrekker makes itself.
 pub(super) const WAVE: usize = 32;
@@ -89,6 +91,8 @@ pub struct Song {
     pub(super) order: Vec<u8>,
     /// Notes as they are in the file: two words each, four to a row.
     pub(super) patterns: Vec<[u16; 2]>,
+    /// The second word of each as it is in the file. Above, the commands of other programs are what ProTracker would write.
+    written: Vec<u16>,
     /// Where it goes on after its end.
     pub(super) restart: usize,
     /// Steps of the timer from one tick to the next, until the song says otherwise.
@@ -185,6 +189,7 @@ impl Song {
             }
             [word(data, at), c]
         }).collect();
+        let written = (0..count * ROWS * 4).map(|n| word(data, from + 4 * n + 2)).collect();
         let mut memory = vec![0i8; 2];
         let mut at = from + count * PATTERN;
         let samples = std::array::from_fn(|n| {
@@ -242,7 +247,7 @@ impl Song {
         let restart = if made_with == Tracker::StarTrekker && restart < positions { restart } else { 0 };
         let text = |b: &[u8]| b.iter().take_while(|&&b| b != 0).map(|&b| char::from(b)).filter(|c| !c.is_control()).collect::<String>().trim().to_owned();
         let (name, words) = (text(&data[..20]), (0..kept).map(|n| text(&data[20 + 30 * n..42 + 30 * n])).collect());
-        Ok(Self { name, words, made_with, order, patterns, restart, timer, samples, synths, waves, memory, restored: Arc::default() })
+        Ok(Self { name, words, made_with, order, patterns, written, restart, timer, samples, synths, waves, memory, restored: Arc::default() })
     }
 
     pub fn positions(&self) -> usize {
@@ -291,6 +296,42 @@ impl Song {
     /// The loops of the same samples.
     pub fn loops(&self) -> impl Iterator<Item = (usize, usize)> {
         self.samples.iter().filter(|s| s.words > 0).map(|s| (s.start + 2 * usize::from(s.loop_start), 2 * usize::from(s.loop_words)))
+    }
+
+    pub fn pattern(&self, position: usize) -> Option<usize> {
+        self.order.get(position).map(|&p| p.into())
+    }
+
+    /// What is written there. A note is called what the player takes it for.
+    pub fn cell(&self, position: usize, row: usize, voice: usize) -> Cell {
+        let at = self.pattern(position).filter(|_| row < ROWS && voice < 4).map(|p| (p * ROWS + row) * 4 + voice);
+        let Some((&[first, second], &written)) = at.and_then(|at| self.patterns.get(at).zip(self.written.get(at))) else { return Cell::default() };
+        // C-1 is the lowest in the table.
+        const LOWEST: u8 = 12;
+        let period = first & 0xfff;
+        // Some play any pitch, and the others only those that are in the table.
+        let any = self.made_with.old() || self.made_with == Tracker::StarTrekker;
+        let note = match PERIODS[..NOTES - 1].iter().position(|&p| period >= p as u16) {
+            _ if period == 0 => Note::None,
+            _ if any => Note::Key((f32::from(LOWEST) + 12.0 * (f32::from(PERIODS[0]) / f32::from(period)).log2()).round().max(0.0) as u8),
+            Some(n) => Note::Key(LOWEST + n as u8),
+            None => Note::Unknown,
+        };
+        let star = self.made_with == Tracker::StarTrekker;
+        let two = |c: u16| Some(((c >> 8 & 15) as u8, c as u8)).filter(|c| *c != (0, 0));
+        // There is room for more than 31 numbers, and all but StarTrekker look at the lowest bits only.
+        let sample = (first >> 8 & if star { 0xf0 } else { 0x10 } | second >> 12) as u8;
+        let does = |c: (u8, u8)| match c {
+            // StarTrekker knows fewer than the others, goes to the top of the next pattern and has no tempo.
+            (7..=9 | 0xe, _) if star => None,
+            (0xd, _) if star => Some((0xd, 0)),
+            (0xf, speed) if star => Some((0xf, speed.clamp(1, 31))),
+            (8, _) => None,
+            (0xe, value) if value >> 4 == 8 && self.made_with != Tracker::Early => None,
+            (0xd, row) if usize::from(row >> 4) * 10 + usize::from(row & 15) >= ROWS => Some((0xd, 0)),
+            _ => Some(c),
+        };
+        Cell { note, sample: (sample > 0).then_some(sample), command: two(written).map(|written| Command { written, does: two(second).and_then(does) }) }
     }
 
     pub(super) fn note(&self, position: usize, row: usize, voice: usize) -> [u16; 2] {

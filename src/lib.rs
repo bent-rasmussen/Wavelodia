@@ -11,6 +11,7 @@ pub mod listed;
 #[cfg(feature = "play")]
 pub mod live;
 pub mod preset;
+pub mod score;
 mod song;
 pub mod tags;
 pub mod urgent;
