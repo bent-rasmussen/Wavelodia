@@ -86,6 +86,11 @@ fn run_all(c: &mut Variation, s: &mut [f32; 3], lacks: &mut f32) {
     }
 }
 
+/// What a note brings with it besides its sound: how wide samples and waveforms are, how much goes to the room and to its
+/// first echoes, how far away and how dull it is, both sides (one may be turned round), and how much a body and strings hear.
+/// What is left of the note before must not change at once, for that is a click, so all of it glides from one note to the next.
+type Manner = [f32; 10];
+
 struct Voice {
     tone: Tone,
     /// How far from `from` to `to` the last tick ended.
@@ -105,6 +110,8 @@ struct Voice {
     noise_on: f32,
     gain: f32,
     pan: f32,
+    /// See `Manner`, of the last note.
+    manner: Option<Manner>,
     spot: Spot,
     /// Who plays it, and where that puts it between left and right. It may have just moved there.
     who: u32,
@@ -113,6 +120,8 @@ struct Voice {
     attack: Attack,
     track: [stage::Memory; 2],
     beside: Wide,
+    /// The sound is over, and only what made it wide still rings.
+    over: bool,
     last: Option<Note>,
     ladder: Option<Ladder>,
     movement: Option<Movement>,
@@ -316,6 +325,7 @@ impl Modern {
                 noise_on: 0.0,
                 gain: 0.0,
                 pan: side * o.width,
+                manner: None,
                 spot: Spot::new(rate as f32, o.headphones, if enhanced { depth * o.depth } else { 0.0 }),
                 who: 0,
                 side,
@@ -323,6 +333,7 @@ impl Modern {
                 attack: Attack::default(),
                 track: Default::default(),
                 beside: Wide::new(rate as f32, c),
+                over: false,
                 last: None,
                 ladder: None,
                 movement: (enhanced && o.movement).then(|| Movement::new(rate, c)),
@@ -397,7 +408,9 @@ impl Modern {
             let taken = note.gain > 0.0 && v.gain > 0.0 && v.last.as_ref().is_some_and(|l| l.who != note.who && matches!(l.sound, Sound::Pcm { .. }));
             let pitched = v.last.as_ref().is_some_and(|l| l.tone > 0.0);
             let drum = |s: &Strand| s.dies_away(v.speed) && (!pitched || self.desk.struck.has(v.last.as_ref().map_or(0, |l| l.who)) && s.falls_fast(v.speed));
-            if !taken || self.tails.len() == TAILS || !v.strand.as_ref().is_some_and(drum) {
+            // One that only rings out takes nobody's place.
+            let many = self.tails.iter().filter(|t| t.voice.gain > 0.0 && t.voice.strand.as_ref().is_some_and(|s| !s.is_over())).count();
+            if !taken || many >= TAILS || !v.strand.as_ref().is_some_and(drum) {
                 continue;
             }
             // What is still on its way in the echoes of the old one goes with the drum. The new one spreads its sound
@@ -418,12 +431,15 @@ impl Modern {
         let mut voices = std::mem::take(&mut self.voices);
         let mut notes = notes.into_iter();
         // A voice without a note fades out as what it was.
-        let notes: Vec<Option<Note>> = voices.iter_mut().map(|v| notes.next().flatten().or_else(|| {
+        let notes: Vec<Option<Note>> = voices.iter_mut().map(|v| notes.next().flatten().inspect(|_| if v.over { v.forget() }).or_else(|| {
             let mut last = v.last.clone()?;
             if v.gain == 0.0 && v.noise_on == 0.0 {
                 // It has.
-                (v.last, v.strand, v.half, v.ladder, v.synth) = (None, None, None, None, None);
-                return None;
+                if v.beside.is_silent() {
+                    v.forget();
+                    return None;
+                }
+                v.over = true;
             }
             (last.gain, last.start) = (0.0, false);
             match &mut last.sound {
@@ -512,9 +528,12 @@ impl Modern {
             }
             self.voices = seats.into_iter().flatten().collect();
         }
-        for (voice, at) in self.voices.split_off(own).into_iter().zip(left) {
+        for (mut voice, at) in self.voices.split_off(own).into_iter().zip(left) {
             if voice.gain > 0.0 && voice.strand.as_ref().is_some_and(|s| !s.is_over()) {
                 self.tails.push(Tail { at, voice, over: false });
+            } else if !voice.beside.is_silent() {
+                (voice.gain, voice.over) = (0.0, true);
+                self.tails.push(Tail { at, voice, over: true });
             }
         }
         let Buses { mut sum, mut send, mut wood, mut walls } = all;
@@ -643,6 +662,11 @@ impl Modern {
 }
 
 impl Voice {
+    /// The next note begins as if there had been none.
+    fn forget(&mut self) {
+        (self.last, self.strand, self.half, self.ladder, self.synth, self.over) = (None, None, None, None, None, false);
+    }
+
     /// In the place where `old` is.
     fn stands_like(&mut self, old: &Self) {
         (self.who, self.side, self.pan, self.moved) = (old.who, old.side, old.pan, old.moved);
@@ -846,7 +870,14 @@ impl Desk {
         let begins = note.start || was_silent && fresh;
         let gain_from = if !begins { v.gain } else if ease.is_some() { 0.0 } else { note.gain };
         let glide = Glide::new(gain_from, note.gain, ease, gain_len, n, self.rate as f32);
+        if to.is_none() {
+            v.beside.hush();
+        }
         let mut ghost = old_tone.phases;
+        let manner: Manner = [if self.enhanced && recorded && !outputs { 0.4 * spread } else { 0.0 }, wide, sent, outer, v.spot.depth, v.spot.dull, loud[0], loud[1], ring, along];
+        // One that is silent has nothing left that could change.
+        let before = v.manner.replace(manner).filter(|b| self.enhanced && !(was_silent && v.beside.is_silent()) && *b != manner);
+        let widens = manner[0] > 0.0 || before.is_some_and(|b| b[0] > 0.0) || !v.beside.is_silent();
         // The copies wander like the oscillators of an analogue synth, each voice at its own pace.
         let wander = |k: f64| (self.detune - 1.0) * 0.45 * (std::f64::consts::TAU * (time * (0.23 + 0.05 * c as f64) * k + 0.37 * c as f64)).sin();
         let ratios = [1.0, self.detune + wander(1.0), 1.0 / self.detune + wander(1.37)];
@@ -942,7 +973,7 @@ impl Desk {
             if let Some(c) = old_variation.as_mut().filter(|_| fading) {
                 run_all(c, &mut under, &mut lacked);
             }
-            if let Some(m) = &mut v.movement {
+            if let Some(m) = v.movement.as_mut().filter(|_| !v.over) {
                 (s[0], lacks) = m.run_both(s[0], outputs.then_some(lacks));
             }
             if let Some(ladder) = old_ladder.as_mut().filter(|_| fading) {
@@ -962,8 +993,11 @@ impl Desk {
             plain[i] = (s[0] + h[0] * on) * gain + under[0] * old_gain - if v.stereo { lacks } else { 0.0 };
             if let Some(Buses { sum, send, wood, .. }) = to.as_deref_mut().filter(|_| self.placed) {
                 v.spot.turn(ramp(v.pan, pan, i, quick * turn));
+                let [aside, wide, sent, outer, far, dull, left, right, ring, along] = before.map_or(manner, |b| std::array::from_fn(|k| ramp(b[k], manner[k], i, (quick * 4.0).min(n as f32))));
+                (v.spot.depth, v.spot.dull) = (far, dull);
+                let loud = [left, right];
                 let hit = if self.enhanced { 1.0 + self.punch * v.attack.run(plain[i], &self.pace) } else { 1.0 };
-                let beside = if self.enhanced && recorded && !outputs { 0.4 * spread * v.beside.run(plain[i]) } else { 0.0 };
+                let beside = if !widens { 0.0 } else if v.over { aside * v.beside.run_out() } else { aside * v.beside.run(if aside > 0.0 { plain[i] } else { 0.0 }) };
                 let dry = [0, 1].map(|side| {
                     let x = (s[0] + wide * s[1 + side] + h[if self.enhanced { side } else { 0 }] * on) * gain + (under[0] + wide * under[1 + side]) * old_gain;
                     let x = if side == 0 { x + beside - over * lacks } else { x - beside - apart * lacks } * hit;

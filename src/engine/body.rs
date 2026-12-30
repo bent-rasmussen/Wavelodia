@@ -68,6 +68,11 @@ pub struct Wide {
     stages: [(Vec<f32>, usize); 3],
     low: f32,
     speed: f32,
+    /// Points until what is in the lines is too soft to be heard.
+    rings: usize,
+    /// How far it is from the end of its fade, 1 to 0, and how fast that goes.
+    left: f32,
+    fades: f32,
 }
 
 impl Wide {
@@ -75,10 +80,58 @@ impl Wide {
         // As long at the highest rate as at the one below it, so that both have the same colour.
         let times = (rate / 400_000.0).ceil();
         let line = |ms: f32| (vec![0.0; (ms * (1.0 + 0.07 * voice as f32) * (rate / times) / 1000.0) as usize * times as usize], 0);
-        Self { stages: [line(1.7), line(3.1), line(5.9)], low: 0.0, speed: 1.0 - (-TAU * 350.0 / rate).exp() }
+        Self { stages: [line(1.7), line(3.1), line(5.9)], low: 0.0, speed: 1.0 - (-TAU * 350.0 / rate).exp(), rings: 0, left: 1.0, fades: 1.0 / (0.012 * rate) }
+    }
+
+    /// Whether it may be left. Before that its end would be cut off, and the rest of it heard when the next note begins.
+    pub fn is_silent(&self) -> bool {
+        self.rings == 0
+    }
+
+    /// Nobody listens to this voice.
+    pub fn hush(&mut self) {
+        if !self.is_silent() {
+            self.shrink(0.0);
+            self.rings = 0;
+        }
+        self.left = 1.0;
+    }
+
+    fn shrink(&mut self, to: f32) {
+        self.stages.iter_mut().flat_map(|(line, _)| line).for_each(|v| *v *= to);
+        self.low *= to;
+    }
+
+    fn faded(&self) -> f32 {
+        self.left * self.left * (3.0 - 2.0 * self.left)
+    }
+
+    /// The sound is over. What still rings goes in 12 ms, or it would be heard long after the note where there are many voices.
+    pub fn run_out(&mut self) -> f32 {
+        if self.is_silent() {
+            return 0.0;
+        }
+        let x = self.pass(0.0) * self.faded();
+        self.left -= self.fades;
+        if self.left <= 0.0 {
+            self.hush();
+        }
+        x
     }
 
     pub fn run(&mut self, x: f32) -> f32 {
+        if self.left < 1.0 {
+            // The next note is here before that was gone. It goes on as soft as it is.
+            self.shrink(self.faded());
+            self.left = 1.0;
+        }
+        // Each time round it has 0.55 of its strength left: 16 times are 83 dB.
+        const ROUNDS: usize = 16;
+        self.rings = if x.abs() > 1e-6 { self.stages[2].0.len() * ROUNDS } else { self.rings.saturating_sub(1) };
+        self.pass(x)
+    }
+
+    fn pass(&mut self, x: f32) -> f32 {
         self.low += (x - self.low) * self.speed;
         let mut x = x - self.low;
         for (line, at) in &mut self.stages {

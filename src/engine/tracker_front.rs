@@ -390,6 +390,88 @@ mod tests {
         }
     }
 
+    /// Low notes are narrow and high ones wide. In a line that leaps, what was left of a note got the width of the next one at once, or
+    /// came out later than it should, and every leap clicked, with all switches off. So did every tick of an arpeggio.
+    #[test]
+    fn a_line_that_leaps_does_not_click() {
+        let tau = std::f64::consts::TAU;
+        // 40 turns that are never quite the same, so that it is played as a sample and not as a waveform.
+        let sample: Vec<u8> = (0..2000).map(|i| {
+            let at = f64::from(i) / 2000.0 * tau;
+            (100.0 * (40.0 * at + 0.4 * (3.0 * at).sin()).sin() * (0.75 + 0.25 * at.sin())) as i8 as u8
+        }).collect();
+        let song = |note: &dyn Fn(usize) -> [u8; 4]| {
+            let mut b = module(b"8CHN", 8);
+            let from = b.len() - 200;
+            b.truncate(from);
+            b[42..50].copy_from_slice(&[3, 232, 0, 64, 0, 0, 3, 232]);
+            b.extend(&sample);
+            (0..64).for_each(|row| b[1084 + row * 32..][..4].copy_from_slice(&note(row)));
+            Song::load(&b).unwrap()
+        };
+        // Low and high by turns and the same note again, and one that goes up by 7 and 12 halftones, tick after tick.
+        let leaps = song(&|row| if row % 2 == 1 { [0; 4] } else if [0, 2, 5, 6].contains(&(row / 2 % 8)) { [3, 0x58, 0x10, 0] } else { [0, 0x71, 0x10, 0] });
+        let arpeggio = song(&|row| if row % 16 == 0 { [1, 0xac, 0x10, 0x7c] } else { [0, 0, 0, 0x7c] });
+        // How sharply the wave turns at its sharpest, on the worse side, against how loud it is.
+        let sharp = |song: &Song, mode: Mode, o: &Options| {
+            let x = play(song, mode, o);
+            (0..2).map(|side| {
+                let x: Vec<f32> = x[..48_000 * 5].iter().map(|f| f[side]).collect();
+                let loud = (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+                x.windows(4).map(|w| (w[3] - 3.0 * w[2] + 3.0 * w[1] - w[0]).abs()).fold(0.0, f32::max) / loud
+            }).fold(0.0, f32::max)
+        };
+        let mut worse = Vec::new();
+        for (what, song) in [("leaps", &leaps), ("arpeggio", &arpeggio)] {
+            let clean = sharp(song, Mode::Clean, &none());
+            for (name, o) in [
+                ("nothing", none()),
+                ("room", Options { room: 1.0, depth: 1.0, ..none() }),
+                ("placed", Options { room: 1.0, depth: 1.0, placed: true, ..none() }),
+                ("varied", Options { variation: true, movement: true, ringing: true, clean_loops: true, ..none() }),
+                ("rebuilt", Options { rebuilt: true, ..none() }),
+                ("usual", Options::default()),
+            ] {
+                let enhanced = sharp(song, Mode::Enhanced, &o);
+                println!("{what}, {name}: {enhanced:.4}, clean {clean:.4}");
+                if enhanced > clean * 2.0 {
+                    worse.push(format!("{what}, {name}: {enhanced:.4}, clean {clean:.4}"));
+                }
+            }
+        }
+        assert!(worse.is_empty(), "{worse:?}");
+    }
+
+    /// What makes a voice wide rings for a while after the sound. It was cut off with the voice, which clicked, and the rest of it came
+    /// out when the next note began, and clicked again. The more voices a song has, the longer that ring is.
+    #[test]
+    fn a_note_that_ends_leaves_no_click() {
+        let mut b = module(b"8CHN", 8);
+        let from = b.len() - 200;
+        b.truncate(from);
+        // Played once: 2400 points that come and go softly, with 25 to a turn. At these pitches they end at other places in a tick.
+        b[42..50].copy_from_slice(&[4, 176, 0, 64, 0, 0, 0, 1]);
+        b.extend((0..2400).map(|i| {
+            let (at, tau) = (f64::from(i), std::f64::consts::TAU);
+            (110.0 * (tau * at / 25.0).sin() * (at / 200.0).min((2399.0 - at) / 60.0).clamp(0.0, 1.0)) as i8 as u8
+        }));
+        b[1084..1084 + 2048].fill(0);
+        for (n, period) in (0x71u16..0x81).enumerate() {
+            b[1084 + n * 128 + 28..][..3].copy_from_slice(&[0, period as u8, 0x10]);
+        }
+        let song = Song::load(&b).unwrap();
+        let (clean, enhanced) = (play(&song, Mode::Clean, &none()), play(&song, Mode::Enhanced, &none()));
+        // In the pauses and when the next note begins: how sharply the wave turns against how it does in the note.
+        let turn = |x: &[[f32; 2]], side: usize, at: usize| (x[at + 3][side] - 3.0 * x[at + 2][side] + 3.0 * x[at + 1][side] - x[at][side]).abs();
+        let quiet = |at: usize| clean[at.saturating_sub(48)..(at + 52).min(clean.len())].iter().all(|f| f[0].abs().max(f[1].abs()) < 0.002);
+        for side in 0..2 {
+            let most = (0..48_000 * 7).map(|at| turn(&enhanced, side, at)).fold(0.0, f32::max);
+            let (worst, when) = (0..48_000 * 7).filter(|at| quiet(*at)).map(|at| (turn(&enhanced, side, at), at)).fold((0.0, 0), |a, b| if b.0 > a.0 { b } else { a });
+            println!("side {side}: {worst:.6} at {:.3} s, {most:.6} in the notes", when as f64 / 48_000.0);
+            assert!(worst < most * 0.5, "side {side}: {worst:.6} at {:.3} s, {most:.6} in the notes", when as f64 / 48_000.0);
+        }
+    }
+
     /// Clean once began every sound at once, and those that do not begin in silence clicked where FastTracker 2 had none.
     #[test]
     fn a_new_sound_comes_in_as_its_tracker_let_it() {
