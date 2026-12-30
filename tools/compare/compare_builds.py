@@ -25,7 +25,8 @@ fault as well. --faults tells only the first, for a change that is meant to be h
                                                             hide in this song is heard in the next
 
 OLD and NEW are the command line programs, built with the same compiler. SONGS is a file with one path in each line, or one
-song. "all" is Enhanced with every switch on, "none" with every one off, "NAME" with that one alone, such as rebuilt-synths.
+song. "all" is Enhanced with every switch on, "none" with every one off, "NAME" with that one alone, such as rebuilt-synths,
+and "NAME+NAME" with these two.
 Needs numpy. 40 seconds of a song take about 10 seconds for each way. It says 1 to whoever started it if there is anything to
 look at.
 """
@@ -54,7 +55,7 @@ def play(program, song, way, seconds, out, voice=None):
     """The song as the program plays it, or one voice of it. Switches that it does not know yet are left out, and told."""
     flags = ["--mode", way if way in MODES else "enhanced"]
     if way not in MODES:
-        flags += [f for s in SWITCHES for f in ("--" + s, "on" if way == "all" or s == way else "off")]
+        flags += [f for s in SWITCHES for f in ("--" + s, "on" if way == "all" or s in way.split("+") else "off")]
     if voice:
         flags = [f for i, f in enumerate(flags) if not {"--placed-echoes", "--written-echoes"} & {f, flags[i - 1]}]
         flags += ["--voices", str(voice), *DRY, "--placed-echoes", "off", "--written-echoes", "off"]

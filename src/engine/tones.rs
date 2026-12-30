@@ -7,6 +7,7 @@ use super::dsp::{fft, from_spectrum};
 use super::restore::pitch;
 use std::f64::consts::TAU;
 use std::ops::Range;
+use std::sync::Arc;
 
 /// Points in a sample that is worth it, and points in a turn.
 const LONG: Range<usize> = 600..100_000;
@@ -174,6 +175,14 @@ fn join(rows: &mut [Row], turns: f64, really: f64) -> Option<Round> {
     Some(round)
 }
 
+/// New hiss over a loop that has none of its own any more.
+pub struct Fresh {
+    /// It goes round, and its first point belongs to the first one of the loop.
+    pub hiss: Vec<f32>,
+    /// Over so many points before the loop it comes in, for there the old one fades out.
+    pub comes: usize,
+}
+
 #[derive(Clone)]
 pub struct Tones {
     /// Points in a turn.
@@ -188,6 +197,8 @@ pub struct Tones {
     looped: Option<(Reel, usize)>,
     /// If the loop was joined anew: how many turns of the tone it has, and how far each overtone turns by itself between two rows.
     joined: Option<(f64, Vec<f64>)>,
+    /// If the sound was given without the hiss of its loop: what is to be heard instead.
+    fresh: Option<Arc<Fresh>>,
 }
 
 /// What `Tones::fuller` has to know about a sound.
@@ -419,7 +430,7 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
     let last = (1..=n).rev().find(|&k| share(k) > WEAK * all).unwrap_or(1);
     rows.iter_mut().chain(turning.iter_mut().flat_map(|t| &mut t.0)).for_each(|r| r.truncate(last + 1));
     let reel = |rows: Vec<Row>| Reel { rows, rest: Vec::new() };
-    let mut t = Tones { period, start: made[..hop as usize].to_vec(), drift: drift(&rows[..=whole]), first: reel(rows), looped: None, joined: None };
+    let mut t = Tones { period, start: made[..hop as usize].to_vec(), drift: drift(&rows[..=whole]), first: reel(rows), looped: None, joined: None, fresh: None };
     // Whatever that did not catch.
     let gains = vec![1.0; last + 1];
     let same = t.beginning(end, 1.0, 0.0, &gains);
@@ -862,6 +873,32 @@ impl Tones {
         format!("{}/{} overtones, {:.1} dB an octave, {} from {:.0} points", within(30.0), within(50.0), up / wide, low.join(" "), self.period)
     }
 
+    /// The same with this over its loop, which was given without hiss.
+    pub fn with(self, fresh: Option<Fresh>) -> Self {
+        Self { fresh: fresh.map(Arc::new), ..self }
+    }
+
+    /// What a note goes on with instead of its loop, if that has new hiss: the same again and again under it, until the hiss has
+    /// nearly come round as well.
+    pub fn freshened(&self, round: &[f32]) -> Option<Vec<f32>> {
+        let Fresh { hiss, comes } = &**self.fresh.as_ref().filter(|f| !f.hiss.is_empty() && !round.is_empty())?;
+        let (n, long) = (round.len(), hiss.len());
+        let all = (long / n).max(1) * n;
+        let mut y = Vec::with_capacity(all);
+        while y.len() < all {
+            // Both go on in one piece for so long.
+            let (a, b) = (y.len() % n, y.len() % long);
+            y.extend(round[a..].iter().zip(&hiss[b..]).map(|(v, h)| v + h));
+        }
+        // Its end turns into what came before its beginning.
+        let soft = (*comes).min(n / 2);
+        for i in 1..=soft {
+            let (own, other) = (std::f32::consts::FRAC_PI_2 * (i as f32 - 0.5) / soft as f32).sin_cos();
+            y[all - i] += hiss[(all - i) % long] * (own - 1.0) + hiss[long - 1 - (i - 1) % long] * other;
+        }
+        Some(y)
+    }
+
     /// Points in a turn.
     pub fn period(&self) -> f64 {
         self.period
@@ -1029,6 +1066,15 @@ impl Tones {
                 let (s, c) = (std::f64::consts::FRAC_PI_2 * (at - turn as f64)).sin_cos();
                 rest(i, now) * c as f32 + rest(i, next) * s as f32
             };
+        }
+        // The new hiss of the loop comes in where the old one goes.
+        if let Some(f) = self.fresh.as_ref().filter(|f| !f.hiss.is_empty()) {
+            let from = old as f64 - f.comes as f64;
+            for (i, y) in y.iter_mut().enumerate().take(held).rev() {
+                let come = (self.place(i as f64 + 0.5, pace) - from) / f.comes as f64;
+                if come <= 0.0 { break }
+                *y += f.hiss[f.hiss.len() - 1 - (held - 1 - i) % f.hiss.len()] * (std::f64::consts::FRAC_PI_2 * come.min(1.0)).sin() as f32;
+            }
         }
         // It begins as it did. Another colour of what the windows saw before it had begun would make it begin with a step.
         for (i, (y, was)) in y.iter_mut().zip(&self.start).enumerate() {

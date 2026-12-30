@@ -15,6 +15,7 @@ use super::flow;
 use super::front::Stretch;
 use super::hiss::{self, Hiss};
 use super::instead::Synth;
+use super::tones::Fresh;
 use super::{poly, rebuilt};
 use super::{tail, tones};
 use std::collections::HashMap;
@@ -125,19 +126,36 @@ impl Sample {
     }
 
     /// With somebody who can play notes of its own with it, if its pitch is clear. `x` and `looped` are what it was made
-    /// from, `up` times finer.
-    fn played(mut self, x: &[f32], looped: Option<&[f32]>, Care { bits, up, .. }: Care) -> Self {
+    /// from, `up` times finer. `again` makes it once more.
+    fn played(mut self, x: &[f32], looped: Option<&[f32]>, care: Care, again: impl Fn(Care) -> Self) -> Self {
+        let Care { bits, up, .. } = care;
         // The key is let go where the sound ends, and not after the silence that may follow it. Taken for a part of the
         // note, the silence would cut it off, and then it would come back.
         let heard = x.iter().rposition(|v| v.abs() > 3.0 / (bits as f32).exp2()).map_or(0, |i| i + 1);
         let own = if looped.is_none() { &x[..heard] } else { x };
-        // A hit that was made longer is no such sound.
-        let who = |s: &Self| Some(s).filter(|s| s.first == x.len() * up).and_then(|s| Synth::of(own, looped, &s.data, up)).map(Arc::new);
-        self.synth = who(&self);
+        // New hiss makes a loop many times as long, and no synthesizer could tell its turns. So that goes by the sample with the old
+        // hiss, and lays the new one over its loop itself.
+        let old = Some(care.with_old_hiss()).filter(|_| looped.is_some() && self.first != x.len() * up).map(again);
+        let who = |s: &Self| {
+            let (made, fresh) = old.as_ref().and_then(|_| s.apart(care)).unzip();
+            // A hit that was made longer is no such sound.
+            Some(s).filter(|s| s.first == x.len() * up).and_then(|s| Synth::of(own, looped, made.as_deref().unwrap_or(&s.data), up, fresh)).map(Arc::new)
+        };
+        let from = old.as_ref().unwrap_or(&self);
+        let (plain, clean) = (who(from), from.mended.as_deref().and_then(who));
+        self.synth = plain;
         if let Some(m) = self.mended.as_mut().and_then(Arc::get_mut) {
-            m.synth = who(m);
+            m.synth = clean;
         }
         self
+    }
+
+    /// Its points and those of its loop with next to no hiss in that, and new hiss to lay over it.
+    fn apart(&self, Care { up, rate, .. }: Care) -> Option<(Vec<f32>, Fresh)> {
+        let l = self.looped.as_ref()?;
+        let l = &self.data[l.start..l.start + l.len];
+        let (x, round, hiss, comes) = hiss::listen_finely(l, up)?.apart(&self.data[..self.first], l, up, rate);
+        Some(([&x[..], &round, &round].concat(), Fresh { hiss, comes }))
     }
 }
 
@@ -330,6 +348,17 @@ impl Care {
         Self { top, ..self }
     }
 
+    /// For a sample whose loop does not get new hiss.
+    fn with_old_hiss(self) -> Self {
+        let more = More { fresh: false, ..self.top.more() };
+        let top = match self.top {
+            Top::Heard(_) => Top::Heard(more),
+            Top::Drawn(_) => Top::Drawn(more),
+            other => other,
+        };
+        Self { top, ..self }
+    }
+
     /// For one of the Amiga's.
     pub const fn amiga(top: Top) -> Self {
         Self { bits: 8, up: UP, top, rate: AMIGA }
@@ -352,7 +381,7 @@ pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
         return match poly_800(x, looped, care) {
             // Nobody hears the sample then. It only stands in for notes that are skipped, so nothing in it needs mending.
             Some(synth) => as_it_is(x, looped, care.as_reserve()).with(&synth),
-            None => restored(x, looped, care).played(x, looped, care),
+            None => restored(x, looped, care).played(x, looped, care, |care| restored(x, looped, care)),
         };
     };
     let (new, turn) = found.instead(x, looped);
@@ -362,12 +391,15 @@ pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
         let data: Arc<[f32]> = data.into();
         Sample { looped: s.looped.as_ref().map(|l| Stretch { data: data.clone(), ..*l }), first: s.first, data, mended: None, synth: None, side: None }
     };
-    let s = restored(&new, turn.as_deref(), care);
-    let all = Sample { mended: s.mended.as_ref().map(|m| Arc::new(over(m))), ..over(&s) };
+    let made = |care| {
+        let s = restored(&new, turn.as_deref(), care);
+        Sample { mended: s.mended.as_ref().map(|m| Arc::new(over(m))), ..over(&s) }
+    };
+    let all = made(care);
     // A loop is the composer's own work, and the numbers know nothing of it.
     match found.synth(x, care.up).filter(|_| looped.is_none()) {
         Some(synth) => Sample { synth: Some(Arc::new(Synth::numbers(synth, care.up))), ..all },
-        None => all.played(x, looped, care),
+        None => all.played(x, looped, care, made),
     }
 }
 
@@ -384,7 +416,7 @@ fn poly_800(x: &[f32], looped: Option<&[f32]>, care: Care) -> Option<Arc<Synth>>
 /// A sample that somebody can play, if anybody can.
 #[cfg(test)]
 pub fn rebuilt_for_a_test(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
-    restored(x, looped, care).played(x, looped, care)
+    restored(x, looped, care).played(x, looped, care, |care| restored(x, looped, care))
 }
 
 fn held(x: &[f32], looped: Option<&[f32]>, up: usize) -> Sample {

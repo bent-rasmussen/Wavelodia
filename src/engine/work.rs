@@ -364,7 +364,7 @@ pub(super) fn heard_in(front: &mut dyn Front, ticks: usize) -> Vec<Heard> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Options, Stage, analyse, chairs::Chairs, render, written::Written};
+    use super::super::{Options, Stage, analyse, chairs::Chairs, render, tones, written::Written};
     use super::*;
 
     /// What Fresh hiss does to every loop it changes: how alike two times around are above 2 kHz before and after, how much each of
@@ -426,13 +426,58 @@ mod tests {
         }
     }
 
+    /// The notes of a synthesizer over whose loops lies new hiss, against the same without Fresh hiss: how much each band changes,
+    /// and how it lies against the sample itself, how thin the sound is said to be, and how long it takes to make the sample ready
+    /// with either and with both. SONGS is a file with one path in each line.
+    #[test]
+    #[ignore = "asks for songs"]
+    fn what_new_hiss_does_to_a_synthesizer() {
+        use super::super::restore::{More, Top, restore_with};
+        use super::super::tones::bands_against;
+        let names = std::fs::read_to_string(std::env::var("SONGS").unwrap()).unwrap();
+        for name in names.lines() {
+            let Ok(song) = Song::open(name.as_ref()) else { continue };
+            let mut l = Listener::default();
+            l.follow(&song, 0, 60.0, &Struck::default(), false, &|| true);
+            let all = l.all;
+            for p in l.parts.iter().filter(|p| p.loud > 0.0 && p.ended && !p.stereo) {
+                let (x, Some(l)) = p.points() else { continue };
+                let Some(h) = super::super::hiss::listen(&l, p.care.up).filter(|h| h.comes_round()) else { continue };
+                if tones::turn(&x, l.len()).is_none() { continue }
+                let made = |rebuilt, fresh| {
+                    let begun = std::time::Instant::now();
+                    let s = restore_with(&x, Some(&l), Care { top: match p.care.top { Top::Drawn(_) => Top::Drawn, _ => Top::Heard }(More { rebuilt, fresh, ..More::NONE }), ..p.care });
+                    (s, begun.elapsed().as_millis())
+                };
+                let ((plain, before), (_, hiss), (new, after)) = (made(true, false), made(false, true), made(true, true));
+                let song = name.rsplit('/').next().unwrap();
+                println!("BOTH {:5.1} dB, {}+{} points, {} times finer, {before} ms, {hiss} and {after} ms with both, {:4.1} % of all, {} {song}", h.against, x.len(), l.len(), p.care.up, 100.0 * p.loud / all, p.who);
+                let (Some(was), Some(is)) = (&plain.synth, &new.synth) else { println!("BOTH no synthesizer: {} {}", plain.synth.is_some(), new.synth.is_some()); continue };
+                println!("BOTH room {:.2} and {:.2}: {} | {}", was.room(), is.room(), was.colour(), is.colour());
+                for (higher, touch, turn) in [(1.0, 1.0, 0), (0.6, 1.0, 1), (1.6, 1.0, 2), (1.0, 0.5, 0)] {
+                    let begun = std::time::Instant::now();
+                    let part = |s: &Stretch| s.data[s.start..s.start + s.len].to_vec();
+                    let [(a, b), (c, d)] = [was, is].map(|s| { let (n, l) = s.whole(p.care.rate, higher, touch, turn); (part(&n), l.map_or(Vec::new(), |l| part(&l))) });
+                    let took = begun.elapsed().as_millis();
+                    // Both for as long, or what comes before the loop would count for more in one of them.
+                    let on = |l: &[f32]| l.iter().copied().cycle().take(b.len().max(d.len())).collect::<Vec<f32>>();
+                    let own = plain.looped.as_ref().map_or(Vec::new(), part);
+                    let [new, sample] = [(&a[..], &b), (&plain.data[..plain.first], &own)].map(|(x, l)| bands_against([x, &on(l)], [&c, &on(&d)], p.care.up));
+                    println!("BOTH {higher:<3} {touch:<3} {turn} {new:>5.1?} sample {sample:>5.1?} loop {} and {} points, {took} ms", b.len(), d.len());
+                }
+            }
+        }
+    }
+
     /// Clicks in what a synthesizer plays that the sample has not: SONGS is a file with one path in each line. Every sound that
-    /// it can play is heard higher, lower, softer and stronger.
+    /// it can play is heard higher, lower, softer and stronger. With FRESH set those alone whose loops get new hiss, and with that.
     #[test]
     #[ignore = "asks for songs"]
     fn where_a_synthesizer_clicks() {
         use super::super::instead::tests::{clicks_of, strokes_of};
+        use super::super::restore::{More, Top};
         let names = std::fs::read_to_string(std::env::var("SONGS").unwrap()).unwrap();
+        let fresh = std::env::var("FRESH").is_ok();
         let (mut sounds, mut notes, mut bad) = (0, 0, 0);
         for name in names.lines() {
             let Ok(song) = Song::open(name.as_ref()) else { continue };
@@ -441,7 +486,10 @@ mod tests {
             println!("SONG {name}");
             for p in l.parts.iter().filter(|p| p.loud > 0.0) {
                 let (x, then) = p.points();
-                let s = restore::rebuilt_for_a_test(&x, then.as_deref(), p.care);
+                if fresh && !(p.ended && !p.stereo && restore::works(&x, then.as_deref(), p.care)[4]) { continue }
+                let top = match p.care.top { Top::Drawn(_) => Top::Drawn, _ => Top::Heard };
+                let care = if fresh { Care { top: top(More { rebuilt: true, fresh, ..More::NONE }), ..p.care } } else { p.care };
+                let s = restore::rebuilt_for_a_test(&x, then.as_deref(), care);
                 let Some(synth) = s.synth.as_ref() else { continue };
                 sounds += 1;
                 for (higher, touch, more) in strokes_of(&s, synth, p.care.rate).into_iter().filter(|s| s.2 > 6.0) {

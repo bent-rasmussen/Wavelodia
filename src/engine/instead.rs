@@ -8,7 +8,7 @@ use super::fuller;
 use super::poly;
 use super::rebuilt;
 use super::struck::Struck;
-use super::tones::{self, Freely, Opens, Tones};
+use super::tones::{self, Freely, Fresh, Opens, Tones};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -62,9 +62,10 @@ struct Made {
 }
 
 impl Synth {
-    /// For a sample with `up` times as many points in `made`, see `tones::take_apart`.
-    pub fn of(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) -> Option<Self> {
-        tones::take_apart(x, looped, made, up).map(|t| Self::by(up, From::Tones(Box::new(t), OnceLock::new(), Mutex::default())))
+    /// For a sample with `up` times as many points in `made`, see `tones::take_apart`. If those have no hiss in the loop, `fresh` is
+    /// what to lay over it.
+    pub fn of(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize, fresh: Option<Fresh>) -> Option<Self> {
+        tones::take_apart(x, looped, made, up).map(|t| Self::by(up, From::Tones(Box::new(t.with(fresh)), OnceLock::new(), Mutex::default())))
     }
 
     /// A note and its loop, as `play` would have them.
@@ -173,7 +174,11 @@ impl Synth {
             }
             made.entry(key).or_insert(note).clone()
         });
-        let looped = (first < data.len() && tones.loops()).then(|| Stretch { data: data.clone(), start: first, len: data.len() - first });
+        // New hiss takes seconds to come round, and all notes have the same. So it is not kept with each of them.
+        let looped = (first < data.len() && tones.loops()).then(|| match tones.freshened(&data[first..]) {
+            Some(long) => Stretch { start: 0, len: long.len(), data: long.into() },
+            None => Stretch { data: data.clone(), start: first, len: data.len() - first },
+        });
         Made { note: Stretch { start: 0, len: if tones.loops() { first } else { data.len() }, data }, looped, half: None }
     }
 }
@@ -582,6 +587,99 @@ pub mod tests {
         }
     }
 
+    /// A string that was sampled with the noise of its synthesizer, and goes round in a loop that is cut in the middle of a turn. The
+    /// hiss is so many dB below the tones. In 8 bits it can lie below the rounding noise.
+    fn breathy(below: f32, bits: i32) -> (Vec<f32>, usize) {
+        const AROUND: usize = 8000;
+        let mut seed = 9u32;
+        let hiss = 0.4 * (1..12).map(|k| 0.5 / (k * k) as f32).sum::<f32>().sqrt() * 3f32.sqrt() * 10f32.powf(-below / 20.0);
+        let step = 2f32.powi(1 - bits);
+        let x: Vec<f32> = (0..3000 + AROUND).map(|i| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let tone: f64 = (1..12).map(|k| (std::f64::consts::TAU * f64::from(k) * i as f64 / 61.3 + f64::from(k * k)).sin() * 0.4 / f64::from(k)).sum();
+            ((tone as f32 * (1.0 - (-(i as f32) / 30.0).exp()) + hiss * (seed as i32 as f32 / i32::MAX as f32)) / step).round() * step
+        }).collect();
+        (x, AROUND)
+    }
+
+    /// With Fresh hiss a loop is many times as long, and the first part of the sample too. No synthesizer played it any more, though
+    /// the list said so: the strings of "antimatter" were the sample again. Now it plays the same notes as without, and over their
+    /// loops lies the new hiss: once, as strong as the old one was, and never the same. At first soft hiss was taken for rounding
+    /// noise when it was alone, and "one fine day" lost 10 dB in one band.
+    #[test]
+    fn a_synthesizer_plays_what_has_new_hiss() {
+        use super::super::restore::{Care, restore_with};
+        use super::super::tones::bands_against;
+        const RATE: f64 = 11_025.0;
+        const HEARD: fn(More) -> Top = Top::Heard;
+        for (below, bits, top) in [(18.0, 16, HEARD), (24.0, 16, Top::Drawn), (26.0, 8, HEARD), (30.0, 16, HEARD)] {
+            let (x, around) = breathy(below, bits as i32);
+            let made = |fresh| restore_with(&x, Some(&x[x.len() - around..]), Care { bits, up: 8, top: top(More { rebuilt: true, fresh, ..Default::default() }), rate: RATE });
+            let (plain, fresh) = (made(false), made(true));
+            assert!(fresh.first > plain.first, "it has no new hiss");
+            let (was, is) = (plain.synth.as_ref().expect("a clear tone"), fresh.synth.as_ref().expect("a clear tone, with new hiss"));
+            let l = plain.looped.as_ref().map(|l| l.data[l.start..l.start + l.len].to_vec()).unwrap();
+            for (higher, touch, turn) in [(1.0, 1.0, 0), (1.0, 1.0, 1), (0.6, 1.0, 0), (1.6, 1.0, 2), (1.0, 0.5, 0)] {
+                let name = format!("{below} below in {bits} bits, {higher} as high, {touch} as strong, note {turn}");
+                let part = |s: &Stretch| s.data[s.start..s.start + s.len].to_vec();
+                let [(a, a_round), (b, b_round)] = [was, is].map(|s| { let (n, l) = s.whole(RATE, higher, touch, turn); (part(&n), part(&l.unwrap())) });
+                // How strong each band is, from bass to treble. Both go on for as long.
+                let on = |l: &[f32]| l.iter().copied().cycle().take(b_round.len()).collect::<Vec<f32>>();
+                let begins = bands_against([&a[..24_000 * a.len() / plain.first], &[]], [&b[..24_000 * a.len() / plain.first], &[]], 8);
+                let off = bands_against([&a, &on(&a_round)], [&b, &b_round], 8);
+                let sample = bands_against([&plain.data[..plain.first], &on(&l)], [&b, &b_round], 8);
+                // The tone comes round as before, and what differs from one time to the next is the hiss. The same is asked of the
+                // sample. Only up to its own top, for the treble above that is not the same each time either.
+                let times = (b_round.len() as f64 / a_round.len() as f64).round() as usize;
+                let n = b_round.len() / times;
+                let changes = |x: &[f32], n: usize| {
+                    let low: Vec<f32> = x.windows(8).map(|w| w.iter().sum()).collect();
+                    let power = |x: &mut dyn Iterator<Item = f32>| x.map(|v| f64::from(v).powi(2)).sum::<f64>();
+                    10.0 * (power(&mut low.iter().zip(&low[n..]).map(|(a, b)| a - b)) / 2.0 / (low.len() - n) as f64 * low.len() as f64 / power(&mut low.iter().copied())).log10()
+                };
+                let l = fresh.looped.as_ref().map(|l| &l.data[l.start..l.start + l.len]).unwrap();
+                let hiss = [changes(&b_round, n), changes(l, around * 8)];
+                println!("{name}: {off:.1?} dB, of the sample {sample:.1?}, beginning {begins:.1?}, {times} times {n} for {}, new hiss {hiss:.1?}", a_round.len());
+                assert!(begins.iter().all(|d| d.abs() < 1.0), "{name}, before the loop: {begins:?}");
+                assert!(off[..4].iter().all(|d| d.abs() < 0.5), "{name}, tones: {off:?}");
+                // Never stronger than in the sample, and none of what the synthesizer had is lost.
+                assert!(sample[4..].iter().all(|d| *d < 1.5) && off[4..].iter().all(|d| *d > -1.2), "{name}, hiss and treble: {sample:?} {off:?}");
+                assert!((hiss[0] - hiss[1]).abs() < 1.5, "{name}, new hiss: {hiss:?}");
+                assert!(b_round.len() as f64 > 4.0 * 8.0 * RATE, "{name}: it comes round after {} points", b_round.len());
+            }
+            for (higher, touch, was, is) in clicks_of(&fresh, is, RATE) {
+                println!("{below} below, {higher} as high, {touch} as strong: {was:.1} in the sample, clicks {is:?}");
+                assert!(is.is_empty(), "{below} below, {higher} as high, {touch} as strong: {is:?}");
+            }
+        }
+    }
+
+    /// The list tells how many sounds a synthesizer plays, and asks `playable` for that. Whatever else is on, it has to be true.
+    #[test]
+    fn whatever_else_is_on_a_loop_is_played_as_the_list_says() {
+        use super::super::restore::{Care, playable, restore_with};
+        let (hissing, around) = breathy(20.0, 16);
+        let whole = strings(12_000);
+        let clicks: Vec<f32> = hissing.iter().enumerate().map(|(i, v)| if i + 1 == hissing.len() { v + 0.4 } else { *v }).collect();
+        for (name, x, around) in [("hisses", hissing, around), ("hisses and clicks", clicks, around), ("swirls", whole.clone(), 4800), ("swirls and stutters", whole, 2684)] {
+            // What goes round is the end of the sample, or a piece from the middle of it.
+            let mid = x[1000..1000 + around].to_vec();
+            for looped in [&x[x.len() - around..], &mid] {
+                let told = playable(&x, Some(looped)).is_some();
+                // None of them, each alone, new hiss with one more, and all.
+                for on in [0, 1, 2, 4, 8, 5, 6, 15] {
+                    let is = |n: usize| on >> n & 1 == 1;
+                    let more = More { flow: is(0), calm: is(1), fresh: is(2), tail: is(3), rebuilt: true };
+                    let s = Arc::new(restore_with(&x, Some(looped), Care { bits: 16, up: 4, top: Top::Heard(more), rate: 11_025.0 }));
+                    // With clean loops and without.
+                    let plays = [false, true].map(|clean| s.choose(clean).synth.is_some());
+                    assert_eq!(plays, [told; 2], "{name}, {more:?}");
+                }
+                assert!(told, "{name}");
+            }
+        }
+    }
+
     #[test]
     fn what_is_usual_is_in_the_middle_of_what_was_played() {
         let mut c = Counter::default();
@@ -659,7 +757,7 @@ pub mod tests {
         for rebuilt in [true, false] {
             assert_eq!(restore(&x, None, Top::Heard(More { rebuilt, ..Default::default() })).synth.is_some(), rebuilt);
         }
-        let s = Synth::of(&x, None, &x, 1).unwrap();
+        let s = Synth::of(&x, None, &x, 1, None).unwrap();
         // Whatever the song asks for.
         for speed in [0.0, -1.0, 1e-300, 1e300, f64::NAN] {
             for higher in [1.0, 0.0, 1e9, f64::NAN] {

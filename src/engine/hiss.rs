@@ -35,6 +35,11 @@ const DEEP: f64 = 24.0;
 const FRESH: f64 = 5.0;
 const LONGEST: usize = 240_000;
 
+/// How many times a loop of so many points goes round before new hiss does. `rate` is points per second.
+fn times(len: usize, rate: f64) -> usize {
+    ((FRESH * rate.clamp(4000.0, 60_000.0)) as usize).min(LONGEST).div_ceil(len).max(2)
+}
+
 /// What is known about the hiss of a loop.
 #[derive(Debug, Clone)]
 pub struct Hiss {
@@ -76,7 +81,15 @@ fn median(mut x: Vec<f64>, part: f64) -> f64 {
 
 /// Listens to a loop. `up` is how much finer it is going to be, which tells how fast it is played; `None` if it is too short.
 pub fn listen(l: &[f32], up: usize) -> Option<Hiss> {
-    let n = size(up);
+    listen_by(l, size(up))
+}
+
+/// The same for a loop that is `up` times finer already.
+pub fn listen_finely(l: &[f32], up: usize) -> Option<Hiss> {
+    listen_by(l, size(up) * up)
+}
+
+fn listen_by(l: &[f32], n: usize) -> Option<Hiss> {
     if l.len() < n {
         return None;
     }
@@ -147,34 +160,59 @@ impl Hiss {
     /// `x`, which goes on into `l` for ever, and what it can go on into instead: many times the same, with hiss that is as strong as
     /// before and never the same. `x` gets longer by one time around, in which one turns into the other. `rate` is points per second.
     pub fn renew(&self, x: &[f32], l: &[f32], rate: f64) -> (Vec<f32>, Vec<f32>) {
-        let times = ((FRESH * rate.clamp(4000.0, 60_000.0)) as usize).min(LONGEST).div_ceil(l.len()).max(2);
-        let (_, tones) = self.down(&[], l, &vec![10f64.powf(-DEEP / 10.0); self.level.len()]);
+        let (_, tones) = self.down(&[], l, &self.deep());
+        let new: Vec<f32> = self.anew(l, &tones, times(l.len(), rate)).iter().enumerate().map(|(i, h)| tones[i % l.len()] + h).collect();
+        let seam = (self.level.len() - 1) / 2;
+        let mut first = x.to_vec();
+        first.extend(l.iter().zip(&new).enumerate().map(|(i, (old, new))| old + (new - old) * ((i as f32 + 0.5) / seam as f32).min(1.0)));
+        (first, [&new[l.len()..], &new[..l.len()]].concat())
+    }
+
+    /// For whoever lays the new hiss over the loop himself: `x` and `l`, which are `up` times finer than the sample, with next to no
+    /// hiss in the loop, and then the new one, from where `l` begins. In `x` the old one fades out before that, over as many points
+    /// as the last number says.
+    pub fn apart(&self, x: &[f32], l: &[f32], up: usize, rate: f64) -> (Vec<f32>, Vec<f32>, Vec<f32>, usize) {
+        let fades = ((self.level.len() - 1) / 2).min(x.len());
+        let (before, end) = x.split_at(x.len() - fades);
+        // With enough before that to know what is hiss there.
+        let known = &x[x.len().saturating_sub(8 * fades)..];
+        let (tones, round) = self.down(known, l, &self.deep());
+        let hiss = self.anew(l, &round, times(l.len() / up, rate));
+        let mut first = before.to_vec();
+        first.extend(end.iter().zip(&tones[known.len() - fades..]).enumerate().map(|(i, (was, is))| {
+            is + (was - is) * ((i as f32 + 0.5) / fades as f32 * std::f32::consts::FRAC_PI_2).cos()
+        }));
+        (first, round, hiss, fades)
+    }
+
+    /// How far it is turned down before it is made new.
+    fn deep(&self) -> Vec<f64> {
+        vec![10f64.powf(-DEEP / 10.0); self.level.len()]
+    }
+
+    /// New hiss that goes round once while `l` does so many times, as strong as what is missing in `tones`.
+    fn anew(&self, l: &[f32], tones: &[f32], times: usize) -> Vec<f32> {
         let n = 2 * (self.level.len() - 1);
-        // As strong as what is missing now.
         let (window, moments) = (window(n), l.len().div_ceil(n / 4).min(MOMENTS));
         let mean = |x: &[f32]| (0..moments).fold(vec![0.0; n / 2 + 1], |mut sum: Vec<f64>, f| {
             sum.iter_mut().zip(look(|i| x[(f * x.len() / moments + i) % x.len()], &window)).for_each(|(s, v)| *s += power(&v) / moments as f64);
             sum
         });
-        let gone: Vec<f64> = mean(l).iter().zip(mean(&tones)).map(|(was, is)| was - is).collect();
+        let gone: Vec<f64> = mean(l).iter().zip(mean(tones)).map(|(was, is)| was - is).collect();
         // Hiss is as strong between two frequencies as at them, so a single one says little. And what was taken beside a tone is not all
         // hiss: the mean of that is 1.44 times what lies in the middle of it.
         let near = |k: usize| &gone[k.saturating_sub(4)..(k + 5).min(gone.len())];
         let hiss: Vec<f64> = self.level.iter().enumerate().map(|(k, level)| (near(k).iter().sum::<f64>() / near(k).len() as f64).clamp(0.0, 1.44 * level)).collect();
-        let fresh = coloured(&hiss, l.len() * times + n / 4, l.len() as u32);
         // Its end turns into what came before its beginning.
         let (seam, len) = (n / 4, l.len() * times);
-        let hiss = |i: usize| match i.checked_sub(len - seam) {
+        let fresh = coloured(&hiss, len + seam, l.len() as u32);
+        (0..len).map(|i| match i.checked_sub(len - seam) {
             None => fresh[i + seam],
             Some(k) => {
                 let turn = (k as f32 + 0.5) / seam as f32 * std::f32::consts::FRAC_PI_2;
                 fresh[i + seam] * turn.cos() + fresh[k] * turn.sin()
             }
-        };
-        let new: Vec<f32> = (0..len).map(|i| tones[i % l.len()] + hiss(i)).collect();
-        let mut first = x.to_vec();
-        first.extend(l.iter().zip(&new).enumerate().map(|(i, (old, new))| old + (new - old) * ((i as f32 + 0.5) / seam as f32).min(1.0)));
-        (first, [&new[l.len()..], &new[..l.len()]].concat())
+        }).collect()
     }
 
     /// The same turned down to `least` of its power, where it is.
