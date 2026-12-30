@@ -46,7 +46,8 @@ def play(program, song, mode, folder):
     with open(out, "rb") as f:
         b = f.read()
     os.remove(out)
-    b = np.frombuffer(b[b.index(b"data") + 8:], np.uint8)
+    at = b.index(b"data")  # after the sound come title and time, which are no sound
+    b = np.frombuffer(b[at + 8:at + 8 + int.from_bytes(b[at + 4:at + 8], "little")], np.uint8)
     b = b[:len(b) // 6 * 6].reshape(-1, 3).astype(np.int32)
     return ((b[:, 0] << 8 | b[:, 1] << 16 | b[:, 2] << 24) >> 8).reshape(-1, 2) / 2.0**23
 
