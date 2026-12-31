@@ -8,6 +8,13 @@ pub const TAGLINE: &str = "Tracker music player";
 pub const ABOUT: &str = "About Wavelodia";
 pub const ABOUT_WHAT: &str = "Plays Amiga and PC tracker music\nas the original programs did, or takes it further.";
 pub const SETTINGS: &str = "Settings";
+pub const SMALL: &str = "Small player, for when you do something else (key M)";
+/// What the signs of the small player are for. They have to be short, for they lie over it.
+pub const LARGE: &str = "Back to the large window (key M)";
+pub const TO_FRONT: &str = "Keep in front of other windows";
+pub const IN_FRONT: &str = "Stays in front of other windows";
+pub const CLOSE_ALL: &str = "Close Wavelodia";
+pub const MODE_KEYS: [&str; 3] = ["Original (key 1)", "Clean (key 2)", "Enhanced (key 3)"];
 pub const EVEN: &str = "Normalize";
 pub const EVEN_WHAT: &str = "Brings songs and saved files to -18 LUFS, measured as EBU R 128 says, without squeezing any peaks. New songs are estimated until they have been measured.";
 pub const FULLER: &str = "Fuller bass";

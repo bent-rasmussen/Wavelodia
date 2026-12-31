@@ -19,6 +19,8 @@ unsafe extern "system" {
 unsafe extern "system" {
     fn GetModuleHandleW(name: *const u16) -> *mut c_void;
     fn GetCurrentThreadId() -> u32;
+    fn LoadLibraryW(name: *const u16) -> *mut c_void;
+    fn GetProcAddress(module: *mut c_void, name: *const u8) -> *const c_void;
 }
 
 fn handle(window: &impl HasWindowHandle) -> Option<*mut c_void> {
@@ -68,6 +70,24 @@ pub fn belongs(title: &str, to: &impl HasWindowHandle, scale: f32) -> bool {
 pub fn icons(window: &impl HasWindowHandle, scale: f32) {
     if let Some(window) = handle(window) {
         give(window, scale);
+    }
+}
+
+/// Gives a window without a frame round corners and a shadow, as those with one have. Windows 10 has none for any window.
+pub fn rounded(window: &impl HasWindowHandle, round: bool) {
+    type Set = unsafe extern "system" fn(*mut c_void, u32, *const c_void, u32) -> i32;
+    const CORNERS: u32 = 33;
+    let Some(window) = handle(window) else { return };
+    let how: u32 = if round { 2 } else { 0 };
+    let library: Vec<u16> = "dwmapi.dll\0".encode_utf16().collect();
+    // SAFETY: the function has had this form since Windows Vista, and one that does not know the number says so and does nothing.
+    // The library belongs to Windows and is in use already. It is asked for by name because not every linker here knows it.
+    unsafe {
+        let module = LoadLibraryW(library.as_ptr());
+        let set = if module.is_null() { null() } else { GetProcAddress(module, c"DwmSetWindowAttribute".as_ptr().cast()) };
+        if !set.is_null() {
+            std::mem::transmute::<*const c_void, Set>(set)(window, CORNERS, (&raw const how).cast(), 4);
+        }
     }
 }
 

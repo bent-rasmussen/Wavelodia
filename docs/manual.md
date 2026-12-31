@@ -6,6 +6,7 @@
 - [Comparing two sounds](#comparing-two-sounds)
 - [Soloing and muting voices](#soloing-and-muting-voices)
 - [What's on the screen](#whats-on-the-screen)
+- [The small player](#the-small-player)
 - [Song info](#song-info)
 - [Headphones and other settings](#headphones-and-other-settings)
 - [If the sound stutters](#if-the-sound-stutters)
@@ -82,6 +83,18 @@ hold Ctrl to pick only one. If you export the song, the file has only the voices
 - **The last line of the display** says what the song is made of. [More about that](songs.md#samples-or-synths).
 - **A bar in the display** appears if the computer needs time to get the sound ready. Amber is ready, and violet is still to come.
 
+## The small player
+
+Press **M**, or click the small window next to the clock and the gear, and Wavelodia shrinks to the display, the timeline, the
+transport, the volume and the three modes. The music goes on, song after song.
+
+- **Move it** by dragging it anywhere that isn't a button.
+- **The pin** keeps it in front of other windows. Click it to turn that on or off. There is no pin under Wayland on Linux, where
+  a program can't put itself in front.
+- **The two arrows**, or **M**, bring back the large window where it was.
+- **The keys** work as before, except B for comparing two sounds.
+- **The cross** closes Wavelodia.
+
 ## Song info
 
 Click the **i** next to the title to open a window about the song that's playing.
@@ -138,6 +151,7 @@ The file also says which song it is and how it was made. It never includes the n
 | Left, Right | Jump 5 seconds back or forward |
 | 1, 2, 3 | Original, Clean, Enhanced |
 | B | Start comparing two sounds, then switch between them |
+| M | Switch between the small player and the large window |
 | F | Add to favourites, or remove |
 | + and - | One star more or less, for the song you selected in the list, or else the one that's playing |
 | Backspace | Go back to the last song you heard |

@@ -805,6 +805,66 @@ pub fn cross(p: &Painter, c: Pos2, size: f32, turn: bool, ink: Color32) {
     }
 }
 
+/// A window with a small one in its corner.
+pub fn small_one(p: &Painter, c: Pos2, size: f32, ink: Color32) {
+    let whole = Rect::from_center_size(c, vec2(2.0, 1.56) * size);
+    p.rect_stroke(whole, 2.0, Stroke::new(1.3_f32, ink));
+    p.rect_filled(Rect::from_min_max(whole.max - vec2(1.12, 0.84) * size, whole.max - vec2(0.3, 0.3) * size), 1.0, ink);
+}
+
+/// Two arrows away from each other: something becomes larger.
+pub fn apart(p: &Painter, c: Pos2, size: f32, ink: Color32) {
+    let line = Stroke::new(1.3_f32, ink);
+    for turn in [1.0, -1.0] {
+        let at = |x: f32, y: f32| c + vec2(x, -y) * size * turn;
+        p.line_segment([at(0.2, 0.2), at(1.0, 1.0)], line);
+        p.add(Shape::line(vec![at(0.3, 1.0), at(1.0, 1.0), at(1.0, 0.3)], line));
+    }
+}
+
+/// A drawing pin. It stands when it holds something, and lies on its side when it does not.
+pub fn pin(p: &Painter, c: Pos2, size: f32, holds: bool, ink: Color32) {
+    let (sin, cos) = if holds { (0.0, 1.0) } else { (TAU / 8.0).sin_cos() };
+    let at = |x: f32, y: f32| c + vec2(x * cos - y * sin, x * sin + y * cos) * size;
+    let full = |half: [f32; 2], from: f32, to: f32| p.add(Shape::convex_polygon(vec![at(-half[0], from), at(half[0], from), at(half[1], to), at(-half[1], to)], ink, Stroke::NONE));
+    // Its head, its neck and the collar that keeps it from going in too far.
+    full([0.56, 0.56], -1.0, -0.74);
+    full([0.34, 0.34], -0.76, -0.1);
+    full([0.36, 0.7], -0.12, 0.18);
+    full([0.7, 0.7], 0.17, 0.3);
+    p.line_segment([at(0.0, 0.3), at(0.0, 1.0)], Stroke::new(1.3_f32, ink));
+}
+
+/// How loud it is, on a short line behind a loudspeaker. The wheel turns it as well. Tells whether it was changed.
+pub fn volume(ui: &Ui, r: Rect, value: &mut f32) -> bool {
+    let response = ui.interact(r, ui.id().with("volume"), Sense::click_and_drag());
+    let track = Rect::from_min_max(pos2(r.left() + 22.0, r.center().y - 2.0), pos2(r.right(), r.center().y + 2.0));
+    let was = *value;
+    if let Some(at) = response.interact_pointer_pos().filter(|_| response.is_pointer_button_down_on() || response.clicked()) {
+        *value = ((at.x - track.left()) / track.width()).clamp(0.0, 1.0);
+    } else if response.hovered() {
+        *value = (*value + ui.input(|i| i.smooth_scroll_delta.y) * 0.001).clamp(0.0, 1.0);
+    }
+    let near = response.hovered() || response.dragged();
+    let (p, ink, x) = (ui.painter(), if near { colour::text() } else { colour::quiet() }, track.left() + track.width() * *value);
+    let at = |x: f32, y: f32| pos2(r.left() + x, r.center().y + y);
+    p.rect_filled(Rect::from_min_max(at(0.0, -2.2), at(3.4, 2.2)), 0.5, ink);
+    p.add(Shape::convex_polygon(vec![at(2.8, -2.2), at(7.0, -5.4), at(7.0, 5.4), at(2.8, 2.2)], ink, Stroke::NONE));
+    // One wave when it is soft, and two when it is loud.
+    for (far, from) in [(3.2, 0.0), (6.0, 0.5)] {
+        if *value > from {
+            p.add(Shape::line(arc(at(7.4, 0.0), far, -TAU / 8.0, TAU / 8.0), Stroke::new(1.3_f32, ink)));
+        }
+    }
+    p.rect_filled(track, 2.0, colour::well());
+    p.rect_filled(track.with_max_x(x), 2.0, colour::accent());
+    if near {
+        p.circle_filled(pos2(x, track.center().y), 5.0, colour::text());
+    }
+    response.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(format!("{}  {:.0} %", super::text::VOLUME, *value * 100.0));
+    *value != was
+}
+
 /// Lines of text and an arrow that puts them down somewhere: a list that is saved.
 pub fn keep(p: &Painter, c: Pos2, size: f32, ink: Color32) {
     let at = |x: f32, y: f32| c + vec2(x, y) * size;

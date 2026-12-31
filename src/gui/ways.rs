@@ -21,6 +21,21 @@ pub fn show(ui: &mut Ui, now: Mode, size: Vec2, hint: impl Fn(usize) -> &'static
     widgets::pick(ui, &wide, chosen, size.y, hint, draw).filter(|i| *i != chosen).map(|i| Mode::ALL[i])
 }
 
+/// How large all three are without their names.
+pub const SMALL: Vec2 = vec2(108.0, 32.0);
+
+/// The same without names, for where there is little room.
+pub fn small(ui: &mut Ui, now: Mode, hint: impl Fn(usize) -> &'static str) -> Option<Mode> {
+    let chosen = Mode::ALL.iter().position(|m| *m == now).unwrap_or(0);
+    let draw = |p: &Painter, i: usize, r: Rect, on: bool, near: bool| {
+        if on {
+            face(p, Mode::ALL[i], r);
+        }
+        wave(p, Mode::ALL[i], pos2(r.center().x - WIDE * 0.5, r.center().y), on || near);
+    };
+    widgets::pick(ui, &[(SMALL.x - 2.0 * widgets::RIM) / 3.0; 3], chosen, SMALL.y, hint, draw).filter(|i| *i != chosen).map(|i| Mode::ALL[i])
+}
+
 /// How wide each button is: what is in it, and the same room at both ends of all of them. They end on whole pixels, or their edges
 /// would be blurred.
 fn widths(names: [f32; 3], room: f32, pixels: f32) -> [f32; 3] {

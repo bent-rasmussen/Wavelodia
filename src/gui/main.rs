@@ -16,6 +16,7 @@ mod last;
 mod line;
 mod loading;
 mod logo;
+mod mini;
 mod oklch;
 mod playlist;
 mod portraits;
@@ -45,7 +46,7 @@ use eframe::egui::{self, Align, Align2, Color32, FontFamily, FontId, Key, Layout
 use wavelodia::preset::{self, Preset, Sound};
 use wavelodia::tags::{Made, Tags};
 use wavelodia::engine::{restore::Recipe, work::{Rebuilt, Work}, Amiga, Mode, Stage, Options, Player, Block, Quality, file_gain, loudness::Level};
-use wavelodia::live::{Beside, FULL_RATE, Live, Order};
+use wavelodia::live::{Beside, FULL_RATE, Live, Order, State};
 use wavelodia::{Audible, file, guarded};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -65,6 +66,7 @@ use playlist::Entry;
 use portraits::Portraits;
 use rack::Rack;
 use logo::Picture;
+use mini::Mini;
 use solo::Solo;
 use song_window::{Ask, SongWindow, View};
 use songs::{Arranged, Line, Played, Reading, Root, Row, Songs, Sort, TOPS, Under, Watch};
@@ -324,6 +326,7 @@ struct App {
     stands: still::Still,
     /// Where the pictures begin, right of the song list.
     left: f32,
+    mini: Mini,
     /// How wide the song list is to be, if the window has room for it.
     side: f32,
 }
@@ -448,6 +451,12 @@ fn to_beginning(plays: bool, place: f64, before: bool) -> bool {
     plays && (place > 3.0 || !before)
 }
 
+/// What the display is made of.
+fn glass(p: &egui::Painter, r: Rect) {
+    p.rect_filled(r, 7.0, colour::oklch(0.12, 0.03, 72.0));
+    p.rect_stroke(r, 7.0, Stroke::new(1.0_f32, colour::line()));
+}
+
 /// What is at the top is a little lighter than what is below it.
 fn shade(p: &egui::Painter, r: Rect) {
     widgets::gradient(p, r, colour::oklch(0.29, 0.024, 275.0), colour::oklch(0.215, 0.022, 275.0));
@@ -479,6 +488,9 @@ const BESIDE: f32 = 12.0;
 const ROW: f32 = 32.0;
 /// How high all above it is, with room for three lines in the display.
 const HEADER: f32 = 108.0;
+/// How large the window is at first, and how small it can be made by hand.
+const USUAL: egui::Vec2 = vec2(1360.0, 800.0);
+const SMALLEST: egui::Vec2 = vec2(1000.0, 640.0);
 /// How high the logo above the list is.
 const CROWN: f32 = 76.0;
 /// Narrower than this, there is no room for the name of the folder beside the signs.
@@ -689,6 +701,7 @@ impl App {
             rest: rest::Rest::default(),
             stands: still::Still::default(),
             left: SIDE + EDGE,
+            mini: Mini::default(),
             side: SIDE,
         };
         // To try the window without hands: --shot FILE saves a picture of it (PPM) and tells how often it was drawn and how long it stood still,
@@ -823,13 +836,13 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, groups: self.groups }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, small_in_front: self.mini.front, groups: self.groups }
     }
 
     fn turn(&mut self, k: Knobs) {
         self.options = k.on(self.options);
         self.preset = k.place(&self.presets);
-        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.resume, self.remembers, self.steady, self.simpler, self.twice, self.panels, self.dots, self.even, self.fuller, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.resume, k.remember, k.steady, k.simpler, k.twice, k.panels, k.dots, k.even, k.fuller, k.groups, k.arranged);
+        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.resume, self.remembers, self.steady, self.simpler, self.twice, self.panels, self.dots, self.even, self.fuller, self.mini.front, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.resume, k.remember, k.steady, k.simpler, k.twice, k.panels, k.dots, k.even, k.fuller, k.small_in_front, k.groups, k.arranged);
     }
 
     /// Writes down how the knobs stand, when no hand is on them any more.
@@ -1556,7 +1569,8 @@ impl App {
         let past = self.remembers || !self.history.plays.is_empty();
         // In one column with the signs below it.
         let gear = r.right() - if low { LIST + 14.0 } else { 11.0 };
-        let signs = gear - if past { APART } else { 0.0 };
+        let clock = gear - if past { APART } else { 0.0 };
+        let signs = clock - APART;
         // Beside a narrow list it is a little smaller, and if that is not enough, the mark stands alone.
         let room = signs - APART * 0.5 - 12.0 - TEXT;
         let scale = (room / (name + wide)).min(1.0);
@@ -1578,9 +1592,10 @@ impl App {
             let zone = Rect::from_center_size(pos2(x, logo.center().y), egui::Vec2::splat(APART));
             widgets::icon(ui, zone, ui.id().with(name), true, draw).on_hover_text(hint).clicked()
         };
+        self.mini.turns |= sign(ui, signs, "small", text::SMALL, &|p, c, ink| widgets::small_one(p, c, 7.5, ink));
         self.settings |= sign(ui, gear, "settings", text::SETTINGS, &|p, c, ink| widgets::gear(p, c, 8.0, ink));
         if past {
-            self.past |= sign(ui, signs, "past", text::HISTORY_HINT, &|p, c, ink| widgets::past(p, c, 7.0, ink));
+            self.past |= sign(ui, clock, "past", text::HISTORY_HINT, &|p, c, ink| widgets::past(p, c, 7.0, ink));
         }
     }
 
@@ -1597,8 +1612,7 @@ impl App {
         // The display.
         let modes = MODES + BESIDE + COMPARE;
         let lcd = Rect::from_min_max(pos2(left, r.top() + 2.0), pos2(r.right() - modes - 20.0, r.bottom() - 2.0));
-        p.rect_filled(lcd, 7.0, colour::oklch(0.12, 0.03, 72.0));
-        p.rect_stroke(lcd, 7.0, Stroke::new(1.0_f32, colour::line()));
+        glass(p, lcd);
         if let Some((path, tune)) = self.loaded.as_ref().map(|l| (l.path.clone(), l.tune)) {
             ui.interact(lcd, ui.id().with("display"), Sense::click()).context_menu(|ui| {
                 if ui.button(text::COPY).clicked() {
@@ -1608,10 +1622,7 @@ impl App {
             });
         }
         let glow = colour::accent();
-        let state = self.live.as_ref().map(Live::state).unwrap_or_default();
-        let waits = self.waiting.look(state.waiting.filter(|_| self.playing), state.stops, || self.loaded.as_ref().map_or([0; 2], |l| l.song.prepared()), ui.input(|i| i.time));
-        let how = gaps::How { mode: self.mode, quality: self.options.quality, simpler: self.simpler };
-        let trouble = self.gaps.look(&state, self.playing, &how, ui.input(|i| i.time));
+        let (state, waits, trouble) = self.hitches(ui);
         let now = self.playing_now();
         let p = ui.painter();
         let clip = p.with_clip_rect(lcd.shrink(8.0));
@@ -1650,17 +1661,11 @@ impl App {
             // What comes after the star, or stands in its place.
             let mut after = end + 6.0;
             if let Some(i) = now {
-                let stars = self.stars(i, None);
-                let loved = stars > 0;
-                let zone = Rect::from_center_size(pos2(end + 18.0, lcd.top() + 23.0), vec2(24.0, 24.0));
-                let star = ui.interact(zone, ui.id().with("star"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-                widgets::star(&clip, zone.center(), 7.0, if loved { glow } else { glow.gamma_multiply(if star.hovered() { 0.9 } else { 0.4 }) }, loved);
-                after = zone.right();
+                let c = pos2(end + 18.0, lcd.top() + 23.0);
+                let stars = self.star(ui, &clip, c, i);
+                after = c.x + 12.0;
                 if stars > 1 {
                     after = write(after, 0, &stars.to_string(), &[15.0], glow, clock_at).right() + 2.0;
-                }
-                if star.on_hover_text(if loved { text::NO_FAVOURITE } else { text::FAVOURITE }).clicked() {
-                    self.mark(i, None, Change::Turn, ui.ctx());
                 }
             }
             let zone = Rect::from_center_size(pos2(after + 12.0, lcd.top() + 23.0), vec2(24.0, 24.0));
@@ -1743,6 +1748,27 @@ impl App {
         if changed {
             self.change();
         }
+    }
+
+    /// What the sound waits for, and what went wrong with it.
+    fn hitches(&mut self, ui: &Ui) -> (State, Option<waiting::Look>, Option<(&'static str, String, bool)>) {
+        let (state, now) = (self.live.as_ref().map(Live::state).unwrap_or_default(), ui.input(|i| i.time));
+        let waits = self.waiting.look(state.waiting.filter(|_| self.playing), state.stops, || self.loaded.as_ref().map_or([0; 2], |l| l.song.prepared()), now);
+        let how = gaps::How { mode: self.mode, quality: self.options.quality, simpler: self.simpler };
+        let trouble = self.gaps.look(&state, self.playing, &how, now);
+        (state, waits, trouble)
+    }
+
+    /// The star of a song in the display, which a click gives and takes. Tells how many it has.
+    fn star(&self, ui: &Ui, clip: &egui::Painter, c: egui::Pos2, song: usize) -> u8 {
+        let (stars, glow) = (self.stars(song, None), colour::accent());
+        let loved = stars > 0;
+        let star = ui.interact(Rect::from_center_size(c, vec2(24.0, 24.0)), ui.id().with("star"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        widgets::star(clip, c, 7.0, if loved { glow } else { glow.gamma_multiply(if star.hovered() { 0.9 } else { 0.4 }) }, loved);
+        if star.on_hover_text(if loved { text::NO_FAVOURITE } else { text::FAVOURITE }).clicked() {
+            self.mark(song, None, Change::Turn, ui.ctx());
+        }
+        stars
     }
 
     /// What this program is, and whose work is in it. It lies over everything else, which goes on behind it.
@@ -2417,14 +2443,50 @@ impl App {
         changed
     }
 
+    /// To the song before, play or pause, and on to the next.
+    fn keys_of_transport(&mut self, ui: &mut Ui, sizes: [f32; 3]) {
+        let more = |by| self.songs.beside(by).is_some_and(|i| self.songs.from(i, by, &self.loved).next().is_some());
+        let (back, on) = (more(-1), more(1));
+        let state = self.live.as_ref().map(Live::state).unwrap_or_default();
+        let sign = if self.playing && !state.finished { Sign::Pause } else { Sign::Play };
+        let tapped = std::mem::take(&mut self.tapped);
+        // Once the song is under way this goes to its beginning first, as in other players.
+        let again = to_beginning(self.loaded.is_some() && self.loading.is_none(), self.place(), back);
+        let signs = [(Sign::Back, back || again), (sign, self.loaded.is_some()), (Sign::Forward, on)];
+        let [back, play, on] = std::array::from_fn(|i| {
+            let r = widgets::round(ui, signs[i].0, sizes[i], signs[i].1, i == 1 && tapped);
+            if i == 0 { r.on_hover_text(text::TO_BEGINNING) } else { r }.clicked()
+        });
+        if back && again {
+            self.play(0.0);
+        } else if back {
+            self.step(-1, ui.ctx());
+        }
+        if play {
+            self.toggle();
+        }
+        if on {
+            self.step(1, ui.ctx());
+        }
+    }
+
+    /// Where the song is, with its parts and those one goes back to.
+    fn seek(&mut self, ui: &mut Ui, width: f32) {
+        let seconds = self.loaded.as_ref().map_or(0.0, |l| l.seconds).max(0.1);
+        let mut warm = self.warm;
+        if let Some(l) = &self.listening {
+            history::warmth(&mut warm, &l.parts());
+        }
+        let marks: Vec<f32> = self.loaded.iter().flat_map(|l| l.analysis.sections.iter()).map(|s| s / seconds as f32).filter(|m| *m < 1.0).collect();
+        if let Some(t) = widgets::seek(ui, width, (self.place() / seconds) as f32, &mut self.held, (&warm, text::WARM_HINT), &marks, |m| format!("{} {}", text::PART_HINT, clock(f64::from(m) * seconds))) {
+            self.play(f64::from(t) * seconds);
+        }
+    }
+
     fn transport(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            let more = |by| self.songs.beside(by).is_some_and(|i| self.songs.from(i, by, &self.loved).next().is_some());
-            let (back, on) = (more(-1), more(1));
-            let state = self.live.as_ref().map(Live::state).unwrap_or_default();
-            let sign = if self.playing && !state.finished { Sign::Pause } else { Sign::Play };
             // A plate as wide as the lines of the list above it, or where there is no list, as it needs to be.
             const SIZES: [f32; 3] = [36.0, 48.0, 36.0];
             const APART: f32 = 12.0;
@@ -2442,25 +2504,7 @@ impl App {
             if widgets::round(&mut place, Sign::Repeat(self.repeat), BEFORE, true, false).on_hover_text(text::REPEAT[usize::from(self.repeat)]).clicked() {
                 self.turn_repeat();
             }
-            let tapped = std::mem::take(&mut self.tapped);
-            // Once the song is under way this goes to its beginning first, as in other players.
-            let again = to_beginning(self.loaded.is_some() && self.loading.is_none(), self.place(), back);
-            let signs = [(Sign::Back, back || again), (sign, self.loaded.is_some()), (Sign::Forward, on)];
-            let [back, play, on] = std::array::from_fn(|i| {
-                let r = widgets::round(&mut inside, signs[i].0, SIZES[i], signs[i].1, i == 1 && tapped);
-                if i == 0 { r.on_hover_text(text::TO_BEGINNING) } else { r }.clicked()
-            });
-            if back && again {
-                self.play(0.0);
-            } else if back {
-                self.step(-1, &ctx);
-            }
-            if play {
-                self.toggle();
-            }
-            if on {
-                self.step(1, &ctx);
-            }
+            self.keys_of_transport(&mut inside, SIZES);
             let seconds = self.loaded.as_ref().map_or(0.0, |l| l.seconds).max(0.1);
             let time = self.place();
             // The time begins where the pictures do. Both times get the same room, so that the bar stays where it is, and
@@ -2474,14 +2518,7 @@ impl App {
             let room = ui.available_width() - end - 248.0;
             let meter = room > 460.0;
             let width = (room - if meter { METER + 10.0 } else { 0.0 }).max(80.0);
-            let mut warm = self.warm;
-            if let Some(l) = &self.listening {
-                history::warmth(&mut warm, &l.parts());
-            }
-            let marks: Vec<f32> = self.loaded.iter().flat_map(|l| l.analysis.sections.iter()).map(|s| s / seconds as f32).filter(|m| *m < 1.0).collect();
-            if let Some(t) = widgets::seek(ui, width, (time / seconds) as f32, &mut self.held, (&warm, text::WARM_HINT), &marks, |m| format!("{} {}", text::PART_HINT, clock(f64::from(m) * seconds))) {
-                self.play(f64::from(t) * seconds);
-            }
+            self.seek(ui, width);
             ui.label(RichText::new(clock(seconds)).monospace().color(colour::quiet()));
             ui.add_space(8.0);
             // One dialog at a time.
@@ -3705,9 +3742,12 @@ impl eframe::App for App {
                 self.change();
             }
         }
-        if key(Key::B) && self.beside.is_none() {
+        self.mini.turns |= key(Key::M);
+        // The small player has no room to show which of the two is heard.
+        let compares = key(Key::B) && !self.mini.on;
+        if compares && self.beside.is_none() {
             self.compare(true);
-        } else if self.turn || key(Key::B) {
+        } else if self.turn || compares {
             self.swap();
         }
         if self.turn {
@@ -3742,6 +3782,34 @@ impl eframe::App for App {
             }
         }
 
+        if self.mini.on {
+            self.small(ctx);
+        } else {
+            self.large(ctx);
+        }
+        self.note(ctx);
+        self.mend(ctx);
+        self.dialogs(ctx, frame);
+        self.about_the_song(ctx, frame);
+        self.screenshot(ctx);
+        self.next_picture(ctx);
+        self.stands.keep(ctx);
+        self.resize(ctx, frame);
+    }
+
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.leave();
+        self.historian = None;
+        let last = self.last();
+        if let (Some([k, ..]), Some(last)) = (&mut self.keepers, last) {
+            k.keep_now(last);
+        }
+    }
+}
+
+impl App {
+    /// All of it, as long as it is not the small player.
+    fn large(&mut self, ctx: &egui::Context) {
         let plain = |fill: Color32, x: f32, y: f32| egui::Frame::none().fill(fill).inner_margin(egui::Margin::symmetric(x, y));
         egui::TopBottomPanel::bottom("transport").exact_height(80.0).show_separator_line(false).frame(plain(colour::panel(), EDGE, 8.0)).show(ctx, |ui| self.transport(ui));
         // Also while the folders are read for the first time, to show that something is going on.
@@ -3765,12 +3833,7 @@ impl eframe::App for App {
             self.pictures(ui);
         });
 
-        let now = ctx.input(|i| i.time);
-        let trouble = self.live.as_ref().err().map(|e| format!("{}: {e}", text::NO_SOUND));
-        let looking = self.reading.as_ref().filter(|_| self.then_play && !list).map(|_| text::LOOKING.to_owned());
-        // What has just happened comes before what is always so.
-        let message = self.message.as_ref().filter(|m| m.1 > now).map(|m| m.0.clone()).or(looking).or(trouble);
-        if let Some(text) = message {
+        if let Some(text) = self.message(ctx, list) {
             egui::Area::new("message".into()).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -94.0)).show(ctx, |ui| {
                 egui::Frame::none().fill(colour::oklch(0.3, 0.05, 72.0)).rounding(6.0).inner_margin(12.0).show(ui, |ui| ui.label(text));
             });
@@ -3778,26 +3841,17 @@ impl eframe::App for App {
         self.about(ctx);
         self.settings(ctx);
         self.history(ctx);
-        self.note(ctx);
-        self.mend(ctx);
-        self.dialogs(ctx, frame);
-        self.about_the_song(ctx, frame);
-        self.screenshot(ctx);
-        self.next_picture(ctx);
-        self.stands.keep(ctx);
     }
 
-    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
-        self.leave();
-        self.historian = None;
-        let last = self.last();
-        if let (Some([k, ..]), Some(last)) = (&mut self.keepers, last) {
-            k.keep_now(last);
-        }
+    /// What there is to say, if anything. `list` tells whether the list of songs is there, which shows by itself that it is being filled.
+    fn message(&self, ctx: &egui::Context, list: bool) -> Option<String> {
+        let now = ctx.input(|i| i.time);
+        let trouble = self.live.as_ref().err().map(|e| format!("{}: {e}", text::NO_SOUND));
+        let looking = self.reading.as_ref().filter(|_| self.then_play && !list).map(|_| text::LOOKING.to_owned());
+        // What has just happened comes before what is always so.
+        self.message.as_ref().filter(|m| m.1 > now).map(|m| m.0.clone()).or(looking).or(trouble)
     }
-}
 
-impl App {
     /// Asks for the next picture, if there is anything to see in it. All that changes without being asked for has to be told here.
     fn next_picture(&mut self, ctx: &egui::Context) {
         let (now, touched, hidden) = ctx.input(|i| (i.time, !i.events.is_empty(), i.viewport().minimized == Some(true)));
@@ -3968,7 +4022,7 @@ fn give_up(why: &str, quietly: bool) -> ! {
 }
 
 fn main() {
-    let mut viewport = egui::ViewportBuilder::default().with_app_id("wavelodia").with_inner_size([1360.0, 800.0]).with_min_inner_size([1000.0, 640.0]).with_drag_and_drop(true).with_icon(icon());
+    let mut viewport = egui::ViewportBuilder::default().with_app_id("wavelodia").with_inner_size(USUAL).with_min_inner_size(SMALLEST).with_drag_and_drop(true).with_icon(icon());
     let quietly = std::env::args_os().any(|a| a == "--shot");
     if quietly {
         // Whoever sits at the computer is doing something else.

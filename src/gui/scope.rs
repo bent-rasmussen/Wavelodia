@@ -271,16 +271,25 @@ impl Scopes {
                 p.line_segment([w[0].0, w[1].0], Stroke::new(1.3_f32, w[0].1));
             }
         }
+        self.bars(p, plot, [FLOOR, 0.0]);
+    }
+
+    /// Its bars alone, for where there is little room. They show what is between hardly heard and loud, or all of them would be low.
+    pub fn low(&self, p: &Painter, r: Rect) {
+        self.bars(p, r, [-66.0, -18.0]);
+    }
+
+    fn bars(&self, p: &Painter, plot: Rect, [floor, top]: [f32; 2]) {
         // Two bands share a bar where one alone would be too thin to have a gap beside it.
         let each = if plot.width() / BANDS as f32 > 4.0 { 1 } else { 2 };
         let mut bars = Mesh::default();
         for (i, b) in self.bands.chunks(each).enumerate() {
             let db = b.iter().copied().fold(FLOOR, f32::max);
-            if db <= FLOOR + 0.5 {
+            if db <= floor + 0.5 {
                 continue;
             }
-            let [from, to] = [i, i + 1].map(|i| across((i * each) as f32));
-            let bar = Rect::from_min_max(pos2(from + 0.5, plot.bottom() - height(db)), pos2(to - 0.5, plot.bottom()));
+            let [from, to] = [i, i + 1].map(|i| plot.left() + plot.width() * (i * each) as f32 / BANDS as f32);
+            let bar = Rect::from_min_max(pos2(from + 0.5, plot.bottom() - ((db - floor) / (top - floor)).min(1.0) * plot.height()), pos2(to - 0.5, plot.bottom()));
             let ink = INKS[i * each];
             widgets::graded(&mut bars, bar, ink, ink.gamma_multiply(0.42));
         }
