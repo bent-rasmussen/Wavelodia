@@ -179,6 +179,17 @@ pub const HELP_CLEAN: &str = "It helps to close other programs, or to choose Cle
 pub const HELP_BEST: &str = "It helps to turn off Best live, which needs the most.";
 pub const HELP_ALLOW: &str = "It helps to close other programs, or to allow a lower quality in Settings.";
 pub const REPEAT: [&str; 2] = ["Repeat this song: it goes on for ever", "The song repeats. Click to let it end"];
+pub const SHUFFLE: [&str; 2] = ["Shuffle: play the songs of the list in random order", "Songs come in random order, each once before any comes again. Click to follow the list"];
+pub const QUEUE: &str = "Queue";
+pub const QUEUE_HINT: &str = "The songs in the queue, which are played next";
+pub const QUEUE_EMPTY: &str = "The queue is empty. Right-click a song in the list to play it next or to add it here.";
+pub const QUEUE_LINE: &str = "Click to play it now, drag to move it";
+pub const CLEAR_QUEUE: &str = "Clear the queue";
+pub const PLAY_NEXT: &str = "Play next";
+pub const TO_QUEUE: &str = "Add to queue";
+/// And then the name of the song.
+pub const COMES_NEXT: &str = "Next:";
+pub const QUEUED: &str = "In the queue:";
 pub const OPEN: &str = "Open";
 pub const OPEN_SONG: &str = "A song or a playlist…";
 pub const OPEN_FOLDER: &str = "A folder and all below it…";
@@ -227,7 +238,8 @@ pub const GUEST: &str = "The filter leaves this song out. It is only shown becau
 pub const HISTORY_HINT: &str = "What was played, day by day";
 pub const NO_HISTORY: &str = "Nothing yet. How much of a song has to be heard is in the settings.";
 /// The button with the bar and the arrow to the left.
-pub const TO_BEGINNING: &str = "To the beginning of the song; near its beginning, the song above it in the list";
+/// The other when songs come in no order.
+pub const TO_BEGINNING: [&str; 2] = ["To the beginning of the song; near its beginning, the song above it in the list", "To the beginning of the song; near its beginning, the song before it"];
 pub const BEFORE: &str = "Back to the song you heard before";
 pub const BEFORE_MORE: &str = "Hold it or right-click for the last ones";
 pub const LATEST: &str = "Heard before";

@@ -1333,6 +1333,10 @@ pub enum Sign {
     Return,
     /// The same song over and over, and whether that is on.
     Repeat(bool),
+    /// Songs in no order, and whether that is on.
+    Shuffle(bool),
+    /// What waits to be played, and how many songs that are.
+    Queue(usize),
 }
 
 /// How far down a button is a while after it was pressed: all the way for so long that a quick click is seen too, and
@@ -1421,12 +1425,21 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
         p.circle_stroke(c, size * 0.5 - 0.5, Stroke::new(1.0_f32, colour::shade(0.38, 0.025)));
         p.circle_stroke(c, size * 0.5 - 1.0, Stroke::new(2.0_f32, colour::accent().gamma_multiply(ring.max(0.8 * down))));
     }
-    let tint = if matches!(sign, Sign::Repeat(true)) { colour::accent() } else if matches!(sign, Sign::Repeat(false)) { colour::quiet() } else if case && middle { Color32::from_white_alpha(if active { 255 } else { 110 }) } else if stone::on() && middle { stone::pale() } else if (case || stone::on() || lamp::on() || glenz::on()) && active { colour::text() } else if active { colour::oklch(0.93 - 0.13 * down, 0.012 + 0.133 * down, 85.0 - 13.0 * down) } else { colour::shade(0.42, 0.02) };
+    let switch = match sign {
+        Sign::Repeat(on) | Sign::Shuffle(on) => Some(on),
+        Sign::Queue(n) => Some(n > 0),
+        _ => None,
+    };
+    let tint = if let Some(on) = switch { if on { colour::accent() } else { colour::quiet() } } else if case && middle { Color32::from_white_alpha(if active { 255 } else { 110 }) } else if stone::on() && middle { stone::pale() } else if (case || stone::on() || lamp::on() || glenz::on()) && active { colour::text() } else if active { colour::oklch(0.93 - 0.13 * down, 0.012 + 0.133 * down, 85.0 - 13.0 * down) } else { colour::shade(0.42, 0.02) };
     let s = size * 0.17;
     let triangle = |x: f32, turn: f32| Shape::convex_polygon(vec![pos2(x + s * turn, c.y), pos2(x - s * 0.7 * turn, c.y - s), pos2(x - s * 0.7 * turn, c.y + s)], tint, Stroke::NONE);
     let bar = |x: f32, w: f32| Rect::from_center_size(pos2(x, c.y), vec2(w, s * 2.0));
     // On the figure of Glenz it needs something dark around it.
     let around = Stroke::new(if glenz::on() { size * 0.09 } else { 0.0 }, colour::well());
+    // One that is on shines a little.
+    if switch == Some(true) && !case && !glenz::on() && !stone::on() && !lamp::on() {
+        p.circle_filled(c, size * 0.5 + 3.0, colour::accent().gamma_multiply(0.12));
+    }
     match sign {
         Sign::Play => {
             if !around.is_empty() {
@@ -1447,10 +1460,39 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
             p.add(triangle(c.x - s * 0.15 * turn, turn));
             p.rect_filled(bar(c.x + s * 1.05 * turn, s * 0.4), 1.0, tint);
         }
-        Sign::Repeat(on) => {
-            if on && !case && !glenz::on() && !stone::on() && !lamp::on() {
-                p.circle_filled(c, size * 0.5 + 3.0, colour::accent().gamma_multiply(0.12));
+        Sign::Shuffle(_) => {
+            // Two ways that cross, one of them above the other.
+            let (s, line) = (s * 1.3, Stroke::new(size * 0.055, tint));
+            for turn in [1.0, -1.0] {
+                let at = |x: f32, y: f32| c + vec2(x, y * turn) * s;
+                let way: Vec<Pos2> = [at(-1.15, -0.55)].into_iter().chain((0..=16).map(|i| i as f32 / 16.0).map(|t| at(-0.6 + 1.1 * t, -0.55 * (t * PI).cos()))).chain([at(1.1, 0.55)]).collect();
+                if turn > 0.0 {
+                    p.add(Shape::line(way, line));
+                } else {
+                    p.add(Shape::line(way[..7].to_vec(), line));
+                    p.add(Shape::line(way[12..].to_vec(), line));
+                }
+                p.add(Shape::line(vec![at(0.72, 0.13), at(1.14, 0.55), at(0.72, 0.97)], line));
             }
+        }
+        Sign::Queue(n) => {
+            // Lines of a list, and the first of them is played next.
+            let (s, line) = (s * 1.3, Stroke::new(size * 0.055, tint));
+            let at = |x: f32, y: f32| c + vec2(x, y) * s;
+            p.add(Shape::convex_polygon(vec![at(-1.05, -1.05), at(-0.35, -0.65), at(-1.05, -0.25)], tint, Stroke::NONE));
+            p.line_segment([at(0.0, -0.65), at(1.05, -0.65)], line);
+            for y in [0.12, 0.85] {
+                p.line_segment([at(-1.05, y), at(1.05, y)], line);
+            }
+            if n > 0 {
+                let ink = if theme::light() { colour::card() } else { colour::well() };
+                let words = p.layout_no_wrap(n.to_string(), FontId::proportional(10.0), ink);
+                let plate = Rect::from_center_size(c + vec2(0.4, -0.42) * size, vec2((words.size().x + 7.0).max(14.0), 14.0));
+                p.rect_filled(plate, 7.0, colour::accent());
+                p.galley(centred(&words, plate.center()), words, ink);
+            }
+        }
+        Sign::Repeat(_) => {
             // Two arrows, each around a corner and on to the tail of the other.
             let (s, line) = (s * 1.35, Stroke::new(size * 0.055, tint));
             for turn in [1.0, -1.0] {

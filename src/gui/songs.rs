@@ -1,4 +1,5 @@
 //! The songs to choose from: those in the folders that are open, and maybe in all folders below them, and in lists.
+use crate::ahead::Spot;
 use crate::favourites::{Favourites, Print};
 use crate::history::History;
 use crate::playlist;
@@ -940,6 +941,22 @@ impl Songs {
         self.now.and_then(|i| i.checked_add_signed(by)).or_else(|| self.gap.filter(|_| self.now.is_none())?.checked_add_signed(by.min(0)))
     }
 
+    /// By this one of them is known again when they have been read anew.
+    pub fn line_at(&self, i: usize) -> Spot {
+        Spot { path: self.files[i].path.clone(), tune: self.files[i].tune, near: i }
+    }
+
+    /// Where it is now. A song may be there several times, and then it is the nearest to where it was.
+    pub fn find_spot(&self, line: &Spot) -> Option<usize> {
+        let all = self.files.iter().enumerate().filter(|(_, f)| f.path == line.path);
+        all.min_by_key(|(i, f)| (f.tune != line.tune, i.abs_diff(line.near))).map(|a| a.0)
+    }
+
+    /// What is to be opened for it.
+    pub fn entry(&self, i: usize) -> playlist::Entry {
+        playlist::Entry { path: self.files[i].path.clone(), tune: self.files[i].tune.or_else(|| self.first_tune(i)) }
+    }
+
     /// Whether this kind of song is wanted now.
     fn wants(&self, i: usize, loved: &Favourites) -> bool {
         let f = &self.files[i];
@@ -1289,6 +1306,12 @@ impl Watch {
     }
 }
 
+/// Songs of these names in one folder, that nobody could read.
+#[cfg(test)]
+pub fn made_of(names: &[String]) -> Songs {
+    tests::placed(&names.iter().map(|n| (n.as_str(), "ML", 1)).collect::<Vec<_>>(), Arranged::default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1328,7 +1351,7 @@ mod tests {
     }
 
     /// Songs in a folder called music, each with how large it is, which is also when it was written.
-    fn placed(names: &[(&str, &'static str, u64)], arranged: Arranged) -> Songs {
+    pub fn placed(names: &[(&str, &'static str, u64)], arranged: Arranged) -> Songs {
         let root = Path::new("music");
         let found = names.iter().map(|(name, format, n)| {
             let path = root.join(name);

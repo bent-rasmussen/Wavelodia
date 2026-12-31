@@ -18,6 +18,8 @@ pub struct Knobs {
     pub amiga_width: f32,
     pub best: bool,
     pub repeat: bool,
+    /// Whether songs come in no order.
+    pub shuffle: bool,
     /// Whether the program goes on playing when it opens.
     pub resume: bool,
     /// Whether it writes down what is played.
@@ -78,9 +80,9 @@ fn called<T: Copy + PartialEq>(all: &[(&'static str, T)], what: T) -> &'static s
 impl Knobs {
     pub fn write(&self) -> String {
         format!(
-            "mode = {}\npreset = {}\nsound = {}\namiga = {}\namiga width = {:.3}\nbest live = {}\nrepeat = {}\nvolume = {:.3}\nfiles = {}\nbits = {}\nheard after = {}\nheard percent = {}\nlist = {:.0}\nplayer = {:.0}\nplay at start = {}\nremember = {}\nkeep playing = {}\nsimpler when busy = {}\nvisuals pause when busy = {}\ndouble click = {}\nspectrogram = {}\nspectrum = {}\nstereo image = {}\ndancing dots = {}\nequally loud = {}\nfuller bass = {}\nsmall player in front = {}\ngrouped by = {}\nsorted by = {}\nturned round = {}\ntheme = {}\noff = {}\n",
+            "mode = {}\npreset = {}\nsound = {}\namiga = {}\namiga width = {:.3}\nbest live = {}\nrepeat = {}\nshuffle = {}\nvolume = {:.3}\nfiles = {}\nbits = {}\nheard after = {}\nheard percent = {}\nlist = {:.0}\nplayer = {:.0}\nplay at start = {}\nremember = {}\nkeep playing = {}\nsimpler when busy = {}\nvisuals pause when busy = {}\ndouble click = {}\nspectrogram = {}\nspectrum = {}\nstereo image = {}\ndancing dots = {}\nequally loud = {}\nfuller bass = {}\nsmall player in front = {}\ngrouped by = {}\nsorted by = {}\nturned round = {}\ntheme = {}\noff = {}\n",
             self.mode.name(), self.preset, self.sound.write(), called(&AMIGAS, self.amiga), self.amiga_width, called(&ANSWERS, self.best),
-            called(&ANSWERS, self.repeat), self.volume, called(&FILES, self.finish), called(&BITS, self.bits), self.enough.seconds, self.enough.percent, self.list, self.player, called(&ANSWERS, self.resume), called(&ANSWERS, self.remember), called(&ANSWERS, self.steady), called(&ANSWERS, self.simpler), called(&ANSWERS, self.gives_way), called(&ANSWERS, self.twice), called(&ANSWERS, self.panels[0]), called(&ANSWERS, self.panels[1]), called(&ANSWERS, self.panels[2]), called(&ANSWERS, self.dots), called(&ANSWERS, self.even), called(&ANSWERS, self.fuller), called(&ANSWERS, self.small_in_front), called(&UNDER, self.arranged.under), called(&SORTS, self.arranged.sort), called(&ANSWERS, self.arranged.turned), called(&THEMES, self.theme), self.groups.write(),
+            called(&ANSWERS, self.repeat), called(&ANSWERS, self.shuffle), self.volume, called(&FILES, self.finish), called(&BITS, self.bits), self.enough.seconds, self.enough.percent, self.list, self.player, called(&ANSWERS, self.resume), called(&ANSWERS, self.remember), called(&ANSWERS, self.steady), called(&ANSWERS, self.simpler), called(&ANSWERS, self.gives_way), called(&ANSWERS, self.twice), called(&ANSWERS, self.panels[0]), called(&ANSWERS, self.panels[1]), called(&ANSWERS, self.panels[2]), called(&ANSWERS, self.dots), called(&ANSWERS, self.even), called(&ANSWERS, self.fuller), called(&ANSWERS, self.small_in_front), called(&UNDER, self.arranged.under), called(&SORTS, self.arranged.sort), called(&ANSWERS, self.arranged.turned), called(&THEMES, self.theme), self.groups.write(),
         )
     }
 
@@ -99,6 +101,7 @@ impl Knobs {
             amiga_width: part("amiga width", self.amiga_width),
             best: one(&ANSWERS, value("best live"), self.best),
             repeat: one(&ANSWERS, value("repeat"), self.repeat),
+            shuffle: one(&ANSWERS, value("shuffle"), self.shuffle),
             resume: one(&ANSWERS, value("play at start"), self.resume),
             remember: one(&ANSWERS, value("remember"), self.remember),
             steady: one(&ANSWERS, value("keep playing"), self.steady),
@@ -140,7 +143,7 @@ mod tests {
 
     fn usual() -> Knobs {
         let o = preset::first(Options::default());
-        Knobs { mode: Mode::Enhanced, preset: "Neutral".into(), sound: Sound::of(&o), amiga: o.amiga, amiga_width: 1.0, best: false, resume: false, remember: true, steady: false, simpler: true, gives_way: true, twice: true, panels: [true; 3], dots: true, even: false, fuller: false, small_in_front: true, repeat: false, volume: 0.8, finish: Quality::Best, bits: 24, enough: Enough::default(), list: 380.0, player: 80.0, arranged: Arranged::default(), groups: Groups::default(), theme: Theme::Usual }
+        Knobs { mode: Mode::Enhanced, preset: "Neutral".into(), sound: Sound::of(&o), amiga: o.amiga, amiga_width: 1.0, best: false, resume: false, remember: true, steady: false, simpler: true, gives_way: true, twice: true, panels: [true; 3], dots: true, even: false, fuller: false, small_in_front: true, repeat: false, shuffle: false, volume: 0.8, finish: Quality::Best, bits: 24, enough: Enough::default(), list: 380.0, player: 80.0, arranged: Arranged::default(), groups: Groups::default(), theme: Theme::Usual }
     }
 
     #[test]
@@ -148,7 +151,7 @@ mod tests {
         let presets = preset::built_in();
         for (i, p) in presets.iter().enumerate() {
             for (n, mode) in MODES.into_iter().enumerate() {
-                let k = Knobs { mode, preset: p.name.clone(), sound: p.sound, amiga: AMIGAS[i % 2].1, amiga_width: 0.25, best: i % 3 == 0, resume: i % 2 == 0, remember: i % 2 == 1, steady: i % 3 == 1, simpler: i % 4 > 1, gives_way: i % 3 < 2, twice: i % 5 > 2, panels: [i % 2 == 0, i % 3 == 0, i % 5 == 0], dots: i % 5 < 2, even: i % 3 == 2, fuller: i % 4 == 1, small_in_front: i % 3 == 0, repeat: i % 2 == 1, volume: 0.125 * i as f32, finish: FILES[n].1, bits: BITS[i % 2].1, enough: Enough { seconds: 7.0 * i as f32, percent: i as f32 }, list: 200.0 + 40.0 * i as f32, player: 80.0 + 7.0 * i as f32, arranged: Arranged { under: UNDER[n].1, sort: SORTS[i % 4].1, turned: i % 2 == 1 }, groups: Groups::read(["", "tone", "space, stage"][n]), theme: THEMES[i % THEMES.len()].1 };
+                let k = Knobs { mode, preset: p.name.clone(), sound: p.sound, amiga: AMIGAS[i % 2].1, amiga_width: 0.25, best: i % 3 == 0, resume: i % 2 == 0, remember: i % 2 == 1, steady: i % 3 == 1, simpler: i % 4 > 1, gives_way: i % 3 < 2, twice: i % 5 > 2, panels: [i % 2 == 0, i % 3 == 0, i % 5 == 0], dots: i % 5 < 2, even: i % 3 == 2, fuller: i % 4 == 1, small_in_front: i % 3 == 0, repeat: i % 2 == 1, shuffle: i % 4 == 2, volume: 0.125 * i as f32, finish: FILES[n].1, bits: BITS[i % 2].1, enough: Enough { seconds: 7.0 * i as f32, percent: i as f32 }, list: 200.0 + 40.0 * i as f32, player: 80.0 + 7.0 * i as f32, arranged: Arranged { under: UNDER[n].1, sort: SORTS[i % 4].1, turned: i % 2 == 1 }, groups: Groups::read(["", "tone", "space, stage"][n]), theme: THEMES[i % THEMES.len()].1 };
                 let again = usual().read(&k.write());
                 assert_eq!((again.place(&presets), &again), (i, &k));
                 let o = again.on(Options::default());

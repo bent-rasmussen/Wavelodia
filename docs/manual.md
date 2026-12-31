@@ -80,6 +80,7 @@ hold Ctrl (Cmd on a Mac) to pick only one. If you export the song, the file has 
   Right-click a channel to show them, or choose them in Settings. To hide a panel, point at it and click the cross.
 - **The dot under the stereo image** moves right when the left and right channels agree, and turns red when they work against each other.
 - **Each voice** has its own waveform and level. Voices the song never uses are hidden.
+- **The buttons at the lower left** can have more room: drag the short line above them. A double click makes that part low again.
 - **The marks under the timeline** show where instruments come in or drop out. Click near one to start there.
 - **The meter at the end of the timeline** shows the overall level, left and right.
 - **The last line of the display** says what the song is made of. [More about that](songs.md#samples-or-synths).
@@ -95,8 +96,8 @@ Choose one at the top of Settings. It changes how all windows look, the small pl
 - **Glenz** is made of see-through triangles, as in the demos around 1991. The figure behind the pause button turns while there is music,
   and mountains stand along the lower edge.
 - **Drifting sand** is a desert at night. The spectrum, the waves and the meters are made of grains, and small drifts below the timeline show
-  where in the song you often go back to. The moon goes over the spectrum once in each song. Around the buttons lies sand in the kind of
-  figures it makes on a metal plate that sounds, another one for each song.
+  where in the song you often go back to. The moon goes over the spectrum once in each song. Pyramids stand beside the buttons, and the wind
+  blows sand over the dunes, most of it when a new song begins.
 - **Sandstone** is the lightest one. The window is one stone in daylight: what shows something is cut into it, and what you can press stands
   a little out of it. The waves lie in sand that has been raked, and the furrows go around the buttons too. A new song gets new ones.
 - **Lamplight** is a dark room with one lamp, and the lamp is the place in the song. The light and the shadows of the knobs move with it, it
@@ -154,6 +155,7 @@ Click the **i** next to the title to open a window about the song that's playing
   anything. It's off until you turn it on.
 - **Fuller bass** makes up for the bass your ears miss at low volume. It follows the volume in the window, and is off until you turn it on.
 - **Repeat**, the two arrows next to the play buttons, keeps a looping song going. Without it, the song fades out.
+- **The queue and random order** are described under [Your songs](songs.md#the-queue-and-random-order).
 
 ## If the sound stutters
 
@@ -202,5 +204,6 @@ The file also says which song it is and how it was made. It never includes the n
 |---|---|
 | Click a song | Select it |
 | Double-click a song | Play it, or start it again if it's already playing. You can change this to one click in the settings |
+| Right-click a song | Play it next, add it to the queue or copy its details |
 | Double-click a knob | Back to the preset's value |
 | Hold Shift while turning a knob | Finer steps |

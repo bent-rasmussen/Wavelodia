@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! The window.
+mod ahead;
 mod better;
 mod colour;
 mod details;
@@ -59,6 +60,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
+use ahead::{Ahead, Coming};
 use better::{Better, Does, PARTS};
 use groups::{Group, Groups};
 use theme::Plates as _;
@@ -120,6 +122,8 @@ enum Act {
     Star(usize, Option<usize>),
     /// What is known about a song goes to the clipboard.
     Copy(usize),
+    /// A song, or one of its tunes, is to be played next, or after all others that wait.
+    Queue(usize, Option<usize>, bool),
 }
 
 /// The name of a song, and what is known about it.
@@ -167,6 +171,12 @@ struct App {
     work: Option<Working>,
     next: Option<Loading>,
     songs: Songs,
+    /// What comes after this song, and before it.
+    ahead: Ahead,
+    /// When to look next whether that is still what is read already.
+    peeked: f64,
+    /// The one of the queue that is held by the mouse.
+    carried: Option<usize>,
     /// Tells when files come or go there.
     watch: Option<Watch>,
     /// What is read now was asked for by nobody: something came or went in the folders.
@@ -474,6 +484,13 @@ const BETWEEN: f32 = 12.0;
 const KEYS: f32 = SIZES[0] + SIZES[1] + SIZES[2] + BETWEEN * 2.0;
 /// The two small ones beside them.
 const BEFORE: f32 = 28.0;
+/// How far the small keys are from the others, if the list is too narrow for more.
+const CLOSE: f32 = 5.0;
+
+/// All the keys with two small ones on each side, so far from each other.
+fn whole_keys(gap: f32) -> f32 {
+    KEYS + 4.0 * (BEFORE + gap) + 2.0 * BETWEEN
+}
 
 /// From where to where the timeline and its two times go, in the strip at the bottom, for what a theme has below it. `left` is where
 /// it begins.
@@ -658,6 +675,9 @@ impl App {
             work: None,
             next: None,
             songs: Songs::default(),
+            ahead: Ahead::default(),
+            peeked: 0.0,
+            carried: None,
             watch: None,
             unasked: false,
             reading: None,
@@ -919,12 +939,13 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, player: self.high, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, gives_way: self.gives_way, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, small_in_front: self.mini.front, groups: self.groups, theme: theme::now() }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, shuffle: self.ahead.by_chance(), volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, player: self.high, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, gives_way: self.gives_way, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, small_in_front: self.mini.front, groups: self.groups, theme: theme::now() }
     }
 
     fn turn(&mut self, k: Knobs) {
         theme::set(k.theme);
         self.options = k.on(self.options);
+        self.mix(k.shuffle);
         self.preset = k.place(&self.presets);
         (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.high, self.resume, self.remembers, self.steady, self.simpler, self.gives_way, self.twice, self.panels, self.dots, self.even, self.fuller, self.mini.front, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.player, k.resume, k.remember, k.steady, k.simpler, k.gives_way, k.twice, k.panels, k.dots, k.even, k.fuller, k.small_in_front, k.groups, k.arranged);
     }
@@ -1045,6 +1066,7 @@ impl App {
         let Some(first) = songs.first_mut() else { return };
         first.tune = self.tune.take().or(first.tune);
         (self.reveal, self.quiet, self.then_first) = (true, false, None);
+        self.ahead.elsewhere(true);
         let next = self.next.take().filter(|n| n.first == *first);
         let ctx = ctx.clone();
         self.loading = Some(next.unwrap_or_else(|| Loading::files(songs, self.best(), move || ctx.request_repaint())));
@@ -1059,12 +1081,13 @@ impl App {
     }
 
     fn entries(&self, songs: Vec<usize>) -> Vec<Entry> {
-        songs.into_iter().map(|i| (i, &self.songs.files[i])).map(|(i, f)| Entry { path: f.path.clone(), tune: f.tune.or_else(|| self.songs.first_tune(i)) }).collect()
+        songs.into_iter().map(|i| self.songs.entry(i)).collect()
     }
 
     /// Another tune of the same song.
     fn choose(&mut self, tune: usize, ctx: &egui::Context) {
         self.quiet = false;
+        self.ahead.elsewhere(false);
         let ctx = ctx.clone();
         self.loading = self.loaded.as_ref().map(|l| Loading::tune(l, tune, move || ctx.request_repaint()));
     }
@@ -1084,7 +1107,11 @@ impl App {
                 self.solo = Solo::default();
             }
             self.options.subsong = l.tune;
-            if !self.songs.play(&l.path, l.tune) && !quiet {
+            let listed = self.songs.play(&l.path, l.tune);
+            let ahead = self.ahead.begins(&l.path, l.tune, self.songs.now.map(|i| self.songs.line_at(i)));
+            self.peeked = 0.0;
+            // One from the queue may have left the list since.
+            if !listed && !quiet && !ahead {
                 // Those beside it. They take the place of those beside another one.
                 let beside = Root { path: l.path.parent().unwrap_or(Path::new("")).into(), ..Root::default() };
                 let kept: Vec<Root> = self.roots().into_iter().filter(|r| r.deep).collect();
@@ -1116,8 +1143,11 @@ impl App {
                 self.toggle();
             }
             self.remember();
-        } else if let Some(l) = &self.loaded {
-            self.songs.play(&l.path, l.tune);
+        } else {
+            if let Some(l) = &self.loaded {
+                self.songs.play(&l.path, l.tune);
+            }
+            self.ahead.fails(self.loaded.as_ref().map(|l| Entry { path: l.path.clone(), tune: Some(l.tune) }));
         }
     }
 
@@ -1317,9 +1347,33 @@ impl App {
     }
 
     fn step(&mut self, by: isize, ctx: &egui::Context) {
-        if let Some(i) = self.songs.beside(by) {
-            self.open_from(self.from(i, by), ctx);
+        self.go_to(self.ahead.coming(by, &self.songs, &self.loved), by, ctx);
+    }
+
+    /// Goes to the first of these, and if that is no song, to the next one that is.
+    fn go_to(&mut self, songs: Vec<Coming>, by: isize, ctx: &egui::Context) {
+        let Some(first) = songs.first() else { return };
+        let left = self.songs.now.map(|i| self.songs.line_at(i));
+        self.songs.set(self.songs.find_spot(&first.line));
+        self.open(songs.iter().map(|c| c.entry.clone()).collect(), ctx);
+        self.ahead.goes(songs, by, left);
+    }
+
+    /// Whether the songs come in no order from now on.
+    fn mix(&mut self, on: bool) {
+        if on != self.ahead.by_chance() {
+            let now = self.loaded.as_ref().zip(self.songs.now).map(|(l, i)| (Entry { path: l.path.clone(), tune: Some(l.tune) }, self.songs.line_at(i)));
+            self.ahead.mix(on, now);
+            self.peeked = 0.0;
         }
+    }
+
+    /// This song is to be played after those that wait already, or before them.
+    fn enqueue(&mut self, song: Entry, first: bool, ctx: &egui::Context) {
+        let name = named(&Stop { path: song.path.clone(), tune: song.tune.unwrap_or(0) });
+        self.ahead.add(song, first);
+        self.peeked = 0.0;
+        self.say(ctx, format!("{} {name}", if first { text::COMES_NEXT } else { text::QUEUED }));
     }
 
     /// Songs, folders with everything below them, and playlists. The last two lie beside what is open already.
@@ -2052,14 +2106,105 @@ impl App {
         }
     }
 
-    /// The small button that goes back to what was heard before, with the last ones behind it. It ends here.
-    fn before(&mut self, ui: &mut Ui, right: egui::Pos2) {
-        const SIZE: f32 = 28.0;
+    /// The small button for the queue, with the songs that wait behind it. They can be put in another order there.
+    fn waiting(&mut self, ui: &mut Ui, at: egui::Pos2) {
+        const LINE: f32 = 26.0;
+        const MOST: usize = 10;
+        let ctx = ui.ctx().clone();
+        let mut place = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(at, vec2(BEFORE, BEFORE))));
+        let n = self.ahead.queue().len();
+        let button = widgets::round(&mut place, Sign::Queue(n), BEFORE, true, false);
+        let menu = ui.make_persistent_id("queue");
+        // Holding it opens the queue too, as with the button on the other side.
+        let open = ui.memory(|m| m.is_popup_open(menu));
+        if pressed(ui, &button, Some(menu)) && !open {
+            ui.memory_mut(|m| m.open_popup(menu));
+        }
+        if !ui.memory(|m| m.is_popup_open(menu)) {
+            self.carried = None;
+            button.on_hover_text(if n > 0 { text::QUEUE_HINT } else { text::QUEUE_EMPTY });
+            return;
+        }
+        let (mut wanted, mut gone, mut clear) = (None, None, false);
+        // How many they are is to be seen meanwhile.
+        let mut anchor = button.clone();
+        anchor.rect.min.y -= 8.0;
+        egui::popup::popup_above_or_below_widget(ui, menu, &anchor, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+            ui.set_width(300.0);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            widgets::heading(ui, text::QUEUE, true);
+            if n == 0 {
+                egui::Frame::none().inner_margin(egui::Margin { left: 9.0, right: 9.0, top: 2.0, bottom: 8.0 }).show(ui, |ui| ui.with_layout(Layout::top_down(Align::Min), |ui| ui.label(RichText::new(text::QUEUE_EMPTY).size(13.0))));
+                return;
+            }
+            if ui.input(|i| !i.pointer.any_down()) {
+                self.carried = None;
+            }
+            egui::ScrollArea::vertical().max_height(LINE * MOST as f32).auto_shrink([false, true]).show_rows(ui, LINE, n, |ui, range| {
+                let top = ui.cursor().top() - range.start as f32 * LINE;
+                for i in range {
+                    let (r, line) = ui.allocate_exact_size(vec2(ui.available_width(), LINE), Sense::click_and_drag());
+                    let song = &self.ahead.queue()[i];
+                    let cross = Rect::from_center_size(pos2(r.right() - 13.0, r.center().y), vec2(22.0, LINE));
+                    let on = |zone: Rect| line.hover_pos().is_some_and(|h| zone.contains(h));
+                    let held = self.carried == Some(i);
+                    if held || self.carried.is_none() && line.hovered() {
+                        ui.painter().filled(r.shrink2(vec2(0.0, 0.5)), 5.0, colour::shade(if held { 0.38 } else { 0.33 }, 0.026));
+                    }
+                    widgets::level(ui.painter(), pos2(r.left() + 24.0, r.center().y), Align::Max, &(i + 1).to_string(), 11.0, colour::quiet());
+                    let name = widgets::fitted(ui.painter(), &named(&Stop { path: song.path.clone(), tune: song.tune.unwrap_or(0) }), &[14.0], colour::text(), cross.left() - r.left() - 38.0);
+                    widgets::place(ui.painter(), pos2(r.left() + 34.0, r.center().y), Align::Min, name, 14.0, colour::text());
+                    if held || line.hovered() {
+                        widgets::cross(ui.painter(), cross.center(), 5.0, true, if on(cross) { colour::accent() } else { colour::quiet() });
+                    }
+                    if line.drag_started() {
+                        self.carried = Some(i);
+                    }
+                    let clicked = line.clicked().then(|| line.interact_pointer_pos()).flatten();
+                    line.on_hover_cursor(if held { egui::CursorIcon::Grabbing } else { egui::CursorIcon::PointingHand }).on_hover_text(text::QUEUE_LINE);
+                    match clicked {
+                        Some(p) if cross.contains(p) => gone = Some(i),
+                        Some(_) => wanted = Some(i),
+                        None => {}
+                    }
+                }
+                // The others make room for the one that is held as it comes to them.
+                if let (Some(from), Some(p)) = (self.carried, ui.input(|i| i.pointer.interact_pos())) {
+                    let to = (((p.y - top) / LINE).max(0.0) as usize).min(n - 1);
+                    if to != from {
+                        self.ahead.shift(from, to);
+                        (self.carried, self.peeked) = (Some(to), 0.0);
+                    }
+                }
+            });
+            ui.add_space(3.0);
+            ui.separator();
+            ui.add_space(3.0);
+            clear = widgets::entry(ui, text::CLEAR_QUEUE).clicked();
+        });
+        if let Some(i) = gone {
+            self.ahead.remove(i);
+        }
+        if clear {
+            self.ahead.clear();
+        }
+        if clear || gone.is_some() {
+            self.peeked = 0.0;
+        }
+        if let Some(i) = wanted {
+            ui.memory_mut(egui::Memory::close_popup);
+            self.go_to(self.ahead.waiting(i, &self.songs), 1, &ctx);
+        }
+    }
+
+    /// The small button that goes back to what was heard before, with the last ones behind it.
+    fn before(&mut self, ui: &mut Ui, at: egui::Pos2) {
+        const SIZE: f32 = BEFORE;
         let ctx = ui.ctx().clone();
         let now = self.stop();
         let before = self.trail.before(now.as_ref()).map(|s| format!("{}: {}\n", text::BEFORE, named(s)));
         let latest = self.trail.latest(now.as_ref(), 10);
-        let r = Rect::from_center_size(right - vec2(SIZE / 2.0, 0.0), vec2(SIZE, SIZE));
+        let r = Rect::from_center_size(at, vec2(SIZE, SIZE));
         let mut place = ui.new_child(egui::UiBuilder::new().max_rect(r));
         let mut button = widgets::round(&mut place, Sign::Return, SIZE, before.is_some(), false);
         let menu = ui.make_persistent_id("before");
@@ -2562,7 +2707,7 @@ impl App {
 
     /// To the song before, play or pause, and on to the next.
     fn keys_of_transport(&mut self, ui: &mut Ui, sizes: [f32; 3]) {
-        let more = |by| self.songs.beside(by).is_some_and(|i| self.songs.from(i, by, &self.loved).next().is_some());
+        let more = |by| self.ahead.any(by, &self.songs, &self.loved);
         let (back, on) = (more(-1), more(1));
         let state = self.live.as_ref().map(Live::state).unwrap_or_default();
         let sign = if self.playing && !state.finished { Sign::Pause } else { Sign::Play };
@@ -2572,7 +2717,7 @@ impl App {
         let signs = [(Sign::Back, back || again), (sign, self.loaded.is_some()), (Sign::Forward, on)];
         let [back, play, on] = std::array::from_fn(|i| {
             let r = widgets::round(ui, signs[i].0, sizes[i], signs[i].1, i == 1 && tapped);
-            if i == 0 { r.on_hover_text(text::TO_BEGINNING) } else { r }.clicked()
+            if i == 0 { r.on_hover_text(text::TO_BEGINNING[usize::from(self.ahead.by_chance())]) } else { r }.clicked()
         });
         if back && again {
             self.play(0.0);
@@ -2624,7 +2769,7 @@ impl App {
 
     /// The plate with the keys. It is as wide as the lines of the list above it, or where there is no list, as it needs to be.
     fn plate(&self, bottom: f32, high: f32) -> Rect {
-        let width = (self.left - EDGE - LIST * 2.0).max(KEYS + 2.0 * (BEFORE + BETWEEN * 2.0));
+        let width = (self.left - EDGE - LIST * 2.0).max(whole_keys(CLOSE));
         Rect::from_min_max(pos2(LIST, bottom - high + 16.0), pos2(LIST + width, bottom))
     }
 
@@ -2651,8 +2796,11 @@ impl App {
         }
         widgets::raised(ui.painter(), plate);
         let more = high / HIGH[0];
+        let gap = if plate.width() < whole_keys(BETWEEN) { CLOSE } else { BETWEEN };
+        // Where the small keys are, from the middle.
+        let small = [1.0, 3.0].map(|n: f32| KEYS / 2.0 + BEFORE * n * 0.5 + gap * (n * 0.5 + 0.5));
         if stone::on() {
-            stone::garden(ui.painter(), there, plate.center());
+            stone::garden(ui.painter(), there, plate.center(), small);
         }
         if sand::on() {
             let p = ui.painter().with_clip_rect(there);
@@ -2665,10 +2813,19 @@ impl App {
         }
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(plate.center(), vec2(KEYS, SIZES[1]))).layout(egui::Layout::left_to_right(egui::Align::Center)));
         inside.spacing_mut().item_spacing.x = BETWEEN;
-        self.before(ui, plate.center() - vec2(KEYS / 2.0 + BETWEEN, 0.0));
-        let place = Rect::from_center_size(pos2(plate.center().x + KEYS / 2.0 + BETWEEN + BEFORE / 2.0, plate.center().y), vec2(BEFORE, BEFORE));
-        let mut place = ui.new_child(egui::UiBuilder::new().max_rect(place));
-        if widgets::round(&mut place, Sign::Repeat(self.repeat), BEFORE, true, false).on_hover_text(text::REPEAT[usize::from(self.repeat)]).clicked() {
+        // On the outside is what was heard before, and what comes. Within are the two ways to go on.
+        let [near, far] = small.map(|x| [-x, x].map(|x| plate.center() + vec2(x, 0.0)));
+        self.before(ui, far[0]);
+        self.waiting(ui, far[1]);
+        let mut small_key = |at, sign, hint| {
+            let mut place = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(at, vec2(BEFORE, BEFORE))));
+            widgets::round(&mut place, sign, BEFORE, true, false).on_hover_text(hint).clicked()
+        };
+        let by_chance = self.ahead.by_chance();
+        if small_key(near[0], Sign::Shuffle(by_chance), text::SHUFFLE[usize::from(by_chance)]) {
+            self.mix(!by_chance);
+        }
+        if small_key(near[1], Sign::Repeat(self.repeat), text::REPEAT[usize::from(self.repeat)]) {
             self.turn_repeat();
         }
         self.keys_of_transport(&mut inside, SIZES);
@@ -3020,7 +3177,7 @@ impl App {
                 Some(Act::Turn(n)) => (Some(Row::Folder(n, 0)), false),
                 Some(Act::Select(row)) => (Some(row), true),
                 // A star changes nothing about what is selected.
-                Some(Act::Star(..) | Act::Copy(_)) => (self.songs.at, self.keys),
+                Some(Act::Star(..) | Act::Copy(_) | Act::Queue(..)) => (self.songs.at, self.keys),
                 _ => (None, false),
             };
         }
@@ -3043,6 +3200,10 @@ impl App {
             Some(Act::Play(i)) => self.open_from(vec![i], &ctx),
             Some(Act::Star(i, tune)) => self.mark(i, tune, Change::Turn, &ctx),
             Some(Act::Select(_)) | None => {}
+            Some(Act::Queue(i, tune, first)) => {
+                let song = self.songs.entry(i);
+                self.enqueue(Entry { tune: tune.or(song.tune), ..song }, first, &ctx);
+            }
             Some(Act::Copy(i)) => self.copy(self.songs.files[i].path.clone(), self.songs.files[i].tune.unwrap_or_default(), &ctx),
         }
         if up {
@@ -3475,17 +3636,21 @@ impl App {
             widgets::cross(ui.painter(), zone.center(), 5.0, true, if at { colour::accent() } else { colour::quiet() });
             star = Some((zone, at, Act::Leave(n), text::LEAVE_OUT));
         }
-        let mut copy = false;
-        if song {
+        if let Some((i, tune)) = whose {
+            let mut chosen = None;
             response.context_menu(|ui| {
-                if ui.button(text::COPY).clicked() {
-                    copy = true;
-                    ui.close_menu();
+                ui.set_width(130.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for (what, name) in [(Act::Queue(i, tune, true), text::PLAY_NEXT), (Act::Queue(i, tune, false), text::TO_QUEUE), (Act::Copy(i), text::COPY)].into_iter().take(if song { 3 } else { 2 }) {
+                    if widgets::entry(ui, name).clicked() {
+                        chosen = Some(what);
+                        ui.close_menu();
+                    }
                 }
             });
-        }
-        if let (true, Row::Song(i)) = (copy, line.row) {
-            return Some(Act::Copy(i));
+            if chosen.is_some() {
+                return chosen;
+            }
         }
         let mut response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
         if let Some((_, true, _, hint)) = star {
@@ -4026,9 +4191,13 @@ impl eframe::App for App {
         }
         self.measure(ctx.input(|i| i.time));
         // Once this song is under way, so that it does not get in the way of its beginning.
-        if self.playing && self.loading.is_none() && self.next.is_none() && self.live.as_ref().is_ok_and(|l| l.state().time > 3.0) {
-            if let Some(songs) = self.songs.beside(1).map(|i| self.from(i, 1)).filter(|p| !p.is_empty()) {
-                self.next = Some(Loading::files(self.entries(songs), self.best(), || {}));
+        let time = ctx.input(|i| i.time);
+        if self.playing && self.loading.is_none() && time >= self.peeked && self.live.as_ref().is_ok_and(|l| l.state().time > 3.0) {
+            // The queue may be another one by now, or the list.
+            self.peeked = time + 1.0;
+            let songs: Vec<Entry> = self.ahead.coming(1, &self.songs, &self.loved).into_iter().map(|c| c.entry).collect();
+            if songs.first() != self.next.as_ref().map(|n| &n.first) {
+                self.next = (!songs.is_empty()).then(|| Loading::files(songs, self.best(), || {}));
             }
         }
 

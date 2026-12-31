@@ -20,12 +20,20 @@ The first release candidate for 1.0. It is the first version for macOS, and the 
 
 - **More of the machine in the A500 theme.** Below the timeline are the slits of the case and its two lamps. POWER is bright while the treble filter of the Amiga is on and dimmer while it is off, as on the real one, and DISK is lit while a song is read and prepared. The keys below the list have softer corners, lines of copper run along the edges of the glass, and the spectrum has their colours.
 - **Mountains in Glenz.** A ridge of triangles stands along the lower edge of the window, and the spectrum has fewer different colours beside each other.
-- **A desert in Drifting sand.** Dunes lie along the lower edge, and over the spectrum is a night with stars, where the moon goes from one side to the other while the song plays. The sand around the buttons lies in the figures that it makes on a metal plate when one makes it sound, and each song has its own.
+- **A desert in Drifting sand.** Dunes lie along the lower edge with pyramids beside the buttons, and the wind blows sand over them, most of it when another song begins. Over the spectrum is a night with stars, where the moon goes from one side to the other while the song plays.
 - **Raked sand in Sandstone.** Furrows as in a Japanese garden go around the buttons. When another song begins, the rake goes over the sand once.
 - **Finer light in Lamplight.** What sounds in a voice lights the floor of its picture, the spectrum is mirrored a little below, and the list is brightest around the song that plays. The galaxy turns more slowly, and when another song begins, its heart lights up once.
 
+### What plays next
+
+- **A queue.** Right-click a song and choose *Play next* or *Add to queue*. The button to the far right of Play shows how many songs wait and opens the queue, where you can move them, take them out or play one at once. After that, the list goes on where it was.
+- **Random order.** The button with the crossing arrows plays every song in the list once before any comes again, and the button for the song before goes back to what you heard. It is off until you turn it on.
+
 ### The window
 
+- **The part with the buttons can be made higher.** Drag the short line above them. The height is kept, and a double click makes it low again.
+- **The timeline begins where the panels above it do.** Where the song is now stands in the display only, and no longer beside the line as well.
+- **The bar for what is ready has the colours of the theme.**
 - **The version stands beside the name** at the top of the window, so that you need not open *About* to see it.
 - **Words stand in the middle of their buttons in the A500 theme.** The chosen one of Original, Clean and Enhanced, the letters S and M and the arrows beside the presets were one or two points too low. In all themes, the arrows and the formats in the list of songs are now in the middle as well.
 

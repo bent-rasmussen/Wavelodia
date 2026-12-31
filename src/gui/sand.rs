@@ -324,7 +324,8 @@ fn lay(s: &mut Sheet, r: Rect, low: &RangeInclusive<f32>) {
 /// A pyramid far away. We look at one of its corners: where that is on the ground, from -1 at its left end to 1 at its right one, tells how
 /// much one sees of the two sides.
 struct Pyramid {
-    /// Where its middle is, as a part of the width, and how high it is, as a part of the highest.
+    /// How far its middle is from the left edge, or with a minus from the right one, and how high it is. Both are parts of the highest, so that
+    /// they stand as they did beside the buttons when all of them get larger.
     at: f32,
     high: f32,
     corner: f32,
@@ -333,8 +334,8 @@ struct Pyramid {
 /// Half as wide as it is high, as those at Giza are.
 const SLOPE: f32 = 0.786;
 
-/// Those behind the buttons, on both sides of them, from the farthest to the nearest.
-const PYRAMIDS: [Pyramid; 3] = [Pyramid { at: 0.935, high: 0.36, corner: 0.25 }, Pyramid { at: 0.825, high: 0.64, corner: 0.3 }, Pyramid { at: 0.17, high: 1.0, corner: 0.34 }];
+/// Those on both sides of the buttons, from the farthest to the nearest.
+const PYRAMIDS: [Pyramid; 3] = [Pyramid { at: -1.02, high: 0.38, corner: 0.25 }, Pyramid { at: -0.55, high: 0.66, corner: 0.3 }, Pyramid { at: 0.5, high: 1.0, corner: 0.34 }];
 
 /// Pyramids side by side, on the lower edge of the sheet. `high` is how high the highest is, in points. The light comes from the left, as it
 /// does on the dunes. They fade out down to the ground, as what is far away does at night.
@@ -348,7 +349,7 @@ fn build(s: &mut Sheet, high: f32) {
     let grain = (fine * 0.8).round().max(1.0) as usize;
     let (ground, body) = (oklch(0.215, 0.027, 264.0), LIT.map(|l| ink().gamma_multiply(0.05 + 0.13 * l)));
     for (n, one) in PYRAMIDS.iter().enumerate() {
-        let (c, up) = (one.at * wide, one.high * high);
+        let (c, up) = (one.at * high + if one.at < 0.0 { wide } else { 0.0 }, one.high * high);
         let top = tall - up;
         // How far down that is, from 0 to 1, how far it is within its edges, in points, and on which side of the corner.
         let place = |x: f32, y: f32| {
