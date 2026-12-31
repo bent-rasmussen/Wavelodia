@@ -1,4 +1,4 @@
-//! When the pictures of the sound stand still. To draw them takes time of the processor, and when the computer is busy the sound needs
+//! When the pictures of the sound get nothing new. To work them out takes time of the processor, and when the computer is busy the sound needs
 //! that itself. So they stop while enough of it is still ready, and not only when it has run out.
 
 /// Of what is usually ready ahead: with less than this they stop, and with that much they may go on.
@@ -10,6 +10,10 @@ const WAITS: [f64; 2] = [3.0, 48.0];
 const LASTS: f64 = 30.0;
 /// Seconds from one picture of the window to the next while they stand still. The time goes on in it, and all keys work.
 pub const SELDOM: f64 = 0.1;
+/// Seconds in which the curves lie down, and get up again. A picture that comes late moves it on by no more than `STEP`, or one would
+/// see it leap.
+const FADE: f64 = 0.4;
+const STEP: f64 = 0.05;
 
 #[derive(Default)]
 pub struct Visuals {
@@ -20,15 +24,30 @@ pub struct Visuals {
     waits: f64,
     /// When they last went on.
     went: Option<f64>,
+    /// How far they are down, from 0 to 1, and when that was so.
+    down: f64,
+    seen: f64,
     /// How often they stopped.
     pub times: u32,
-    /// For a picture of it: they stand still from then on.
+    /// For a picture of it: they get nothing new from then on.
     pretends: Option<f64>,
 }
 
 impl Visuals {
     pub fn still(&self) -> bool {
         self.still
+    }
+
+    /// How far the curves have lain down, from 0 to 1. It has to be asked for with each picture.
+    pub fn down(&mut self, now: f64) -> f32 {
+        let step = (now - std::mem::replace(&mut self.seen, now)).clamp(0.0, STEP) / FADE;
+        self.down = (self.down + if self.still { step } else { -step }).clamp(0.0, 1.0);
+        (self.down * self.down * (3.0 - 2.0 * self.down)) as f32
+    }
+
+    /// Whether they are on their way down or up.
+    pub fn goes(&self) -> bool {
+        self.down != if self.still { 1.0 } else { 0.0 }
     }
 
     /// From this moment on, for a picture.
@@ -116,6 +135,29 @@ mod tests {
             all.push((f64::from(n) / 10.0).round());
         }
         assert_eq!(all, [3.0, 6.0, 12.0, 24.0, 48.0, 48.0]);
+    }
+
+    #[test]
+    fn they_lie_down_and_get_up_without_a_leap() {
+        let (mut v, mut now) = (Visuals::default(), 0.0);
+        // Sixty pictures a second, one that comes late, and a turn in the middle of it.
+        let mut goes = |v: &mut Visuals, supply: f32, may: bool, pictures: usize, each: f64| -> Vec<f32> {
+            (0..pictures).map(|_| { now += each; v.look(Some(supply), may, now); v.down(now) }).collect()
+        };
+        assert_eq!(goes(&mut v, 1.0, true, 60, 1.0 / 60.0), [0.0; 60]);
+        assert!(!v.goes());
+        let mut all = goes(&mut v, 0.3, true, 10, 1.0 / 60.0);
+        assert!(v.goes() && v.still());
+        all.extend(goes(&mut v, 0.3, true, 1, 0.7));
+        all.extend(goes(&mut v, 0.3, true, 30, 1.0 / 60.0));
+        assert!(all.is_sorted() && all[0] > 0.0 && all.last() == Some(&1.0) && !v.goes());
+        let mut back = goes(&mut v, 0.3, false, 8, 1.0 / 60.0);
+        assert!(v.goes() && !v.still());
+        back.extend(goes(&mut v, 0.3, false, 30, 1.0 / 60.0));
+        assert!(back.is_sorted_by(|a, b| a >= b) && back.last() == Some(&0.0) && !v.goes());
+        for w in all.windows(2).chain(back.windows(2)) {
+            assert!((w[0] - w[1]).abs() < 0.2, "{w:?}");
+        }
     }
 
     #[test]

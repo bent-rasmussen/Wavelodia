@@ -33,7 +33,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 ### When the computer is busy
 
 - **Songs begin sooner, and Enhanced takes half the work.** On a laptop with 4 cores a song you pick is ready in about 1.1 seconds, where it took 2.1, and with Rebuilt synths on in 1.6 instead of 3.3. While a song plays, the processor has about half as much to do as before, in every quality. The sound is the same to the last bit. Only with Rebuilt synths the very last digits of a file can differ, 132 dB below full scale.
-- **The visuals pause before the sound drops out.** When the computer is so busy that the sound might fall behind, the spectrum and the waveforms stand still, and the window says why. They go on by themselves once there is time again. A switch in the settings turns this off.
+- **The visuals pause before the sound drops out.** When the computer is so busy that the sound might fall behind, the bars fall, the waveforms lie down, and the window says why. They go on by themselves once there is time again. A switch in the settings turns this off.
 - **The display tells when the sound drops out,** how often it did so in this song, why, and what helps. Point at the line to read it. It says nothing of the short wait after a jump or another song.
 - **Lower the quality when the computer is busy** is a switch in the settings now. It is on, as it was. When you turn it off, the quality stays, and the sound may drop out.
 

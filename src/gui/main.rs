@@ -1770,7 +1770,7 @@ impl App {
         let trouble = self.gaps.look(&state, self.playing, &how, now);
         // What one hears comes before what one sees.
         let still = self.visuals.look(state.supply, self.gives_way && self.playing && !state.finished, now);
-        self.scopes.still = still;
+        (self.scopes.still, self.scopes.down) = (still, self.visuals.down(now));
         (state, waits, trouble.or_else(|| still.then(|| (text::VISUALS_SHORT, text::VISUALS_LONG.to_owned(), false))))
     }
 
@@ -3508,8 +3508,8 @@ impl App {
         } else {
             rack(ui, place.min);
         }
-        if self.visuals.still() {
-            scope::paused(&p, if panels.is_empty() { place } else { top });
+        if self.scopes.down > 0.0 {
+            scope::paused(&p, if panels.is_empty() { place } else { top }, self.scopes.down);
         }
         self.work = work;
         if pressed {
@@ -3878,7 +3878,7 @@ impl App {
         // In a window that is minimised there is nothing to see, and only the songs have to go on.
         self.runs = self.playing && !hidden;
         if self.runs {
-            if self.visuals.still() {
+            if self.visuals.still() && !self.visuals.goes() && self.scopes.lies() {
                 ctx.request_repaint_after(std::time::Duration::from_secs_f64(visuals::SELDOM));
             } else {
                 ctx.request_repaint();
@@ -3888,7 +3888,7 @@ impl App {
         let sound = self.live.as_ref().is_ok_and(|l| l.lost() || l.moved());
         let window = self.song_window.open && (self.portraits.busy() || !self.song_window.settled());
         let written = self.historian.as_ref().is_some_and(Historian::busy);
-        let busy = self.playing || self.loading.is_some() || self.reading.is_some() || sound || window || written || self.scopes.moves();
+        let busy = self.playing || self.loading.is_some() || self.reading.is_some() || sound || window || written || self.scopes.moves() || self.visuals.goes();
         let ends = [self.message.as_ref().map_or(0.0, |m| m.1), self.gaps.ends()];
         let next = self.rest.next(now, touched || ctx.requested_repaint_last_pass(), busy, &ends);
         if let Some(after) = next.and_then(|s| std::time::Duration::try_from_secs_f64(s).ok()) {

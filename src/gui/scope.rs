@@ -47,8 +47,10 @@ pub struct Scopes {
     output: [(f32, f32); 2],
     sides: bool,
     moves: bool,
-    /// They stand still, see `visuals`. Only the meters of the output go on.
+    /// They get nothing new, see `visuals`: the bars fall and the curves lie down. Only the meters of the output go on.
     pub still: bool,
+    /// How far the curves have lain down, which comes and goes softly, from 0 to 1.
+    pub down: f32,
 }
 
 /// Softer than this is not seen in the meters, nor is a peak below that.
@@ -96,7 +98,13 @@ impl Scopes {
             sides,
             moves: false,
             still: false,
+            down: 0.0,
         }
+    }
+
+    /// Whether all has fallen that falls when nothing new comes.
+    pub fn lies(&self) -> bool {
+        self.bands.iter().chain(&self.peaks).all(|b| *b <= FLOOR) && self.voices.iter().all(|t| t.level <= SOFT && t.peak <= PEAK)
     }
 
     /// Whether the next picture will be another one, also if nothing more is heard: meters fall for some seconds.
@@ -118,19 +126,14 @@ impl Scopes {
                 *peak = peak.max(most).min(1.0);
             }
         }
-        if self.still {
-            self.moves = true;
-            return;
-        }
+        let shown = if self.still { Vec::new() } else { shown };
         for t in &mut self.voices {
             t.level *= (-dt * 9.0).exp();
-            t.peak = (t.peak - dt * 0.35).max(0.0);
+            t.peak = (t.peak - dt * if self.still { 2.0 } else { 0.35 }).max(0.0);
         }
-        for p in self.peaks.iter_mut() {
-            *p = (*p - dt * 14.0).max(FLOOR);
-        }
-        for b in self.bands.iter_mut() {
+        for (p, b) in self.peaks.iter_mut().zip(&mut self.bands) {
             *b = (*b - dt * 70.0).max(FLOOR);
+            *p = (*p - dt * if self.still { 90.0 } else { 14.0 }).max(*b);
         }
         if !spectra {
             // What was in it is too old when it comes back.
@@ -178,7 +181,7 @@ impl Scopes {
             ll += f[0] * f[0];
             rr += f[1] * f[1];
         }
-        let off = lr / (ll * rr).sqrt() - self.correlation;
+        let off = if self.still { 0.0 } else { lr / (ll * rr).sqrt() - self.correlation };
         self.correlation += off * (dt * 6.0).min(1.0);
         let falls = |level: f32, peak: f32| level > SOFT || peak > PEAK;
         self.moves |= off.abs() > 1e-3 || self.voices.iter().any(|t| falls(t.level, t.peak)) || self.output.iter().any(|o| falls(o.0, o.1)) || self.bands.iter().chain(&self.peaks).any(|b| *b > FLOOR);
@@ -234,7 +237,8 @@ impl Scopes {
         let wanted = 0.88 / peak.max(0.18);
         t.zoom = if self.still { t.zoom } else if wanted < t.zoom { wanted } else { t.zoom + (wanted - t.zoom) * 0.05 };
         self.moves |= wanted - t.zoom > t.zoom * 2e-3;
-        let y = |v: f32| picture.center().y - (v * t.zoom).clamp(-1.0, 1.0) * picture.height() * 0.5;
+        let high = picture.height() * 0.5 * (1.0 - self.down);
+        let y = |v: f32| picture.center().y - (v * t.zoom).clamp(-1.0, 1.0) * high;
         let points = |k: usize| pos2(picture.left() + picture.width() * k as f32 / (POINTS - 1) as f32, y(t.history[best + k * STRIDE]));
         line::draw(p, (0..POINTS).map(points), &[Stroke::new(4.0_f32, hue.gamma_multiply(0.13)), Stroke::new(1.5_f32, hue)]);
 
@@ -246,9 +250,6 @@ impl Scopes {
         let top = bar.bottom() - height(t.peak);
         if t.peak > PEAK {
             p.hline(bar.x_range(), top, Stroke::new(1.5_f32, colour::text()));
-        }
-        if self.still {
-            veil(p, picture.union(bar));
         }
         let size = if tight { 10.0 } else { 13.0 };
         let name = if self.sides && of == 2 { text::BOTH[i].to_owned() } else if r.height() < 44.0 { format!("{}", i + 1) } else { format!("{} {}", text::CHANNEL, i + 1) };
@@ -288,17 +289,11 @@ impl Scopes {
             }
         }
         self.bars(p, plot, [FLOOR, 0.0]);
-        if self.still {
-            veil(p, plot);
-        }
     }
 
     /// Its bars alone, for where there is little room. They show what is between hardly heard and loud, or all of them would be low.
     pub fn low(&self, p: &Painter, r: Rect) {
         self.bars(p, r, [-66.0, -18.0]);
-        if self.still {
-            p.rect_filled(r, 0.0, colour::oklch(0.12, 0.03, 72.0).gamma_multiply(VEIL));
-        }
     }
 
     fn bars(&self, p: &Painter, plot: Rect, [floor, top]: [f32; 2]) {
@@ -349,9 +344,8 @@ impl Scopes {
             part(plot.left()..=x, [split, 1.0]);
             part(x..=plot.right(), [0.0, split]);
         }
-        if self.still {
-            veil(p, plot);
-        }
+        // What was heard stays there, only dimmer.
+        p.rect_filled(plot.expand(1.0), 0.0, colour::card().gamma_multiply(0.6 * self.down));
         for hz in [50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10_000.0] {
             let y = plot.bottom() - place(hz) * plot.height();
             // Where there is little room, only every tenfold has its number.
@@ -388,26 +382,21 @@ impl Scopes {
         let recent = &self.mix[HISTORY - 1536..];
         let peak = recent.iter().flatten().fold(0.25f32, |m, s| m.max(s.abs()));
         let at = |f: &[f32; 2]| c + vec2((f[1] - f[0]) * 0.5, -(f[0] + f[1]) * 0.5) / peak * size;
-        line::draw(p, recent.iter().map(at), &[Stroke::new(1.0_f32, colour::accent().gamma_multiply(0.45))]);
+        // As in the spectrogram, what was heard stays there, only dimmer.
+        let strong = 1.0 - 0.6 * self.down;
+        line::draw(p, recent.iter().map(at), &[Stroke::new(1.0_f32, colour::accent().gamma_multiply(0.45 * strong))]);
         let bar = Rect::from_min_max(pos2(r.left() + 12.0, r.bottom() - 14.0), pos2(r.right() - 12.0, r.bottom() - 9.0));
         p.rect_filled(bar, 2.0, colour::well());
         let x = bar.center().x + self.correlation.clamp(-1.0, 1.0) * bar.width() * 0.5;
-        p.circle_filled(pos2(x, bar.center().y), 4.5, if self.correlation < 0.0 { colour::oklch(0.68, 0.2, 25.0) } else { colour::accent() });
-        if self.still {
-            veil(p, Rect::from_min_max(pos2(bar.left(), plot.top() - 14.0), bar.max + vec2(0.0, 3.0)));
-        }
+        p.circle_filled(pos2(x, bar.center().y), 4.5, if self.correlation < 0.0 { colour::oklch(0.68, 0.2, 25.0) } else { colour::accent() }.gamma_multiply(strong));
     }
 }
 
-/// How much is hidden of what stands still.
-const VEIL: f32 = 0.6;
-
-fn veil(p: &Painter, r: Rect) {
-    p.rect_filled(r.expand(1.0), 0.0, colour::card().gamma_multiply(VEIL));
-}
-
-/// Says in the middle of `r` that the pictures stand still, and why.
-pub fn paused(p: &Painter, r: Rect) {
+/// Says in the middle of `r` that the pictures are paused, and why. `strong` is how much of that is there, from 0 to 1.
+pub fn paused(p: &Painter, r: Rect, strong: f32) {
+    let mut p = p.clone();
+    p.multiply_opacity(strong);
+    let p = &p;
     const SIZES: [f32; 2] = [15.0, 12.5];
     let wide = |words: &str, size| p.layout_no_wrap(words.to_owned(), FontId::proportional(size), Color32::WHITE).size().x;
     // With little room it only says that. The display tells the rest.
