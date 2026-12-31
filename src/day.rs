@@ -52,7 +52,7 @@ pub fn local(utc: i64) -> i64 {
     of(here.year.into(), here.month.into(), here.day.into()) * DAY + i64::from(here.hour) * 3600 + i64::from(here.minute) * 60 + i64::from(here.second)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub fn local(utc: i64) -> i64 {
     use std::ffi::{c_char, c_int, c_long};
     #[repr(C)]
@@ -65,12 +65,12 @@ pub fn local(utc: i64) -> i64 {
         fn localtime_r(time: *const c_long, out: *mut Time) -> *mut Time;
     }
     let mut here = Time { parts: [0; 9], east: 0, zone: std::ptr::null() };
-    // SAFETY: this is `struct tm` as the C library has it on Linux, and it is only written to here.
+    // SAFETY: this is `struct tm` as the C libraries of both have it, and it is only written to here.
     let known = c_long::try_from(utc).is_ok_and(|t| !unsafe { localtime_r(&t, &mut here) }.is_null());
     if known { utc + i64::from(here.east) } else { utc }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn local(utc: i64) -> i64 {
     utc
 }

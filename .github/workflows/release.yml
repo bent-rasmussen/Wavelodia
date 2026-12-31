@@ -1,4 +1,4 @@
-# Push a tag such as v0.5.0, and both systems are tested and packed into a draft release.
+# Push a tag such as v0.5.0, and all three systems are tested and packed into a draft release.
 # Nobody sees a draft before someone presses Publish on GitHub.
 name: Release
 on:
@@ -44,8 +44,19 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: windows, path: dist/, if-no-files-found: error }
 
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: sh scripts/build.sh --test
+      - run: sh scripts/package-mac.sh
+      - uses: actions/upload-artifact@v7
+        with: { name: mac, path: dist/, if-no-files-found: error }
+
   draft:
-    needs: [linux, windows]
+    needs: [linux, windows, mac]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

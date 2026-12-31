@@ -15,13 +15,26 @@ mod system {
     }
 }
 
+/// A Mac asks what the work is for, and chooses the kind of processor core by that too. These are its numbers.
+#[cfg(target_os = "macos")]
+mod system {
+    pub const INTERACTIVE: u32 = 0x21;
+    pub const USUAL: u32 = 0x15;
+    pub const UTILITY: u32 = 0x11;
+    pub const BACKGROUND: u32 = 0x09;
+    unsafe extern "C" {
+        pub fn qos_class_self() -> u32;
+        pub fn pthread_set_qos_class_self_np(class: u32, less: i32) -> i32;
+    }
+}
+
 #[cfg(target_os = "linux")]
 unsafe extern "C" {
     fn setpriority(which: i32, who: u32, nice: i32) -> i32;
 }
 
-/// For what may take its time, such as a file that is being made while something plays. On Windows the sound goes before it
-/// by itself, but on Linux nothing can be put in front, so the rest has to step back. Threads begun later follow along.
+/// For what may take its time, such as a file that is being made while something plays. On Windows and a Mac the sound goes
+/// before it by itself, but on Linux nothing can be put in front, so the rest has to step back. Threads begun later follow along.
 pub fn give_way() {
     #[cfg(target_os = "linux")]
     // SAFETY: this takes numbers alone. 0 and 0 are the thread that calls; if it is refused, all is as it was.
@@ -46,7 +59,14 @@ impl Urgency {
         #[cfg(windows)]
         // SAFETY: this is about the thread that calls, which is there as long as it does.
         return Self(unsafe { system::GetThreadPriority(system::GetCurrentThread()) });
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        // SAFETY: as above.
+        return match unsafe { system::qos_class_self() } {
+            system::INTERACTIVE => Self(2),
+            system::UTILITY | system::BACKGROUND => Self::LATER,
+            _ => Self(0),
+        };
+        #[cfg(not(any(windows, target_os = "macos")))]
         Self(0)
     }
 
@@ -57,6 +77,19 @@ impl Urgency {
         unsafe {
             system::SetThreadPriority(system::GetCurrentThread(), self.0);
         }
+        // What hands the sound over is the system's own thread on a Mac. It goes before all of these already, and is left alone.
+        #[cfg(target_os = "macos")]
+        if self.0 <= 2 {
+            let class = match self.0 {
+                2 => system::INTERACTIVE,
+                0 => system::USUAL,
+                _ => system::UTILITY,
+            };
+            // SAFETY: as above.
+            unsafe {
+                system::pthread_set_qos_class_self_np(class, 0);
+            }
+        }
     }
 }
 
@@ -64,18 +97,21 @@ impl Urgency {
 mod tests {
     use super::*;
 
+    /// Whether a program may ask for this at all.
+    const ASKS: bool = cfg!(any(windows, target_os = "macos"));
+
     #[test]
     fn who_helps_is_as_urgent() {
         std::thread::spawn(|| {
             let before = Urgency::mine();
             Urgency::SOON.take();
             let mine = Urgency::mine();
-            assert_eq!(mine, if cfg!(windows) { Urgency::SOON } else { before });
+            assert_eq!(mine, if ASKS { Urgency::SOON } else { before });
             std::thread::spawn(move || {
                 mine.take();
                 assert_eq!(Urgency::mine(), mine);
                 Urgency::LATER.take();
-                assert_eq!(Urgency::mine() == Urgency::LATER, cfg!(windows));
+                assert_eq!(Urgency::mine() == Urgency::LATER, ASKS);
             }).join().unwrap();
         }).join().unwrap();
     }

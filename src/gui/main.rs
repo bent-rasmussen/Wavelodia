@@ -4152,7 +4152,9 @@ impl App {
 
 /// For the desktop to scale. Windows gets its own; see `taskbar`.
 fn icon() -> egui::IconData {
-    if cfg!(windows) {
+    // On a Mac it is in the bundle, in more sizes. Whoever starts the program without one gets this.
+    let bundled = || std::env::current_exe().is_ok_and(|p| p.parent().is_some_and(|p| p.ends_with("Contents/MacOS")));
+    if cfg!(windows) || cfg!(target_os = "macos") && bundled() {
         return egui::IconData::default();
     }
     eframe::icon_data::from_png_bytes(include_bytes!("../../packaging/wavelodia.png")).unwrap_or_default()

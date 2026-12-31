@@ -28,6 +28,16 @@ You don't need anything but Rust. If you have Visual Studio's C++ build tools, p
 well. If you don't, run `rustup override set stable-x86_64-pc-windows-gnu` once in this folder before you use `cargo`
 yourself.
 
+## macOS
+
+```
+xcode-select --install        # Apple's compiler, if you don't have it
+sh scripts/build.sh
+```
+
+`sh scripts/package-mac.sh` makes a `.zip` with `Wavelodia.app` for both Apple and Intel processors. It needs both of them in Rust:
+`rustup target add aarch64-apple-darwin x86_64-apple-darwin`.
+
 ## Without the window or a sound card
 
 ```

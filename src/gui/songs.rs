@@ -40,7 +40,14 @@ pub fn away(m: &std::fs::Metadata) -> bool {
     m.file_attributes() & OFFLINE != 0
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn away(m: &std::fs::Metadata) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    const DATALESS: u32 = 0x4000_0000;
+    m.st_flags() & DATALESS != 0
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn away(_: &std::fs::Metadata) -> bool {
     false
 }

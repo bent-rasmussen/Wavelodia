@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds both programs on Linux: target/release/wavelodia-gui and target/release/wavelodia
+# Builds both programs on Linux or a Mac: target/release/wavelodia-gui and target/release/wavelodia
 #
 # usage: sh scripts/build.sh          build
 #        sh scripts/build.sh --test   build, then run the tests (some minutes)
@@ -7,7 +7,11 @@ set -eu
 cd "$(dirname "$0")/.."
 
 command -v cargo >/dev/null || { echo "Rust is missing. Get it from https://rustup.rs" >&2; exit 1; }
-if ! command -v cc >/dev/null || ! command -v pkg-config >/dev/null || ! pkg-config --exists alsa; then
+if [ "$(uname)" = Darwin ]; then
+    xcode-select -p >/dev/null 2>&1 || { echo "Apple's compiler is missing. Get it with: xcode-select --install" >&2; exit 1; }
+    # The oldest system it is to run on.
+    export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
+elif ! command -v cc >/dev/null || ! command -v pkg-config >/dev/null || ! pkg-config --exists alsa; then
     echo "A C compiler, pkg-config or the ALSA headers are missing:" >&2
     echo "  Debian, Ubuntu  sudo apt install gcc pkg-config libasound2-dev" >&2
     echo "  Fedora          sudo dnf install gcc pkgconf-pkg-config alsa-lib-devel" >&2
@@ -26,4 +30,4 @@ cargo build --release --locked
 if [ "${1:-}" = "--test" ]; then
     cargo test --release --locked --workspace
 fi
-echo "Built ${CARGO_TARGET_DIR:-target}/release/wavelodia-gui and wavelodia"
+echo "Built ${CARGO_TARGET_DIR:-target}/${CARGO_BUILD_TARGET:+$CARGO_BUILD_TARGET/}release/wavelodia-gui and wavelodia"

@@ -102,7 +102,13 @@ fn file(name: &str) -> std::io::Result<PathBuf> {
     }
     // Programs often lie where their user may not write, and are replaced by newer ones.
     let folder = |name| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
-    let settings = if cfg!(windows) { folder("APPDATA") } else { folder("XDG_CONFIG_HOME").or_else(|| Some(folder("HOME")?.join(".config"))) };
+    let settings = if cfg!(windows) {
+        folder("APPDATA")
+    } else if cfg!(target_os = "macos") {
+        folder("HOME").map(|home| home.join("Library/Application Support"))
+    } else {
+        folder("XDG_CONFIG_HOME").or_else(|| Some(folder("HOME")?.join(".config")))
+    };
     Ok(settings.ok_or_else(|| std::io::Error::other("there is no home folder"))?.join("wavelodia").join(format!("{name}.txt")))
 }
 

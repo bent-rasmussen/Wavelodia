@@ -48,7 +48,7 @@ Rust's GNU toolchain for Windows lacks `dlltool` and one import library. So that
 - `native/` has the import library.
 - There is no resource compiler either, so `build.rs` puts the icon into the Windows program itself.
 
-The icon is `packaging/wavelodia.ico` for Windows and `packaging/wavelodia.png` for Linux. The window also shows
+The icon is `packaging/wavelodia.ico` for Windows, `packaging/wavelodia.png` for Linux and `packaging/mac/icon.png` for macOS. The window also shows
 `packaging/mark.png`. `python tools/icon.py` makes all three from the pictures in `packaging/icon/`.
 
 ## A release

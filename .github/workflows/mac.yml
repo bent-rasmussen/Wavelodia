@@ -1,0 +1,47 @@
+# Builds, tests and packs on a Mac, and takes a picture of the window. Only for the branch where that is tried out.
+name: Mac
+on:
+  push:
+    branches: [mac]
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: sh scripts/build.sh --test
+
+  package:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: sh scripts/package-mac.sh
+      - uses: actions/upload-artifact@v7
+        with: { name: mac, path: dist/, if-no-files-found: error }
+      - name: Try the package as somebody who fetched it
+        run: |
+          mkdir try && ditto -x -k dist/*.zip try && cd try/wavelodia-*
+          lipo -info wavelodia Wavelodia.app/Contents/MacOS/wavelodia-gui
+          otool -L Wavelodia.app/Contents/MacOS/wavelodia-gui | grep -v /usr/lib/swift
+          ./wavelodia render ../../testdata/demo.s3m --out apple.wav
+          arch -x86_64 ./wavelodia render ../../testdata/demo.s3m --out intel.wav || echo "the Intel half was not tried"
+      - name: Pictures of the window
+        continue-on-error: true
+        run: |
+          mkdir pictures && cd try/wavelodia-*
+          for t in usual lamplight; do
+            Wavelodia.app/Contents/MacOS/wavelodia-gui ../../testdata/demo.s3m --shot "$PWD/$t.ppm" --size 1360x800 --theme $t --play --press 3 --wait 6 2>&1 | tail -5
+            mv $t.ppm ../../pictures/
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: pictures, path: pictures/, if-no-files-found: warn }

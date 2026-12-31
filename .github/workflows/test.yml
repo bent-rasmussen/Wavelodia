@@ -1,4 +1,4 @@
-# Builds and tests on both systems, whenever something is pushed or proposed.
+# Builds and tests on all three systems, whenever something is pushed or proposed.
 name: Test
 on:
   push:
@@ -29,6 +29,20 @@ jobs:
         run: |
           cargo check --locked --no-default-features --features play
           cargo check --locked --no-default-features
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: mac-${{ hashFiles('Cargo.lock') }}
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: sh scripts/build.sh --test
 
   windows:
     runs-on: windows-2025
