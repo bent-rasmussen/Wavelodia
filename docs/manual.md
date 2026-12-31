@@ -95,7 +95,8 @@ Choose one at the top of Settings. It changes how all windows look, the small pl
 - **Glenz** is made of see-through triangles, as in the demos around 1991. The figure behind the pause button turns while there is music,
   and mountains stand along the lower edge.
 - **Drifting sand** is a desert at night. The spectrum, the waves and the meters are made of grains, and small drifts below the timeline show
-  where in the song you often go back to.
+  where in the song you often go back to. The moon goes over the spectrum once in each song. Around the buttons lies sand in the kind of
+  figures it makes on a metal plate that sounds, another one for each song.
 - **Sandstone** is the lightest one. The window is one stone in daylight: what shows something is cut into it, and what you can press stands
   a little out of it. The waves lie in sand that has been raked.
 - **Lamplight** is a dark room with one lamp, and the lamp is the place in the song. The light and the shadows of the knobs move with it, it

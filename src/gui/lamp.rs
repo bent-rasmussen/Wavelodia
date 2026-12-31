@@ -53,6 +53,11 @@ pub fn hear(loud: f32, seconds: f32) {
     FLASH.set((FLASH.get() * (-seconds * 6.0).exp()).max(hit));
 }
 
+/// How much of a beat there is now, from 0 to 1.
+pub fn beat() -> f32 {
+    FLASH.get()
+}
+
 fn strong() -> f32 {
     0.8 + 0.2 * FLASH.get()
 }
@@ -91,13 +96,13 @@ fn seen(k: Ink) -> Color32 {
 }
 
 /// Light that gets weaker with the way from its middle: how it is at some parts of its radius, of which the first is 0.
-struct Light<const N: usize> {
+pub struct Light<const N: usize> {
     radius: f32,
     stops: [(f32, Ink); N],
 }
 
 impl<const N: usize> Light<N> {
-    fn new(radius: f32, adds: bool, stops: [(f32, [f32; 4]); N]) -> Self {
+    pub fn new(radius: f32, adds: bool, stops: [(f32, [f32; 4]); N]) -> Self {
         Self { radius, stops: stops.map(|(at, k)| (at, ink(k, adds))) }
     }
 
@@ -132,7 +137,7 @@ impl<const N: usize> Light<N> {
     }
 
     /// It by itself, with nothing around it.
-    fn alone(&self, m: &mut Mesh, c: Pos2, parts: u32) {
+    pub fn alone(&self, m: &mut Mesh, c: Pos2, parts: u32) {
         let first = m.vertices.len() as u32;
         m.colored_vertex(c, seen(self.stops[0].1));
         for (ring, (far, k)) in self.stops.iter().enumerate().skip(1) {

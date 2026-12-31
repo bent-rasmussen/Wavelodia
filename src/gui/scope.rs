@@ -155,7 +155,7 @@ impl Scopes {
                 *peak = peak.max(most).min(1.0);
             }
         }
-        if lamp::on() && !self.still {
+        if (lamp::on() || sand::on()) && !self.still {
             lamp::hear((self.output[0].0 + self.output[1].0) * 0.5, dt);
         }
         let shown = if self.still { Vec::new() } else { shown };
@@ -349,6 +349,9 @@ impl Scopes {
     pub fn spectrum(&self, p: &Painter, r: Rect) {
         let inner = named(p, r, text::SPECTRUM);
         let plot = Rect::from_min_max(inner.min, inner.max - vec2(0.0, 14.0));
+        if sand::on() {
+            sand::sky(p, r.with_max_y(plot.bottom()));
+        }
         grid(p, plot, true);
         let height = |db: f32| ((db - FLOOR) / -FLOOR).clamp(0.0, 1.0) * plot.height();
         let across = |i: f32| plot.left() + plot.width() * i / BANDS as f32;
