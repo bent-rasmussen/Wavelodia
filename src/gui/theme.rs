@@ -1,6 +1,6 @@
-//! How the window looks: which theme it has, and the shapes that only the A500 needs. Those of Glenz are in `glenz`, the colours are in
-//! `colour`, and whatever can be pressed or turned is still drawn in `widgets`, which asks here.
-use super::{colour, glenz, widgets};
+//! How the window looks: which theme it has, and the shapes that only the A500 needs. Those of Glenz are in `glenz` and those of
+//! Drifting sand in `sand`. The colours are in `colour`, and whatever can be pressed or turned is still drawn in `widgets`, which asks here.
+use super::{colour, glenz, sand, widgets};
 use eframe::egui::{self, Color32, Mesh, Painter, Rect, Rounding, Shape, Stroke, Vec2, pos2, vec2};
 use std::cell::Cell;
 
@@ -12,16 +12,44 @@ pub enum Theme {
     A500,
     /// See-through triangles, and cut corners in place of round ones.
     Glenz,
+    /// Night, and grains of sand for all that measures.
+    Sand,
 }
 
 impl Theme {
-    pub const ALL: [Self; 3] = [Self::Usual, Self::A500, Self::Glenz];
+    pub const ALL: [Self; 4] = [Self::Usual, Self::A500, Self::Glenz, Self::Sand];
 }
 
 thread_local! {
     // All windows are drawn by one thread, and each test has a thread of its own.
     static NOW: Cell<Theme> = const { Cell::new(Theme::Usual) };
     static GLASS: Cell<bool> = const { Cell::new(false) };
+    static TURNED: Cell<f32> = const { Cell::new(0.0) };
+}
+
+/// Lets what moves by itself go on for so many seconds. Nobody calls this in a pause, and then the window has nothing to draw.
+pub fn turn(seconds: f32) {
+    // After hours the steps would get coarse.
+    TURNED.set((TURNED.get() + seconds) % 10_000.0);
+}
+
+/// For how long all that has moved.
+pub fn turned() -> f32 {
+    TURNED.get()
+}
+
+/// What lies on the band at the top of a window.
+pub fn over_band(p: &Painter, r: Rect) {
+    match now() {
+        Theme::Glenz => glenz::shards(p, r, 123.0, 0.0, 0.13, 0.0),
+        Theme::Sand => sand::drift(p, r),
+        _ => {}
+    }
+}
+
+/// Whether that band ends so clearly that nothing may stand across its lower edge.
+pub fn banded() -> bool {
+    matches!(now(), Theme::Glenz | Theme::Sand)
 }
 
 pub fn now() -> Theme {
@@ -79,7 +107,8 @@ impl Plates for Painter {
     fn edged(&self, r: Rect, round: f32, line: Stroke) {
         if glenz::on() {
             self.add(Shape::closed_line(glenz::corners(r, round * CUT), line));
-        } else {
+        } else if !sand::on() || line.color != colour::line() {
+            // In Drifting sand, plates are only a little lighter or darker than what is around them.
             self.rect_stroke(r, round, line);
         }
     }
@@ -126,7 +155,7 @@ pub fn frame() -> egui::ViewportCommand {
     egui::ViewportCommand::SetTheme(match now() {
         Theme::Usual => egui::SystemTheme::SystemDefault,
         Theme::A500 => egui::SystemTheme::Light,
-        Theme::Glenz => egui::SystemTheme::Dark,
+        Theme::Glenz | Theme::Sand => egui::SystemTheme::Dark,
     })
 }
 

@@ -1,6 +1,6 @@
 //! Knobs, lamps and plates.
 use super::theme::{self, Plates as _, Theme};
-use super::{colour, glenz};
+use super::{colour, glenz, sand};
 use eframe::egui::text::{CCursor, CCursorRange, LayoutJob, TextWrapping};
 use eframe::egui::{Align, Event, Galley, Id, Margin, MouseWheelUnit, TextEdit, UiBuilder, Vec2, Align2, Color32, CursorIcon, FontId, Mesh, Painter, Pos2, Rect, Response, Rounding, Sense, Shape, Stroke, Ui, pos2, vec2};
 use std::f32::consts::{PI, TAU};
@@ -46,8 +46,11 @@ pub fn graded(m: &mut Mesh, r: Rect, top: Color32, bottom: Color32) {
     m.add_triangle(n, n + 2, n + 3);
 }
 
-/// A plate that things to turn and press are on.
+/// A plate that things to turn and press are on. In Drifting sand they lie on the ground itself.
 pub fn raised(p: &Painter, r: Rect) {
+    if sand::on() {
+        return;
+    }
     if theme::case() {
         theme::sunk(p, r, colour::oklch(0.8, 0.032, 85.0));
         return;
@@ -69,6 +72,10 @@ pub fn headed(p: &Painter, r: Rect) {
         glenz::headed(p, r, HEAD);
         return;
     }
+    if sand::on() {
+        sand::headed(p, r, HEAD);
+        return;
+    }
     if theme::case() {
         theme::plate(p, r, HEAD);
         return;
@@ -83,6 +90,10 @@ pub fn headed(p: &Painter, r: Rect) {
 pub fn card(p: &Painter, r: Rect) {
     if glenz::on() {
         glenz::card(p, r);
+        return;
+    }
+    if sand::on() {
+        sand::card(p, r);
         return;
     }
     if theme::now() == Theme::A500 {
@@ -162,10 +173,11 @@ pub fn setting(ui: &mut Ui, name: &str, what: &str, on: bool) -> Response {
         return response.on_hover_cursor(CursorIcon::PointingHand);
     }
     p.rect_filled(slot, 11.5, colour::well());
-    p.rect_filled(slot, 11.5, colour::accent().gamma_multiply(t));
+    // Light sand on light sand would not be seen.
+    p.rect_filled(slot, 11.5, colour::accent().gamma_multiply(if sand::on() { t * 0.45 } else { t }));
     p.rect_stroke(slot.shrink(0.5), 11.0, Stroke::new(1.0_f32, colour::line().gamma_multiply(1.0 - t)));
     let knob = pos2(slot.left() + 11.5 + t * (slot.width() - 23.0), slot.center().y);
-    p.circle_filled(knob, 8.5, if on { colour::text() } else { colour::quiet() });
+    p.circle_filled(knob, 8.5, if on && sand::on() { colour::accent() } else if on { colour::text() } else { colour::quiet() });
     response.on_hover_cursor(eframe::egui::CursorIcon::PointingHand)
 }
 
@@ -456,14 +468,14 @@ fn cap(p: &Painter, c: Pos2, at: f32, hot: bool, ink: Color32) {
     let [top, bottom, edge] = if case {
         [colour::oklch(0.95 + hover, 0.016, 90.0), colour::oklch(0.8 + hover, 0.032, 85.0), colour::oklch(0.7, 0.035, 82.0)]
     } else {
-        [0.37, 0.285, 0.42].map(|l| colour::shade(l + hover, 0.026))
+        if sand::on() { [0.33, 0.23, 0.36] } else { [0.37, 0.285, 0.42] }.map(|l| colour::shade(l + hover, 0.026))
     };
     disc(p, c, CAP, top, bottom);
     p.circle_stroke(c, CAP - 0.5, Stroke::new(1.0_f32, edge));
     if case {
         p.circle_stroke(c, CAP * 0.78, Stroke::new(1.0_f32, colour::oklch(0.84, 0.028, 87.0)));
     }
-    p.line_segment([c + d * CAP * 0.42, c + d * CAP * 0.84], Stroke::new(3.0_f32, ink));
+    p.line_segment([c + d * CAP * 0.42, c + d * CAP * 0.84], Stroke::new(if sand::on() { 2.0_f32 } else { 3.0 }, ink));
 }
 
 /// A switch that turns from one position to the next. Click for the next, right-click for
@@ -529,11 +541,14 @@ pub fn knob(ui: &mut Ui, (name, lit): (&str, Color32), value: &mut f32, range: s
     let t = turning(ui, &response, (*value - lo) / (hi - lo), response.dragged());
     let at = from + (to - from) * t;
     let active = response.hovered() || response.dragged();
-    p.add(Shape::line(arc(c, RING, from, to), Stroke::new(THICK, colour::track())));
+    let thick = if sand::on() { 2.2 } else { THICK };
+    p.add(Shape::line(arc(c, RING, from, to), Stroke::new(thick, colour::track())));
     let on = t > 0.002;
     if on {
-        p.add(Shape::line(arc(c, RING, from, at), Stroke::new(THICK * 2.2, lit.gamma_multiply(0.1))));
-        p.add(Shape::line(arc(c, RING, from, at), Stroke::new(THICK, lit)));
+        if !sand::on() {
+            p.add(Shape::line(arc(c, RING, from, at), Stroke::new(thick * 2.2, lit.gamma_multiply(0.1))));
+        }
+        p.add(Shape::line(arc(c, RING, from, at), Stroke::new(thick, lit)));
     }
     if (*value - default).abs() > (hi - lo) * 0.004 {
         let usual = from + (to - from) * (default - lo) / (hi - lo);
@@ -577,8 +592,12 @@ fn face_of(p: &Painter, r: Rect, light: f32, round: f32) {
         glenz::lit(p, r, round * 1.2, light - 0.33);
         return;
     }
+    if sand::on() && light > CHOSEN {
+        sand::chosen(p, r, round, light - 0.33, colour::accent());
+        return;
+    }
     p.filled(r, round, colour::shade(light, 0.025));
-    p.edged(r.shrink(0.5), round, Stroke::new(1.0_f32, if glenz::on() { colour::line() } else { colour::shade(light + 0.09, 0.025) }));
+    p.edged(r.shrink(0.5), round, Stroke::new(1.0_f32, if glenz::on() || sand::on() { colour::line() } else { colour::shade(light + 0.09, 0.025) }));
 }
 
 /// How far the pieces are from the frame around them. Their corners are as much rounder than its own, so that both run side by side.
@@ -740,7 +759,7 @@ fn slot(p: &Painter, at: Pos2, on: bool) {
         glenz::switch(p, slot, f32::from(u8::from(on)));
         return;
     }
-    p.rect_filled(slot, 6.0, if on { colour::accent().gamma_multiply(0.45) } else { colour::well() });
+    p.rect_filled(slot, 6.0, if on { colour::accent().gamma_multiply(0.45) } else if sand::on() { colour::track() } else { colour::well() });
     let knob = pos2(if on { slot.right() - 6.0 } else { slot.left() + 6.0 }, at.y);
     p.circle_filled(knob, 5.0, if on { colour::accent() } else { colour::quiet() });
 }
@@ -961,8 +980,13 @@ pub fn volume(ui: &Ui, r: Rect, value: &mut f32) -> bool {
             p.add(Shape::line(arc(at(7.4, 0.0), far, -TAU / 8.0, TAU / 8.0), Stroke::new(1.3_f32, ink)));
         }
     }
-    p.rect_filled(track, 2.0, colour::well());
-    p.rect_filled(track.with_max_x(x), 2.0, colour::accent());
+    if sand::on() {
+        p.rect_filled(track.shrink2(vec2(0.0, 1.2)), 0.8, colour::track());
+        p.rect_filled(track.shrink2(vec2(0.0, 0.8)).with_max_x(x), 1.2, colour::accent());
+    } else {
+        p.rect_filled(track, 2.0, colour::well());
+        p.rect_filled(track.with_max_x(x), 2.0, colour::accent());
+    }
     if glenz::on() {
         glenz::band(p, track, x);
         glenz::grip(p, pos2(x, track.center().y), if near { vec2(6.0, 8.0) } else { vec2(5.0, 7.0) });
@@ -1232,6 +1256,11 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
         } else {
             glenz::key(p, c, size * 0.5, light);
         }
+    } else if sand::on() {
+        p.circle_filled(c, size * 0.5, colour::shade(if middle { 0.28 } else { 0.25 } + light, 0.027));
+        if middle && active {
+            sand::ring(p, c, size * 0.5, if ring == 1.0 { 1.0 } else { 0.55 });
+        }
     } else {
         shade(p, r.center() + vec2(0.0, 2.0), size * 0.5 - 3.0, 6.0, 110);
         if ring == 1.0 {
@@ -1310,10 +1339,16 @@ pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>, (warm, hi
     let t = held.unwrap_or(now).clamp(0.0, 1.0);
     let p = ui.painter();
     let x = track.left() + track.width() * t;
-    p.rect_filled(track, 2.5, colour::well());
+    if sand::on() {
+        p.rect_filled(track.shrink2(vec2(0.0, 1.7)), 0.8, colour::shade(0.35, 0.026));
+    } else {
+        p.rect_filled(track, 2.5, colour::well());
+    }
     // Under it are the parts one goes back to. Once is little, and many times are not too much.
     let most = warm.iter().copied().fold(3.0, f32::max);
-    if warm.iter().any(|w| *w > 0.0) {
+    if warm.iter().any(|w| *w > 0.0) && sand::on() {
+        sand::drifts(p, track, warm, most);
+    } else if warm.iter().any(|w| *w > 0.0) {
         let mut band = Mesh::default();
         for i in 0..=warm.len() {
             // Without steps from one part to the next.
@@ -1334,7 +1369,7 @@ pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>, (warm, hi
         let at = pos2(track.left() + track.width() * m, track.bottom() + 2.5);
         p.rect_filled(Rect::from_min_size(at - vec2(0.75, 0.0), vec2(1.5, 5.5)), 0.0, if over == Some(*m) { colour::accent() } else { colour::quiet() });
     }
-    p.rect_filled(Rect::from_min_max(track.min, pos2(x, track.bottom())), 2.5, colour::accent());
+    p.rect_filled(Rect::from_min_max(track.min, pos2(x, track.bottom())).shrink2(vec2(0.0, if sand::on() { 1.3 } else { 0.0 })), 2.5, colour::accent());
     if glenz::on() {
         glenz::band(p, track, x);
         glenz::grip(p, pos2(x, track.center().y), vec2(8.0, 10.0));

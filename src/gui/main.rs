@@ -33,6 +33,7 @@ mod song_patterns;
 mod song_samples;
 mod song_sound;
 mod song_window;
+mod sand;
 mod songs;
 mod still;
 #[cfg(windows)]
@@ -466,6 +467,10 @@ fn glass(p: &egui::Painter, r: Rect) {
         theme::pane(p, r);
         return;
     }
+    if sand::on() {
+        sand::glass(p, r);
+        return;
+    }
     p.filled(r, 7.0, colour::lit(0.12, 0.03));
     p.edged(r, 7.0, Stroke::new(1.0_f32, colour::line()));
 }
@@ -474,9 +479,7 @@ fn glass(p: &egui::Painter, r: Rect) {
 fn shade(p: &egui::Painter, r: Rect) {
     let [top, bottom] = colour::band();
     widgets::gradient(p, r, top, bottom);
-    if glenz::on() {
-        glenz::shards(p, r, 123.0, 0.0, 0.13, 0.0);
-    }
+    theme::over_band(p, r);
 }
 
 /// Knobs of the panel beside each other, with room for a title above them.
@@ -1797,7 +1800,7 @@ impl App {
         let still = self.visuals.look(state.supply, self.gives_way && self.playing && !state.finished, now);
         (self.scopes.still, self.scopes.down) = (still, self.visuals.down(now));
         if self.playing && !still && state.waiting.is_none() {
-            glenz::turn(ui.input(|i| i.stable_dt).min(0.1));
+            theme::turn(ui.input(|i| i.stable_dt).min(0.1));
         }
         (state, waits, trouble.or_else(|| still.then(|| (text::VISUALS_SHORT, text::VISUALS_LONG.to_owned(), false))))
     }
@@ -2678,13 +2681,11 @@ impl App {
         let crown = whole.with_max_y(whole.top() + CROWN);
         // One band goes across the whole window, and what stands in it follows the same lines on both sides: the logo
         // begins where the display does, and the folder ends where that ends.
+        // Its lower edge is not to go through the signs, which stand lower in a narrow list.
+        let band = whole.with_max_y(whole.top() + HEADER + if theme::banded() && ui.available_width() < TIGHT { 9.0 } else { 0.0 });
+        shade(ui.painter(), band);
         if glenz::on() {
-            // The line below the band is not to go through the signs, which stand lower in a narrow list.
-            let band = whole.with_max_y(whole.top() + HEADER + if ui.available_width() < TIGHT { 9.0 } else { 0.0 });
-            shade(ui.painter(), band);
             glenz::below(ui.painter(), band);
-        } else {
-            shade(ui.painter(), whole.with_max_y(whole.top() + HEADER));
         }
         self.logo(ui, crown, true);
         ui.add_space(CROWN);
@@ -3211,6 +3212,8 @@ impl App {
                 theme::plain_key(ui.painter(), r, 0.31);
             } else if song && now && !guest && glenz::on() {
                 glenz::line(ui.painter(), r);
+            } else if song && now && !guest && sand::on() {
+                sand::line(ui.painter(), r);
             } else {
                 ui.painter().filled(r, 4.0, if song && now && !guest { colour::lit(0.31, 0.04) } else { colour::shade(light + if theme::case() { 0.04 } else { 0.0 }, 0.024) });
             }
@@ -3248,7 +3251,9 @@ impl App {
             Row::Song(i) => {
                 // All as wide, so that they stand in a column.
                 let badge = Rect::from_center_size(pos2(r.right() - 25.0, r.center().y), vec2(36.0, 16.0));
-                p.filled(badge, 3.0, colour::shade(0.265, 0.024));
+                if !sand::on() {
+                    p.filled(badge, 3.0, colour::shade(0.265, 0.024));
+                }
                 if now {
                     p.edged(badge.shrink(0.5), 3.0, Stroke::new(1.0_f32, ink.gamma_multiply(0.5)));
                 }

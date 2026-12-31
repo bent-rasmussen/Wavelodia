@@ -333,8 +333,9 @@ fn header(ui: &mut Ui, r: Rect, view: &View, page: &mut usize) {
     const PAGE: f32 = 112.0;
     let [top, bottom] = if theme::now() != theme::Theme::Usual { colour::band() } else { [colour::shade(0.265, 0.024), colour::shade(0.205, 0.022)] };
     widgets::gradient(ui.painter(), r, top, bottom);
+    theme::over_band(ui.painter(), r);
     if glenz::on() {
-        glenz::brow(ui.painter(), r);
+        glenz::below(ui.painter(), r);
     }
     let pages = Rect::from_min_size(pos2(r.right() - EDGE.x - PAGE * 4.0 - 6.0, r.center().y - 19.0), vec2(PAGE * 4.0 + 6.0, 38.0));
     let lcd = Rect::from_min_max(pos2(r.left() + EDGE.x, r.top() + 9.0), pos2((r.left() + EDGE.x + 396.0).min(pages.left() - 20.0), r.bottom() - 9.0));

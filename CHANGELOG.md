@@ -2,6 +2,10 @@
 
 What GitHub shows for a release is the part below its number here. Keep each point on one line, for GitHub keeps the line breaks.
 
+## Next
+
+- **A theme more, *Drifting sand*.** It is a desert at night, with the sound drawn in grains.
+
 ## 0.9.0
 
 A new window shows the samples of a song, its notes and measurements of it. Two new switches give thin synths several voices, and spread those that were sampled in mono out in stereo. There is a small player, and there are two themes. Songs begin sooner, and Enhanced takes half the work.

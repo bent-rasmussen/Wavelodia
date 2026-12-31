@@ -3,19 +3,10 @@
 use super::colour::{self, oklch};
 use super::theme::{self, Theme};
 use eframe::egui::{Color32, Mesh, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
-use std::cell::Cell;
 use std::f32::consts::PI;
 
 pub fn on() -> bool {
     theme::now() == Theme::Glenz
-}
-
-thread_local!(static TURNED: Cell<f32> = const { Cell::new(0.0) });
-
-/// Lets what turns go on for so many seconds. Nobody calls this in a pause, and then the window has nothing to draw.
-pub fn turn(seconds: f32) {
-    // All of it is made of sines, but none of them is as long as another. After hours the steps would get coarse.
-    TURNED.set((TURNED.get() + seconds) % 10_000.0);
 }
 
 fn cyan() -> Color32 {
@@ -113,7 +104,7 @@ pub fn shards(p: &Painter, r: Rect, wide: f32, seed: f32, much: f32, cut: f32) {
         return;
     }
     let p = p.with_clip_rect(r);
-    let t = TURNED.get();
+    let t = theme::turned();
     let along = |j: i32, off: f32, speed: f32, apart: f32| (j as f32 + off + 0.35 * (t * speed + j as f32 * apart + seed).sin()) * wide;
     let top = |j: i32| pos2(along(j, 0.0, 0.23, 1.7), r.top());
     let low = |j: i32| pos2(along(j, 0.5, 0.19, 2.3), r.bottom());
@@ -133,12 +124,6 @@ pub fn shards(p: &Painter, r: Rect, wide: f32, seed: f32, much: f32, cut: f32) {
 /// The line below the head of a window.
 pub fn below(p: &Painter, r: Rect) {
     p.hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0_f32, cyan().gamma_multiply(0.5)));
-}
-
-/// What lies behind the head of the window about the song, as in the main window.
-pub fn brow(p: &Painter, r: Rect) {
-    shards(p, r, 123.0, 0.0, 0.13, 0.0);
-    below(p, r);
 }
 
 /// What of it is on the lower right of a slanting line, where x and y together are `least`.
@@ -247,7 +232,7 @@ pub fn key(p: &Painter, c: Pos2, r: f32, more: f32) {
 pub fn solid(p: &Painter, c: Pos2, size: f32, strong: f32) {
     /// How far the tip of a pyramid is from the middle, for a cube whose sides are at 1.
     const TIP: f32 = 1.62;
-    let t = TURNED.get() * 0.8 + 0.4;
+    let t = theme::turned() * 0.8 + 0.4;
     let ((sin, cos), (tilt, over)) = (t.sin_cos(), (t * 0.7 + 0.5).sin_cos());
     let turned = |v: [f32; 3]| {
         let (x, z) = (v[0] * cos + v[2] * sin, v[2] * cos - v[0] * sin);

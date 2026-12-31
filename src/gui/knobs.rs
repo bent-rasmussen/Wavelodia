@@ -66,7 +66,7 @@ const BITS: [(&str, u16); 2] = [("16", 16), ("24", 24)];
 const UNDER: [(&str, Under); 3] = [("folder", Under::Folders), ("artist", Under::Artists), ("nothing", Under::Nothing)];
 const SORTS: [(&str, Sort); 4] = [("name", Sort::Name), ("newest", Sort::Newest), ("format", Sort::Format), ("largest", Sort::Largest)];
 /// By these names a theme is known in the file, and after `--theme`.
-pub const THEMES: [(&str, Theme); 3] = [("usual", Theme::Usual), ("a500", Theme::A500), ("glenz", Theme::Glenz)];
+pub const THEMES: [(&str, Theme); 4] = [("usual", Theme::Usual), ("a500", Theme::A500), ("glenz", Theme::Glenz), ("sand", Theme::Sand)];
 const ANSWERS: [(&str, bool); 2] = [("on", true), ("off", false)];
 
 fn called<T: Copy + PartialEq>(all: &[(&'static str, T)], what: T) -> &'static str {
