@@ -185,7 +185,7 @@ fn list(ui: &mut Ui, r: Rect, view: &View, all: &[(&Listed, Option<&Heard>)], fo
                 let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
                 let r = Rect::from_min_max(pos2(row.left(), r.top()), pos2(row.right(), r.bottom()));
                 if i > 0 {
-                    ui.painter().hline(r.x_range(), r.top(), Stroke::new(1.0_f32, colour::oklch(0.255, 0.02, 275.0)));
+                    ui.painter().hline(r.x_range(), r.top(), Stroke::new(1.0_f32, colour::shade(0.255, 0.02)));
                 }
                 one(ui, r, &at, view, all[i], &found[i]);
             }
@@ -270,7 +270,7 @@ fn drawn(p: &Painter, r: Rect, l: &Listed, silent: bool) {
         p.rect_filled(round, 1.5, colour::accent().gamma_multiply(if silent { 0.07 } else { 0.14 }));
         p.vline(round.left() + 0.5, r.y_range(), Stroke::new(1.0_f32, colour::accent().gamma_multiply(if silent { 0.4 } else { 0.8 })));
     }
-    let ink = colour::oklch(0.74, 0.03, 275.0).gamma_multiply(if silent { 0.5 } else { 1.0 });
+    let ink = colour::shade(0.74, 0.03).gamma_multiply(if silent { 0.5 } else { 1.0 });
     let step = r.width() / COLUMNS as f32;
     for (i, [low, high]) in l.shape.iter().enumerate() {
         let y = |v: i8| r.center().y - f32::from(v) / 127.0 * 10.0;

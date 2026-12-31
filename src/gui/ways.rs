@@ -1,6 +1,6 @@
 //! The buttons for the three ways to hear a song. Each has the same tone on it, drawn as that way plays it: in steps, smooth,
 //! and in the colours of the logo.
-use super::{colour, line, widgets};
+use super::{colour, line, theme, widgets};
 use eframe::egui::epaint::Tessellator;
 use eframe::egui::{Align, Color32, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke, Ui, Vec2, pos2, vec2};
 use std::f32::consts::TAU;
@@ -49,7 +49,7 @@ fn button(p: &Painter, mode: Mode, r: Rect, on: bool, near: bool) {
         face(p, mode, r);
     }
     let lit = on || near;
-    let ink = if lit { colour::text() } else { colour::quiet() };
+    let ink = if on && theme::case() { colour::accent() } else if lit { colour::text() } else { colour::quiet() };
     let name = p.layout_no_wrap(mode.title().to_owned(), FontId::proportional(14.0), ink);
     // What is seen of both stands in the middle: the line begins a little before the wave does, for it is thick, and a name has some
     // room behind its last letter.
@@ -60,6 +60,10 @@ fn button(p: &Painter, mode: Mode, r: Rect, on: bool, near: bool) {
 
 /// What lies behind the chosen one. All three are equally strong.
 fn face(p: &Painter, mode: Mode, r: Rect) {
+    if theme::case() {
+        theme::plain_key(p, r, 0.29);
+        return;
+    }
     let (fill, edge) = match mode {
         Mode::Original => (colour::oklch(0.31, 0.055, 275.0), colour::oklch(0.52, 0.1, 275.0)),
         Mode::Clean => (colour::oklch(0.3, 0.05, 195.0), colour::oklch(0.5, 0.085, 190.0)),
@@ -71,14 +75,16 @@ fn face(p: &Painter, mode: Mode, r: Rect) {
 
 /// The tone from `from` to the right. It is a little brighter than the lines in the window about the song, for it is small.
 fn wave(p: &Painter, mode: Mode, from: Pos2, lit: bool) {
+    // On light plastic they have to be darker.
+    let ink = |l: f32, c: f32, h: f32| colour::oklch(if theme::case() { l - 0.16 } else { l }, c, h);
     let seen = |ink: Color32| if lit { ink } else { between(colour::card(), ink, 0.68) };
     let smooth = || (0..=44).map(|i| i as f32 / 44.0).map(|t| from + vec2(t * WIDE, -HIGH * (t * TAU).sin()));
     match mode {
         Mode::Original => {
             let (points, thick) = steps(from, p.ctx().pixels_per_point());
-            line::draw(p, points.into_iter(), &[Stroke::new(thick, seen(colour::oklch(0.68, 0.14, 275.0)))]);
+            line::draw(p, points.into_iter(), &[Stroke::new(thick, seen(ink(0.68, 0.14, 275.0)))]);
         }
-        Mode::Clean => round(p, smooth().collect(), |_| seen(colour::oklch(0.72, 0.12, 190.0))),
+        Mode::Clean => round(p, smooth().collect(), |_| seen(ink(0.72, 0.12, 190.0))),
         Mode::Enhanced => round(p, smooth().collect(), |x| seen(logo((x - from.x) / WIDE))),
     }
 }
@@ -86,7 +92,11 @@ fn wave(p: &Painter, mode: Mode, from: Pos2, lit: bool) {
 /// The colours of the logo, from its left end to its right.
 fn logo(t: f32) -> Color32 {
     const MIDDLE: f32 = 0.45;
-    let [left, middle, right] = [colour::oklch(0.64, 0.18, 312.0), colour::oklch(0.7, 0.18, 8.0), colour::oklch(0.82, 0.145, 74.0)];
+    let [left, middle, right] = if theme::case() {
+        [colour::oklch(0.5, 0.2, 312.0), colour::oklch(0.58, 0.21, 8.0), colour::oklch(0.68, 0.16, 60.0)]
+    } else {
+        [colour::oklch(0.64, 0.18, 312.0), colour::oklch(0.7, 0.18, 8.0), colour::oklch(0.82, 0.145, 74.0)]
+    };
     if t < MIDDLE { between(left, middle, t / MIDDLE) } else { between(middle, right, (t - MIDDLE) / (1.0 - MIDDLE)) }
 }
 

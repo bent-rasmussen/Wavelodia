@@ -37,6 +37,7 @@ mod still;
 #[cfg(windows)]
 mod taskbar;
 mod text;
+mod theme;
 mod trail;
 mod visuals;
 mod waiting;
@@ -212,6 +213,8 @@ struct App {
     waiting: waiting::Waiting,
     gaps: gaps::Gaps,
     visuals: visuals::Visuals,
+    /// The theme that egui and the title bar have now.
+    dressed: theme::Theme,
     mode: Mode,
     options: Options,
     /// Those that came with the program, then the user's own.
@@ -457,13 +460,18 @@ fn to_beginning(plays: bool, place: f64, before: bool) -> bool {
 
 /// What the display is made of.
 fn glass(p: &egui::Painter, r: Rect) {
-    p.rect_filled(r, 7.0, colour::oklch(0.12, 0.03, 72.0));
+    if theme::now() == theme::Theme::A500 {
+        theme::pane(p, r);
+        return;
+    }
+    p.rect_filled(r, 7.0, colour::lit(0.12, 0.03));
     p.rect_stroke(r, 7.0, Stroke::new(1.0_f32, colour::line()));
 }
 
 /// What is at the top is a little lighter than what is below it.
 fn shade(p: &egui::Painter, r: Rect) {
-    widgets::gradient(p, r, colour::oklch(0.29, 0.024, 275.0), colour::oklch(0.215, 0.022, 275.0));
+    let [top, bottom] = colour::band();
+    widgets::gradient(p, r, top, bottom);
 }
 
 /// Knobs of the panel beside each other, with room for a title above them.
@@ -635,6 +643,7 @@ impl App {
             waiting: waiting::Waiting::default(),
             gaps: gaps::Gaps::default(),
             visuals: visuals::Visuals::default(),
+            dressed: theme::Theme::default(),
             mode: Mode::Enhanced,
             options: preset::first(Options { rate, ..Options::default() }),
             presets: preset::built_in().into_iter().chain(preset::load()).collect(),
@@ -718,7 +727,7 @@ impl App {
         // what was played last and remembers what is played now, as without all these. --keep FILE saves the songs that
         // are shown as a playlist before the picture. After --inside, which opens the window about the song, clicks, keys, the
         // size and the picture are of that window. --gaps N shows what is said when the sound dropped out so many times,
-        // and --busy how it looks when the visuals are paused.
+        // and --busy how it looks when the visuals are paused. --theme NAME shows one of `knobs::THEMES`.
         let mut given = false;
         let mut args = std::env::args_os().skip(1);
         while let Some(a) = args.next() {
@@ -766,6 +775,11 @@ impl App {
             } else if a == "--busy" {
                 // Once there is something in them.
                 app.visuals.pretend(6.0);
+            } else if a == "--theme" {
+                let name = args.next().and_then(|s| s.into_string().ok()).unwrap_or_default();
+                if let Some((_, t)) = knobs::THEMES.into_iter().find(|t| t.0 == name) {
+                    theme::set(t);
+                }
             } else if a == "--keep" {
                 app.keep = args.next().map(PathBuf::from);
             } else if a == "--song" {
@@ -847,10 +861,11 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, gives_way: self.gives_way, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, small_in_front: self.mini.front, groups: self.groups }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, gives_way: self.gives_way, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, small_in_front: self.mini.front, groups: self.groups, theme: theme::now() }
     }
 
     fn turn(&mut self, k: Knobs) {
+        theme::set(k.theme);
         self.options = k.on(self.options);
         self.preset = k.place(&self.presets);
         (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.resume, self.remembers, self.steady, self.simpler, self.gives_way, self.twice, self.panels, self.dots, self.even, self.fuller, self.mini.front, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.resume, k.remember, k.steady, k.simpler, k.gives_way, k.twice, k.panels, k.dots, k.even, k.fuller, k.small_in_front, k.groups, k.arranged);
@@ -1633,6 +1648,7 @@ impl App {
                 }
             });
         }
+        let on = theme::on_glass();
         let glow = colour::accent();
         let (state, waits, trouble) = self.hitches(ui);
         let now = self.playing_now();
@@ -1737,6 +1753,7 @@ impl App {
             clip.text(lcd.center(), Align2::CENTER_CENTER, words, FontId::proportional(18.0), glow.gamma_multiply(0.8));
         }
 
+        drop(on);
         let area = Rect::from_min_max(pos2(r.right() - modes, r.top() + 3.0), r.max);
         let mut changed = false;
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(area).layout(Layout::left_to_right(Align::Min)), |ui| {
@@ -1845,6 +1862,10 @@ impl App {
             let most = ui.ctx().screen_rect().height() - AROUND;
             egui::ScrollArea::vertical().max_height(most).auto_shrink([false, true]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
+                widgets::framed(ui, text::THEME, text::THEME_WHAT, 32.0, |ui| if let Some(t) = theme::choose(ui, 32.0) {
+                    theme::set(t);
+                });
+                ui.add_space(9.0);
                 self.resume ^= widgets::setting(ui, text::RESUME, text::RESUME_WHAT, self.resume).clicked();
                 ui.add_space(9.0);
                 self.twice ^= widgets::setting(ui, text::TWICE, text::TWICE_WHAT, self.twice).clicked();
@@ -1927,7 +1948,7 @@ impl App {
                         Entry::Play(i, time) => {
                             let p = &plays[*i];
                             if response.hovered() {
-                                ui.painter().rect_filled(r, 4.0, colour::oklch(0.26, 0.022, 275.0));
+                                ui.painter().rect_filled(r, 4.0, colour::shade(0.26, 0.022));
                             }
                             let s = Stop { path: p.path.clone(), tune: p.tune };
                             // The time is written in another font, whose middle lies elsewhere.
@@ -2775,6 +2796,9 @@ impl App {
         ui.visuals_mut().clip_rect_margin = 0.0;
         let by_key = wanted.is_some();
         let (view, mut stays) = (ui.available_rect_before_wrap(), None);
+        if theme::case() {
+            theme::sunk(ui.painter(), view.expand2(vec2(3.0, 3.0)), colour::list());
+        }
         // Only what is in sight is drawn: there can be thousands.
         let seen = area.show_rows(ui, ROW - 2.0, rows.len(), |ui, range| {
             // A list at its very beginning is not to seem a trifle further down.
@@ -2788,14 +2812,14 @@ impl App {
             let held = self.songs.held(&rows, top / ROW, most(view.height()));
             // All of it at once: between two of them the lines below would shine through.
             let low = held.iter().map(|h| h.down + 1.0).fold(0.0, f32::max);
-            ui.painter().rect_filled(view.with_max_y(view.top() + low * ROW), 0.0, colour::panel());
+            ui.painter().rect_filled(view.with_max_y(view.top() + low * ROW), 0.0, colour::list());
             for h in held.iter().rev() {
                 let r = Rect::from_min_size(pos2(view.left(), view.top() + h.down * ROW), vec2(view.width(), ROW));
-                ui.painter().rect_filled(r, 0.0, colour::panel());
+                ui.painter().rect_filled(r, 0.0, colour::list());
                 if h.line == held[held.len() - 1].line {
                     ui.painter().hline(r.x_range(), r.bottom(), Stroke::new(1.0_f32, colour::line()));
                     // What goes under it fades, and is not cut off.
-                    widgets::gradient(ui.painter(), Rect::from_min_size(r.left_bottom() + vec2(0.0, 0.5), vec2(r.width(), 9.0)), colour::panel(), Color32::TRANSPARENT);
+                    widgets::gradient(ui.painter(), Rect::from_min_size(r.left_bottom() + vec2(0.0, 0.5), vec2(r.width(), 9.0)), colour::list(), Color32::TRANSPARENT);
                 }
                 let response = ui.interact(r.intersect(view), ui.id().with(("held", h.line)), Sense::click());
                 if let Some(act) = self.list_line(ui, r.with_max_y(r.bottom() - 2.0), response, &rows[h.line], tunes) {
@@ -2939,7 +2963,7 @@ impl App {
             self.bring_back(path, &ctx);
         }
         if self.songs.filter.open {
-            egui::Frame::none().fill(colour::oklch(0.18, 0.02, 275.0)).rounding(6.0).inner_margin(8.0).show(ui, |ui| self.filter(ui));
+            egui::Frame::none().fill(colour::sieve()).rounding(6.0).inner_margin(8.0).show(ui, |ui| self.filter(ui));
             ui.add_space(6.0);
         }
     }
@@ -3161,9 +3185,16 @@ impl App {
         if song && now || here || folder || response.hovered() {
             // Folders are a little lighter than what is in them.
             let light = if folder { 0.245 } else { 0.225 } + if response.hovered() || here { 0.035 } else { 0.0 };
-            ui.painter().rect_filled(r, 4.0, if song && now && !guest { colour::oklch(0.31, 0.04, 72.0) } else { colour::oklch(light, 0.024, 275.0) });
+            if song && now && !guest && theme::case() {
+                // A key among the lines.
+                theme::plain_key(ui.painter(), r, 0.31);
+            } else {
+                ui.painter().rect_filled(r, 4.0, if song && now && !guest { colour::lit(0.31, 0.04) } else { colour::shade(light + if theme::case() { 0.04 } else { 0.0 }, 0.024) });
+            }
         }
-        if song && now {
+        if song && now && theme::case() {
+            ui.painter().rect_filled(Rect::from_min_size(r.min + vec2(3.5, 5.0), vec2(2.5, r.height() - 12.0)), 1.5, theme::red());
+        } else if song && now {
             // What plays has an edge, to be found at a glance.
             ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(3.5, r.height())), egui::Rounding { nw: 2.0, sw: 2.0, ne: 0.0, se: 0.0 }, colour::accent());
         }
@@ -3194,7 +3225,7 @@ impl App {
             Row::Song(i) => {
                 // All as wide, so that they stand in a column.
                 let badge = Rect::from_center_size(pos2(r.right() - 25.0, r.center().y), vec2(36.0, 16.0));
-                p.rect_filled(badge, 3.0, colour::oklch(0.265, 0.024, 275.0));
+                p.rect_filled(badge, 3.0, colour::shade(0.265, 0.024));
                 if now {
                     p.rect_stroke(badge.shrink(0.5), 3.0, Stroke::new(1.0_f32, ink.gamma_multiply(0.5)));
                 }
@@ -3427,6 +3458,7 @@ impl App {
 
     fn pictures(&mut self, ui: &mut Ui) {
         let r = ui.max_rect();
+        let glass = theme::on_glass();
         let gap = 10.0;
         // Those that the song never uses have nothing to show. The others keep their numbers.
         let shown = self.scopes.shown(self.loaded.as_ref().map_or(Audible::ALL, |l| l.analysis.used));
@@ -3489,7 +3521,10 @@ impl App {
                     ui.memory_mut(|m| m.toggle_popup(list));
                 }
                 if let Some((song, tune)) = song.as_ref().filter(|_| open) {
-                    egui::popup::popup_below_widget(ui, list, &key, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| synths_here(ui, synths, song, *tune, (voice, hue)));
+                    egui::popup::popup_below_widget(ui, list, &key, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+                        let _case = theme::on_case();
+                        synths_here(ui, synths, song, *tune, (voice, colour::voice(i, voices)));
+                    });
                 } else {
                     key.on_hover_text(text::synth_in_voice(now));
                 }
@@ -3516,6 +3551,7 @@ impl App {
             self.change();
             self.prepare_beside();
         }
+        drop(glass);
         let y = y + scopes + gap;
         let plate = Rect::from_min_max(pos2(r.left(), y), r.max);
         self.controls(ui, plate);
@@ -3657,13 +3693,8 @@ const FONTS: &str = "C:/Windows/Fonts";
 fn style(ctx: &egui::Context) {
     letters(ctx, FONTS);
     ctx.set_theme(egui::Theme::Dark);
+    theme::dress(ctx);
     ctx.style_mut(|s| {
-        s.visuals.panel_fill = colour::background();
-        s.visuals.window_fill = colour::panel();
-        s.visuals.override_text_color = Some(colour::text());
-        s.visuals.extreme_bg_color = colour::well();
-        s.visuals.selection.bg_fill = colour::oklch(0.33, 0.035, 72.0);
-        s.visuals.selection.stroke = Stroke::new(1.0_f32, colour::accent());
         s.interaction.tooltip_delay = 0.5;
         // Otherwise a hint that lies over a button catches its clicks.
         s.interaction.selectable_labels = false;
@@ -3715,6 +3746,7 @@ impl eframe::App for App {
             self.scale = scale;
             taskbar::icons(frame, scale);
         }
+        self.dress(ctx, frame);
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
         if !dropped.is_empty() {
             self.take(dropped, ctx);
@@ -3828,6 +3860,21 @@ impl eframe::App for App {
 }
 
 impl App {
+    /// Puts on another theme, if one was chosen.
+    fn dress(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        if self.dressed == theme::now() {
+            return;
+        }
+        self.dressed = theme::now();
+        theme::dress(ctx);
+        ctx.send_viewport_cmd(theme::frame());
+        #[cfg(windows)]
+        taskbar::titled(frame, theme::title_bar());
+        #[cfg(not(windows))]
+        let _ = frame;
+        ctx.request_repaint();
+    }
+
     /// All of it, as long as it is not the small player.
     fn large(&mut self, ctx: &egui::Context) {
         let plain = |fill: Color32, x: f32, y: f32| egui::Frame::none().fill(fill).inner_margin(egui::Margin::symmetric(x, y));
@@ -3855,7 +3902,7 @@ impl App {
 
         if let Some(text) = self.message(ctx, list) {
             egui::Area::new("message".into()).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -94.0)).show(ctx, |ui| {
-                egui::Frame::none().fill(colour::oklch(0.3, 0.05, 72.0)).rounding(6.0).inner_margin(12.0).show(ui, |ui| ui.label(text));
+                egui::Frame::none().fill(colour::message()).stroke(if theme::case() { Stroke::new(1.0_f32, colour::line()) } else { Stroke::NONE }).rounding(6.0).inner_margin(12.0).show(ui, |ui| ui.label(text));
             });
         }
         self.about(ctx);
@@ -3977,6 +4024,17 @@ impl App {
         #[cfg(windows)]
         if !self.song_window.owned && self.song_window.drawn() {
             self.song_window.owned = taskbar::belongs(&title, frame, self.scale);
+        }
+        if self.song_window.drawn() && self.song_window.dressed != theme::now() {
+            ctx.send_viewport_cmd_to(song_window::id(), theme::frame());
+            #[cfg(windows)]
+            if taskbar::titled_too(&title, theme::title_bar()) {
+                self.song_window.dressed = theme::now();
+            }
+            #[cfg(not(windows))]
+            {
+                self.song_window.dressed = theme::now();
+            }
         }
         #[cfg(not(windows))]
         let _ = (title, frame);

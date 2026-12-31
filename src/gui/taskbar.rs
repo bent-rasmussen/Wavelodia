@@ -1,5 +1,6 @@
 //! Windows gets one icon from eframe and scales it for the taskbar, which blurs it. The program file has one for each
 //! size, so here the window gets those that fit the screen it is on.
+use eframe::egui::Color32;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
@@ -34,6 +35,22 @@ fn handle(window: &impl HasWindowHandle) -> Option<*mut c_void> {
 /// it. It gets its icons as well, and the keys, unless somebody has gone to another program meanwhile. Tells whether there was
 /// one. eframe has no word for that.
 pub fn belongs(title: &str, to: &impl HasWindowHandle, scale: f32) -> bool {
+    let (Some(owner), Some(found)) = (handle(to), called(title)) else { return false };
+    if found == owner {
+        return false;
+    }
+    // SAFETY: both are open as long as eframe shows them.
+    unsafe {
+        const OWNER: i32 = -8;
+        SetWindowLongPtrW(found, OWNER, owner as isize);
+        SetActiveWindow(found);
+    }
+    give(found, scale);
+    true
+}
+
+/// The window of ours that has this title.
+fn called(title: &str) -> Option<*mut c_void> {
     struct Wanted {
         title: Vec<u16>,
         found: *mut c_void,
@@ -50,20 +67,12 @@ pub fn belongs(title: &str, to: &impl HasWindowHandle, scale: f32) -> bool {
             i32::from(wanted.found.is_null())
         }
     }
-    let Some(owner) = handle(to) else { return false };
     let mut wanted = Wanted { title: title.encode_utf16().take(511).collect(), found: null_mut() };
-    // SAFETY: only windows of this thread are looked at, and both are open as long as eframe shows them.
+    // SAFETY: only windows of this thread are looked at, and `wanted` is here until that is done.
     unsafe {
-        const OWNER: i32 = -8;
         EnumThreadWindows(GetCurrentThreadId(), each, &raw mut wanted as isize);
-        if wanted.found.is_null() || wanted.found == owner {
-            return false;
-        }
-        SetWindowLongPtrW(wanted.found, OWNER, owner as isize);
-        SetActiveWindow(wanted.found);
     }
-    give(wanted.found, scale);
-    true
+    (!wanted.found.is_null()).then_some(wanted.found)
 }
 
 /// `scale` is 1.5 on a screen at 150 %.
@@ -75,10 +84,35 @@ pub fn icons(window: &impl HasWindowHandle, scale: f32) {
 
 /// Gives a window without a frame round corners and a shadow, as those with one have. Windows 10 has none for any window.
 pub fn rounded(window: &impl HasWindowHandle, round: bool) {
-    type Set = unsafe extern "system" fn(*mut c_void, u32, *const c_void, u32) -> i32;
     const CORNERS: u32 = 33;
-    let Some(window) = handle(window) else { return };
-    let how: u32 = if round { 2 } else { 0 };
+    if let Some(window) = handle(window) {
+        tell(window, CORNERS, if round { 2 } else { 0 });
+    }
+}
+
+/// Gives the title bar the colours of the theme: itself and its letters. Without any it is as Windows has it. Windows 10 keeps its own.
+pub fn titled(window: &impl HasWindowHandle, inks: Option<[Color32; 2]>) {
+    if let Some(window) = handle(window) {
+        paint(window, inks);
+    }
+}
+
+/// The same for the window with this title. Tells whether there is one.
+pub fn titled_too(title: &str, inks: Option<[Color32; 2]>) -> bool {
+    called(title).map(|w| paint(w, inks)).is_some()
+}
+
+fn paint(window: *mut c_void, inks: Option<[Color32; 2]>) {
+    const PLACES: [u32; 2] = [35, 36];
+    const USUAL: u32 = u32::MAX;
+    for (i, place) in PLACES.into_iter().enumerate() {
+        tell(window, place, inks.map_or(USUAL, |inks| u32::from_le_bytes([inks[i].r(), inks[i].g(), inks[i].b(), 0])));
+    }
+}
+
+/// Tells the part of Windows that draws the frames something about one of them.
+fn tell(window: *mut c_void, what: u32, how: u32) {
+    type Set = unsafe extern "system" fn(*mut c_void, u32, *const c_void, u32) -> i32;
     let library: Vec<u16> = "dwmapi.dll\0".encode_utf16().collect();
     // SAFETY: the function has had this form since Windows Vista, and one that does not know the number says so and does nothing.
     // The library belongs to Windows and is in use already. It is asked for by name because not every linker here knows it.
@@ -86,7 +120,7 @@ pub fn rounded(window: &impl HasWindowHandle, round: bool) {
         let module = LoadLibraryW(library.as_ptr());
         let set = if module.is_null() { null() } else { GetProcAddress(module, c"DwmSetWindowAttribute".as_ptr().cast()) };
         if !set.is_null() {
-            std::mem::transmute::<*const c_void, Set>(set)(window, CORNERS, (&raw const how).cast(), 4);
+            std::mem::transmute::<*const c_void, Set>(set)(window, what, (&raw const how).cast(), 4);
         }
     }
 }

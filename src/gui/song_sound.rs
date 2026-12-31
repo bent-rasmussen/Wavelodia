@@ -2,7 +2,7 @@
 use crate::dots::{Floor, Heights};
 use crate::portraits::Found;
 use crate::song_window::{GAP, INSIDE, View, floor, line, named, wide};
-use crate::{clock, colour, text, widgets};
+use crate::{clock, colour, text, theme, widgets};
 use eframe::egui::{Align, Color32, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 use wavelodia::engine::Mode;
 use wavelodia::engine::loudness::STEP;
@@ -56,7 +56,7 @@ impl Plot {
 
     /// Lines at these heights and places, each with its number. A place without a name is only a line.
     fn grid(&self, p: &Painter, heights: &[f32], places: &[(f64, String)], ups: bool) {
-        let ink = Stroke::new(1.0_f32, colour::oklch(0.27, 0.02, 275.0));
+        let ink = Stroke::new(1.0_f32, colour::shade(0.27, 0.02));
         for v in heights {
             p.hline(self.r.x_range(), self.y(*v), ink);
             let edge = (0..2).find(|i| self.beyond[*i] && *v == self.up[*i]);
@@ -180,6 +180,8 @@ pub fn analyzing(p: &Painter, plot: Rect, curves: &[Found; 3], which: &[usize], 
 
 /// How far the measuring is, or how it was done.
 fn state(ui: &Ui, r: Rect, view: &View) {
+    // This lies on no plate.
+    let _case = theme::on_case();
     let p = ui.painter();
     let (x, y) = (r.left() + 4.0, r.center().y + 3.0);
     let going = view.curves.iter().position(|c| !matches!(c, Found::All(_)));

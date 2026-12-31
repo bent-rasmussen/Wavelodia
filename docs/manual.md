@@ -6,6 +6,7 @@
 - [Comparing two sounds](#comparing-two-sounds)
 - [Soloing and muting voices](#soloing-and-muting-voices)
 - [What's on the screen](#whats-on-the-screen)
+- [Themes](#themes)
 - [The small player](#the-small-player)
 - [Song info](#song-info)
 - [Headphones and other settings](#headphones-and-other-settings)
@@ -83,6 +84,13 @@ hold Ctrl to pick only one. If you export the song, the file has only the voices
 - **The meter at the end of the timeline** shows the overall level, left and right.
 - **The last line of the display** says what the song is made of. [More about that](songs.md#samples-or-synths).
 - **A bar in the display** appears if the computer needs time to get the sound ready. Amber is ready, and violet is still to come.
+
+## Themes
+
+Choose one at the top of Settings. It changes how all windows look, the small player too, and nothing in the sound.
+
+- **Wavelodia** is the dark one it starts with.
+- **A500** looks like the machine: light plastic with keys and red lamps, and dark glass for everything that shows the sound.
 
 ## The small player
 

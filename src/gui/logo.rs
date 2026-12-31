@@ -1,6 +1,7 @@
 //! The program's name and its mark, made for exactly as many pixels as they get. The name is drawn, so that every
 //! straight edge meets a whole pixel.
 use crate::oklch::rgb;
+use crate::{colour, theme};
 use eframe::egui::{Color32, ColorImage, Painter, Rect, TextureHandle, TextureOptions, pos2, vec2};
 
 /// The clef on its wave as it is in the taskbar, and the same with threads for where there is more room.
@@ -13,19 +14,21 @@ pub const WIDE: f32 = 640.0 / 376.0;
 pub struct Picture {
     make: fn([usize; 2]) -> ColorImage,
     drawn: Option<TextureHandle>,
+    /// Whether it has no colours of its own, and is as dark as letters on a light ground.
+    letters: bool,
 }
 
 impl Picture {
     pub fn icon() -> Self {
-        Self { make: |size| fitted(ICON, size), drawn: None }
+        Self { make: |size| fitted(ICON, size), drawn: None, letters: false }
     }
 
     pub fn mark() -> Self {
-        Self { make: |size| fitted(MARK, size), drawn: None }
+        Self { make: |size| fitted(MARK, size), drawn: None, letters: false }
     }
 
     pub fn name() -> Self {
-        Self { make: |size| ColorImage::from_rgba_unmultiplied(size, &name(size[0], size[1])), drawn: None }
+        Self { make: |size| ColorImage::from_rgba_unmultiplied(size, &name(size[0], size[1])), drawn: None, letters: true }
     }
 
     /// Drawn anew when the size changes, or when the window moves to a screen with other pixels.
@@ -37,7 +40,7 @@ impl Picture {
         }
         if let Some(t) = &self.drawn {
             let at = pos2((r.left() * dots).round(), (r.top() * dots).round()) / dots;
-            p.image(t.id(), Rect::from_min_size(at, vec2(size[0] as f32, size[1] as f32) / dots), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            p.image(t.id(), Rect::from_min_size(at, vec2(size[0] as f32, size[1] as f32) / dots), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), if self.letters && theme::case() { colour::text() } else { Color32::WHITE });
         }
     }
 }

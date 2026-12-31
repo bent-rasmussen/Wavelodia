@@ -5,7 +5,7 @@ use crate::details::Facts;
 use crate::dots::{Dance, Floor};
 use crate::portraits::{Found, Seen};
 use crate::song_patterns::{Pointed, Written};
-use crate::{clock, colour, song_patterns, song_samples, song_sound, text, widgets};
+use crate::{clock, colour, song_patterns, song_samples, song_sound, text, theme, widgets};
 use eframe::egui::{self, Align, Color32, ColorImage, FontId, Key, Layout, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, ViewportCommand, ViewportId, pos2, vec2};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
@@ -118,6 +118,8 @@ pub struct SongWindow {
     /// Whether the main window has taken it for its own.
     #[cfg(windows)]
     pub owned: bool,
+    /// The theme its title bar has now.
+    pub dressed: theme::Theme,
 }
 
 pub fn id() -> ViewportId {
@@ -312,6 +314,8 @@ fn draw(ctx: &egui::Context, inside: &Mutex<Inside>) {
         dance.moves = false;
         let glimpse = view.seen.as_ref().filter(|_| view.dots).and_then(|s| s.last());
         let mut floor = Floor { dance: &mut dance, curves: &view.curves, glimpse, now: ctx.input(|i| i.time), on: view.dots };
+        // All of it lies on plates like those around the pictures of the sound.
+        let _glass = theme::on_glass();
         match s.page {
             0 => overview(ui, body, &view, &mut s, &mut floor),
             1 => song_samples::page(ui, body, &view, &mut s),
@@ -327,12 +331,13 @@ fn draw(ctx: &egui::Context, inside: &Mutex<Inside>) {
 
 fn header(ui: &mut Ui, r: Rect, view: &View, page: &mut usize) {
     const PAGE: f32 = 112.0;
-    widgets::gradient(ui.painter(), r, colour::oklch(0.265, 0.024, 275.0), colour::oklch(0.205, 0.022, 275.0));
+    let [top, bottom] = if theme::case() { colour::band() } else { [colour::shade(0.265, 0.024), colour::shade(0.205, 0.022)] };
+    widgets::gradient(ui.painter(), r, top, bottom);
     let pages = Rect::from_min_size(pos2(r.right() - EDGE.x - PAGE * 4.0 - 6.0, r.center().y - 19.0), vec2(PAGE * 4.0 + 6.0, 38.0));
     let lcd = Rect::from_min_max(pos2(r.left() + EDGE.x, r.top() + 9.0), pos2((r.left() + EDGE.x + 396.0).min(pages.left() - 20.0), r.bottom() - 9.0));
     let p = ui.painter().clone();
-    p.rect_filled(lcd, 7.0, colour::oklch(0.12, 0.03, 72.0));
-    p.rect_stroke(lcd, 7.0, Stroke::new(1.0_f32, colour::line()));
+    crate::glass(&p, lcd);
+    let on = theme::on_glass();
     let (glow, dim) = (colour::accent(), colour::accent().gamma_multiply(0.7));
     let (left, right) = (lcd.left() + INSIDE, lcd.right() - INSIDE);
     let [upper, lower] = [lcd.top() + 20.5, lcd.top() + 43.5];
@@ -352,6 +357,7 @@ fn header(ui: &mut Ui, r: Rect, view: &View, page: &mut usize) {
     if long > right - left || second.width() >= right - left - 1.0 {
         ui.interact(lcd, ui.id().with("called"), Sense::hover()).on_hover_text(format!("{}\n{below}", view.title));
     }
+    drop(on);
     ui.allocate_new_ui(UiBuilder::new().max_rect(pages), |ui| {
         let samples = song_samples::count(view).map_or(String::new(), text::number);
         if let Some(i) = widgets::pieces_with(ui, &text::PAGES, &["", &samples, "", ""], *page, pages.size(), |_| "") {
@@ -497,7 +503,7 @@ fn done(ui: &mut Ui, r: Rect, view: &View) {
     }
     half(ui, &mut y, &on, a, true);
     if !off.is_empty() {
-        p.hline(r.x_range().shrink(1.0), y + 10.0, Stroke::new(1.0_f32, colour::line()));
+        p.hline(theme::inside(r, 1.0).x_range(), y + 10.0, Stroke::new(1.0_f32, colour::line()));
         widgets::level(&p, pos2(left, y + 26.0), Align::Min, text::OFF_NOW, 12.0, colour::quiet());
         y += BETWEEN;
         half(ui, &mut y, &off, b, false);
@@ -545,7 +551,7 @@ fn curves(ui: &mut Ui, r: Rect, view: &View, dots: &mut Floor) {
     let (down, step) = floor(if ready.iter().any(Option::is_some) { heights.iter().flatten().copied().fold(0.0, f32::min) } else { -24.0 });
     let x = |hz: f64| plot.left() + plot.width() * ((hz / DEEPEST).ln() / (HIGHEST / DEEPEST).ln()) as f32;
     let y = |v: f32| plot.top() + plot.height() * (-v / down as f32).clamp(0.0, 1.0);
-    let grid = Stroke::new(1.0_f32, colour::oklch(0.27, 0.02, 275.0));
+    let grid = Stroke::new(1.0_f32, colour::shade(0.27, 0.02));
     for v in (0..=down).step_by(step as usize) {
         let y = y(-v as f32);
         p.hline(plot.x_range(), y, grid);

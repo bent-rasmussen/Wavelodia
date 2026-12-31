@@ -181,7 +181,11 @@ impl App {
 
     fn small_signs(&mut self, ui: &Ui, at: &Places) {
         let [pin, back, close] = at.signs;
-        widgets::level(ui.painter(), pos2(at.display.left(), pin.center().y), Align::Min, "Wavelodia", 13.0, colour::quiet());
+        let name = widgets::level(ui.painter(), pos2(at.display.left(), pin.center().y), Align::Min, "Wavelodia", 13.0, colour::quiet());
+        if theme::case() {
+            // Where the machine has them too, and nothing else is.
+            theme::vents(ui.painter(), Rect::from_min_max(pos2(name.right() + 16.0, pin.center().y - 6.0), pos2(pin.left() - 8.0, pin.center().y + 6.0)));
+        }
         let front = self.mini.front;
         let sign = |zone: Rect, name: &str, hint: &str, draw: &dyn Fn(&egui::Painter, Pos2, Color32)| {
             widgets::icon(ui, zone, ui.id().with(name), true, draw).on_hover_text(hint).clicked()
@@ -201,6 +205,7 @@ impl App {
     fn small_display(&mut self, ui: &Ui, at: &Places) {
         let lcd = at.display;
         glass(ui.painter(), lcd);
+        let _glass = theme::on_glass();
         let (state, waits, trouble) = self.hitches(ui);
         let message = self.message(ui.ctx(), false);
         let (glow, clip) = (colour::accent(), ui.painter().with_clip_rect(lcd.shrink(4.0)));

@@ -2,7 +2,7 @@
 //! past it.
 use crate::song_samples::names;
 use crate::song_window::{INSIDE, View};
-use crate::{colour, text, widgets};
+use crate::{colour, text, theme, widgets};
 use eframe::egui::{Align, Color32, Id, LayerId, Order, Painter, Pos2, Rect, Rounding, Stroke, Ui, Vec2, pos2, vec2};
 use std::sync::Arc;
 use wavelodia::Song;
@@ -127,6 +127,7 @@ pub fn page(ui: &mut Ui, r: Rect, view: &View, pointed: &mut Option<Pointed>) {
     let (Some(Written(song)), Some(now)) = (&view.song, view.place) else { return };
     let Some(score) = song.score() else {
         *pointed = None;
+        let _case = theme::on_case();
         let words = if song.recorded() { text::NO_PATTERNS.to_owned() } else { text::patterns_later(song.format(0)) };
         widgets::level(ui.painter(), r.center(), Align::Center, &words, 14.0, colour::quiet());
         return;
@@ -143,7 +144,7 @@ pub fn page(ui: &mut Ui, r: Rect, view: &View, pointed: &mut Option<Pointed>) {
     order(&p, card.with_max_y(card.top() + ORDER), &score, now.position);
     let line = Stroke::new(1.0_f32, colour::line());
     for y in [card.top() + ORDER, card.top() + ORDER + HEAD] {
-        p.hline(card.x_range(), y - 0.5, line);
+        p.hline(theme::inside(card, 0.0).x_range(), y - 0.5, line);
     }
     for v in 0..voices {
         widgets::level(&p, pos2(plan.middle(v), card.top() + ORDER + HEAD * 0.5), Align::Center, &format!("{} {}", text::CHANNEL, v + 1), 13.0, colour::voice(v, voices));
@@ -213,8 +214,8 @@ fn order(p: &Painter, r: Rect, score: &Score, now: usize) {
         let Some(pattern) = score.pattern(at) else { continue };
         let c = pos2(from + (i as f32 + 0.5) * wide, y);
         let ink = match at.cmp(&now) {
-            std::cmp::Ordering::Less => colour::oklch(0.5, 0.02, 275.0),
-            std::cmp::Ordering::Equal => colour::oklch(0.16, 0.03, 72.0),
+            std::cmp::Ordering::Less => colour::shade(0.5, 0.02),
+            std::cmp::Ordering::Equal => colour::lit(0.16, 0.03),
             std::cmp::Ordering::Greater => colour::text(),
         };
         if at == now {
@@ -230,18 +231,19 @@ fn rows(p: &Painter, plan: &Plan, score: &Score, now: Place, marked: Option<(Pla
         let Some((position, row)) = score.beside(now.position, now.row, by) else { continue };
         let (r, here) = (plan.row(by), by == 0);
         let seen = FADES.get((plan.beside - by.abs()) as usize).copied().unwrap_or(1.0) * if position == now.position { 1.0 } else { OTHER };
+        let lit = theme::inside(r, 0.0);
         if here {
-            p.rect_filled(r, Rounding::ZERO, colour::oklch(0.33, 0.06, 72.0));
-            p.rect_filled(r.with_max_x(r.left() + 3.0), Rounding::ZERO, colour::accent());
+            p.rect_filled(lit, Rounding::ZERO, colour::lit(0.33, 0.06));
+            p.rect_filled(lit.with_max_x(lit.left() + 3.0), Rounding::ZERO, colour::accent());
         } else if row % 4 == 0 {
-            p.rect_filled(r, Rounding::ZERO, colour::oklch(0.225, 0.022, 275.0).gamma_multiply(seen.max(0.6)));
+            p.rect_filled(lit, Rounding::ZERO, colour::shade(0.225, 0.022).gamma_multiply(seen.max(0.6)));
         }
         if row == 0 && !here {
-            p.hline(r.x_range(), r.top(), Stroke::new(1.0_f32, colour::line()));
+            p.hline(lit.x_range(), r.top(), Stroke::new(1.0_f32, colour::line()));
         }
         let y = r.center().y;
         let quiet = if here { colour::text() } else { colour::quiet() }.gamma_multiply(seen);
-        let nothing = if here { colour::oklch(0.56, 0.04, 72.0) } else { colour::oklch(0.38, 0.02, 275.0) }.gamma_multiply(seen);
+        let nothing = if here { colour::lit(0.56, 0.04) } else { colour::shade(0.38, 0.02) }.gamma_multiply(seen);
         for x in [r.left() + NUMBER * 0.5, r.right() - NUMBER * 0.5] {
             write(p, pos2(x, y), Align::Center, format!("{row:02}"), LETTERS, quiet);
         }
@@ -276,8 +278,8 @@ fn tip(ui: &Ui, at: Pos2, within: Rect, code: &str, words: &str) {
     let x = (at.x - 20.0).min(within.right() - size.x - 4.0).max(within.left() + 4.0);
     let y = if at.y + 18.0 + size.y < within.bottom() { at.y + 18.0 } else { at.y - 12.0 - size.y };
     let r = Rect::from_min_size(pos2(x, y), size);
-    p.rect_filled(r, 6.0, colour::oklch(0.26, 0.026, 275.0));
-    p.rect_stroke(r, 6.0, Stroke::new(1.0_f32, colour::oklch(0.42, 0.03, 275.0)));
+    p.rect_filled(r, 6.0, colour::shade(0.26, 0.026));
+    p.rect_stroke(r, 6.0, Stroke::new(1.0_f32, colour::shade(0.42, 0.03)));
     let at = pos2(r.left() + EDGE.x, r.center().y);
     write(&p, at, Align::Min, code.to_owned(), 13.0, colour::accent());
     widgets::place(&p, at + vec2(before, 0.0), Align::Min, words, 12.5, colour::text());

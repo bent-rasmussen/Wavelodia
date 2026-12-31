@@ -1,4 +1,5 @@
 //! Pictures of the sound.
+use super::theme::{self, Theme};
 use super::{colour, line, text, widgets};
 use eframe::egui::{Align, Align2, Color32, ColorImage, FontId, Mesh, Painter, Rect, Shape, Stroke, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use wavelodia::Audible;
@@ -242,6 +243,9 @@ impl Scopes {
         let points = |k: usize| pos2(picture.left() + picture.width() * k as f32 / (POINTS - 1) as f32, y(t.history[best + k * STRIDE]));
         line::draw(p, (0..POINTS).map(points), &[Stroke::new(4.0_f32, hue.gamma_multiply(0.13)), Stroke::new(1.5_f32, hue)]);
 
+        if theme::now() == Theme::A500 {
+            theme::lines(p, picture);
+        }
         let bar = Rect::from_min_max(pos2(picture.right() + right - if tight { 8.0 } else { 17.0 }, picture.top()), pos2(picture.right() + right - if tight { 5.0 } else { 11.0 }, picture.bottom()));
         p.rect_filled(bar, 2.0, colour::well());
         // The meter shows the last 48 dB.
@@ -311,6 +315,9 @@ impl Scopes {
             widgets::graded(&mut bars, bar, ink, ink.gamma_multiply(0.42));
         }
         p.add(bars);
+        if theme::now() == Theme::A500 {
+            theme::lines(p, plot);
+        }
     }
 
     /// How loud it is left and right, over the last 48 dB, with the most of the last moments.
@@ -318,8 +325,16 @@ impl Scopes {
         for (i, (level, peak)) in self.output.iter().enumerate() {
             let y = r.center().y + if i == 0 { -4.0 } else { 4.0 };
             let bar = Rect::from_x_y_ranges(r.x_range(), y - 2.5..=y + 2.5);
+            let part = |v: f32| ((20.0 * v.max(1e-5).log10() + 48.0) / 48.0).clamp(0.0, 1.0);
+            if theme::case() {
+                theme::lamps(p, bar, part(*level));
+                if *peak > PEAK {
+                    p.vline(bar.left() + part(*peak) * bar.width(), bar.y_range(), Stroke::new(1.5_f32, Color32::WHITE));
+                }
+                continue;
+            }
             p.rect_filled(bar, 2.0, colour::well());
-            let along = |v: f32| bar.left() + ((20.0 * v.max(1e-5).log10() + 48.0) / 48.0).clamp(0.0, 1.0) * bar.width();
+            let along = |v: f32| bar.left() + part(v) * bar.width();
             p.rect_filled(bar.with_max_x(along(*level)), 2.0, colour::accent());
             if *peak > PEAK {
                 p.vline(along(*peak), bar.y_range(), Stroke::new(1.5_f32, colour::text()));
@@ -403,8 +418,8 @@ pub fn paused(p: &Painter, r: Rect, strong: f32) {
     let both = r.height() > 66.0 && wide(text::VISUALS_WHY, SIZES[1]) + 44.0 < r.width();
     let (words, high) = if both { (text::VISUALS_WHY, 54.0) } else { (text::VISUALS, 28.0) };
     let box_ = Rect::from_center_size(r.center().round(), vec2(((wide(words, if both { SIZES[1] } else { SIZES[0] }) + 36.0) * 0.5).round() * 2.0, high));
-    p.rect_filled(box_, 8.0, colour::oklch(0.25, 0.026, 275.0));
-    p.rect_stroke(box_.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::oklch(0.4, 0.03, 275.0)));
+    p.rect_filled(box_, 8.0, colour::shade(0.25, 0.026));
+    p.rect_stroke(box_.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::shade(0.4, 0.03)));
     let line = |y: f32, words: &str, size: f32, ink| widgets::level(p, pos2(box_.center().x, y), Align::Center, words, size, ink);
     if both {
         line(box_.top() + 18.5, text::VISUALS, SIZES[0], colour::text());
