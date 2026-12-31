@@ -217,6 +217,8 @@ struct App {
     scribe: Option<Scribe>,
     /// Tells that the sound waits for the computer.
     waiting: waiting::Waiting,
+    /// To look at that: what of it is said to be ready.
+    waits: Option<f32>,
     gaps: gaps::Gaps,
     visuals: visuals::Visuals,
     /// The theme that egui and the title bar have now.
@@ -317,7 +319,7 @@ struct App {
     /// Whether that is of the window about the song, which is tried then; for testing.
     inside: bool,
     /// Clicks to make by itself, one a second, and whether they are for that window; for testing.
-    clicks: Vec<(egui::Pos2, f32, bool)>,
+    clicks: Vec<(egui::Pos2, f32, bool, Option<egui::Pos2>)>,
     beat: u32,
     /// Typed just before the last click; for testing.
     typed: Option<String>,
@@ -342,6 +344,8 @@ struct App {
     mini: Mini,
     /// How wide the song list is to be, if the window has room for it.
     side: f32,
+    /// How high the place with the keys is. In a low window it may be lower than that.
+    high: f32,
 }
 
 /// All that is chosen about how songs sound.
@@ -464,6 +468,13 @@ fn to_beginning(plays: bool, place: f64, before: bool) -> bool {
     plays && (place > 3.0 || !before)
 }
 
+/// The keys below the list, and how far they are apart. All of them together are so wide.
+const SIZES: [f32; 3] = [36.0, 48.0, 36.0];
+const BETWEEN: f32 = 12.0;
+const KEYS: f32 = SIZES[0] + SIZES[1] + SIZES[2] + BETWEEN * 2.0;
+/// The two small ones beside them.
+const BEFORE: f32 = 28.0;
+
 /// From where to where the timeline and its two times go, in the strip at the bottom, for what a theme has below it. `left` is where
 /// it begins.
 fn timeline(left: f32, r: Rect) -> std::ops::RangeInclusive<f32> {
@@ -537,6 +548,10 @@ const TIGHT: f32 = 290.0;
 const HEAD_LINE: f32 = 9.0;
 /// How narrow and how wide it may be.
 const SIDES: [f32; 2] = [160.0, 600.0];
+/// How low and how high the place with the keys is below the list. The lowest is as high as the strip with the timeline.
+const HIGH: [f32; 2] = [80.0, 260.0];
+/// Not all is taken from the list: so much of the window stays above that place.
+const ABOVE: f32 = 330.0;
 /// How wide the mark is where there is room for it.
 const MARK: f32 = 290.0;
 /// What the ten knobs of the panel need, and the switches beside them. Between two groups there is always so much room, or
@@ -673,6 +688,7 @@ impl App {
             copies: std::sync::mpsc::channel(),
             scribe: None,
             waiting: waiting::Waiting::default(),
+            waits: None,
             gaps: gaps::Gaps::default(),
             visuals: visuals::Visuals::default(),
             dressed: theme::Theme::default(),
@@ -751,15 +767,16 @@ impl App {
             left: SIDE + EDGE,
             mini: Mini::default(),
             side: SIDE,
+            high: HIGH[0],
         };
         // To try the window without hands: --shot FILE saves a picture of it (PPM) and tells how often it was drawn and how long it stood still,
-        // --click X,Y (or X,Y,SECONDS to hold it, or X,Y,-1 for the right button), --type TEXT and --press KEY do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
+        // --click X,Y (or X,Y,SECONDS to hold it, or X,Y,-1 for the right button), --drag X,Y,X2,Y2, --type TEXT and --press KEY do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
         // --wait SECONDS, after --shot and --click, is how long to wait before the picture, and --measured does not play and waits until the
         // window about the song has measured all that it shows. --last, after --shot, opens
         // what was played last and remembers what is played now, as without all these. --keep FILE saves the songs that
         // are shown as a playlist before the picture. After --inside, which opens the window about the song, clicks, keys, the
         // size and the picture are of that window. --gaps N shows what is said when the sound dropped out so many times,
-        // and --busy how it looks when the visuals are paused. --theme NAME shows one of `knobs::THEMES`.
+        // and --busy how it looks when the visuals are paused. --waits N shows the bar that says how much of the sound is ready, in percent, and --high N makes the place with the keys so high. --theme NAME shows one of `knobs::THEMES`.
         let mut given = false;
         let mut args = std::env::args_os().skip(1);
         while let Some(a) = args.next() {
@@ -773,7 +790,12 @@ impl App {
             } else if a == "--click" {
                 let at: Vec<f32> = args.next().and_then(|s| s.into_string().ok()).unwrap_or_default().split(',').filter_map(|v| v.parse().ok()).collect();
                 if let [x, y, ref long @ ..] = at[..] {
-                    app.clicks.push((pos2(x, y), long.first().copied().unwrap_or(0.0), app.inside));
+                    app.clicks.push((pos2(x, y), long.first().copied().unwrap_or(0.0), app.inside, None));
+                }
+            } else if a == "--drag" {
+                let at: Vec<f32> = args.next().and_then(|s| s.into_string().ok()).unwrap_or_default().split(',').filter_map(|v| v.parse().ok()).collect();
+                if let [x, y, to_x, to_y] = at[..] {
+                    app.clicks.push((pos2(x, y), 0.0, app.inside, Some(pos2(to_x, to_y))));
                 }
             } else if a == "--export" {
                 if let Some(l) = app.loading.take() {
@@ -802,6 +824,10 @@ impl App {
                 } else if let [w, h] = size[..] {
                     cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(w, h)));
                 }
+            } else if a == "--waits" {
+                app.waits = args.next().and_then(|s| s.to_str()?.parse::<f32>().ok()).map(|part| part / 100.0);
+            } else if a == "--high" {
+                app.high = args.next().and_then(|s| s.to_str()?.parse().ok()).unwrap_or(HIGH[0]).clamp(HIGH[0], HIGH[1]);
             } else if a == "--gaps" {
                 app.gaps.pretend(args.next().and_then(|s| s.to_str()?.parse().ok()).unwrap_or(1));
             } else if a == "--busy" {
@@ -893,14 +919,14 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, gives_way: self.gives_way, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, small_in_front: self.mini.front, groups: self.groups, theme: theme::now() }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, player: self.high, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, gives_way: self.gives_way, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, small_in_front: self.mini.front, groups: self.groups, theme: theme::now() }
     }
 
     fn turn(&mut self, k: Knobs) {
         theme::set(k.theme);
         self.options = k.on(self.options);
         self.preset = k.place(&self.presets);
-        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.resume, self.remembers, self.steady, self.simpler, self.gives_way, self.twice, self.panels, self.dots, self.even, self.fuller, self.mini.front, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.resume, k.remember, k.steady, k.simpler, k.gives_way, k.twice, k.panels, k.dots, k.even, k.fuller, k.small_in_front, k.groups, k.arranged);
+        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.high, self.resume, self.remembers, self.steady, self.simpler, self.gives_way, self.twice, self.panels, self.dots, self.even, self.fuller, self.mini.front, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.player, k.resume, k.remember, k.steady, k.simpler, k.gives_way, k.twice, k.panels, k.dots, k.even, k.fuller, k.small_in_front, k.groups, k.arranged);
     }
 
     /// Writes down how the knobs stand, when no hand is on them any more.
@@ -1786,7 +1812,9 @@ impl App {
                 }
             }
             let write = |line: usize, g: std::sync::Arc<egui::Galley>, ink: Color32| clip.galley(pos2(right - g.size().x, lines[line] - foot(&g)), g, ink);
-            write(0, clip.layout_no_wrap(clock(if self.live.is_ok() { state.time } else { self.left_at }), FontId::monospace(22.0), glow), glow);
+            // While somebody holds the timeline, it tells where that would go.
+            let time = self.held.zip(self.loaded.as_ref()).map_or(if self.live.is_ok() { state.time } else { self.left_at }, |(h, l)| f64::from(h) * l.seconds.max(0.1));
+            write(0, clip.layout_no_wrap(clock(time), FontId::monospace(22.0), glow), glow);
             if calm {
                 write(2, place, dim);
             }
@@ -1829,7 +1857,7 @@ impl App {
     /// What the sound waits for, and what went wrong with it.
     fn hitches(&mut self, ui: &Ui) -> (State, Option<waiting::Look>, Option<(&'static str, String, bool)>) {
         let (state, now) = (self.live.as_ref().map(Live::state).unwrap_or_default(), ui.input(|i| i.time));
-        let waits = self.waiting.look(state.waiting.filter(|_| self.playing), state.stops, || self.loaded.as_ref().map_or([0; 2], |l| l.song.prepared()), now);
+        let waits = self.waiting.look(self.waits.or(state.waiting.filter(|_| self.playing)), state.stops + u32::from(self.waits.is_some()), || self.loaded.as_ref().map_or([0; 2], |l| l.song.prepared()), now);
         theme::follow((self.place() / self.loaded.as_ref().map_or(0.0, |l| l.seconds).max(0.1)) as f32);
         let how = gaps::How { mode: self.mode, quality: self.options.quality, simpler: self.simpler };
         let trouble = self.gaps.look(&state, self.playing, &how, now);
@@ -2025,13 +2053,13 @@ impl App {
     }
 
     /// The small button that goes back to what was heard before, with the last ones behind it. It ends here.
-    fn before(&mut self, ui: &mut Ui, right: f32) {
+    fn before(&mut self, ui: &mut Ui, right: egui::Pos2) {
         const SIZE: f32 = 28.0;
         let ctx = ui.ctx().clone();
         let now = self.stop();
         let before = self.trail.before(now.as_ref()).map(|s| format!("{}: {}\n", text::BEFORE, named(s)));
         let latest = self.trail.latest(now.as_ref(), 10);
-        let r = Rect::from_center_size(pos2(right - SIZE / 2.0, ui.max_rect().center().y), vec2(SIZE, SIZE));
+        let r = Rect::from_center_size(right - vec2(SIZE / 2.0, 0.0), vec2(SIZE, SIZE));
         let mut place = ui.new_child(egui::UiBuilder::new().max_rect(r));
         let mut button = widgets::round(&mut place, Sign::Return, SIZE, before.is_some(), false);
         let menu = ui.make_persistent_id("before");
@@ -2594,7 +2622,60 @@ impl App {
         }
     }
 
-    fn transport(&mut self, ui: &mut Ui) {
+    /// The plate with the keys. It is as wide as the lines of the list above it, or where there is no list, as it needs to be.
+    fn plate(&self, bottom: f32, high: f32) -> Rect {
+        let width = (self.left - EDGE - LIST * 2.0).max(KEYS + 2.0 * (BEFORE + BETWEEN * 2.0));
+        Rect::from_min_max(pos2(LIST, bottom - high + 16.0), pos2(LIST + width, bottom))
+    }
+
+    /// What is below the list: the keys, and what the theme has around them. It goes over the strip that lies there already.
+    fn player(&mut self, ui: &mut Ui, high: f32) {
+        let area = ui.max_rect();
+        let plate = self.plate(area.bottom(), high);
+        // It has the width of the list, and ends where that does.
+        let there = plate.expand2(vec2(LIST, 8.0));
+        if high > HIGH[0] {
+            // The ground of the strip goes on up to its edge, or one would see where the strip ends behind it.
+            let strip = there.with_min_y(there.bottom() - HIGH[0]);
+            if stone::on() {
+                stone::ground(ui.painter(), there);
+                stone::cut(ui.painter(), [there.left_top() + vec2(0.0, 0.5), there.right_top() + vec2(-2.0, 0.5)]);
+                stone::cut(ui.painter(), [there.right_top() - vec2(2.0, 0.0), strip.right_top() - vec2(2.0, 0.0)]);
+            }
+            if glenz::on() {
+                ui.painter().rect_filled(there, 0.0, colour::panel());
+                glenz::shards(ui.painter(), there, 105.0, 4.0, 0.07, 0.0);
+                let r = strip.with_max_x(ui.ctx().screen_rect().right());
+                glenz::ridge(&ui.painter().with_clip_rect(there), r, timeline(self.left, r));
+            }
+        }
+        widgets::raised(ui.painter(), plate);
+        let more = high / HIGH[0];
+        if stone::on() {
+            stone::garden(ui.painter(), there, plate.center());
+        }
+        if sand::on() {
+            let p = ui.painter().with_clip_rect(there);
+            sand::pyramids(&p, there);
+            let r = there.with_min_y(there.bottom() - HIGH[0]).with_max_x(ui.ctx().screen_rect().right());
+            sand::dunes(&p, r, timeline(self.left.max(plate.right() + EDGE), r));
+        }
+        if lamp::on() {
+            lamp::galaxy(&ui.painter().with_clip_rect(there), plate.center(), 1.0, more);
+        }
+        let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(plate.center(), vec2(KEYS, SIZES[1]))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        inside.spacing_mut().item_spacing.x = BETWEEN;
+        self.before(ui, plate.center() - vec2(KEYS / 2.0 + BETWEEN, 0.0));
+        let place = Rect::from_center_size(pos2(plate.center().x + KEYS / 2.0 + BETWEEN + BEFORE / 2.0, plate.center().y), vec2(BEFORE, BEFORE));
+        let mut place = ui.new_child(egui::UiBuilder::new().max_rect(place));
+        if widgets::round(&mut place, Sign::Repeat(self.repeat), BEFORE, true, false).on_hover_text(text::REPEAT[usize::from(self.repeat)]).clicked() {
+            self.turn_repeat();
+        }
+        self.keys_of_transport(&mut inside, SIZES);
+    }
+
+    /// The strip with the timeline. `high` is how high the place with the keys is, if that is drawn later, together with the list.
+    fn transport(&mut self, ui: &mut Ui, high: Option<f32>) {
         let ctx = ui.ctx().clone();
         if stone::on() {
             let r = ui.max_rect().expand2(vec2(EDGE, 8.0));
@@ -2611,51 +2692,28 @@ impl App {
         }
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            // A plate as wide as the lines of the list above it, or where there is no list, as it needs to be.
-            const SIZES: [f32; 3] = [36.0, 48.0, 36.0];
-            const APART: f32 = 12.0;
-            let all = SIZES.iter().sum::<f32>() + APART * 2.0;
-            let (side, area) = (self.left - EDGE, ui.max_rect());
-            const BEFORE: f32 = 28.0;
-            let width = (side - LIST * 2.0).max(all + 2.0 * (BEFORE + APART * 2.0));
-            let plate = Rect::from_min_size(pos2(LIST, area.top()), vec2(width, area.height()));
-            widgets::raised(ui.painter(), plate);
-            // It has the width of the list, and ends where that does.
-            let there = Rect::from_x_y_ranges(plate.left() - LIST..=plate.right() + LIST, area.y_range()).expand2(vec2(0.0, 8.0));
-            if stone::on() {
-                stone::garden(ui.painter(), there, plate.center());
-            }
+            let area = ui.max_rect();
+            let plate = self.plate(area.bottom(), high.unwrap_or(HIGH[0]));
             if sand::on() {
-                let (r, size) = (area.expand2(vec2(EDGE, 8.0)), (there.width() / 412.0).min(1.0));
-                sand::dunes(ui.painter(), r, timeline(self.left.max(plate.right() + EDGE), r), plate.center(), size);
-                sand::cymatics(&ui.painter().with_clip_rect(there), plate.center(), size);
+                let r = area.expand2(vec2(EDGE, 8.0));
+                // Those below the list come later, for there are pyramids behind them.
+                let clip = ui.clip_rect();
+                sand::dunes(&ui.painter().with_clip_rect(clip.with_min_x(plate.right() + LIST)), r, timeline(self.left.max(plate.right() + EDGE), r));
             }
-            if lamp::on() {
-                lamp::galaxy(&ui.painter().with_clip_rect(there), plate.center(), 1.0);
+            if high.is_none() {
+                self.player(ui, HIGH[0]);
             }
-            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(plate.center(), vec2(all, SIZES[1]))).layout(egui::Layout::left_to_right(egui::Align::Center)));
-            inside.spacing_mut().item_spacing.x = APART;
-            self.before(ui, plate.center().x - all / 2.0 - APART);
-            let place = Rect::from_center_size(pos2(plate.center().x + all / 2.0 + APART + BEFORE / 2.0, plate.center().y), vec2(BEFORE, BEFORE));
-            let mut place = ui.new_child(egui::UiBuilder::new().max_rect(place));
-            if widgets::round(&mut place, Sign::Repeat(self.repeat), BEFORE, true, false).on_hover_text(text::REPEAT[usize::from(self.repeat)]).clicked() {
-                self.turn_repeat();
-            }
-            self.keys_of_transport(&mut inside, SIZES);
             let seconds = self.loaded.as_ref().map_or(0.0, |l| l.seconds).max(0.1);
-            let time = self.place();
-            // The time begins where the pictures do. Both times get the same room, so that the bar stays where it is, and
-            // it leaves just enough for what follows it.
+            // The line begins where the pictures do, and leaves just enough for what follows it. Where the song is now stands in the
+            // display.
             let end = ui.painter().layout_no_wrap(clock(seconds), egui::TextStyle::Monospace.resolve(ui.style()), colour::quiet()).size().x;
-            ui.add_space((self.left.max(plate.right() + EDGE) - ui.cursor().left()).max(0.0));
-            let (r, _) = ui.allocate_exact_size(vec2(end, 20.0), Sense::hover());
-            ui.painter().text(r.right_center(), Align2::RIGHT_CENTER, clock(self.held.map_or(time, |h| f64::from(h) * seconds)), egui::TextStyle::Monospace.resolve(ui.style()), colour::text());
+            ui.add_space((self.left.max(plate.right() + EDGE) - widgets::ASIDE - ui.cursor().left()).max(0.0));
             // How loud it is stands at the end, where there is room for it.
             const METER: f32 = 76.0;
             let room = ui.available_width() - end - 248.0;
             let meter = room > 460.0;
             let width = (room - if meter { METER + 10.0 } else { 0.0 }).max(80.0);
-            let line = Rect::from_min_size(pos2(ui.cursor().left(), area.top()), vec2(width, area.height())).shrink2(vec2(6.0, 0.0));
+            let line = Rect::from_min_size(pos2(ui.cursor().left(), area.top()), vec2(width, area.height())).shrink2(vec2(widgets::ASIDE, 0.0));
             self.seek(ui, width);
             if theme::case() {
                 self.slits(ui, line);
@@ -2765,12 +2823,12 @@ impl App {
         const ROW: f32 = 28.0;
         let whole = ui.max_rect().expand2(vec2(LIST, 0.0));
         if stone::on() {
-            let r = whole.with_max_y(whole.bottom() + 10.0);
+            let r = whole.with_max_y(ui.clip_rect().bottom().max(whole.bottom() + 10.0));
             stone::ground(ui.painter(), r);
             stone::cut(ui.painter(), [pos2(r.right() - 2.0, r.top() + HEADER), pos2(r.right() - 2.0, r.bottom())]);
         }
         if lamp::on() {
-            lamp::light(ui.painter(), whole.with_max_y(whole.bottom() + 10.0));
+            lamp::light(ui.painter(), whole.with_max_y(ui.clip_rect().bottom().max(whole.bottom() + 10.0)));
         }
         let crown = whole.with_max_y(whole.top() + CROWN);
         // One band goes across the whole window, and what stands in it follows the same lines on both sides: the logo
@@ -2916,7 +2974,7 @@ impl App {
             theme::sunk(ui.painter(), view.expand2(vec2(3.0, 3.0)), colour::list());
         }
         if lamp::on() {
-            lamp::shelf(ui.painter(), view.expand2(vec2(3.0, 3.0)));
+            lamp::shelf(ui.painter(), view.expand2(vec2(3.0, 3.0)), view.top() + rows.len() as f32 * ROW - self.list);
         }
         // Only what is in sight is drawn: there can be thousands.
         let seen = area.show_rows(ui, ROW - 2.0, rows.len(), |ui, range| {
@@ -2952,7 +3010,7 @@ impl App {
         if lamp::on() {
             let plays = rows.iter().position(|l| matches!(l.row, Row::Song(i) if self.songs.now == Some(i))).map(|n| view.top() + n as f32 * ROW - self.list);
             let more = rows.len() as f32 * ROW - 2.0 - self.list - view.height();
-            lamp::dusk(&ui.painter().with_clip_rect(view), view, plays.map(|y| [y, y + ROW - 2.0]), more / 26.0);
+            lamp::dusk(&ui.painter().with_clip_rect(view), view, plays.map(|y| [y, y + ROW - 2.0]), more / 26.0, view.top() + rows.len() as f32 * ROW - self.list);
         }
         self.jump = stays.or(self.jump);
         let ctx = ui.ctx().clone();
@@ -3845,7 +3903,7 @@ impl eframe::App for App {
             // Nor is there anything to press in the window about the song before there is a song.
             return;
         }
-        let Some((at, long, _)) = self.clicks.first().copied() else {
+        let Some((at, long, _, to)) = self.clicks.first().copied() else {
             if !self.presses.is_empty() && t > f64::from(self.beat) * 0.3 {
                 let (key, _) = self.presses.remove(0);
                 raw.events.extend([true, false].map(|pressed| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE }));
@@ -3862,7 +3920,11 @@ impl eframe::App for App {
             1 => click(true),
             _ => click(false),
         };
-        if t > f64::from(beat) * 0.3 {
+        if let Some(to) = to.filter(|_| beat % 3 == 2) {
+            // It is drawn there in one picture, and let go in a later one.
+            raw.events.push(egui::Event::PointerMoved(to));
+            (self.clicks[0].0, self.clicks[0].3) = (to, None);
+        } else if t > f64::from(beat) * 0.3 {
             raw.events.push(next);
             // Once the field has had time to open.
             if beat % 3 == 0 && self.clicks.len() == 1 {
@@ -4014,19 +4076,30 @@ impl App {
     /// All of it, as long as it is not the small player.
     fn large(&mut self, ctx: &egui::Context) {
         let plain = |fill: Color32, x: f32, y: f32| egui::Frame::none().fill(fill).inner_margin(egui::Margin::symmetric(x, y));
-        egui::TopBottomPanel::bottom("transport").exact_height(80.0).show_separator_line(false).frame(plain(colour::panel(), EDGE, 8.0)).show(ctx, |ui| self.transport(ui));
         // Also while the folders are read for the first time, to show that something is going on.
         let first = self.songs.files.is_empty() && self.reading.as_ref().is_some_and(|r| r.roots.iter().any(|r| r.deep || r.list()) || r.since.elapsed().as_millis() > 300);
         let list = first || self.songs.files.len() > 1 || self.songs.roots.len() > 1 || self.loaded.as_ref().is_some_and(|l| l.tunes.len() > 1);
-        if list {
+        // The place with the keys gives way in a low window too, and beside a list that is narrower than the keys it cannot be higher than
+        // the strip that it reaches into.
+        let below = self.plate(0.0, HIGH[0]).right() + LIST;
+        let highest = if below > self.left - EDGE + 1.0 { HIGH[0] } else { (ctx.screen_rect().height() - ABOVE).clamp(HIGH[0], HIGH[1]) };
+        let high = list.then_some(self.high.min(highest));
+        egui::TopBottomPanel::bottom("transport").exact_height(HIGH[0]).show_separator_line(false).frame(plain(colour::panel(), EDGE, 8.0)).show(ctx, |ui| self.transport(ui, high));
+        if let Some(high) = high {
             // It gives way when the window gets narrow and comes back after, but how wide it is otherwise is the user's.
             let most = (ctx.screen_rect().width() - CONTROLS).clamp(SIDES[0], SIDES[1]);
             let dragged = ctx.read_response(egui::Id::new("songs").with("__resize")).is_some_and(|r| r.dragged());
             let least = if dragged { SIDES[0] } else { self.side.min(most) };
-            let list = egui::SidePanel::left("songs").default_width(self.side).width_range(least..=most).show_separator_line(false).frame(egui::Frame::none().fill(colour::panel()).inner_margin(egui::Margin { left: LIST, right: LIST, top: 0.0, bottom: 10.0 })).show(ctx, |ui| self.song_list(ui));
+            let list = egui::SidePanel::left("songs").default_width(self.side).width_range(least..=most).show_separator_line(false).frame(egui::Frame::none().fill(colour::panel()).inner_margin(egui::Margin { left: LIST, right: LIST, top: 0.0, bottom: 10.0 + high - HIGH[0] })).show(ctx, |ui| self.song_list(ui));
             if dragged {
                 self.side = list.response.rect.width();
             }
+            let screen = ctx.screen_rect();
+            let column = Rect::from_min_max(pos2(screen.left(), screen.bottom() - high - 4.0), pos2(list.response.rect.right().max(below), screen.bottom()));
+            let mut ui = Ui::new(ctx.clone(), egui::LayerId::background(), egui::Id::new("player"), egui::UiBuilder::new().max_rect(column.with_max_y(column.bottom() - 8.0)));
+            ui.set_clip_rect(column);
+            self.player(&mut ui, high);
+            widgets::edge(&ui, column.with_min_y(screen.bottom() - high), &mut self.high, [HIGH[0], highest]);
         }
         egui::TopBottomPanel::top("header").exact_height(HEADER).show_separator_line(false).frame(plain(colour::panel(), EDGE, 10.0)).show(ctx, |ui| self.header(ui, list));
         egui::CentralPanel::default().frame(plain(colour::background(), EDGE, EDGE)).show(ctx, |ui| {

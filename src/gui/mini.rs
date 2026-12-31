@@ -159,7 +159,7 @@ impl App {
                 ctx.send_viewport_cmd(ViewportCommand::StartDrag);
             }
             if lamp::on() {
-                lamp::galaxy(ui.painter(), pos2(at.keys.left() + KEYS[0] + APART + KEYS[1] * 0.5, at.keys.center().y), 0.55);
+                lamp::galaxy(ui.painter(), pos2(at.keys.left() + KEYS[0] + APART + KEYS[1] * 0.5, at.keys.center().y), 0.55, 1.0);
             }
             self.small_signs(ui, &at);
             self.small_display(ui, &at);

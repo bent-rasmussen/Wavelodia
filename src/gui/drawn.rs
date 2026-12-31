@@ -41,12 +41,6 @@ impl Sheet {
             self.put(x, row, ink.gamma_multiply(part));
         }
     }
-
-    /// Takes away so much of what is there, from 0 to 1.
-    pub fn fade(&mut self, x: usize, y: usize, much: f32) {
-        let at = &mut self.pixels[y * self.size[0] + x];
-        *at = at.gamma_multiply(1.0 - much);
-    }
 }
 
 fn over(below: Color32, ink: Color32) -> Color32 {

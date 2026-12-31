@@ -172,19 +172,24 @@ pub fn light(p: &Painter, r: Rect) {
 
 /// The edge of a plate, which shines where the lamp is near.
 pub fn edge(p: &Painter, r: Rect, round: f32, much: f32) {
-    const STEP: f32 = 34.0;
+    edge_until(p, r, round, much, f32::MAX);
+}
+
+/// The same, but from `end` downwards it fades out.
+fn edge_until(p: &Painter, r: Rect, round: f32, much: f32, end: f32) {
+    let step = if end < r.bottom() { 12.0 } else { 34.0 };
     let a = much * strong();
     let light = Light::new(640.0 * wide(p.ctx()), false, [(0.0, [0.93, 0.09, 66.0, a]), (0.14, [0.8, 0.13, 52.0, a * 0.8]), (0.4, [0.55, 0.1, 25.0, a * 0.36]), (0.75, [0.4, 0.07, 330.0, a * 0.16]), (1.0, [0.35, 0.05, 310.0, a * 0.07])]);
     let (c, corners) = (at(p.ctx()), stone::around(r.shrink(0.5), round).collect::<Vec<_>>());
     let mut m = Mesh::default();
     for (i, (from, out)) in corners.iter().enumerate() {
         let to = corners[(i + 1) % corners.len()].0;
-        let n = (from.distance(to) / STEP).ceil().max(1.0);
+        let n = (from.distance(to) / step).ceil().max(1.0);
         // Along a side, all points have the same way out.
         for k in 0..n as usize {
             let at = *from + (to - *from) * (k as f32 / n);
             m.colored_vertex(at + *out * 0.9, Color32::TRANSPARENT);
-            m.colored_vertex(at, light.after(at.distance(c)));
+            m.colored_vertex(at, light.after(at.distance(c)).gamma_multiply(1.0 - ((at.y - end) / FADES).clamp(0.0, 1.0)));
             m.colored_vertex(at - *out * 0.9, Color32::TRANSPARENT);
         }
     }
@@ -266,14 +271,22 @@ pub fn glow() -> Color32 {
     oklch(0.8, 0.08, 58.0)
 }
 
-/// What the list of songs lies on.
-pub fn shelf(p: &Painter, r: Rect) {
-    p.rect_filled(r, 4.0, colour::list());
+/// So far below the last song the ground of the list goes over into that of the window.
+const FADES: f32 = 46.0;
+
+/// What the list of songs lies on. It fades out below the last song, which ends at `end`: an empty box would only be a black hole.
+pub fn shelf(p: &Painter, r: Rect, end: f32) {
     let mut m = Mesh::default();
+    if end + FADES < r.bottom() {
+        p.rect_filled(r.with_max_y(end), eframe::egui::Rounding { nw: 4.0, ne: 4.0, sw: 0.0, se: 0.0 }, colour::list());
+        widgets::graded(&mut m, Rect::from_x_y_ranges(r.x_range(), end..=end + FADES), colour::list(), Color32::TRANSPARENT);
+    } else {
+        p.rect_filled(r, 4.0, colour::list());
+    }
     let along = |t: f32| r.left() + 4.0 + (r.width() - 8.0) * t;
     across(&mut m, [0.0, 0.2, 1.0].map(along), r.top() + 0.5, 1.0, [0.0, 0.34, 0.05].map(|t| cold().gamma_multiply(t)));
     p.add(m);
-    edge(p, r, 4.0, 0.7);
+    edge_until(p, r, 4.0, 0.7, if end + FADES < r.bottom() { end } else { f32::MAX });
 }
 
 /// The thin line below the name of a folder.
@@ -285,9 +298,10 @@ pub fn under(p: &Painter, r: Rect) {
 }
 
 /// The list gets a little darker with the way from the song that plays, which is between `plays`, and its end fades out as far as there
-/// is more below it: `more` is from 0 to 1.
-pub fn dusk(p: &Painter, view: Rect, plays: Option<[f32; 2]>, more: f32) {
+/// is more below it: `more` is from 0 to 1. The last song ends at `end`, and so does this.
+pub fn dusk(p: &Painter, view: Rect, plays: Option<[f32; 2]>, more: f32, end: f32) {
     let mut m = Mesh::default();
+    let (whole, view) = (view, view.with_max_y(view.bottom().min(end)));
     if let Some([top, bottom]) = plays {
         // It is as dark at the end that is farthest away, wherever that song stands.
         let most = (top - view.top()).max(view.bottom() - bottom).max(1.0);
@@ -297,6 +311,9 @@ pub fn dusk(p: &Painter, view: Rect, plays: Option<[f32; 2]>, more: f32) {
         }
         if bottom < view.bottom() {
             widgets::graded(&mut m, view.with_min_y(bottom.max(view.top())), dark(view.top() - bottom), dark(view.bottom() - bottom));
+        }
+        if view.bottom() < whole.bottom() {
+            widgets::graded(&mut m, Rect::from_x_y_ranges(view.x_range(), view.bottom()..=view.bottom() + FADES), dark(view.bottom() - bottom), Color32::TRANSPARENT);
         }
     }
     if more > 0.0 {
@@ -613,14 +630,14 @@ static GALAXY: LazyLock<[Vec<Dust>; 2]> = LazyLock::new(|| {
 });
 
 /// A galaxy of dust, seen from the side, that turns around `c` while there is music: once in three minutes, so that one hardly sees it.
-/// When another song begins, its heart lights up once.
-pub fn galaxy(p: &Painter, c: Pos2, scale: f32) {
-    const FLAT: f32 = 0.24;
+/// When another song begins, its heart lights up once. With `more` room above and below than usual it is seen more from above.
+pub fn galaxy(p: &Painter, c: Pos2, scale: f32, more: f32) {
+    let flat = (0.24 * more).min(0.9);
     let turned = theme::turned() * 0.035;
     let (sin, cos) = (-0.06_f32).sin_cos();
     let place = |d: &Dust| {
         let (y, x) = (d.turn - turned).sin_cos();
-        let (x, y) = (x * d.out * scale, y * d.out * scale * FLAT);
+        let (x, y) = (x * d.out * scale, y * d.out * scale * flat);
         c + vec2(x * cos - y * sin, x * sin + y * cos)
     };
     const ROUND: u32 = 8;
@@ -630,7 +647,7 @@ pub fn galaxy(p: &Painter, c: Pos2, scale: f32) {
         m.colored_vertex(at, d.ink);
         for i in 0..ROUND {
             let (sin, cos) = (TAU * i as f32 / ROUND as f32).sin_cos();
-            m.colored_vertex(at + vec2(cos, sin * FLAT * 1.4) * d.size * scale, Color32::TRANSPARENT);
+            m.colored_vertex(at + vec2(cos, sin * (flat * 1.4).min(1.0)) * d.size * scale, Color32::TRANSPARENT);
             m.add_triangle(first, first + 1 + i, first + 1 + (i + 1) % ROUND);
         }
     }

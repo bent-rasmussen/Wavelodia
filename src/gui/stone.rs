@@ -264,15 +264,15 @@ pub fn raked(p: &Painter, points: &[Pos2], middle: f32, furrows: usize) {
 
 /// The round keys below the list as stones: how far each is from the one in the middle, and how large it is.
 const STONES: [(f32, f32); 5] = [(-98.0, 14.0), (-54.0, 18.0), (0.0, 24.0), (54.0, 18.0), (98.0, 14.0)];
-/// How many furrows lie on each side of them, and how far they are from each other where nothing is in their way.
-const ROWS: usize = 9;
+/// How far the furrows are from each other where nothing is in their way.
 const APART: f32 = 5.4;
 
-/// How far the furrows are from the middle line at `x`, from the nearest to the farthest. They go around the stones as water would.
-fn around_stones(x: f32) -> [f32; ROWS] {
+/// How far the furrows are from the middle line at `x`, from the nearest of so many to the farthest. They go around the stones as water would.
+fn around_stones(x: f32, rows: usize) -> Vec<f32> {
     const STEP: f32 = 0.5;
     let flow = |y: f32| STONES.iter().fold(y, |sum, (at, r)| sum - (r + 3.0).powi(2) * y / ((x - at).powi(2) + y * y));
-    let (mut y, mut now, mut found) = (90.0, flow(90.0), [0.0; ROWS]);
+    let far = rows as f32 * APART + 42.0;
+    let (mut y, mut now, mut found) = (far, flow(far), vec![0.0; rows]);
     // From far out inwards, for behind the edge of a stone it goes on in another way.
     for (k, place) in found.iter_mut().enumerate().rev() {
         let level = (k as f32 + 0.5) * APART;
@@ -310,14 +310,13 @@ fn rake(s: &mut Sheet, c: Vec2, pick: usize) {
     let much = 0.5 + long / 60.0;
     let fine = s.fine;
     let wide = s.size[0] as f32 / fine;
-    let columns: Vec<[f32; 2 * ROWS]> = (0..=s.size[0]).map(|px| {
+    // As many as there is room for, and one more, for they swing.
+    let rows = (c.y / APART + 0.5).ceil() as usize + 1;
+    let columns: Vec<Vec<f32>> = (0..=s.size[0]).map(|px| {
         let x = px as f32 / fine - c.x;
-        let (rows, swing) = (around_stones(x), much * ((x / long + from) * 2.0 * PI).sin());
-        std::array::from_fn(|i| {
-            let (k, side) = (i / 2, if i % 2 == 0 { -1.0 } else { 1.0 });
-            // Close to the stones they hardly swing, or they would run into them.
-            c.y + side * rows[k] + swing * (0.35 + 0.65 * theme::smooth(k as f32 / 5.0))
-        })
+        let (found, swing) = (around_stones(x, rows), much * ((x / long + from) * 2.0 * PI).sin());
+        // Close to the stones they hardly swing, or they would run into them.
+        found.iter().enumerate().flat_map(|(k, y)| [-1.0, 1.0].map(|side| c.y + side * y + swing * (0.35 + 0.65 * theme::smooth(k as f32 / 5.0)))).collect()
     }).collect();
     for (off, much) in [(0.95, 0.8), (0.0, 0.27)] {
         for px in 0..s.size[0] {
@@ -345,14 +344,14 @@ mod tests {
     #[test]
     fn no_furrow_goes_through_a_key_or_another_furrow() {
         for x in -210..=210 {
-            let rows = around_stones(x as f32);
+            let rows = around_stones(x as f32, 9);
             assert!(rows.windows(2).all(|w| w[1] - w[0] > 0.8), "{x}: {rows:?}");
             for (at, r) in STONES {
                 assert!(rows[0].hypot(x as f32 - at) > r + 1.0, "{x}: {} at {at}", rows[0]);
             }
         }
         // Far from them they lie as far apart as they were drawn.
-        let far = around_stones(-900.0);
+        let far = around_stones(-900.0, 9);
         assert!((far[8] - 8.5 * APART).abs() < 0.3 && (far[0] - 0.5 * APART).abs() < 0.1, "{far:?}");
     }
 

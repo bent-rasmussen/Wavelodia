@@ -1,6 +1,6 @@
 //! Knobs, lamps and plates.
 use super::theme::{self, Plates as _, Theme};
-use super::{colour, glenz, lamp, sand, stone};
+use super::{colour, glenz, lamp, sand, stone, text};
 use eframe::egui::text::{CCursor, CCursorRange, LayoutJob, TextWrapping};
 use eframe::egui::{Align, Event, Galley, Id, Margin, MouseWheelUnit, TextEdit, UiBuilder, Vec2, Align2, Color32, CursorIcon, FontId, Mesh, Painter, Pos2, Rect, Response, Rounding, Sense, Shape, Stroke, Ui, pos2, vec2};
 use std::f32::consts::{PI, TAU};
@@ -61,6 +61,34 @@ pub fn raised(p: &Painter, r: Rect) {
         gradient(p, r, colour::shade(0.265, 0.024), colour::shade(0.215, 0.022));
     }
     p.edged(r, 6.0, Stroke::new(1.0_f32, colour::line().gamma_multiply(0.7)));
+}
+
+/// The upper edge of what lies at the bottom, `r`, which can be drawn up and down. `high` is how high the user wants it. A double click
+/// makes it as low as it can be. In a low window, where there is no room for more, there is nothing to take hold of.
+pub fn edge(ui: &Ui, r: Rect, high: &mut f32, [least, most]: [f32; 2]) {
+    if most <= least {
+        return;
+    }
+    let near = Rect::from_x_y_ranges(r.x_range(), r.top() - 4.0..=r.top() + 5.0);
+    let response = ui.interact(near, ui.id().with("edge"), Sense::click_and_drag()).on_hover_cursor(CursorIcon::ResizeVertical);
+    let holds = response.is_pointer_button_down_on();
+    let ink = if holds || response.hovered() { colour::accent() } else { colour::quiet().gamma_multiply(0.45) };
+    ui.painter().rect_filled(Rect::from_center_size(pos2(r.center().x, r.top() + 0.5), vec2(26.0, 2.0)), 1.0, ink);
+    if response.double_clicked() {
+        *high = least;
+    } else if response.dragged() {
+        // It is taken where it was caught, so that it does not leap at the first touch.
+        let caught = ui.input(|i| i.pointer.press_origin()).map_or(0.0, |at| at.y);
+        let before = ui.data_mut(|d| *d.get_temp_mut_or(response.id, r.height()));
+        if let Some(at) = response.interact_pointer_pos() {
+            *high = (before + caught - at.y).clamp(least, most).round();
+        }
+    } else {
+        ui.data_mut(|d| d.remove::<f32>(response.id));
+    }
+    if !holds {
+        response.on_hover_text(text::EDGE_HINT);
+    }
 }
 
 /// How high the name of a `headed` plate is.
@@ -1445,12 +1473,15 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
     if active { response.on_hover_cursor(CursorIcon::PointingHand) } else { response }
 }
 
+/// How much room there is at both ends of the timeline, for what one takes hold of.
+pub const ASIDE: f32 = 6.0;
+
 /// Returns where to go, 0..=1, when let go or clicked. `marks` are places in it, and `named` tells about one of them. A click
 /// close to one goes there.
 pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>, (warm, hint): (&[f32], &str), marks: &[f32], named: impl Fn(f32) -> String) -> Option<f32> {
     const NEAR: f32 = 4.0;
     let (r, response) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click_and_drag());
-    let track = Rect::from_center_size(r.center(), vec2(width - 12.0, 5.0));
+    let track = Rect::from_center_size(r.center(), vec2(width - 2.0 * ASIDE, 5.0));
     let pointed = response.interact_pointer_pos().map(|p| ((p.x - track.left()) / track.width()).clamp(0.0, 1.0));
     let mark = |x: f32| marks.iter().copied().map(|m| (m, (track.left() + track.width() * m - x).abs())).filter(|m| m.1 <= NEAR).min_by(|a, b| a.1.total_cmp(&b.1)).map(|m| m.0);
     let pointed = if response.dragged() { pointed } else { response.interact_pointer_pos().and_then(|p| mark(p.x)).or(pointed) };
@@ -1565,6 +1596,43 @@ mod tests {
     fn click(at: Pos2) -> Vec<Vec<Event>> {
         let button = |pressed| vec![Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE }];
         vec![vec![Event::PointerMoved(at)], button(true), button(false), Vec::new()]
+    }
+
+    #[test]
+    fn an_edge_goes_where_it_is_drawn_and_stays_there() {
+        // How high it is after the mouse has gone from one place to the next with the button down, and then somewhere else without it.
+        let drawn = |from: f32, ways: &[f32], clicks: usize| {
+            let (ctx, mut high) = (Context::default(), from);
+            let button = |y, pressed| Event::PointerButton { pos: pos2(100.0, y), button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+            let edge = 600.0 - from + 2.0;
+            let mut all = vec![vec![], vec![Event::PointerMoved(pos2(100.0, edge))]];
+            all.extend((0..clicks).flat_map(|_| [vec![button(edge, true)], vec![button(edge, false)]]));
+            if !ways.is_empty() {
+                all.push(vec![button(edge, true)]);
+                all.extend(ways.iter().map(|way| vec![Event::PointerMoved(pos2(100.0, edge - way))]));
+                all.push(vec![button(edge - ways[ways.len() - 1], false)]);
+            }
+            all.extend([vec![Event::PointerMoved(pos2(100.0, 40.0))], vec![]]);
+            for (i, events) in all.into_iter().enumerate() {
+                let input = RawInput { time: Some(i as f64 * 0.05), screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 600.0))), events, focused: true, ..RawInput::default() };
+                let _ = ctx.run(input, |ctx| {
+                    eframe::egui::CentralPanel::default().show(ctx, |ui| edge_of(ui, &mut high));
+                });
+            }
+            high
+        };
+        fn edge_of(ui: &Ui, high: &mut f32) {
+            edge(ui, Rect::from_min_max(pos2(0.0, 600.0 - *high), pos2(300.0, 600.0)), high, [80.0, 260.0]);
+        }
+        assert_eq!(drawn(80.0, &[20.0, 45.0, 70.0], 0), 150.0);
+        assert_eq!(drawn(150.0, &[30.0, -40.0], 0), 110.0);
+        // No higher and no lower than there is room for, and back again without a rest of what was too much.
+        assert_eq!(drawn(150.0, &[400.0], 0), 260.0);
+        assert_eq!(drawn(150.0, &[-300.0], 0), 80.0);
+        assert_eq!(drawn(150.0, &[400.0, 20.0], 0), 170.0);
+        // One click does nothing, and two make it low.
+        assert_eq!(drawn(150.0, &[], 1), 150.0);
+        assert_eq!(drawn(150.0, &[], 2), 80.0);
     }
 
     #[test]

@@ -35,6 +35,7 @@ pub const RESUME_WHAT: &str = "When the program opens, continue playback from wh
 pub const VERSION: &str = "Version";
 /// The two lamps of the A500.
 pub const POWER: &str = "As on the Amiga, this lamp is bright while the treble filter is on and dimmer while it is off. Some songs switch it.";
+pub const EDGE_HINT: &str = "Drag to make this part higher or lower. A double click makes it low again.";
 pub const DISK: &str = "Lit while a song is read and its samples are prepared.";
 
 /// The number of this version as it stands beside the name: 1.0.0 is 1.0 there, and 1.0.1 stays as it is.

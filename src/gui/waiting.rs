@@ -1,5 +1,6 @@
 //! The bar in the display while the sound waits for the computer. A song's samples are made ready before it is heard, and
 //! each of them has a field that lights up; if the sound runs out on the way, the bar fills with what is ready again.
+use super::theme::{self, Theme};
 use super::{colour, text};
 use eframe::egui::{Color32, Painter, Rect, pos2};
 use std::f64::consts::TAU;
@@ -89,22 +90,43 @@ impl Waiting {
     }
 }
 
-/// The two colours at the ends of the logo: violet for what is still to come, and the amber of the display for what is
-/// ready. A field that is on its way goes over red, as the logo does.
+/// Lightness, chroma and hue of what is still to come, and of what is ready. A field that is on its way goes from one to the other.
+fn ends(theme: Theme) -> [[f32; 3]; 2] {
+    match theme {
+        // The two colours at the ends of the logo: violet, and over red the amber of the display.
+        Theme::Usual => [[0.58, 0.19, 296.0], [0.8, 0.145, 432.0]],
+        // As in its spectrum.
+        Theme::A500 => [[0.52, 0.19, 330.0], [0.8, 0.155, 432.0]],
+        Theme::Glenz => [[0.55, 0.18, 278.0], [0.86, 0.12, 210.0]],
+        // From the night to the sand, and from the dust to the lamp.
+        Theme::Sand => [[0.56, 0.05, 285.0], [0.86, 0.075, 442.0]],
+        Theme::Lamp => [[0.5, 0.055, 300.0], [0.92, 0.055, 432.0]],
+        // On a light ground what is ready is the darker one: clay, as the key in the middle.
+        Theme::Stone => [[0.6, 0.045, 66.0], [0.5, 0.125, 38.0]],
+    }
+}
+
 fn ink(lit: f32) -> Color32 {
-    colour::oklch(0.58 + 0.22 * lit, 0.19 - 0.045 * lit, 296.0 + 136.0 * lit)
+    let [from, to] = ends(theme::now());
+    let [l, c, h] = std::array::from_fn(|i| from[i] + (to[i] - from[i]) * lit);
+    colour::oklch(l, c, h)
 }
 
 impl Look {
     pub fn show(&self, p: &Painter, r: Rect) {
         let n = if self.fields == 0 { MANY } else { self.fields.min(FIELDS) };
-        let gap = 2.0;
+        let (gap, round, r) = match theme::now() {
+            // What moves there is made of thin lines.
+            Theme::Lamp => (2.0, 1.0, Rect::from_x_y_ranges(r.x_range(), r.bottom() - r.height() * 0.4..=r.bottom())),
+            Theme::A500 | Theme::Glenz => (2.0, 0.0, r),
+            _ => (2.0, ROUND, r),
+        };
         let wide = (r.width() + gap) / n as f32 - gap;
         for k in 0..n {
             let from = r.left() + k as f32 * (wide + gap);
             let field = Rect::from_min_max(pos2(from, r.top()), pos2(from + wide, r.bottom()));
             let c = ink(self.lit(k, n)).gamma_multiply(self.light(k, n) * self.strength);
-            p.rect_filled(field, ROUND.min(wide / 2.0), c);
+            p.rect_filled(field, round.min(wide / 2.0), c);
         }
     }
 
@@ -132,6 +154,16 @@ impl Look {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_ready_stands_out_in_each_theme() {
+        for (name, theme) in crate::knobs::THEMES {
+            let [[to_come, ..], [ready, ..]] = ends(theme);
+            // The display is light in Sandstone alone.
+            let more = if theme == Theme::Stone { to_come - ready } else { ready - to_come };
+            assert!(more > 0.09, "{name}");
+        }
+    }
 
     #[test]
     fn a_song_that_takes_time_shows_its_samples_one_by_one() {
