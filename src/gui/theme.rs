@@ -196,6 +196,7 @@ pub fn frame() -> egui::ViewportCommand {
 }
 
 /// The colours for the title bar, which belongs to the system: itself and its letters. Nothing where it is to stay as it is.
+#[cfg(windows)]
 pub fn title_bar() -> Option<[Color32; 2]> {
     let _case = on_case();
     (now() != Theme::Usual).then(|| [colour::band()[0], colour::text()])

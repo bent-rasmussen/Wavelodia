@@ -45,7 +45,9 @@ jobs:
         with: { name: windows, path: dist/, if-no-files-found: error }
 
   mac:
-    runs-on: macos-15
+    # This one builds for both kinds of processor. Those with an Apple processor are sometimes all taken, and then the draft would
+    # not be made; the workflow Test runs on one of them.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
