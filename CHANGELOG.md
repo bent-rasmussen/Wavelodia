@@ -2,19 +2,9 @@
 
 What GitHub shows for a release is the part below its number here. Keep each point on one line, for GitHub keeps the line breaks.
 
-## Next
-
-- **The version stands beside the name** at the top of the window, so that you need not open *About* to see it.
-- **More of the machine in the A500 theme.** Below the timeline are the slits of the case and its two lamps. POWER is bright while the treble filter of the Amiga is on and dimmer while it is off, as on the real one, and DISK is lit while a song is read and prepared. The keys below the list have softer corners, lines of copper run along the edges of the glass, and the spectrum has their colours.
-- **Mountains in Glenz.** A ridge of triangles stands along the lower edge of the window, and the spectrum has fewer different colours beside each other.
-- **A desert in Drifting sand.** Dunes lie along the lower edge, and over the spectrum is a night with stars, where the moon goes from one side to the other while the song plays. The sand around the buttons lies in the figures that it makes on a metal plate when one makes it sound, and each song has its own.
-- **Raked sand in Sandstone.** Furrows as in a Japanese garden go around the buttons. When another song begins, the rake goes over the sand once.
-- **Finer light in Lamplight.** What sounds in a voice lights the floor of its picture, the spectrum is mirrored a little below, and the list gets darker with the way from the song that plays. The galaxy turns more slowly, and when another song begins, its heart lights up once.
-- **Words stand in the middle of their buttons in the A500 theme.** The chosen one of Original, Clean and Enhanced, the letters S and M and the arrows beside the presets were one or two points too low. In all themes, the arrows and the formats in the list of songs are now in the middle as well.
-
 ## 1.0.0-rc.1
 
-The first release candidate for 1.0, and the first version for macOS. If it holds up, it becomes 1.0. Found something wrong? [Tell us](https://github.com/bent-rasmussen/Wavelodia/issues).
+The first release candidate for 1.0. It is the first version for macOS, and the five themes have more to look at. If it holds up, it becomes 1.0. Found something wrong? [Tell us](https://github.com/bent-rasmussen/Wavelodia/issues).
 
 ### Download
 
@@ -25,6 +15,19 @@ The first release candidate for 1.0, and the first version for macOS. If it hold
 ### macOS
 
 - **Wavelodia for the Mac.** One app for both Apple and Intel processors. It is built and tested automatically, but nobody has listened to it on a real Mac yet, so tell us how it goes.
+
+### Themes
+
+- **More of the machine in the A500 theme.** Below the timeline are the slits of the case and its two lamps. POWER is bright while the treble filter of the Amiga is on and dimmer while it is off, as on the real one, and DISK is lit while a song is read and prepared. The keys below the list have softer corners, lines of copper run along the edges of the glass, and the spectrum has their colours.
+- **Mountains in Glenz.** A ridge of triangles stands along the lower edge of the window, and the spectrum has fewer different colours beside each other.
+- **A desert in Drifting sand.** Dunes lie along the lower edge, and over the spectrum is a night with stars, where the moon goes from one side to the other while the song plays. The sand around the buttons lies in the figures that it makes on a metal plate when one makes it sound, and each song has its own.
+- **Raked sand in Sandstone.** Furrows as in a Japanese garden go around the buttons. When another song begins, the rake goes over the sand once.
+- **Finer light in Lamplight.** What sounds in a voice lights the floor of its picture, the spectrum is mirrored a little below, and the list is brightest around the song that plays. The galaxy turns more slowly, and when another song begins, its heart lights up once.
+
+### The window
+
+- **The version stands beside the name** at the top of the window, so that you need not open *About* to see it.
+- **Words stand in the middle of their buttons in the A500 theme.** The chosen one of Original, Clean and Enhanced, the letters S and M and the arrows beside the presets were one or two points too low. In all themes, the arrows and the formats in the list of songs are now in the middle as well.
 
 ## 0.9.0
 
