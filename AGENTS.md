@@ -56,6 +56,7 @@ All tests can pass while strings lose their treble. That happened: Rebuilt synth
 - **The window about the song must not ask for its own next picture.** Windows draws the one in front first, and the main window behind it stands still. The main window asks for both; see `SongWindow::show`.
 - **In a pause the window is only drawn when something happens.** egui does it for the mouse and the keys, and a thread that has news calls `request_repaint`. Anything new that changes by itself, such as a message that goes away or a meter that falls, has to be told in `next_picture` in `src/gui/main.rs`, or nobody sees it until the mouse moves.
 - An unseen window (`--shot`) gets about 20 pictures a second and one that is seen gets 60. What it costs the processor has to be counted for each picture.
+- **To see it on a Mac without having one,** push to the branch `mac`. The workflow Mac packs the app, renders a song and takes pictures of the window, on an Apple and on an Intel processor; all of it lies with the run. It has no loudspeaker and nobody listens, so whether it sounds right live is not told.
 
 ## Building on Windows
 
