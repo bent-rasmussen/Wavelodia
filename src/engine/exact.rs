@@ -265,6 +265,27 @@ fn songs_switch_the_filter() {
     }
 }
 
+/// The window has a lamp for it, which has to tell what is heard and not what the song asks for next.
+#[test]
+fn every_block_tells_whether_its_filter_is_on() {
+    for (name, right) in [("filter.mod", [(0.5, true), (1.0, false), (1.4, true), (2.4, false), (3.4, true)]), ("filter4.aon", [(1.1, true), (1.5, false), (2.5, true), (3.5, false), (0.0, false)])] {
+        let song = song(name);
+        for mode in [Mode::Original, Mode::Clean, Mode::Enhanced] {
+            let mut p = Player::new(&song, mode, &Options::default());
+            let (mut block, mut was, mut changes) = (super::Block::default(), false, Vec::new());
+            while p.time() < 3.8 {
+                let begins = p.time();
+                assert!(p.next_block(&mut block), "{name}");
+                if std::mem::replace(&mut was, block.filter) != block.filter {
+                    changes.push(((begins * 10.0).round() / 10.0, block.filter));
+                }
+            }
+            let right: Vec<_> = right.into_iter().filter(|c| c.0 > 0.0).collect();
+            assert_eq!(changes, right, "{name}, {mode:?}");
+        }
+    }
+}
+
 /// A sound that runs past the end of its wave goes on into the next one, as they lie in the Amiga's memory.
 #[test]
 fn sounds_run_on_into_the_next_wave() {

@@ -515,6 +515,8 @@ pub struct Block {
     /// Those that a synthesizer plays in place of a sample.
     pub synths: Audible,
     pub place: Place,
+    /// Whether the filter that the Amiga has beside its lamp was on.
+    pub filter: bool,
 }
 
 /// Plays a song block by block; fast enough to feed a sound card directly.
@@ -666,6 +668,11 @@ impl<'a> Player<'a> {
             Engine::Recording(r) => r.tick(self.made as u64, n, &mut out.frames, &mut out.voices),
         }
         out.place = self.front.place();
+        out.filter = match &self.engine {
+            Engine::Original(o) => o.circuit.led.on,
+            Engine::Modern(_) => self.led.on,
+            _ => false,
+        };
         if let Some(from) = self.fade_from {
             self.fade(&mut out.frames);
             self.done = (until - from) as f64 >= FADE * rate;

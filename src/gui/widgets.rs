@@ -1359,14 +1359,12 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
     let middle = matches!(sign, Sign::Play | Sign::Pause);
     if case {
         let key = r.translate(vec2(0.0, 1.5 * down));
-        c.y -= theme::RISE;
+        theme::soft_key(p, key.center(), size * 0.5, middle, light * 0.6);
+        c.y -= 1.3;
         if middle {
             // It has a lamp, which is lit while there is music.
-            theme::grey_key(p, key, light);
-            c.y -= size * 0.06;
-            theme::led(p, Rect::from_center_size(pos2(c.x, key.bottom() - size * 0.17), vec2(size * 0.27, 3.0)), theme::green(), ring == 1.0);
-        } else {
-            theme::plain_key(p, key, 0.255 + light);
+            c.y -= size * 0.036;
+            theme::led(p, Rect::from_center_size(pos2(c.x, key.center().y + size * 0.29), vec2(size * 0.29, 3.0)), theme::green(), ring == 1.0);
         }
     } else if glenz::on() {
         if middle {

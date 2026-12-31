@@ -90,7 +90,8 @@ hold Ctrl (Cmd on a Mac) to pick only one. If you export the song, the file has 
 Choose one at the top of Settings. It changes how all windows look, the small player too, and nothing in the sound.
 
 - **Wavelodia** is the dark one it starts with.
-- **A500** looks like the machine: light plastic with keys and red lamps, and dark glass for everything that shows the sound.
+- **A500** looks like the machine: light plastic with keys and red lamps, and dark glass for everything that shows the sound. The two
+  lamps at the bottom tell something: POWER is bright while the Amiga's treble filter is on, and DISK is lit while a song is prepared.
 - **Glenz** is made of see-through triangles, as in the demos around 1991. The figure behind the pause button turns while there is music.
 - **Drifting sand** is a desert at night. The spectrum, the waves and the meters are made of grains, and small drifts below the timeline show
   where in the song you often go back to.

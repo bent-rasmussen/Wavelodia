@@ -33,6 +33,9 @@ pub const REMEMBER: &str = "Remember what is played";
 pub const REMEMBER_WHAT: &str = "Log played songs, times and the parts you go back to, in history.txt next to your presets. It stays on this computer.";
 pub const RESUME_WHAT: &str = "When the program opens, continue playback from where you left off. Otherwise, wait until play is pressed.";
 pub const VERSION: &str = "Version";
+/// The two lamps of the A500.
+pub const POWER: &str = "As on the Amiga, this lamp is bright while the treble filter is on and dimmer while it is off. Some songs switch it.";
+pub const DISK: &str = "Lit while a song is read and its samples are prepared.";
 
 /// The number of this version as it stands beside the name: 1.0.0 is 1.0 there, and 1.0.1 stays as it is.
 pub fn version() -> String {

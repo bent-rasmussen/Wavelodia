@@ -45,7 +45,7 @@ pub fn around(r: Rect, round: f32) -> impl Iterator<Item = (Pos2, Vec2)> {
 }
 
 /// A plate that is `top` above and `bottom` below.
-fn graded(p: &Painter, r: Rect, round: f32, [top, bottom]: [Color32; 2]) {
+pub fn graded(p: &Painter, r: Rect, round: f32, [top, bottom]: [Color32; 2]) {
     // This one has the soft edge, which a mesh has not.
     p.rect_filled(r, round, between(top, bottom, 0.5));
     let inner = r.shrink(0.5);

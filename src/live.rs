@@ -146,6 +146,8 @@ pub struct Shown {
 pub struct State {
     pub time: f64,
     pub place: Place,
+    /// Whether the filter of the Amiga is on, see `Block`.
+    pub filter: bool,
     pub finished: bool,
     /// It ended because of a mistake of ours.
     pub failed: bool,
@@ -631,7 +633,7 @@ impl Queue {
                 if block.voices.is_empty() {
                     continue;
                 }
-                self.heard.place = block.place;
+                (self.heard.place, self.heard.filter) = (block.place, block.filter);
                 if self.shown.len() == SHOWN {
                     self.shown.pop_front();
                 }

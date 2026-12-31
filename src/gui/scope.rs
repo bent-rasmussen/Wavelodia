@@ -363,11 +363,33 @@ impl Scopes {
             self.bars(p, plot, [FLOOR, 0.0]);
             return;
         }
+        if theme::now() == Theme::A500 {
+            // Behind it the grid is hardly seen.
+            let tops: Vec<_> = hill.iter().enumerate().map(|(i, db)| pos2(across(edged(i)), plot.bottom() - height(*db))).collect();
+            let mut under = Mesh::default();
+            for (i, top) in tops.into_iter().enumerate() {
+                let ink = colour::oklch(0.13, 0.012, 250.0).gamma_multiply(0.62);
+                under.colored_vertex(top, ink);
+                under.colored_vertex(pos2(top.x, plot.bottom()), ink);
+                if let Some(n) = (2 * i as u32).checked_sub(2) {
+                    under.add_triangle(n, n + 1, n + 2);
+                    under.add_triangle(n + 1, n + 2, n + 3);
+                }
+            }
+            p.add(under);
+            let (each, mut caps) = (each(plot), Mesh::default());
+            for (i, db) in hill.chunks(each).map(|h| h.iter().copied().fold(FLOOR, f32::max)).enumerate().filter(|(_, db)| *db > FLOOR + 1.0) {
+                let [from, to] = [i, i + 1].map(|i| across((i * each) as f32));
+                theme::copper_cap(&mut caps, from + 0.5..=to - 0.5, height(db), plot);
+            }
+            p.add(caps);
+            self.bars(p, plot, [FLOOR, 0.0]);
+            return;
+        }
         let mut under = Mesh::default();
         let mut crest = Vec::with_capacity(BANDS);
         for (i, db) in hill.iter().enumerate() {
-            // From edge to edge, though a band is highest in its middle.
-            let x = across(match i { 0 => 0.0, i if i == BANDS - 1 => BANDS as f32, i => i as f32 + 0.5 });
+            let x = across(edged(i));
             let (top, ink) = (pos2(x, plot.bottom() - height(*db)), if sand::on() { sand::ink().gamma_multiply(0.65) } else if stone::on() { stone::crest() } else if lamp::on() { lamp::cold() } else { INKS[i] });
             under.colored_vertex(top, ink.gamma_multiply(if stone::on() || lamp::on() { 0.1 } else { 0.2 }));
             under.colored_vertex(pos2(x, plot.bottom()), ink.gamma_multiply(0.03));
@@ -379,7 +401,7 @@ impl Scopes {
         }
         p.add(under);
         if lamp::on() {
-            let tops: Vec<_> = self::hill(&self.bands).iter().enumerate().map(|(i, db)| pos2(across(match i { 0 => 0.0, i if i == BANDS - 1 => BANDS as f32, i => i as f32 + 0.5 }), plot.bottom() - height(*db))).collect();
+            let tops: Vec<_> = self::hill(&self.bands).iter().enumerate().map(|(i, db)| pos2(across(edged(i)), plot.bottom() - height(*db))).collect();
             lamp::veil(p, &tops, plot.bottom(), 1.0);
         }
         if hill.iter().any(|db| *db > FLOOR + 1.0) {
@@ -401,8 +423,7 @@ impl Scopes {
     }
 
     fn bars(&self, p: &Painter, plot: Rect, [floor, top]: [f32; 2]) {
-        // Two bands share a bar where one alone would be too thin to have a gap beside it.
-        let each = if plot.width() / BANDS as f32 > 4.0 { 1 } else { 2 };
+        let each = each(plot);
         let mut bars = Mesh::default();
         let mut sand = sand::on().then(|| sand::Grains::new(p, (plot.area() * 0.06) as usize));
         let within = p.with_clip_rect(p.clip_rect().intersect(plot));
@@ -428,6 +449,10 @@ impl Scopes {
             if lamp::on() {
                 // In the small player there is no room for more light than that of the bars.
                 lamp::bar(&mut bars, bar, if plot.height() < 60.0 { 0.0 } else { bar.height() / plot.height() });
+                continue;
+            }
+            if theme::now() == Theme::A500 {
+                theme::copper_bar(&mut bars, bar, plot);
                 continue;
             }
             let ink = INKS[i * each];
@@ -590,6 +615,9 @@ pub fn paused(p: &Painter, r: Rect, strong: f32) {
 /// Something to draw a picture on, with its name above; and where the picture goes.
 fn named(p: &Painter, r: Rect, name: &str) -> Rect {
     widgets::card(p, r);
+    if theme::now() == Theme::A500 {
+        theme::copper(p, r, true);
+    }
     p.text(pos2(r.right() - 12.0, r.top() + 8.0), Align2::RIGHT_TOP, name, FontId::proportional(12.0), colour::quiet());
     Rect::from_min_max(r.min + vec2(11.0, 28.0), r.max - vec2(11.0, 11.0))
 }
@@ -608,6 +636,16 @@ fn place(hz: f32) -> f32 {
 
 fn label(hz: f32) -> String {
     if hz >= 1000.0 { format!("{} kHz", hz / 1000.0) } else { format!("{hz} Hz") }
+}
+
+/// Two bands share a bar where one alone would be too thin to have a gap beside it.
+fn each(plot: Rect) -> usize {
+    if plot.width() / BANDS as f32 > 4.0 { 1 } else { 2 }
+}
+
+/// Where a band is in a line that goes from edge to edge, though a band is highest in its middle.
+fn edged(i: usize) -> f32 {
+    match i { 0 => 0.0, i if i == BANDS - 1 => BANDS as f32, i => i as f32 + 0.5 }
 }
 
 /// A soft line over all that stands out.

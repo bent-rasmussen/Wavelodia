@@ -1064,6 +1064,7 @@ impl App {
             self.listening = self.remembers.then(|| Listening::new(&l.path, l.tune, l.seconds));
             let news = ctx.clone();
             self.work = Some(Working::begin(&l, move || news.request_repaint()));
+            theme::plays(&l.path.file_name().unwrap_or_default().to_string_lossy(), l.tune);
             self.loaded = Some(l);
             self.gaps.new_song(self.live.as_ref().map_or(0, |l| l.state().drops));
             self.visuals.new_song();
@@ -1687,6 +1688,10 @@ impl App {
         let (state, waits, trouble) = self.hitches(ui);
         let now = self.playing_now();
         let p = ui.painter();
+        if theme::now() == theme::Theme::A500 {
+            // The bar that tells how much is ready has the place of the lower one.
+            theme::copper(p, lcd, waits.is_none());
+        }
         let clip = p.with_clip_rect(lcd.shrink(8.0));
         if let Some(l) = &self.loaded {
             let name = l.called();
@@ -1817,6 +1822,7 @@ impl App {
     fn hitches(&mut self, ui: &Ui) -> (State, Option<waiting::Look>, Option<(&'static str, String, bool)>) {
         let (state, now) = (self.live.as_ref().map(Live::state).unwrap_or_default(), ui.input(|i| i.time));
         let waits = self.waiting.look(state.waiting.filter(|_| self.playing), state.stops, || self.loaded.as_ref().map_or([0; 2], |l| l.song.prepared()), now);
+        theme::follow((self.place() / self.loaded.as_ref().map_or(0.0, |l| l.seconds).max(0.1)) as f32);
         let how = gaps::How { mode: self.mode, quality: self.options.quality, simpler: self.simpler };
         let trouble = self.gaps.look(&state, self.playing, &how, now);
         // What one hears comes before what one sees.
@@ -2545,6 +2551,28 @@ impl App {
         }
     }
 
+    /// What the case of the A500 has below the timeline: slits for the warm air, and its two lamps.
+    fn slits(&self, ui: &Ui, line: Rect) {
+        const LAMP: egui::Vec2 = vec2(12.0, 4.0);
+        let (y, p) = (line.center().y + 27.0, ui.painter());
+        if line.width() < 130.0 {
+            return;
+        }
+        let state = self.live.as_ref().map(Live::state).unwrap_or_default();
+        let mut right = line.right();
+        let [disk, power] = [("DISK", text::DISK), ("POWER", text::POWER)].map(|(name, hint)| {
+            let lamp = Rect::from_center_size(pos2(right - 1.0 - LAMP.x * 0.5, y), LAMP);
+            let name = widgets::level(p, pos2(lamp.left() - 7.0, y), Align::Max, name, 8.2, colour::quiet());
+            ui.interact(name.union(lamp).expand(3.0), ui.id().with(hint), Sense::hover()).on_hover_text(hint);
+            right = name.left() - 13.0;
+            lamp
+        });
+        theme::power_and_disk(p, [power, disk], state.filter, self.loading.is_some() || state.waiting.is_some_and(|_| self.playing));
+        if right - line.left() > 60.0 {
+            theme::vents(p, Rect::from_min_max(pos2(line.left(), y - 5.5), pos2(right - 6.0, y + 5.5)));
+        }
+    }
+
     /// Where the song is, with its parts and those one goes back to.
     fn seek(&mut self, ui: &mut Ui, width: f32) {
         let seconds = self.loaded.as_ref().map_or(0.0, |l| l.seconds).max(0.1);
@@ -2582,9 +2610,9 @@ impl App {
             let width = (side - LIST * 2.0).max(all + 2.0 * (BEFORE + APART * 2.0));
             let plate = Rect::from_min_size(pos2(LIST, area.top()), vec2(width, area.height()));
             widgets::raised(ui.painter(), plate);
+            // It has the width of the list, and ends where that does.
+            let there = Rect::from_x_y_ranges(plate.left() - LIST..=plate.right() + LIST, area.y_range()).expand2(vec2(0.0, 8.0));
             if lamp::on() {
-                // It has the width of the list, and ends where that does.
-                let there = Rect::from_x_y_ranges(plate.left() - LIST..=plate.right() + LIST, area.y_range()).expand2(vec2(0.0, 8.0));
                 lamp::galaxy(&ui.painter().with_clip_rect(there), plate.center(), 1.0);
             }
             let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(plate.center(), vec2(all, SIZES[1]))).layout(egui::Layout::left_to_right(egui::Align::Center)));
@@ -2609,7 +2637,11 @@ impl App {
             let room = ui.available_width() - end - 248.0;
             let meter = room > 460.0;
             let width = (room - if meter { METER + 10.0 } else { 0.0 }).max(80.0);
+            let line = Rect::from_min_size(pos2(ui.cursor().left(), area.top()), vec2(width, area.height())).shrink2(vec2(6.0, 0.0));
             self.seek(ui, width);
+            if theme::case() {
+                self.slits(ui, line);
+            }
             ui.label(RichText::new(clock(seconds)).monospace().color(colour::quiet()));
             ui.add_space(8.0);
             // One dialog at a time.

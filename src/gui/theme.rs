@@ -2,8 +2,13 @@
 //! Drifting sand in `sand`, those of Sandstone in `stone` and those of Lamplight in `lamp`. The colours are in `colour`, and whatever can be
 //! pressed or turned is still drawn in `widgets`, which asks here.
 use super::{colour, glenz, lamp, sand, stone, widgets};
-use eframe::egui::{self, Color32, Mesh, Painter, Rect, Rounding, Shape, Stroke, Vec2, pos2, vec2};
+use eframe::egui::epaint::Shadow;
+use eframe::egui::{self, Color32, Mesh, Painter, Pos2, Rect, Rounding, Shape, Stroke, Vec2, pos2, vec2};
 use std::cell::Cell;
+use std::f32::consts::TAU;
+use std::hash::{Hash as _, Hasher as _};
+use std::ops::RangeInclusive;
+use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Theme {
@@ -30,12 +35,63 @@ thread_local! {
     static NOW: Cell<Theme> = const { Cell::new(Theme::Usual) };
     static GLASS: Cell<bool> = const { Cell::new(false) };
     static TURNED: Cell<f32> = const { Cell::new(0.0) };
+    static SONG: Cell<Song> = const { Cell::new(Song { pick: 0, before: 0, began: None, place: 0.0 }) };
 }
+
+/// What a theme has to know about the song that plays.
+#[derive(Clone, Copy)]
+struct Song {
+    /// A number that belongs to it, and that of the one before. What a theme draws for a song depends on it.
+    pick: usize,
+    before: usize,
+    /// When it took the place of another one, in the time of `turned`. The first one takes no place.
+    began: Option<f32>,
+    place: f32,
+}
+
+/// How many figures there are in themes that have one for each song.
+pub const FIGURES: usize = 6;
+
+/// Another song plays from now on. It keeps its figure when it is heard again, unless the one before it has the same.
+pub fn plays(name: &str, tune: usize) {
+    let mut hash = std::hash::DefaultHasher::new();
+    (name, tune).hash(&mut hash);
+    let (pick, was) = ((hash.finish() >> 32) as usize, SONG.get());
+    let pick = pick + usize::from(was.began.is_some() && pick % FIGURES == was.pick % FIGURES);
+    SONG.set(Song { pick, before: if was.began.is_some() { was.pick } else { pick }, began: Some(if was.began.is_some() { turned() } else { turned() - 100.0 }), place: 0.0 });
+}
+
+/// The number of the song that plays, and that of the one before.
+pub fn picks() -> [usize; 2] {
+    [SONG.get().pick, SONG.get().before]
+}
+
+/// For how many seconds it has been heard since it took the place of another one.
+pub fn since() -> f32 {
+    SONG.get().began.map_or(100.0, |b| (turned() - b).rem_euclid(ROUND))
+}
+
+/// How far into the song it is, from 0 to 1.
+pub fn follow(place: f32) {
+    SONG.set(Song { place, ..SONG.get() });
+}
+
+pub fn place() -> f32 {
+    SONG.get().place
+}
+
+/// From 0 to 1 without a jerk at either end.
+pub fn smooth(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// After hours the steps of the time would get coarse, so it begins again.
+const ROUND: f32 = 10_000.0;
 
 /// Lets what moves by itself go on for so many seconds. Nobody calls this in a pause, and then the window has nothing to draw.
 pub fn turn(seconds: f32) {
-    // After hours the steps would get coarse.
-    TURNED.set((TURNED.get() + seconds) % 10_000.0);
+    TURNED.set((TURNED.get() + seconds) % ROUND);
 }
 
 /// For how long all that has moved.
@@ -228,15 +284,45 @@ pub fn grey_key(p: &Painter, r: Rect, more: f32) {
     key(p, r, colour::oklch(0.66 + more, 0.018, 75.0), colour::oklch(0.48, 0.02, 75.0));
 }
 
+/// One of the keys below the list: softer at its corners, and its top is a little hollow for the finger. `half` is half as wide as it is.
+pub fn soft_key(p: &Painter, c: Pos2, half: f32, grey: bool, more: f32) {
+    let at = |down: f32, half: f32| (Rect::from_center_size(c + vec2(0.0, down), Vec2::splat(2.0 * half)), half * 0.44);
+    let ink = |[l, c, h]: [f32; 3]| colour::oklch((l + more).min(0.985), c, h);
+    let [side, edge_top, edge_low, rim, top, low] = if grey {
+        [[0.45, 0.02, 75.0], [0.58, 0.02, 75.0], [0.42, 0.02, 75.0], [0.74, 0.018, 78.0], [0.62, 0.018, 75.0], [0.69, 0.018, 75.0]]
+    } else {
+        [[0.68, 0.035, 82.0], [0.8, 0.032, 84.0], [0.64, 0.037, 80.0], [0.975, 0.012, 92.0], [0.945, 0.02, 90.0], [0.895, 0.02, 90.0]]
+    }.map(ink);
+    let (r, round) = at(0.6, half);
+    p.add(Shadow { offset: vec2(0.0, 2.2), blur: 4.0, spread: 0.0, color: colour::oklch(0.4, 0.035, 75.0).gamma_multiply(0.5) }.as_shape(r, round));
+    p.rect_filled(r, round, side);
+    let (r, round) = at(0.0, half);
+    stone::graded(p, r, round, [edge_top, edge_low]);
+    let (r, round) = at(-1.5, half - 1.9);
+    p.rect_filled(r, round, rim);
+    let (r, round) = at(-1.1, half - 2.6);
+    stone::graded(p, r, round, [top, low]);
+}
+
 /// A flat lamp behind plastic. It shines when it is on.
 pub fn led(p: &Painter, r: Rect, ink: Color32, on: bool) {
+    lamp_behind(p, r, if on { ink } else { colour::oklch(0.42, 0.06, 27.0) }, on);
+}
+
+/// The two that the machine has beside its slits. As there, the one for the power is not dark but dimmer while the filter is off.
+pub fn power_and_disk(p: &Painter, [power, disk]: [Rect; 2], filter: bool, reads: bool) {
+    lamp_behind(p, power, if filter { colour::oklch(0.66, 0.24, 27.0) } else { colour::oklch(0.47, 0.165, 27.0) }, filter);
+    lamp_behind(p, disk, if reads { green() } else { colour::oklch(0.4, 0.06, 145.0) }, reads);
+}
+
+fn lamp_behind(p: &Painter, r: Rect, ink: Color32, on: bool) {
     p.rect_filled(r.expand(1.0), 2.0, colour::oklch(0.35, 0.02, 70.0));
     if on {
         for (more, much) in [(2.0, 0.2), (4.0, 0.11), (7.0, 0.06)] {
             p.rect_filled(r.expand(more), 2.0 + more, ink.gamma_multiply(much));
         }
     }
-    p.rect_filled(r, 1.0, if on { ink } else { colour::oklch(0.42, 0.06, 27.0) });
+    p.rect_filled(r, 1.0, ink);
     if on {
         p.rect_filled(r.with_max_y(r.top() + r.height() * 0.35).shrink2(vec2(1.0, 0.0)), 0.8, Color32::from_white_alpha(90));
     }
@@ -326,6 +412,84 @@ pub fn lines(p: &Painter, r: Rect) {
     p.add(m);
 }
 
+/// The colours of the copper, as it goes round: its three lines, of which the one in the middle is brightest.
+static COPPER: LazyLock<[[Color32; 3]; 64]> = LazyLock::new(|| std::array::from_fn(|i| {
+    let turn = i as f32 / 64.0 * TAU;
+    let (bright, hue) = (0.5 + 0.5 * turn.cos(), 300.0 + 65.0 * (1.0 + (turn + 1.0).sin()));
+    [[0.2, 0.4, 0.13], [0.3, 0.52, 0.15], [0.18, 0.36, 0.12]].map(|[l, more, c]| colour::oklch(l + more * bright, c, hue))
+}));
+
+/// Thin lines along the edges of the glass whose colours run, the upper one to the right and the lower one to the left, as the copper of
+/// the Amiga could do between two lines of the screen. `lower` is whether there is room for that one.
+pub fn copper(p: &Painter, r: Rect, lower: bool) {
+    const STEP: f32 = 6.0;
+    let pixels = p.ctx().pixels_per_point();
+    let thick = pixels.round().max(1.0) / pixels;
+    let long = r.width() - 14.0;
+    let n = (long / STEP) as u32;
+    let mut m = Mesh::default();
+    for (top, way) in [(r.top() + 2.4, 1.0), (r.bottom() - 3.1 - 3.0 * thick, -1.0)].into_iter().take(1 + usize::from(lower)) {
+        let top = (top * pixels).round() / pixels;
+        let first = m.vertices.len() as u32;
+        for i in 0..=n {
+            let along = long * i as f32 / n.max(1) as f32;
+            let end = (along / 60.0).min((long - along) / 60.0).clamp(0.0, 1.0);
+            let inks = COPPER[((along * way / 330.0 - turned() * 0.16).rem_euclid(1.0) * 64.0) as usize % 64];
+            for (k, ink) in inks.into_iter().enumerate() {
+                for y in [k, k + 1] {
+                    m.colored_vertex(pos2(r.left() + 7.0 + along, top + y as f32 * thick), ink.gamma_multiply(end));
+                }
+            }
+            if i > 0 {
+                for k in [0, 2, 4] {
+                    let at = first + 6 * i + k;
+                    m.add_triangle(at, at + 1, at - 6);
+                    m.add_triangle(at + 1, at - 6, at - 5);
+                }
+            }
+        }
+    }
+    p.add(m);
+}
+
+/// The colours of the spectrum by height, as if the copper changed them from line to line.
+static HEIGHTS: LazyLock<[Color32; 65]> = LazyLock::new(|| std::array::from_fn(|i| {
+    let t = i as f32 / 64.0;
+    colour::oklch(0.52 + 0.33 * t, 0.19 - 0.04 * t, 330.0 + 118.0 * t)
+}));
+
+/// The colour of what is so high in a picture, from 0 to 1.
+fn at_height(t: f32) -> Color32 {
+    // It is there a little before the top, which hardly anything reaches.
+    HEIGHTS[(t * 1.07 * 64.0).clamp(0.0, 64.0) as usize]
+}
+
+/// One of the bars of the spectrum in `plot`. It grows by whole lines of the old screen.
+pub fn copper_bar(m: &mut Mesh, r: Rect, plot: Rect) {
+    const PARTS: usize = 6;
+    let part = |y: f32| (plot.bottom() - y) / plot.height();
+    let top = plot.bottom() - stepped(r.height());
+    let mut low = plot.bottom();
+    for i in 1..=PARTS {
+        let high = (plot.bottom() - plot.height() * i as f32 / PARTS as f32).max(top);
+        widgets::graded(m, Rect::from_x_y_ranges(r.x_range(), high..=low), at_height(part(high)), at_height(part(low)));
+        if high <= top {
+            break;
+        }
+        low = high;
+    }
+}
+
+/// What it was a moment ago stands above it as a short line.
+pub fn copper_cap(m: &mut Mesh, xs: RangeInclusive<f32>, high: f32, plot: Rect) {
+    let y = plot.bottom() - stepped(high);
+    m.add_colored_rect(Rect::from_x_y_ranges(xs, y..=y + 1.5), at_height(high / plot.height()));
+}
+
+fn stepped(high: f32) -> f32 {
+    (high / 3.0).round() * 3.0
+}
+
 /// How far something is, in little lamps: green, and red for the last ones.
 pub fn lamps(p: &Painter, r: Rect, part: f32) {
     p.rect_filled(r.expand2(vec2(1.0, 0.5)), 1.0, colour::oklch(0.3, 0.02, 72.0));
@@ -357,6 +521,25 @@ pub fn choose(ui: &mut egui::Ui, height: f32) -> Option<Theme> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_song_has_a_figure_of_its_own_and_never_that_of_the_one_before() {
+        plays("first.mod", 0);
+        // Nothing changes when the program begins.
+        assert!(since() > 50.0 && picks()[0] == picks()[1]);
+        let first = picks()[0];
+        for i in 0..200 {
+            turn(2.0);
+            let was = picks()[0];
+            plays(&format!("{i}.mod"), 0);
+            let [now, before] = picks();
+            assert!(before == was && now % FIGURES != was % FIGURES && since() == 0.0, "{i}");
+            turn(1.5);
+            assert!((since() - 1.5).abs() < 1e-3);
+        }
+        plays("first.mod", 0);
+        assert!([first, first + 1].contains(&picks()[0]));
+    }
 
     #[test]
     fn the_ground_comes_back() {
