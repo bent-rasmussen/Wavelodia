@@ -336,7 +336,7 @@ fn number(ui: &mut Ui, which: usize, r: Rect, value: &mut f32, [least, most]: [f
 
 /// A small key with a letter, as on a mixing desk. `tight` is for where there is little room.
 pub fn key(ui: &Ui, c: Pos2, id: (&str, usize), letter: &str, lit: Option<Color32>, tight: bool) -> Response {
-    let (response, ink) = blank_key(ui, c, id, lit, if tight { vec2(15.0, 13.0) } else { vec2(21.0, 17.0) });
+    let (response, ink, c) = blank_key(ui, c, id, lit, if tight { vec2(15.0, 13.0) } else { vec2(21.0, 17.0) });
     let letter = ui.painter().layout_no_wrap(letter.into(), FontId::proportional(if tight { 9.5 } else { 11.5 }), ink);
     ui.painter().galley(centred(&letter, c), letter, ink);
     response
@@ -408,7 +408,7 @@ pub fn place(p: &Painter, at: Pos2, side: Align, words: std::sync::Arc<eframe::e
 
 /// The same with the keys of a synthesizer on it.
 pub fn synth_key(ui: &Ui, c: Pos2, id: (&str, usize), lit: Option<Color32>, tight: bool) -> Response {
-    let (response, ink) = blank_key(ui, c, id, lit, synth_key_size(tight));
+    let (response, ink, c) = blank_key(ui, c, id, lit, synth_key_size(tight));
     keys(ui.painter(), c, if tight { 7.0 } else { 9.0 }, ink);
     response
 }
@@ -417,11 +417,13 @@ pub fn synth_key_size(tight: bool) -> Vec2 {
     if tight { vec2(17.0, 13.0) } else { vec2(25.0, 17.0) }
 }
 
-/// A key with nothing on it yet, and the colour for that.
-fn blank_key(ui: &Ui, c: Pos2, id: (&str, usize), lit: Option<Color32>, size: Vec2) -> (Response, Color32) {
+/// A key with nothing on it yet, the colour for that, and where its middle is.
+fn blank_key(ui: &Ui, c: Pos2, id: (&str, usize), lit: Option<Color32>, size: Vec2) -> (Response, Color32, Pos2) {
     let r = Rect::from_center_size(c, size);
     let response = ui.interact(r, ui.id().with(id), Sense::click()).on_hover_cursor(eframe::egui::CursorIcon::PointingHand);
     let p = ui.painter();
+    // Lit ones are flat. The others of the A500 have a side below their top.
+    let middle = if lit.is_none() && theme::now() == Theme::A500 { c - vec2(0.0, theme::RISE) } else { c };
     let ink = match lit {
         Some(ink) => {
             p.filled(r, 3.0, ink);
@@ -441,7 +443,7 @@ fn blank_key(ui: &Ui, c: Pos2, id: (&str, usize), lit: Option<Color32>, size: Ve
             if response.hovered() { colour::text() } else { colour::quiet() }
         }
     };
-    (response, ink)
+    (response, ink, middle)
 }
 
 fn turning(ui: &Ui, response: &Response, to: f32, held: bool) -> f32 {
@@ -669,7 +671,7 @@ pub fn pieces_with(ui: &mut Ui, names: &[&str], notes: &[&str], chosen: usize, s
     let wide = vec![(size.x - 2.0 * RIM) / names.len() as f32; names.len()];
     pick(ui, &wide, chosen, size.y, hint, |p, i, piece, on, near| {
         if on {
-            face_of(p, piece, 0.34, PIECE_ROUND);
+            face_of(p, theme::in_line(piece), 0.34, PIECE_ROUND);
         }
         let ink = if on || near { colour::text() } else { colour::quiet() };
         match notes.get(i).filter(|n| !n.is_empty()) {
@@ -785,7 +787,14 @@ pub fn disk(p: &Painter, c: Pos2, ink: Color32) {
 /// A push button.
 pub fn button(ui: &mut Ui, text: &str, width: f32, height: f32) -> Response {
     let (face, response) = plate(ui, false, width, height);
-    level(ui.painter(), face.center(), Align::Center, text, 14.0, colour::text());
+    let p = ui.painter();
+    if text.chars().count() == 1 {
+        // A sign alone, such as an arrow, is lower than capitals and stands on no line with others.
+        let sign = p.layout_no_wrap(text.to_owned(), FontId::proportional(14.0), colour::text());
+        p.galley(centred(&sign, face.center()), sign, colour::text());
+    } else {
+        level(p, face.center(), Align::Center, text, 14.0, colour::text());
+    }
     response
 }
 
@@ -1590,5 +1599,50 @@ mod tests {
         assert_eq!(roll(beside, MouseWheelUnit::Line, &[1.0, 1.0]), 30.0);
         // A touch pad.
         assert_eq!(roll(over, MouseWheelUnit::Point, &[15.0; 8]), 33.0);
+    }
+
+    /// Everything that is drawn there, in its order.
+    fn drawn(ctx: &Context, add: impl Fn(&mut Ui)) -> Vec<Shape> {
+        let draw = || ctx.run(RawInput::default(), |ctx| drop(eframe::egui::CentralPanel::default().show(ctx, |ui| add(ui))));
+        // The first time the fonts are not there yet.
+        draw();
+        draw().shapes.into_iter().map(|s| s.shape).collect()
+    }
+
+    #[test]
+    fn words_stand_in_the_middle_of_the_key_they_are_on() {
+        let add = |ui: &mut Ui| {
+            for text in ["Save", "\u{2039}", "\u{203a}"] {
+                button(ui, text, 60.0, 32.0);
+            }
+            field(ui, "Neutral", 200.0, 32.0, true);
+            pieces(ui, &["Half", "Medium"], 1, 200.0, 34.0, |_| "");
+            super::super::ways::show(ui, wavelodia::engine::Mode::Enhanced, vec2(318.0, 34.0), |_| "");
+            let _glass = theme::on_glass();
+            key(ui, pos2(500.0, 500.0), ("S", 0), "S", None, false);
+            key(ui, pos2(600.0, 500.0), ("M", 0), "M", None, true);
+        };
+        for (ctx, theme) in crate::looks().iter().flat_map(|ctx| Theme::ALL.map(|t| (ctx, t))) {
+            theme::set(theme);
+            let (shapes, mut seen) = (drawn(ctx, add), 0);
+            for (i, shape) in shapes.iter().enumerate() {
+                let Shape::Text(words) = shape else { continue };
+                // Its first letter, which goes neither below the line nor above the capitals.
+                let first = &words.galley.rows[0].glyphs[0];
+                let middle = words.pos + first.pos.to_vec2() + first.uv_rect.offset + first.uv_rect.size * 0.5;
+                // What was drawn there last is the top of the key.
+                let top = shapes[..i].iter().rev().find_map(|s| match s {
+                    Shape::Rect(r) if r.fill.a() > 128 && r.rect.contains(middle) => Some(r.rect),
+                    _ => None,
+                });
+                let Some(top) = top.filter(|r| r.height() < 40.0) else { continue };
+                let off = middle.y - top.center().y;
+                assert!(off.abs() < 0.6, "{theme:?}: {:?} is {off:+.2} below the middle", words.galley.text());
+                seen += 1;
+            }
+            // Only the A500 draws all its keys as plain rectangles.
+            assert!(theme != Theme::A500 || seen >= 10, "only {seen} were looked at");
+        }
+        theme::set(Theme::Usual);
     }
 }

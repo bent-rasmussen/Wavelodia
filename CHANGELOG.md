@@ -2,6 +2,10 @@
 
 What GitHub shows for a release is the part below its number here. Keep each point on one line, for GitHub keeps the line breaks.
 
+## Next
+
+- **Words stand in the middle of their buttons in the A500 theme.** The chosen one of Original, Clean and Enhanced, the letters S and M and the arrows beside the presets were one or two points too low. In all themes, the arrows and the formats in the list of songs are now in the middle as well.
+
 ## 1.0.0-rc.1
 
 The first release candidate for 1.0, and the first version for macOS. If it holds up, it becomes 1.0. Found something wrong? [Tell us](https://github.com/bent-rasmussen/Wavelodia/issues).

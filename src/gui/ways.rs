@@ -61,7 +61,7 @@ fn button(p: &Painter, mode: Mode, r: Rect, on: bool, near: bool) {
 /// What lies behind the chosen one. All three are equally strong.
 fn face(p: &Painter, mode: Mode, r: Rect) {
     if theme::case() {
-        theme::plain_key(p, r, 0.29);
+        theme::plain_key(p, theme::in_line(r), 0.29);
         return;
     }
     if glenz::on() {

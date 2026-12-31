@@ -3298,7 +3298,7 @@ impl App {
                 if now {
                     p.edged(badge.shrink(0.5), 3.0, Stroke::new(1.0_f32, ink.gamma_multiply(0.5)));
                 }
-                p.text(badge.center() + vec2(0.0, 0.8), Align2::CENTER_CENTER, self.songs.title(i).1, FontId::proportional(10.0), if now { ink } else { colour::quiet() });
+                widgets::level(&p, badge.center(), Align::Center, self.songs.title(i).1, 10.0, if now { ink } else { colour::quiet() });
                 end = badge.left() - 6.0;
             }
             Row::Tune(_) => {}

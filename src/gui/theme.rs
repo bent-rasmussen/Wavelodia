@@ -205,6 +205,12 @@ pub fn title_bar() -> Option<[Color32; 2]> {
 /// How far the middle of a key's top is above the middle of all of it.
 pub const RISE: f32 = 1.0;
 
+/// Where a key in a row has to be so that its top has its middle where `r` has it. Then what stands on it is on one line with what
+/// stands beside it, and in the middle of the key as well.
+pub fn in_line(r: Rect) -> Rect {
+    if case() { r.translate(vec2(0.0, RISE)) } else { r }
+}
+
 /// A key of the A500 as one sees it from the front: its top, and its side below that.
 pub fn key(p: &Painter, r: Rect, top: Color32, side: Color32) {
     p.rect_filled(r.translate(vec2(0.0, 1.0)), 4.0, colour::oklch(0.5, 0.035, 75.0).gamma_multiply(0.5));
