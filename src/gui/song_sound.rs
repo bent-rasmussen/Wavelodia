@@ -2,6 +2,7 @@
 use crate::dots::{Floor, Heights};
 use crate::portraits::Found;
 use crate::song_window::{GAP, INSIDE, View, floor, line, named, wide};
+use crate::theme::Plates as _;
 use crate::{clock, colour, text, theme, widgets};
 use eframe::egui::{Align, Color32, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 use wavelodia::engine::Mode;
@@ -90,8 +91,8 @@ impl Plot {
         let size = vec2((widest + 24.0).max(widgets::counted_width(p, "88.8 kHz", 12.0)) + 18.0, 12.0 + LINE * (rows.len() + 1) as f32);
         let left = if at < self.r.center().x { self.r.right() - size.x - 6.0 } else { self.r.left() + 6.0 };
         let r = Rect::from_min_size(pos2(left, self.r.top() + 6.0), size);
-        p.rect_filled(r, 6.0, colour::panel());
-        p.rect_stroke(r.shrink(0.5), 6.0, Stroke::new(1.0_f32, colour::line()));
+        p.filled(r, 6.0, colour::panel());
+        p.edged(r.shrink(0.5), 6.0, Stroke::new(1.0_f32, colour::line()));
         let y = |i: usize| r.top() + 6.0 + LINE * (i as f32 + 0.5);
         widgets::count(p, pos2(r.right() - 9.0, y(0)), head, 12.0, colour::quiet());
         for (i, (ink, words, _)) in rows.iter().enumerate() {
@@ -173,7 +174,7 @@ pub fn analyzing(p: &Painter, plot: Rect, curves: &[Found; 3], which: &[usize], 
     let size = vec2(wide(p, text::ANALYZING, 13.0) + 20.0, 24.0);
     let y = if empty { plot.center().y } else { plot.bottom() - 8.0 - size.y * 0.5 };
     let r = Rect::from_center_size(pos2(plot.center().x, y).round(), size);
-    p.rect_filled(r, 6.0, colour::card());
+    p.filled(r, 6.0, colour::card());
     widgets::level(p, r.center(), Align::Center, text::ANALYZING, 13.0, colour::text());
     Some(r)
 }

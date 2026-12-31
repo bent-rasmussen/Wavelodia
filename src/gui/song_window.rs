@@ -5,7 +5,7 @@ use crate::details::Facts;
 use crate::dots::{Dance, Floor};
 use crate::portraits::{Found, Seen};
 use crate::song_patterns::{Pointed, Written};
-use crate::{clock, colour, song_patterns, song_samples, song_sound, text, theme, widgets};
+use crate::{clock, colour, glenz, song_patterns, song_samples, song_sound, text, theme, widgets};
 use eframe::egui::{self, Align, Color32, ColorImage, FontId, Key, Layout, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, ViewportCommand, ViewportId, pos2, vec2};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
@@ -331,8 +331,11 @@ fn draw(ctx: &egui::Context, inside: &Mutex<Inside>) {
 
 fn header(ui: &mut Ui, r: Rect, view: &View, page: &mut usize) {
     const PAGE: f32 = 112.0;
-    let [top, bottom] = if theme::case() { colour::band() } else { [colour::shade(0.265, 0.024), colour::shade(0.205, 0.022)] };
+    let [top, bottom] = if theme::now() != theme::Theme::Usual { colour::band() } else { [colour::shade(0.265, 0.024), colour::shade(0.205, 0.022)] };
     widgets::gradient(ui.painter(), r, top, bottom);
+    if glenz::on() {
+        glenz::brow(ui.painter(), r);
+    }
     let pages = Rect::from_min_size(pos2(r.right() - EDGE.x - PAGE * 4.0 - 6.0, r.center().y - 19.0), vec2(PAGE * 4.0 + 6.0, 38.0));
     let lcd = Rect::from_min_max(pos2(r.left() + EDGE.x, r.top() + 9.0), pos2((r.left() + EDGE.x + 396.0).min(pages.left() - 20.0), r.bottom() - 9.0));
     let p = ui.painter().clone();

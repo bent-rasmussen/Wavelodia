@@ -2,6 +2,7 @@
 //! past it.
 use crate::song_samples::names;
 use crate::song_window::{INSIDE, View};
+use crate::theme::Plates as _;
 use crate::{colour, text, theme, widgets};
 use eframe::egui::{Align, Color32, Id, LayerId, Order, Painter, Pos2, Rect, Rounding, Stroke, Ui, Vec2, pos2, vec2};
 use std::sync::Arc;
@@ -219,7 +220,7 @@ fn order(p: &Painter, r: Rect, score: &Score, now: usize) {
             std::cmp::Ordering::Greater => colour::text(),
         };
         if at == now {
-            p.rect_filled(Rect::from_center_size(c, vec2(wide - 2.0, 20.0)), 4.0, colour::accent());
+            p.filled(Rect::from_center_size(c, vec2(wide - 2.0, 20.0)), 4.0, colour::accent());
         }
         write(p, c, Align::Center, number(pattern), 12.0, ink);
     }
@@ -255,7 +256,7 @@ fn rows(p: &Painter, plan: &Plan, score: &Score, now: Place, marked: Option<(Pla
             for (i, ((words, ink), [from, to])) in words.into_iter().zip(inks).zip(parts).enumerate() {
                 let part = [None, Some(Part::Sample), Some(Part::Command)][i];
                 if words.is_some() && part.is_some_and(|part| marked == Some((Place { position, row }, v, part))) {
-                    p.rect_stroke(Rect::from_x_y_ranges(from - 4.0..=to + 4.0, r.shrink(1.5).y_range()), 3.0, Stroke::new(1.0_f32, colour::accent().gamma_multiply(seen)));
+                    p.edged(Rect::from_x_y_ranges(from - 4.0..=to + 4.0, r.shrink(1.5).y_range()), 3.0, Stroke::new(1.0_f32, colour::accent().gamma_multiply(seen)));
                 }
                 let dots = || "\u{b7}".repeat(if i == 1 { 2 } else { 3 });
                 match words {
@@ -278,8 +279,8 @@ fn tip(ui: &Ui, at: Pos2, within: Rect, code: &str, words: &str) {
     let x = (at.x - 20.0).min(within.right() - size.x - 4.0).max(within.left() + 4.0);
     let y = if at.y + 18.0 + size.y < within.bottom() { at.y + 18.0 } else { at.y - 12.0 - size.y };
     let r = Rect::from_min_size(pos2(x, y), size);
-    p.rect_filled(r, 6.0, colour::shade(0.26, 0.026));
-    p.rect_stroke(r, 6.0, Stroke::new(1.0_f32, colour::shade(0.42, 0.03)));
+    p.filled(r, 6.0, colour::shade(0.26, 0.026));
+    p.edged(r, 6.0, Stroke::new(1.0_f32, colour::shade(0.42, 0.03)));
     let at = pos2(r.left() + EDGE.x, r.center().y);
     write(&p, at, Align::Min, code.to_owned(), 13.0, colour::accent());
     widgets::place(&p, at + vec2(before, 0.0), Align::Min, words, 12.5, colour::text());

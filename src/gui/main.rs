@@ -8,6 +8,7 @@ mod ears;
 mod even;
 mod favourites;
 mod gaps;
+mod glenz;
 mod groups;
 mod history;
 mod keeper;
@@ -56,6 +57,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use better::{Better, Does, PARTS};
 use groups::{Group, Groups};
+use theme::Plates as _;
 use ears::Ears;
 use even::{Job, Levels};
 use favourites::{Change, Favourites, Known, Mark, Scribe};
@@ -464,14 +466,17 @@ fn glass(p: &egui::Painter, r: Rect) {
         theme::pane(p, r);
         return;
     }
-    p.rect_filled(r, 7.0, colour::lit(0.12, 0.03));
-    p.rect_stroke(r, 7.0, Stroke::new(1.0_f32, colour::line()));
+    p.filled(r, 7.0, colour::lit(0.12, 0.03));
+    p.edged(r, 7.0, Stroke::new(1.0_f32, colour::line()));
 }
 
 /// What is at the top is a little lighter than what is below it.
 fn shade(p: &egui::Painter, r: Rect) {
     let [top, bottom] = colour::band();
     widgets::gradient(p, r, top, bottom);
+    if glenz::on() {
+        glenz::shards(p, r, 123.0, 0.0, 0.13, 0.0);
+    }
 }
 
 /// Knobs of the panel beside each other, with room for a title above them.
@@ -575,8 +580,8 @@ fn sheet(ctx: &egui::Context, name: &'static str, width: f32, inside: impl FnOnc
         // Within the dialog nothing happens.
         ui.interact(r, ui.id().with("dialog"), Sense::click());
         let p = ui.painter();
-        p.rect_filled(r.expand(1.0), 11.0, colour::line());
-        p.rect_filled(r, 10.0, colour::panel());
+        p.filled(r.expand(1.0), 11.0, colour::line());
+        p.filled(r, 10.0, colour::panel());
         let shown = ui.allocate_new_ui(egui::UiBuilder::new().max_rect(r.shrink2(vec2(30.0, 24.0))).layout(Layout::top_down(Align::Center)), |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             inside(ui)
@@ -1630,6 +1635,9 @@ impl App {
     fn header(&mut self, ui: &mut Ui, list: bool) {
         let r = ui.max_rect();
         shade(ui.painter(), r.expand2(vec2(20.0, 12.0)));
+        if glenz::on() {
+            glenz::below(ui.painter(), r.expand2(vec2(20.0, 10.0)));
+        }
         let left = if list { r.left() } else { SIDE + EDGE };
         if !list {
             self.logo(ui, r.with_max_x(left - EDGE), false);
@@ -1788,6 +1796,9 @@ impl App {
         // What one hears comes before what one sees.
         let still = self.visuals.look(state.supply, self.gives_way && self.playing && !state.finished, now);
         (self.scopes.still, self.scopes.down) = (still, self.visuals.down(now));
+        if self.playing && !still && state.waiting.is_none() {
+            glenz::turn(ui.input(|i| i.stable_dt).min(0.1));
+        }
         (state, waits, trouble.or_else(|| still.then(|| (text::VISUALS_SHORT, text::VISUALS_LONG.to_owned(), false))))
     }
 
@@ -1948,7 +1959,7 @@ impl App {
                         Entry::Play(i, time) => {
                             let p = &plays[*i];
                             if response.hovered() {
-                                ui.painter().rect_filled(r, 4.0, colour::shade(0.26, 0.022));
+                                ui.painter().filled(r, 4.0, colour::shade(0.26, 0.022));
                             }
                             let s = Stop { path: p.path.clone(), tune: p.tune };
                             // The time is written in another font, whose middle lies elsewhere.
@@ -2523,6 +2534,9 @@ impl App {
 
     fn transport(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        if glenz::on() {
+            glenz::shards(ui.painter(), ui.max_rect().expand2(vec2(EDGE, 8.0)), 105.0, 4.0, 0.07, 0.0);
+        }
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             // A plate as wide as the lines of the list above it, or where there is no list, as it needs to be.
@@ -2664,7 +2678,14 @@ impl App {
         let crown = whole.with_max_y(whole.top() + CROWN);
         // One band goes across the whole window, and what stands in it follows the same lines on both sides: the logo
         // begins where the display does, and the folder ends where that ends.
-        shade(ui.painter(), whole.with_max_y(whole.top() + HEADER));
+        if glenz::on() {
+            // The line below the band is not to go through the signs, which stand lower in a narrow list.
+            let band = whole.with_max_y(whole.top() + HEADER + if ui.available_width() < TIGHT { 9.0 } else { 0.0 });
+            shade(ui.painter(), band);
+            glenz::below(ui.painter(), band);
+        } else {
+            shade(ui.painter(), whole.with_max_y(whole.top() + HEADER));
+        }
         self.logo(ui, crown, true);
         ui.add_space(CROWN);
         // The search begins at the height of the panels beside the list.
@@ -2963,7 +2984,7 @@ impl App {
             self.bring_back(path, &ctx);
         }
         if self.songs.filter.open {
-            egui::Frame::none().fill(colour::sieve()).rounding(6.0).inner_margin(8.0).show(ui, |ui| self.filter(ui));
+            egui::Frame::none().fill(colour::sieve()).rounding(theme::round(6.0)).inner_margin(8.0).show(ui, |ui| self.filter(ui));
             ui.add_space(6.0);
         }
     }
@@ -3188,8 +3209,10 @@ impl App {
             if song && now && !guest && theme::case() {
                 // A key among the lines.
                 theme::plain_key(ui.painter(), r, 0.31);
+            } else if song && now && !guest && glenz::on() {
+                glenz::line(ui.painter(), r);
             } else {
-                ui.painter().rect_filled(r, 4.0, if song && now && !guest { colour::lit(0.31, 0.04) } else { colour::shade(light + if theme::case() { 0.04 } else { 0.0 }, 0.024) });
+                ui.painter().filled(r, 4.0, if song && now && !guest { colour::lit(0.31, 0.04) } else { colour::shade(light + if theme::case() { 0.04 } else { 0.0 }, 0.024) });
             }
         }
         if song && now && theme::case() {
@@ -3205,7 +3228,7 @@ impl App {
             ui.painter().extend(egui::Shape::dashed_line(&round, Stroke::new(1.0_f32, colour::accent().gamma_multiply(0.6)), 4.0, 3.0));
         }
         if here {
-            ui.painter().rect_stroke(r.shrink(0.5), 4.0, Stroke::new(1.0_f32, colour::accent()));
+            ui.painter().edged(r.shrink(0.5), 4.0, Stroke::new(1.0_f32, colour::accent()));
         }
         for d in 0..depth {
             ui.painter().vline(TEXT + 3.0 + d as f32 * STEP, r.top() - 1.0..=r.bottom() + 1.0, Stroke::new(1.0_f32, colour::line()));
@@ -3225,9 +3248,9 @@ impl App {
             Row::Song(i) => {
                 // All as wide, so that they stand in a column.
                 let badge = Rect::from_center_size(pos2(r.right() - 25.0, r.center().y), vec2(36.0, 16.0));
-                p.rect_filled(badge, 3.0, colour::shade(0.265, 0.024));
+                p.filled(badge, 3.0, colour::shade(0.265, 0.024));
                 if now {
-                    p.rect_stroke(badge.shrink(0.5), 3.0, Stroke::new(1.0_f32, ink.gamma_multiply(0.5)));
+                    p.edged(badge.shrink(0.5), 3.0, Stroke::new(1.0_f32, ink.gamma_multiply(0.5)));
                 }
                 p.text(badge.center() + vec2(0.0, 0.8), Align2::CENTER_CENTER, self.songs.title(i).1, FontId::proportional(10.0), if now { ink } else { colour::quiet() });
                 end = badge.left() - 6.0;
@@ -3902,7 +3925,7 @@ impl App {
 
         if let Some(text) = self.message(ctx, list) {
             egui::Area::new("message".into()).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -94.0)).show(ctx, |ui| {
-                egui::Frame::none().fill(colour::message()).stroke(if theme::case() { Stroke::new(1.0_f32, colour::line()) } else { Stroke::NONE }).rounding(6.0).inner_margin(12.0).show(ui, |ui| ui.label(text));
+                egui::Frame::none().fill(colour::message()).stroke(if theme::now() == theme::Theme::Usual { Stroke::NONE } else { Stroke::new(1.0_f32, colour::line()) }).rounding(theme::round(6.0)).inner_margin(12.0).show(ui, |ui| ui.label(text));
             });
         }
         self.about(ctx);

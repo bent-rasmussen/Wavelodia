@@ -91,6 +91,7 @@ Choose one at the top of Settings. It changes how all windows look, the small pl
 
 - **Wavelodia** is the dark one it starts with.
 - **A500** looks like the machine: light plastic with keys and red lamps, and dark glass for everything that shows the sound.
+- **Glenz** is made of see-through triangles, as in the demos around 1991. The figure behind the pause button turns while there is music.
 
 ## The small player
 

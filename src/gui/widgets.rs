@@ -1,6 +1,6 @@
 //! Knobs, lamps and plates.
-use super::colour;
-use super::theme::{self, Theme};
+use super::theme::{self, Plates as _, Theme};
+use super::{colour, glenz};
 use eframe::egui::text::{CCursor, CCursorRange, LayoutJob, TextWrapping};
 use eframe::egui::{Align, Event, Galley, Id, Margin, MouseWheelUnit, TextEdit, UiBuilder, Vec2, Align2, Color32, CursorIcon, FontId, Mesh, Painter, Pos2, Rect, Response, Rounding, Sense, Shape, Stroke, Ui, pos2, vec2};
 use std::f32::consts::{PI, TAU};
@@ -52,8 +52,12 @@ pub fn raised(p: &Painter, r: Rect) {
         theme::sunk(p, r, colour::oklch(0.8, 0.032, 85.0));
         return;
     }
-    gradient(p, r, colour::shade(0.265, 0.024), colour::shade(0.215, 0.022));
-    p.rect_stroke(r, 6.0, Stroke::new(1.0_f32, colour::line().gamma_multiply(0.7)));
+    if glenz::on() {
+        p.filled(r, 6.0, colour::shade(0.22, 0.022).gamma_multiply(0.7));
+    } else {
+        gradient(p, r, colour::shade(0.265, 0.024), colour::shade(0.215, 0.022));
+    }
+    p.edged(r, 6.0, Stroke::new(1.0_f32, colour::line().gamma_multiply(0.7)));
 }
 
 /// How high the name of a `headed` plate is.
@@ -61,6 +65,10 @@ pub const HEAD: f32 = 30.0;
 
 /// The same with room for its name above, set apart by a line.
 pub fn headed(p: &Painter, r: Rect) {
+    if glenz::on() {
+        glenz::headed(p, r, HEAD);
+        return;
+    }
     if theme::case() {
         theme::plate(p, r, HEAD);
         return;
@@ -73,12 +81,16 @@ pub fn headed(p: &Painter, r: Rect) {
 
 /// What a picture or a group of things lies on.
 pub fn card(p: &Painter, r: Rect) {
+    if glenz::on() {
+        glenz::card(p, r);
+        return;
+    }
     if theme::now() == Theme::A500 {
         theme::pane(p, r);
         return;
     }
-    p.rect_filled(r, 8.0, colour::card());
-    p.rect_stroke(r.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::line()));
+    p.filled(r, 8.0, colour::card());
+    p.edged(r.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::line()));
 }
 
 /// The sign on what is switched on and off, there in the middle of a place to click.
@@ -95,7 +107,9 @@ pub fn power(ui: &mut Ui, c: Pos2, name: &str, on: bool, able: bool) -> Response
         }
         return if able { response.on_hover_cursor(CursorIcon::PointingHand) } else { response };
     }
-    if on && able {
+    if on && able && glenz::on() {
+        p.filled(Rect::from_center_size(c, vec2(23.0, 20.0)), 4.0, colour::oklch(if response.hovered() { 0.46 } else { 0.4 }, 0.12, 250.0));
+    } else if on && able {
         p.circle_filled(c, 10.5, ink.gamma_multiply(if response.hovered() { 0.26 } else { 0.14 }));
     }
     p.add(Shape::line(arc(c, 5.5, -0.5 * PI + 0.75, 1.5 * PI - 0.75), Stroke::new(1.6_f32, ink)));
@@ -131,8 +145,8 @@ pub fn setting(ui: &mut Ui, name: &str, what: &str, on: bool) -> Response {
     let name = p.layout_no_wrap(name.into(), FontId::proportional(16.0), colour::text());
     let what = p.layout(what.into(), FontId::proportional(13.0), colour::quiet(), width - EDGE * 2.0 - 58.0);
     let (r, response) = ui.allocate_exact_size(vec2(width, name.size().y + what.size().y + 6.0 + EDGE * 2.0), Sense::click());
-    p.rect_filled(r, 8.0, colour::setting(response.hovered()));
-    p.rect_stroke(r.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::line()));
+    p.filled(r, 8.0, colour::setting(response.hovered()));
+    p.edged(r.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::line()));
     let at = r.min + vec2(EDGE, EDGE);
     let below = at + vec2(0.0, name.size().y + 6.0);
     p.galley(at, name, colour::text());
@@ -141,6 +155,10 @@ pub fn setting(ui: &mut Ui, name: &str, what: &str, on: bool) -> Response {
     let t = ui.ctx().animate_bool_with_time(response.id, on, 0.12);
     if theme::case() {
         theme::slider(&p, slot.shrink2(vec2(0.0, 1.5)), t);
+        return response.on_hover_cursor(CursorIcon::PointingHand);
+    }
+    if glenz::on() {
+        glenz::switch(&p, slot.shrink2(vec2(0.0, 1.5)), t);
         return response.on_hover_cursor(CursorIcon::PointingHand);
     }
     p.rect_filled(slot, 11.5, colour::well());
@@ -175,8 +193,8 @@ pub fn framed(ui: &mut Ui, name: &str, what: &str, high: f32, inside: impl FnOnc
     let name = p.layout_no_wrap(name.into(), FontId::proportional(16.0), colour::text());
     let what = p.layout(what.into(), FontId::proportional(13.0), colour::quiet(), width - EDGE * 2.0);
     let (r, _) = ui.allocate_exact_size(vec2(width, name.size().y + what.size().y + 6.0 + 9.0 + high + EDGE * 2.0), Sense::hover());
-    p.rect_filled(r, 8.0, colour::setting(false));
-    p.rect_stroke(r.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::line()));
+    p.filled(r, 8.0, colour::setting(false));
+    p.edged(r.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::line()));
     let at = r.min + vec2(EDGE, EDGE);
     let below = at + vec2(0.0, name.size().y + 6.0);
     p.galley(at, name, colour::text());
@@ -198,8 +216,8 @@ pub fn numbers(ui: &mut Ui, name: &str, what: &str, between: &str, numbers: [(&m
     let between = p.layout_no_wrap(between.into(), FontId::proportional(14.0), colour::quiet());
     let what = p.layout(what.into(), FontId::proportional(13.0), colour::quiet(), width - EDGE * 2.0);
     let (r, _) = ui.allocate_exact_size(vec2(width, FIELD.y + what.size().y + 8.0 + EDGE * 2.0), Sense::hover());
-    p.rect_filled(r, 8.0, colour::setting(false));
-    p.rect_stroke(r.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::line()));
+    p.filled(r, 8.0, colour::setting(false));
+    p.edged(r.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::line()));
     // All in one line.
     let middle = r.top() + EDGE + FIELD.y * 0.5;
     let mut x = r.left() + EDGE;
@@ -225,8 +243,8 @@ fn number(ui: &mut Ui, which: usize, r: Rect, value: &mut f32, [least, most]: [f
     let written = ui.data(|d| d.get_temp::<String>(id));
     let response = ui.interact(r, id.with("face"), if written.is_some() { Sense::hover() } else { Sense::click_and_drag() });
     let edge = if written.is_some() { colour::accent() } else if response.hovered() { colour::quiet() } else { colour::line() };
-    ui.painter().rect_filled(r, 5.0, colour::field());
-    ui.painter().rect_stroke(r.shrink(0.5), 5.0, Stroke::new(1.0_f32, edge));
+    ui.painter().filled(r, 5.0, colour::field());
+    ui.painter().edged(r.shrink(0.5), 5.0, Stroke::new(1.0_f32, edge));
     let font = FontId::proportional(14.0);
     let Some(mut text) = written else {
         let shown = ui.painter().layout_no_wrap(format!("{value:.0} {unit}"), font, colour::text());
@@ -366,7 +384,7 @@ fn blank_key(ui: &Ui, c: Pos2, id: (&str, usize), lit: Option<Color32>, size: Ve
     let p = ui.painter();
     let ink = match lit {
         Some(ink) => {
-            p.rect_filled(r, 3.0, ink);
+            p.filled(r, 3.0, ink);
             colour::well()
         }
         None if theme::now() == Theme::A500 => {
@@ -374,8 +392,8 @@ fn blank_key(ui: &Ui, c: Pos2, id: (&str, usize), lit: Option<Color32>, size: Ve
             colour::oklch(0.22, 0.02, 70.0)
         }
         None => {
-            p.rect_filled(r, 3.0, colour::shade(if response.hovered() { 0.31 } else { 0.235 }, 0.024));
-            p.rect_stroke(r.shrink(0.5), 3.0, Stroke::new(1.0_f32, colour::line()));
+            p.filled(r, 3.0, colour::shade(if response.hovered() { 0.31 } else { 0.235 }, 0.024));
+            p.edged(r.shrink(0.5), 3.0, Stroke::new(1.0_f32, colour::line()));
             if response.hovered() { colour::text() } else { colour::quiet() }
         }
     };
@@ -425,6 +443,12 @@ fn shade(p: &Painter, c: Pos2, r: f32, soft: f32, dark: u8) {
 }
 
 fn cap(p: &Painter, c: Pos2, at: f32, hot: bool, ink: Color32) {
+    let d = vec2(at.cos(), at.sin());
+    if glenz::on() {
+        glenz::stone(p, c, CAP + 1.0, at, hot);
+        p.line_segment([c + d * CAP * 0.4, c + d * CAP * 0.88], Stroke::new(3.0_f32, if ink == colour::quiet() { ink } else { colour::text() }));
+        return;
+    }
     let case = theme::case();
     shade(p, c + vec2(0.0, 3.0), CAP - 3.0, 7.0, if case { 80 } else { 130 });
     let hover = if hot { 0.035 } else { 0.0 };
@@ -439,7 +463,6 @@ fn cap(p: &Painter, c: Pos2, at: f32, hot: bool, ink: Color32) {
     if case {
         p.circle_stroke(c, CAP * 0.78, Stroke::new(1.0_f32, colour::oklch(0.84, 0.028, 87.0)));
     }
-    let d = vec2(at.cos(), at.sin());
     p.line_segment([c + d * CAP * 0.42, c + d * CAP * 0.84], Stroke::new(3.0_f32, ink));
 }
 
@@ -463,6 +486,11 @@ pub fn switch(ui: &mut Ui, names: &[&str], chosen: &mut usize) -> (Response, boo
     let place = |i: usize| 1.1 * PI + 0.8 * PI * i as f32 / (names.len() - 1).max(1) as f32;
     for i in 0..names.len() {
         let d = vec2(place(i).cos(), place(i).sin());
+        if glenz::on() {
+            let ink = if i == *chosen { colour::accent() } else { colour::shade(0.5, 0.02) };
+            glenz::gem(p, c + d * (RING + 1.5), Vec2::splat(if i == *chosen { 4.4 } else { 3.0 }), ink, ink);
+            continue;
+        }
         if i == *chosen {
             p.circle_filled(c + d * (RING + 1.5), 6.0, colour::accent().gamma_multiply(0.18));
         }
@@ -516,7 +544,7 @@ pub fn knob(ui: &mut Ui, (name, lit): (&str, Color32), value: &mut f32, range: s
     if active {
         let g = p.layout_no_wrap(show(*value), FontId::proportional(13.0), lit);
         let words = Align2::CENTER_BOTTOM.anchor_size(below, g.size());
-        p.rect_filled(words.expand2(vec2(6.0, 1.0)), 4.0, lit.gamma_multiply(0.16));
+        p.filled(words.expand2(vec2(6.0, 1.0)), 4.0, lit.gamma_multiply(0.16));
         p.galley(words.min, g, lit);
     } else {
         p.text(below, Align2::CENTER_BOTTOM, name, FontId::proportional(13.0), colour::quiet());
@@ -537,13 +565,20 @@ fn plate(ui: &mut Ui, on: bool, width: f32, height: f32) -> (eframe::egui::Rect,
     (top, response.on_hover_cursor(CursorIcon::PointingHand))
 }
 
+/// What is as light as this is the chosen one of several, and not only near the mouse.
+const CHOSEN: f32 = 0.295;
+
 fn face_of(p: &Painter, r: Rect, light: f32, round: f32) {
     if theme::case() {
         theme::plain_key(p, r, light);
         return;
     }
-    p.rect_filled(r, round, colour::shade(light, 0.025));
-    p.rect_stroke(r.shrink(0.5), round, Stroke::new(1.0_f32, colour::shade(light + 0.09, 0.025)));
+    if glenz::on() && light > CHOSEN {
+        glenz::lit(p, r, round * 1.2, light - 0.33);
+        return;
+    }
+    p.filled(r, round, colour::shade(light, 0.025));
+    p.edged(r.shrink(0.5), round, Stroke::new(1.0_f32, if glenz::on() { colour::line() } else { colour::shade(light + 0.09, 0.025) }));
 }
 
 /// How far the pieces are from the frame around them. Their corners are as much rounder than its own, so that both run side by side.
@@ -580,8 +615,8 @@ pub fn pieces_with(ui: &mut Ui, names: &[&str], notes: &[&str], chosen: usize, s
 pub fn pick(ui: &mut Ui, wide: &[f32], chosen: usize, height: f32, hint: impl Fn(usize) -> &'static str, draw: impl Fn(&Painter, usize, Rect, bool, bool)) -> Option<usize> {
     let (r, _) = ui.allocate_exact_size(vec2(wide.iter().sum::<f32>() + 2.0 * RIM, height), Sense::hover());
     let p = ui.painter().clone();
-    p.rect_filled(r, FRAME_ROUND, if theme::case() { colour::oklch(0.8, 0.033, 84.0) } else { colour::card() });
-    p.rect_stroke(r.shrink(0.5), FRAME_ROUND, Stroke::new(1.0_f32, colour::line()));
+    p.filled(r, FRAME_ROUND, if theme::case() { colour::oklch(0.8, 0.033, 84.0) } else { colour::card() });
+    p.edged(r.shrink(0.5), FRAME_ROUND, Stroke::new(1.0_f32, colour::line()));
     let id = ui.next_auto_id();
     ui.skip_ahead_auto_ids(1);
     let mut at = r.min + Vec2::splat(RIM);
@@ -605,7 +640,7 @@ pub fn entry(ui: &mut Ui, name: &str) -> Response {
     let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), 25.0), Sense::click());
     let p = ui.painter();
     if response.hovered() {
-        p.rect_filled(r, 5.0, colour::shade(0.33, 0.026));
+        p.filled(r, 5.0, colour::shade(0.33, 0.026));
     }
     level(p, pos2(r.left() + INDENT, r.center().y), Align::Min, name, 14.0, colour::text());
     response.on_hover_cursor(CursorIcon::PointingHand)
@@ -683,8 +718,8 @@ pub fn field(ui: &mut Ui, text: &str, width: f32, height: f32, lit: bool) -> Res
         theme::plain_key(p, r, if response.hovered() { 0.285 } else { 0.255 });
         r.translate(vec2(0.0, -theme::RISE))
     } else {
-        p.rect_filled(r, 5.0, colour::lit(if response.hovered() { 0.16 } else { 0.12 }, 0.03));
-        p.rect_stroke(r, 5.0, Stroke::new(1.0_f32, colour::line()));
+        p.filled(r, 5.0, colour::lit(if response.hovered() { 0.16 } else { 0.12 }, 0.03));
+        p.edged(r, 5.0, Stroke::new(1.0_f32, colour::line()));
         r
     };
     let ink = if !lit { colour::quiet() } else if theme::case() { colour::text() } else { colour::accent() };
@@ -701,6 +736,10 @@ fn slot(p: &Painter, at: Pos2, on: bool) {
         theme::slider(p, slot, f32::from(u8::from(on)));
         return;
     }
+    if glenz::on() {
+        glenz::switch(p, slot, f32::from(u8::from(on)));
+        return;
+    }
     p.rect_filled(slot, 6.0, if on { colour::accent().gamma_multiply(0.45) } else { colour::well() });
     let knob = pos2(if on { slot.right() - 6.0 } else { slot.left() + 6.0 }, at.y);
     p.circle_filled(knob, 5.0, if on { colour::accent() } else { colour::quiet() });
@@ -714,7 +753,7 @@ pub fn told(ui: &mut Ui, right: Pos2, text: &str, state: &str, lit: bool) -> Res
     let response = ui.allocate_rect(Rect::from_min_size(right - vec2(wide, 11.0), vec2(wide, 22.0)), Sense::click());
     let (p, r) = (ui.painter(), response.rect);
     if response.hovered() {
-        p.rect_filled(r, 5.0, colour::shade(0.33, 0.026));
+        p.filled(r, 5.0, colour::shade(0.33, 0.026));
     }
     let y = r.center().y - name.size().y / 2.0 + 1.0;
     let at = r.left() + 9.0 + name.size().x + 8.0;
@@ -753,7 +792,7 @@ pub fn choice(ui: &mut Ui, text: &str, hint: &str, weight: u8, on: bool, width: 
     let (r, response) = ui.allocate_exact_size(vec2(width, 42.0), Sense::click());
     let p = &mut ui.painter().clone();
     if response.hovered() {
-        p.rect_filled(r, 5.0, colour::shade(0.3, 0.024));
+        p.filled(r, 5.0, colour::shade(0.3, 0.024));
     }
     if let Some((note, lit)) = note {
         p.text(pos2(r.right() - 12.0, r.top() + 15.0), Align2::RIGHT_CENTER, note, FontId::proportional(12.0), if on && lit { colour::accent() } else { colour::quiet() });
@@ -787,6 +826,10 @@ pub fn know(p: &Painter, c: Pos2, ink: Color32) {
 
 /// Whether something is at work, before its name: lit if it is, and an empty ring if not.
 pub fn light(p: &Painter, c: Pos2, on: bool) {
+    if on && glenz::on() {
+        glenz::gem(p, c, Vec2::splat(5.5), colour::text(), colour::accent());
+        return;
+    }
     if on {
         p.circle_filled(c, 8.0, colour::accent().gamma_multiply(0.1));
         p.circle_filled(c, 6.0, colour::accent().gamma_multiply(0.18));
@@ -920,7 +963,10 @@ pub fn volume(ui: &Ui, r: Rect, value: &mut f32) -> bool {
     }
     p.rect_filled(track, 2.0, colour::well());
     p.rect_filled(track.with_max_x(x), 2.0, colour::accent());
-    if theme::case() {
+    if glenz::on() {
+        glenz::band(p, track, x);
+        glenz::grip(p, pos2(x, track.center().y), if near { vec2(6.0, 8.0) } else { vec2(5.0, 7.0) });
+    } else if theme::case() {
         theme::grip(p, pos2(x, track.center().y + 0.5), vec2(9.0, 15.0));
     } else if near {
         p.circle_filled(pos2(x, track.center().y), 5.0, colour::text());
@@ -1035,8 +1081,11 @@ fn pill(ui: &mut Ui, wide: f32, on: bool) -> (Rect, Response) {
     let r = if theme::case() {
         theme::plain_key(ui.painter(), r, if on { 0.3 } else { 0.2 } + light);
         r.translate(vec2(0.0, -theme::RISE))
+    } else if on && glenz::on() {
+        glenz::chip(ui.painter(), r, light);
+        r
     } else {
-        ui.painter().rect_filled(r, 4.0, if on { colour::lit(0.33 + light, 0.035) } else { colour::shade(0.265 + light, 0.024) });
+        ui.painter().filled(r, 4.0, if on { colour::lit(0.33 + light, 0.035) } else { colour::shade(0.265 + light, 0.024) });
         r
     };
     (r, response.on_hover_cursor(CursorIcon::PointingHand))
@@ -1088,6 +1137,10 @@ pub fn span(ui: &mut Ui, width: f32, places: usize, ends: &mut [usize; 2]) -> Re
     p.rect_filled(track, 2.0, colour::well());
     p.rect_filled(Rect::from_x_y_ranges(x(ends[0])..=x(ends[1]), track.y_range()), 2.0, colour::accent());
     for e in *ends {
+        if glenz::on() {
+            glenz::grip(p, pos2(x(e), track.center().y), vec2(6.0, 8.0));
+            continue;
+        }
         p.circle_filled(pos2(x(e), track.center().y), 6.0, colour::text());
     }
     response.on_hover_cursor(CursorIcon::PointingHand)
@@ -1172,6 +1225,13 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
         } else {
             theme::plain_key(p, key, 0.255 + light);
         }
+    } else if glenz::on() {
+        if middle {
+            // The figure is a little larger than the key, and stands still in a pause.
+            glenz::solid(p, c, size * 0.35, if active { 1.0 } else { 0.35 });
+        } else {
+            glenz::key(p, c, size * 0.5, light);
+        }
     } else {
         shade(p, r.center() + vec2(0.0, 2.0), size * 0.5 - 3.0, 6.0, 110);
         if ring == 1.0 {
@@ -1183,13 +1243,24 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
         p.circle_stroke(c, size * 0.5 - 0.5, Stroke::new(1.0_f32, colour::shade(0.38, 0.025)));
         p.circle_stroke(c, size * 0.5 - 1.0, Stroke::new(2.0_f32, colour::accent().gamma_multiply(ring.max(0.8 * down))));
     }
-    let tint = if matches!(sign, Sign::Repeat(true)) { colour::accent() } else if matches!(sign, Sign::Repeat(false)) { colour::quiet() } else if case && middle { Color32::from_white_alpha(if active { 255 } else { 110 }) } else if case && active { colour::text() } else if active { colour::oklch(0.93 - 0.13 * down, 0.012 + 0.133 * down, 85.0 - 13.0 * down) } else { colour::shade(0.42, 0.02) };
+    let tint = if matches!(sign, Sign::Repeat(true)) { colour::accent() } else if matches!(sign, Sign::Repeat(false)) { colour::quiet() } else if case && middle { Color32::from_white_alpha(if active { 255 } else { 110 }) } else if (case || glenz::on()) && active { colour::text() } else if active { colour::oklch(0.93 - 0.13 * down, 0.012 + 0.133 * down, 85.0 - 13.0 * down) } else { colour::shade(0.42, 0.02) };
     let s = size * 0.17;
     let triangle = |x: f32, turn: f32| Shape::convex_polygon(vec![pos2(x + s * turn, c.y), pos2(x - s * 0.7 * turn, c.y - s), pos2(x - s * 0.7 * turn, c.y + s)], tint, Stroke::NONE);
     let bar = |x: f32, w: f32| Rect::from_center_size(pos2(x, c.y), vec2(w, s * 2.0));
+    // On the figure of Glenz it needs something dark around it.
+    let around = Stroke::new(if glenz::on() { size * 0.09 } else { 0.0 }, colour::well());
     match sign {
-        Sign::Play => drop(p.add(triangle(c.x + s * 0.1, 1.15))),
+        Sign::Play => {
+            if !around.is_empty() {
+                p.add(Shape::closed_line(vec![pos2(c.x + s * 1.25, c.y), pos2(c.x - s * 0.7, c.y + s), pos2(c.x - s * 0.7, c.y - s)], around));
+            }
+            p.add(triangle(c.x + s * 0.1, 1.15));
+        }
         Sign::Pause => {
+            if !around.is_empty() {
+                p.rect_filled(bar(c.x - s * 0.55, s * 0.6).expand(around.width * 0.5), 1.0, around.color);
+                p.rect_filled(bar(c.x + s * 0.55, s * 0.6).expand(around.width * 0.5), 1.0, around.color);
+            }
             p.rect_filled(bar(c.x - s * 0.55, s * 0.6), 1.0, tint);
             p.rect_filled(bar(c.x + s * 0.55, s * 0.6), 1.0, tint);
         }
@@ -1199,7 +1270,7 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
             p.rect_filled(bar(c.x + s * 1.05 * turn, s * 0.4), 1.0, tint);
         }
         Sign::Repeat(on) => {
-            if on && !case {
+            if on && !case && !glenz::on() {
                 p.circle_filled(c, size * 0.5 + 3.0, colour::accent().gamma_multiply(0.12));
             }
             // Two arrows, each around a corner and on to the tail of the other.
@@ -1264,7 +1335,10 @@ pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>, (warm, hi
         p.rect_filled(Rect::from_min_size(at - vec2(0.75, 0.0), vec2(1.5, 5.5)), 0.0, if over == Some(*m) { colour::accent() } else { colour::quiet() });
     }
     p.rect_filled(Rect::from_min_max(track.min, pos2(x, track.bottom())), 2.5, colour::accent());
-    if theme::case() {
+    if glenz::on() {
+        glenz::band(p, track, x);
+        glenz::grip(p, pos2(x, track.center().y), vec2(8.0, 10.0));
+    } else if theme::case() {
         theme::grip(p, pos2(x, track.center().y + 0.5), vec2(15.0, 21.0));
     } else {
         p.circle_filled(pos2(x, track.center().y), 11.0, colour::accent().gamma_multiply(0.15));

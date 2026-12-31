@@ -1,7 +1,7 @@
-//! How the window looks: which theme it has, and the shapes that only one of them needs. The colours are in `colour`, and whatever
-//! can be pressed or turned is still drawn in `widgets`, which asks here.
-use super::{colour, widgets};
-use eframe::egui::{self, Color32, Mesh, Painter, Rect, Rounding, Stroke, Vec2, pos2, vec2};
+//! How the window looks: which theme it has, and the shapes that only the A500 needs. Those of Glenz are in `glenz`, the colours are in
+//! `colour`, and whatever can be pressed or turned is still drawn in `widgets`, which asks here.
+use super::{colour, glenz, widgets};
+use eframe::egui::{self, Color32, Mesh, Painter, Rect, Rounding, Shape, Stroke, Vec2, pos2, vec2};
 use std::cell::Cell;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -10,10 +10,12 @@ pub enum Theme {
     Usual,
     /// The case of the machine: light plastic with keys, and dark glass for everything that measures.
     A500,
+    /// See-through triangles, and cut corners in place of round ones.
+    Glenz,
 }
 
 impl Theme {
-    pub const ALL: [Self; 2] = [Self::Usual, Self::A500];
+    pub const ALL: [Self; 3] = [Self::Usual, Self::A500, Self::Glenz];
 }
 
 thread_local! {
@@ -56,6 +58,38 @@ pub fn on_case() -> On {
     On(GLASS.replace(false))
 }
 
+/// Plates with the corners that the theme has: round ones, and cut ones in Glenz.
+pub trait Plates {
+    fn filled(&self, r: Rect, round: f32, ink: Color32);
+    fn edged(&self, r: Rect, round: f32, line: Stroke);
+}
+
+/// How much is cut off where another theme rounds so much.
+const CUT: f32 = 1.2;
+
+impl Plates for Painter {
+    fn filled(&self, r: Rect, round: f32, ink: Color32) {
+        if glenz::on() {
+            self.add(Shape::convex_polygon(glenz::corners(r, round * CUT), ink, Stroke::NONE));
+        } else {
+            self.rect_filled(r, round, ink);
+        }
+    }
+
+    fn edged(&self, r: Rect, round: f32, line: Stroke) {
+        if glenz::on() {
+            self.add(Shape::closed_line(glenz::corners(r, round * CUT), line));
+        } else {
+            self.rect_stroke(r, round, line);
+        }
+    }
+}
+
+/// The same for frames of egui, which cannot cut a corner. There they are nearly square.
+pub fn round(usual: f32) -> f32 {
+    if glenz::on() { 2.0 } else { usual }
+}
+
 /// What egui draws by itself: menus, hints, fields to write in and scroll bars.
 pub fn dress(ctx: &egui::Context) {
     let _case = on_case();
@@ -71,11 +105,17 @@ pub fn dress(ctx: &egui::Context) {
         v.extreme_bg_color = colour::field();
         v.selection.bg_fill = colour::lit(0.33, 0.035);
         v.selection.stroke = Stroke::new(1.0_f32, colour::accent());
-        if light {
+        if now() != Theme::Usual {
             v.window_stroke = Stroke::new(1.0_f32, colour::line());
             v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, colour::line());
             for (w, fill) in [(&mut v.widgets.inactive, 0.3), (&mut v.widgets.hovered, 0.34), (&mut v.widgets.active, 0.38), (&mut v.widgets.open, 0.34)] {
                 (w.weak_bg_fill, w.bg_fill) = (colour::shade(fill, 0.02), colour::shade(fill + 0.1, 0.02));
+            }
+        }
+        if glenz::on() {
+            (v.window_rounding, v.menu_rounding) = (Rounding::same(2.0), Rounding::same(2.0));
+            for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+                w.rounding = Rounding::same(1.0);
             }
         }
     });
@@ -86,6 +126,7 @@ pub fn frame() -> egui::ViewportCommand {
     egui::ViewportCommand::SetTheme(match now() {
         Theme::Usual => egui::SystemTheme::SystemDefault,
         Theme::A500 => egui::SystemTheme::Light,
+        Theme::Glenz => egui::SystemTheme::Dark,
     })
 }
 

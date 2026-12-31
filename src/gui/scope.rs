@@ -1,6 +1,6 @@
 //! Pictures of the sound.
-use super::theme::{self, Theme};
-use super::{colour, line, text, widgets};
+use super::theme::{self, Plates as _, Theme};
+use super::{colour, glenz, line, text, widgets};
 use eframe::egui::{Align, Align2, Color32, ColorImage, FontId, Mesh, Painter, Rect, Shape, Stroke, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use wavelodia::Audible;
 use wavelodia::live::Shown;
@@ -42,6 +42,9 @@ pub struct Scopes {
     peaks: Vec<f32>,
     pending: usize,
     picture: Option<TextureHandle>,
+    /// What is in it, as places in `heat`, for when another theme is put on; and whether it has the colours of Glenz now.
+    heard: Vec<u16>,
+    glenz: bool,
     column: usize,
     correlation: f32,
     /// Left and right: how loud, and the most of the last moments.
@@ -59,8 +62,19 @@ const SOFT: f32 = 2e-3;
 const PEAK: f32 = 5e-3;
 
 /// The colours of the spectrogram and of the spectrum. To work them out takes longer than all else that is done with them.
-static HEAT: LazyLock<[Color32; 4096]> = LazyLock::new(|| std::array::from_fn(|i| colour::heat(i as f32 / 4095.0)));
+type Heat = LazyLock<[Color32; 4096]>;
+static HEAT: Heat = LazyLock::new(hot);
+static GLENZ: Heat = LazyLock::new(hot);
 static INKS: LazyLock<[Color32; BANDS]> = LazyLock::new(|| std::array::from_fn(|i| colour::pitch(i as f32 / BANDS as f32)));
+
+fn hot() -> [Color32; 4096] {
+    std::array::from_fn(|i| colour::heat(i as f32 / 4095.0))
+}
+
+/// Those for the theme that is on now. Each is worked out when it is needed first, and then its theme is on.
+fn heat() -> &'static [Color32; 4096] {
+    if glenz::on() { &GLENZ } else { &HEAT }
+}
 
 /// Points across a voice's picture, two samples apart.
 const POINTS: usize = 480;
@@ -93,6 +107,8 @@ impl Scopes {
             peaks: vec![FLOOR; BANDS],
             pending: 0,
             picture: None,
+            heard: Vec::new(),
+            glenz: false,
             column: 0,
             correlation: 1.0,
             output: [(0.0, 0.0); 2],
@@ -141,7 +157,15 @@ impl Scopes {
             (self.picture, self.column) = (None, 0);
         }
         self.moves = !shown.is_empty();
+        if spectra && self.picture.is_none() {
+            self.heard = vec![0; COLUMNS * ROWS];
+        }
+        let again = spectra && std::mem::replace(&mut self.glenz, glenz::on()) != glenz::on();
         let mut picture = spectra.then(|| self.picture.get_or_insert_with(|| ui.ctx().load_texture("spectrogram", ColorImage::new([COLUMNS, ROWS], colour::heat(0.0)), TextureOptions::LINEAR)));
+        if let Some(picture) = picture.as_mut().filter(|_| again) {
+            let inks = heat();
+            picture.set(ColorImage { size: [COLUMNS, ROWS], pixels: self.heard.iter().map(|h| inks[usize::from(*h)]).collect() }, TextureOptions::LINEAR);
+        }
         for s in shown {
             let speed = std::f32::consts::TAU * 2.5 / self.rate;
             for (i, (t, v)) in self.voices.iter_mut().zip(s.voices).enumerate() {
@@ -165,12 +189,14 @@ impl Scopes {
                     *b = b.max(*new);
                     *p = p.max(*new);
                 }
-                let mut column = ColorImage::new([1, ROWS], Color32::BLACK);
+                let (mut column, inks) = (ColorImage::new([1, ROWS], Color32::BLACK), heat());
                 for (y, c) in column.pixels.iter_mut().enumerate() {
                     let at = (1.0 - (y as f32 + 0.5) / ROWS as f32) * (BANDS - 1) as f32;
                     let (i, f) = (at as usize, at.fract());
                     let v = db[i] + (db[(i + 1).min(BANDS - 1)] - db[i]) * f;
-                    *c = HEAT[(((v - FLOOR) / (-12.0 - FLOOR) * (HEAT.len() - 1) as f32 + 0.5) as usize).min(HEAT.len() - 1)];
+                    let strong = (((v - FLOOR) / (-12.0 - FLOOR) * (inks.len() - 1) as f32 + 0.5) as usize).min(inks.len() - 1);
+                    self.heard[y * COLUMNS + self.column] = strong as u16;
+                    *c = inks[strong];
                 }
                 picture.set_partial([self.column, 0], column, TextureOptions::LINEAR);
                 self.column = (self.column + 1) % COLUMNS;
@@ -241,6 +267,11 @@ impl Scopes {
         let high = picture.height() * 0.5 * (1.0 - self.down);
         let y = |v: f32| picture.center().y - (v * t.zoom).clamp(-1.0, 1.0) * high;
         let points = |k: usize| pos2(picture.left() + picture.width() * k as f32 / (POINTS - 1) as f32, y(t.history[best + k * STRIDE]));
+        if glenz::on() {
+            let n = (picture.width() / 6.0).clamp(12.0, 60.0) as usize;
+            let some: Vec<_> = (0..=n).map(|i| points(i * (POINTS - 1) / n)).collect();
+            glenz::under(p, &some, y(0.0), hue);
+        }
         line::draw(p, (0..POINTS).map(points), &[Stroke::new(4.0_f32, hue.gamma_multiply(0.13)), Stroke::new(1.5_f32, hue)]);
 
         if theme::now() == Theme::A500 {
@@ -250,7 +281,12 @@ impl Scopes {
         p.rect_filled(bar, 2.0, colour::well());
         // The meter shows the last 48 dB.
         let height = |v: f32| ((20.0 * v.max(1e-5).log10() + 48.0) / 48.0).clamp(0.0, 1.0) * bar.height();
-        p.rect_filled(Rect::from_min_max(pos2(bar.left(), bar.bottom() - height(t.level)), bar.max), 2.0, hue);
+        let full = Rect::from_min_max(pos2(bar.left(), bar.bottom() - height(t.level)), bar.max);
+        if glenz::on() {
+            glenz::level(p, full, hue);
+        } else {
+            p.rect_filled(full, 2.0, hue);
+        }
         let top = bar.bottom() - height(t.peak);
         if t.peak > PEAK {
             p.hline(bar.x_range(), top, Stroke::new(1.5_f32, colour::text()));
@@ -272,6 +308,15 @@ impl Scopes {
         let across = |i: f32| plot.left() + plot.width() * i / BANDS as f32;
         // Behind the bars a hill as high as the sound was a moment ago.
         let hill = hill(&self.peaks);
+        if glenz::on() {
+            if hill.iter().any(|db| *db > FLOOR + 1.0) {
+                const EACH: usize = 6;
+                let tops: Vec<_> = (0..=BANDS / EACH).map(|i| pos2(across((i * EACH) as f32), plot.bottom() - height(hill[(i * EACH).min(BANDS - 1)]))).collect();
+                glenz::hills(p, &tops, plot.bottom());
+            }
+            self.bars(p, plot, [FLOOR, 0.0]);
+            return;
+        }
         let mut under = Mesh::default();
         let mut crest = Vec::with_capacity(BANDS);
         for (i, db) in hill.iter().enumerate() {
@@ -304,6 +349,7 @@ impl Scopes {
         // Two bands share a bar where one alone would be too thin to have a gap beside it.
         let each = if plot.width() / BANDS as f32 > 4.0 { 1 } else { 2 };
         let mut bars = Mesh::default();
+        let within = p.with_clip_rect(p.clip_rect().intersect(plot));
         for (i, b) in self.bands.chunks(each).enumerate() {
             let db = b.iter().copied().fold(FLOOR, f32::max);
             if db <= floor + 0.5 {
@@ -311,6 +357,10 @@ impl Scopes {
             }
             let [from, to] = [i, i + 1].map(|i| plot.left() + plot.width() * (i * each) as f32 / BANDS as f32);
             let bar = Rect::from_min_max(pos2(from + 0.5, plot.bottom() - ((db - floor) / (top - floor)).min(1.0) * plot.height()), pos2(to - 0.5, plot.bottom()));
+            if glenz::on() {
+                glenz::bar(&within, bar, i & 1 == 1);
+                continue;
+            }
             let ink = INKS[i * each];
             widgets::graded(&mut bars, bar, ink, ink.gamma_multiply(0.42));
         }
@@ -335,7 +385,11 @@ impl Scopes {
             }
             p.rect_filled(bar, 2.0, colour::well());
             let along = |v: f32| bar.left() + part(v) * bar.width();
-            p.rect_filled(bar.with_max_x(along(*level)), 2.0, colour::accent());
+            if glenz::on() {
+                glenz::level(p, bar.with_max_x(along(*level)), colour::accent());
+            } else {
+                p.rect_filled(bar.with_max_x(along(*level)), 2.0, colour::accent());
+            }
             if *peak > PEAK {
                 p.vline(along(*peak), bar.y_range(), Stroke::new(1.5_f32, colour::text()));
             }
@@ -403,7 +457,12 @@ impl Scopes {
         let bar = Rect::from_min_max(pos2(r.left() + 12.0, r.bottom() - 14.0), pos2(r.right() - 12.0, r.bottom() - 9.0));
         p.rect_filled(bar, 2.0, colour::well());
         let x = bar.center().x + self.correlation.clamp(-1.0, 1.0) * bar.width() * 0.5;
-        p.circle_filled(pos2(x, bar.center().y), 4.5, if self.correlation < 0.0 { colour::oklch(0.68, 0.2, 25.0) } else { colour::accent() }.gamma_multiply(strong));
+        let (at, ink) = (pos2(x, bar.center().y), if self.correlation < 0.0 { colour::oklch(0.68, 0.2, 25.0) } else { colour::accent() }.gamma_multiply(strong));
+        if glenz::on() {
+            glenz::gem(p, at, vec2(5.5, 6.5), ink, ink);
+        } else {
+            p.circle_filled(at, 4.5, ink);
+        }
     }
 }
 
@@ -418,8 +477,8 @@ pub fn paused(p: &Painter, r: Rect, strong: f32) {
     let both = r.height() > 66.0 && wide(text::VISUALS_WHY, SIZES[1]) + 44.0 < r.width();
     let (words, high) = if both { (text::VISUALS_WHY, 54.0) } else { (text::VISUALS, 28.0) };
     let box_ = Rect::from_center_size(r.center().round(), vec2(((wide(words, if both { SIZES[1] } else { SIZES[0] }) + 36.0) * 0.5).round() * 2.0, high));
-    p.rect_filled(box_, 8.0, colour::shade(0.25, 0.026));
-    p.rect_stroke(box_.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::shade(0.4, 0.03)));
+    p.filled(box_, 8.0, colour::shade(0.25, 0.026));
+    p.edged(box_.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::shade(0.4, 0.03)));
     let line = |y: f32, words: &str, size: f32, ink| widgets::level(p, pos2(box_.center().x, y), Align::Center, words, size, ink);
     if both {
         line(box_.top() + 18.5, text::VISUALS, SIZES[0], colour::text());

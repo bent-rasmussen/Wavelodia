@@ -1,6 +1,6 @@
 //! The buttons for the three ways to hear a song. Each has the same tone on it, drawn as that way plays it: in steps, smooth,
 //! and in the colours of the logo.
-use super::{colour, line, theme, widgets};
+use super::{colour, glenz, line, theme, widgets};
 use eframe::egui::epaint::Tessellator;
 use eframe::egui::{Align, Color32, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke, Ui, Vec2, pos2, vec2};
 use std::f32::consts::TAU;
@@ -62,6 +62,10 @@ fn button(p: &Painter, mode: Mode, r: Rect, on: bool, near: bool) {
 fn face(p: &Painter, mode: Mode, r: Rect) {
     if theme::case() {
         theme::plain_key(p, r, 0.29);
+        return;
+    }
+    if glenz::on() {
+        glenz::way(p, r, widgets::PIECE_ROUND * 1.2, Mode::ALL.iter().position(|m| *m == mode).unwrap_or(0));
         return;
     }
     let (fill, edge) = match mode {
