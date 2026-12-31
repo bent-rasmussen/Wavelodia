@@ -19,6 +19,8 @@ pub struct Order {
 
 enum What {
     Play(f64),
+    /// Another song from its beginning, over the end of the one that is heard.
+    Follow,
     /// Same song from where it is, in another sound.
     Change,
     /// The same as it was, but in the quality that this computer has time for.
@@ -41,6 +43,8 @@ struct Ready {
     start: usize,
     /// From `Song::faster`. Time is that of `Original` for all of them.
     faster: f64,
+    /// With this one another song begins, without anybody having asked for it now.
+    follows: bool,
 }
 
 /// Whether a second sound is made beside the one that is heard, to go to it at once.
@@ -67,6 +71,53 @@ struct Other {
     begins: usize,
 }
 
+/// A song that is to come in over the end of the one that is heard.
+struct Follow {
+    which: Which,
+    /// Where the one that is heard ends, and for how long the two are to sound together before that, in seconds.
+    end: f64,
+    seconds: f64,
+    /// Its beginning has been made.
+    ready: bool,
+}
+
+/// The end of a song that another one has come in over. It is made by the worker that made the rest of it, and mixed in by whoever
+/// makes the new one.
+#[derive(Default)]
+struct Tail {
+    /// Its first frame sounds together with the first one of the new song.
+    frames: Vec<[f32; 2]>,
+    /// Frames in which the one turns into the other.
+    long: usize,
+    /// Nothing more comes.
+    whole: bool,
+    /// The song that ends here, for as long as somebody may want it back.
+    order: Option<Order>,
+    /// The new song, and whether it is heard by now.
+    which: Which,
+    heard: bool,
+}
+
+impl Tail {
+    /// Ends here, without a click. Whoever mixes it in leaves enough frames for that.
+    fn close(&mut self) {
+        if !std::mem::replace(&mut self.whole, true) {
+            let n = TURN.min(self.frames.len());
+            let from = self.frames.len() - n;
+            for (i, f) in self.frames[from..].iter_mut().enumerate() {
+                *f = f.map(|s| s * (1.0 - (i as f32 + 0.5) / n as f32));
+            }
+        }
+    }
+}
+
+/// Tells songs apart, without keeping them.
+type Which = (usize, usize);
+
+fn which(o: &Order) -> Which {
+    (Arc::as_ptr(&o.song) as usize, o.options.subsong)
+}
+
 /// Seconds after which a song is on its way, though there was never all of what it wants to have ready.
 const SETTLES: f64 = 3.0;
 
@@ -77,6 +128,10 @@ struct Queue {
     other: Other,
     /// The other sound is to take the place of this one as soon as enough of it is ready.
     over: Option<Order>,
+    /// What is heard, and what comes after it.
+    which: Which,
+    follow: Option<Follow>,
+    tail: Tail,
     /// How many commands each worker has been sent.
     asked: [u64; 2],
     ready: VecDeque<Ready>,
@@ -169,6 +224,10 @@ pub struct State {
     /// into another sound or ends, for then it is little for a moment, and no sign of trouble.
     pub supply: Option<f32>,
     pub beside: Beside,
+    /// How far it is with the song that is to come in over the end of this one, see `Live::follow`. Off again once that is heard.
+    pub next: Beside,
+    /// How many songs have come in that way since `Live::play`. What else is told here belongs to the last of them.
+    pub followed: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -243,6 +302,10 @@ const ROOM: f64 = 64e6;
 const WARM_UP: f64 = 0.6;
 /// Frames in which one sound turns into another.
 const TURN: usize = 1200;
+/// Where there are fewer seconds left of a song, the next one does not come in over its end.
+const SHORTEST: f64 = 0.25;
+/// Below this many seconds ahead, nothing is worth waiting for.
+const HURRY: f64 = 0.3;
 /// Blocks kept for a display that is not looking.
 const SHOWN: usize = 64;
 
@@ -451,10 +514,11 @@ impl Live {
         q.run += 1;
         q.ready.clear();
         (q.other, q.over) = (Other::default(), None);
+        (q.follow, q.tail, q.which) = (None, Tail::default(), which(&order));
         q.faster = order.song.faster(order.mode);
         q.frame = (from / q.faster * f64::from(self.rate)) as usize;
         let (start, faster) = (q.frame, q.faster);
-        q.ready.push_back(Ready { block: Block { frames: last, ..Block::default() }, start, faster });
+        q.ready.push_back(Ready { block: Block { frames: last, ..Block::default() }, start, faster, follows: false });
         (q.frames, q.at, q.ended, q.paused, q.started) = (200, 0, false, false, false);
         (q.short, q.back) = (None, 1.0);
         q.begins_anew();
@@ -475,23 +539,61 @@ impl Live {
         self.commands[to].send(Command { what, order, run: q.run, number: q.asked[to] }).ok();
     }
 
+    /// Lets another song come in over the last `seconds` of the one that is heard, which ends at `end`, in its own time. It is made
+    /// ready at once, so this is for when the end is near. `State::followed` tells when it is heard. Whatever is asked for in the
+    /// meantime, as another place or another sound, makes this one go on alone, and `State::next` is off again. It does so too if
+    /// the computer has no time for two, or the next one is not ready before the end.
+    pub fn follow(&self, order: Order, end: f64, seconds: f64) {
+        let mut q = lock(&self.queue);
+        self.stay_with(&mut q);
+        if q.double() || q.ended || !q.started || seconds < SHORTEST {
+            return;
+        }
+        q.follow = Some(Follow { which: which(&order), end, seconds, ready: false });
+        q.heard.next = Beside::Coming;
+        let other = 1 - q.main;
+        self.send(q, other, What::Follow, order);
+    }
+
+    /// Nothing is to follow this song any more, if it is not heard yet.
+    pub fn stay(&self) {
+        self.stay_with(&mut lock(&self.queue));
+        self.queue.1.notify_all();
+    }
+
+    /// Whether this song had ended for those who make it, and is being made again now.
+    fn stay_with(&self, q: &mut Queue) -> bool {
+        let Some(first) = q.stay() else { return false };
+        let main = q.main;
+        self.tell(q, main, What::Change, first);
+        true
+    }
+
     /// The same as `change`, but this sound goes on being made until enough of the other is ready. That takes both
     /// workers, so with a sound beside this one, or no time for two, it is a change like any other.
     pub fn go_over(&self, order: Order) {
         let mut q = lock(&self.queue);
-        if q.heard.beside != Beside::Off || q.heard.eased.is_some() {
+        if q.which != which(&order) {
+            return;
+        }
+        if q.unheard() || q.heard.beside != Beside::Off || q.heard.eased.is_some() {
             drop(q);
             return self.change(order);
         }
+        q.stay();
         q.other = Other::default();
         q.over = Some(order.clone());
         let other = 1 - q.main;
         self.send(q, other, What::Change, order);
     }
 
-    /// Goes on in another sound.
+    /// Goes on in another sound. Nothing happens if this is not the song that is heard any more, see `follow`.
     pub fn change(&self, order: Order) {
         let mut q = lock(&self.queue);
+        if q.which != which(&order) {
+            return;
+        }
+        q.stay();
         if q.over.take().is_some() {
             q.other = Other::default();
         }
@@ -506,6 +608,12 @@ impl Live {
         if q.over.is_some() && order.is_none() {
             // There is none, and the other worker is busy with something else.
             return;
+        }
+        if let Some(order) = &order {
+            if q.which != which(order) {
+                return;
+            }
+            self.stay_with(&mut q);
         }
         if let Some(first) = q.over.take() {
             // Both are wanted now, so the change has to be made by the one who makes this sound.
@@ -624,6 +732,10 @@ impl Queue {
         while let Some(front) = self.ready.front() {
             if let Some(f) = front.block.frames.get(self.at) {
                 (self.frame, self.faster) = (front.start + self.at, front.faster);
+                if front.follows && !self.tail.heard {
+                    (self.tail.heard, self.which) = (true, self.tail.which);
+                    (self.heard.next, self.heard.followed) = (Beside::Off, self.heard.followed + 1);
+                }
                 self.at += 1;
                 return Some(*f);
             }
@@ -764,9 +876,44 @@ impl Queue {
         left
     }
 
+    /// Whether the song that is being made has come in over the end of another, but is not heard yet.
+    fn unheard(&self) -> bool {
+        self.tail.order.is_some() && !self.tail.heard
+    }
+
+    /// For how many frames the next song may sound together with this one, if it is to come in with this block.
+    fn meets(&self, r: &Ready, rate: u32) -> Option<usize> {
+        let f = self.follow.as_ref().filter(|f| f.ready)?;
+        let at = |seconds: f64| (seconds.max(0.0) / r.faster * f64::from(rate)) as usize;
+        let left = at(f.end).saturating_sub(r.start);
+        (r.start >= at(f.end - f.seconds) && left as f64 >= SHORTEST * f64::from(rate)).then_some(left)
+    }
+
+    /// The next song begins with this block, which is the first one of the end of `order`. Who made that makes the end.
+    fn meet(&mut self, r: Ready, long: usize, order: Order) {
+        if let Some(f) = self.follow.take() {
+            let mut frames = Vec::with_capacity(long + r.block.frames.len());
+            frames.extend(r.block.frames);
+            self.tail = Tail { frames, long, order: Some(order), which: f.which, ..Tail::default() };
+            self.main = 1 - self.main;
+        }
+    }
+
+    /// Nothing follows. If the next song had begun already, but is not heard, this is what has to be made again, by `main`.
+    fn stay(&mut self) -> Option<Order> {
+        (self.follow, self.heard.next) = (None, Beside::Off);
+        if !self.unheard() {
+            return None;
+        }
+        self.ready.truncate(self.ready.iter().position(|r| r.follows).unwrap_or(self.ready.len()));
+        self.frames = self.ready.iter().map(|r| r.block.frames.len()).sum();
+        (self.main, self.ended) = (1 - self.main, false);
+        std::mem::take(&mut self.tail).order
+    }
+
     /// Whether two sounds are being made.
     fn double(&self) -> bool {
-        self.over.is_some() || matches!(self.heard.beside, Beside::Coming | Beside::Ready)
+        self.over.is_some() || self.follow.is_some() || matches!(self.heard.beside, Beside::Coming | Beside::Ready)
     }
 
     /// Lets go of what lies behind us in the sound that is not heard.
@@ -816,6 +963,10 @@ impl Queue {
 
     /// There is no time for two. The one that is heard goes on.
     fn give_up(&mut self) {
+        if self.follow.take().is_some() {
+            self.heard.next = Beside::TooMuch;
+            return;
+        }
         (self.heard.beside, self.other) = (Beside::TooMuch, Other::default());
     }
 }
@@ -854,6 +1005,44 @@ impl Pace {
     }
 }
 
+/// Where the end of the song before is to be found, and for whom.
+struct Joins<'a> {
+    queue: &'a Shared,
+    id: usize,
+    run: u64,
+    number: u64,
+}
+
+impl Joins<'_> {
+    /// Mixes the end of the song before into this block of the new one. Both are as loud together as each is alone.
+    fn mix(&self, r: &mut Ready, rate: f64) {
+        let (from, to) = (r.start, r.start + r.block.frames.len());
+        let mut q = lock(self.queue);
+        loop {
+            if from >= q.tail.long || q.run != self.run || q.asked[self.id] != self.number {
+                return;
+            }
+            // Enough stays behind to end it without a click.
+            if q.tail.whole || q.tail.frames.len() >= to + TURN {
+                break;
+            }
+            if q.main == self.id && (q.frames as f64) < HURRY * rate {
+                q.tail.close();
+                break;
+            }
+            q = self.queue.1.wait_timeout(q, Duration::from_millis(20)).map_or_else(|e| e.into_inner().0, |r| r.0);
+        }
+        let long = q.tail.long;
+        let old = q.tail.frames.get(from..to.min(q.tail.frames.len())).unwrap_or_default().to_vec();
+        drop(q);
+        for (i, f) in r.block.frames.iter_mut().enumerate().take(long - from) {
+            let (new, gone) = (((from + i) as f32 + 0.5) / long as f32 * std::f32::consts::FRAC_PI_2).sin_cos();
+            let o = old.get(i).copied().unwrap_or_default();
+            *f = [0, 1].map(|s| f[s] * new + o[s] * gone);
+        }
+    }
+}
+
 struct Maker<'a> {
     pace: Pace,
     rate: f64,
@@ -865,6 +1054,11 @@ struct Maker<'a> {
     gain: f32,
     player: Player<'a>,
     limiter: Limiter,
+    /// Made before anybody wanted it, and neither mixed nor limited yet.
+    stock: VecDeque<Ready>,
+    joins: Option<Joins<'a>>,
+    /// Frames to leave out, as the limiter begins with some that are silent.
+    skip: usize,
 }
 
 impl<'a> Maker<'a> {
@@ -885,27 +1079,78 @@ impl<'a> Maker<'a> {
             gain: order.gain,
             player,
             limiter: Limiter::new(f64::from(rate), 0.95),
+            stock: VecDeque::new(),
+            joins: None,
+            skip: 0,
         }
     }
 
     fn next(&mut self) -> Option<Ready> {
+        if let Some(r) = self.stock.pop_front() {
+            return Some(self.finish(r));
+        }
+        let begun = Instant::now();
+        let r = self.raw()?;
+        let made = (r.start, r.block.frames.len(), begun.elapsed());
+        // The time it waits for the song before is not its own.
+        let begun = Instant::now();
+        let (r, waited) = self.join(r);
+        let r = self.limit(r);
+        self.note(made.0, made.1, (made.2 + begun.elapsed()).saturating_sub(waited));
+        Some(r)
+    }
+
+    /// Makes a block for later. False at the end of the song.
+    fn put_by(&mut self) -> bool {
+        let begun = Instant::now();
+        let Some(r) = self.raw() else { return false };
+        self.note(r.start, r.block.frames.len(), begun.elapsed());
+        self.stock.push_back(r);
+        true
+    }
+
+    fn raw(&mut self) -> Option<Ready> {
         let mut block = Block::default();
         let start = self.player.frame();
-        let begun = Instant::now();
         self.player.next_block(&mut block).then(|| {
             block.frames.iter_mut().flatten().for_each(|s| *s *= self.gain);
-            self.limiter.run(&mut block.frames);
-            let lasts = block.frames.len() as f64 / self.rate;
-            #[cfg_attr(not(test), expect(unused_mut))]
-            let mut took = begun.elapsed().as_secs_f64();
-            #[cfg(test)]
-            if let Some(slow) = self.slow {
-                took = lasts * slow(self.quality, start as f64 / self.rate);
-                tests::pass(took);
-            }
-            self.pace.note(took, lasts);
-            Ready { block, start, faster: self.faster }
+            Ready { block, start, faster: self.faster, follows: false }
         })
+    }
+
+    fn finish(&mut self, r: Ready) -> Ready {
+        let r = self.join(r).0;
+        self.limit(r)
+    }
+
+    fn join(&self, mut r: Ready) -> (Ready, Duration) {
+        let begun = Instant::now();
+        let Some(j) = &self.joins else { return (r, Duration::ZERO) };
+        j.mix(&mut r, self.rate);
+        (r, begun.elapsed())
+    }
+
+    fn limit(&mut self, mut r: Ready) -> Ready {
+        self.limiter.run(&mut r.block.frames);
+        let n = self.skip.min(r.block.frames.len());
+        if n > 0 {
+            r.block.frames.drain(..n);
+            (r.start, self.skip) = (r.start + n, self.skip - n);
+        }
+        r
+    }
+
+    #[cfg_attr(not(test), expect(unused_variables))]
+    fn note(&mut self, start: usize, frames: usize, took: Duration) {
+        let lasts = frames as f64 / self.rate;
+        #[cfg_attr(not(test), expect(unused_mut))]
+        let mut took = took.as_secs_f64();
+        #[cfg(test)]
+        if let Some(slow) = self.slow {
+            took = lasts * slow(self.quality, start as f64 / self.rate);
+            tests::pass(took);
+        }
+        self.pace.note(took, lasts);
     }
 }
 
@@ -931,10 +1176,12 @@ fn work(rate: u32, receive: &Receiver<Command>, queue: &Shared, id: usize) {
         if crate::guarded(|| make(&mut pending, &mut run, rate, receive, queue, id)).is_err() {
             let mut q = lock(queue);
             if q.run == run {
+                // Whoever waits for more of it waits in vain.
+                q.tail.close();
                 if q.main == id || q.over.take().is_some() {
                     // It was all that was to come.
                     (q.main, q.ended, q.heard.failed) = (id, true, true);
-                } else {
+                } else if q.double() {
                     q.give_up();
                 }
             }
@@ -956,6 +1203,24 @@ fn called(receive: &Receiver<Command>, pending: &mut Option<Command>) -> bool {
     }
 }
 
+/// Makes the end of a song that another one has come in over, as fast as it can.
+fn ring_out(mut maker: Maker, run: u64, receive: &Receiver<Command>, pending: &mut Option<Command>, queue: &Shared) {
+    loop {
+        let next = if called(receive, pending) { None } else { maker.next() };
+        let mut q = lock(queue);
+        if q.run != run || q.tail.order.is_none() || q.tail.whole {
+            return;
+        }
+        match next {
+            Some(r) => q.tail.frames.extend(r.block.frames),
+            None => q.tail.close(),
+        }
+        q.tail.whole |= q.tail.frames.len() >= q.tail.long;
+        drop(q);
+        queue.1.notify_all();
+    }
+}
+
 /// Carries out one command, until the song ends or the next command comes.
 fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Receiver<Command>, queue: &Shared, id: usize) {
     if let Some(Command { what, order: asked, run: ours, number }) = pending.take() {
@@ -969,18 +1234,19 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
             // A newer order is already waiting, or nobody wants a second sound any more.
             return;
         }
-        let change = !matches!(what, What::Play(_));
+        let change = matches!(what, What::Change | What::Ease);
         if change && q.heard.finished {
             // Nobody hears this one any more. The next begins in the new sound.
             return;
         }
         let from = match what {
             What::Play(from) => from,
+            What::Follow => 0.0,
             What::Change | What::Ease => (q.frame as f64 / f64::from(rate) * q.faster - WARM_UP).max(0.0),
         };
         let from = if from.is_finite() { from } else { 0.0 };
         // What was too much a moment ago still is, until somebody asks for something else.
-        let eased = if main(&q) { q.heard.eased } else { q.other.eased }.filter(|e| !q.firm && e.mode == asked.mode && e.asked == asked.options.quality);
+        let eased = if main(&q) || matches!(what, What::Follow) { q.heard.eased } else { q.other.eased }.filter(|e| !q.firm && e.mode == asked.mode && e.asked == asked.options.quality);
         let firm = q.firm;
         if main(&q) {
             q.heard.eased = eased;
@@ -1000,6 +1266,38 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
         // What it makes follows on what is ready.
         let mut joined = !change;
         let mut maker = Maker::new(&order, rate, from);
+        let mut begins = matches!(what, What::Follow);
+        if begins {
+            // As much of it as the usual quality has ahead, and then it waits for its turn.
+            maker.skip = maker.limiter.delay();
+            while maker.stock.iter().map(|r| r.block.frames.len()).sum::<usize>() as f64 <= ahead(Quality::Live) * f64::from(rate) && maker.put_by() {
+                if called(receive, pending) {
+                    return;
+                }
+                let mut q = lock(queue);
+                if !wanted(&q) {
+                    return;
+                }
+                if maker.pace.too_slow() {
+                    return q.give_up();
+                }
+            }
+            let mut q = lock(queue);
+            if !wanted(&q) {
+                return;
+            }
+            q.heard.next = Beside::Ready;
+            if let Some(f) = &mut q.follow {
+                f.ready = true;
+            }
+            while !main(&q) {
+                if !wanted(&q) || called(receive, pending) {
+                    return;
+                }
+                q = queue.1.wait_timeout(q, Duration::from_millis(20)).map_or_else(|e| e.into_inner().0, |r| r.0);
+            }
+        }
+        maker.joins = (lock(queue).tail.long > 0).then_some(Joins { queue, id, run, number });
         if change {
             let mut made = Vec::new();
             let (mut begins, mut ahead_of_it) = (0, false);
@@ -1053,6 +1351,12 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
             if !main(&q) && !wanted(&q) {
                 return;
             }
+            if q.tail.heard && q.frame > q.tail.long + 2 * rate as usize {
+                q.tail = Tail::default();
+            }
+            // Before it is heard, there is nothing to go on from in something simpler.
+            let unheard = q.unheard();
+            late &= !unheard;
             if late && q.over.is_some() {
                 if main(&q) {
                     // The new one needs all the time there is, and what is ready of this one is to last until then.
@@ -1088,7 +1392,7 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
                 return;
             }
             if let Some(e) = eased {
-                if q.run == run && full && maker.pace.all > q.patience && maker.pace.has_time_for(harder(e.asked, e.to)) {
+                if q.run == run && !unheard && full && maker.pace.all > q.patience && maker.pace.has_time_for(harder(e.asked, e.to)) {
                     // Whatever kept the computer busy may be over.
                     q.heard.eased = None;
                     q.patience = (q.patience * 2.0).min(PATIENCE[1]);
@@ -1097,7 +1401,7 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
                 }
             }
             drop(q);
-            let Some(ready) = maker.next() else {
+            let Some(mut ready) = maker.next() else {
                 let mut q = lock(queue);
                 if q.run == run {
                     if main(&q) {
@@ -1134,7 +1438,7 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
                 if q.over.is_some() {
                     // As much as the usual quality has. Better ones get the rest when they are alone, which is faster. And
                     // before the old one runs out, less will do.
-                    let hurry = (q.frames as f64) < 0.3 * f64::from(rate);
+                    let hurry = (q.frames as f64) < HURRY * f64::from(rate);
                     q.arrive(f64::from(rate) * if hurry { head_start(quality, &maker.pace) } else { ahead(Quality::Live) });
                     if main(&q) {
                         continue;
@@ -1143,6 +1447,14 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
                 late = maker.pace.too_slow() && (q.other.frames as f64) < low(quality) * f64::from(rate);
                 continue;
             }
+            if let Some(long) = q.meets(&ready, rate) {
+                q.meet(ready, long, asked);
+                drop(q);
+                queue.1.notify_all();
+                return ring_out(maker, run, receive, pending, queue);
+            }
+            ready.follows = begins && !ready.block.frames.is_empty();
+            begins &= !ready.follows;
             let bytes = f64::from(rate) * 4.0 * (ready.block.voices.len() + 2) as f64;
             q.add(ready, head_start(quality, &maker.pace) * f64::from(rate));
             q.reaches(ahead(quality), rate);
@@ -1207,7 +1519,7 @@ mod tests {
         // As much as it needs to go on, all of which is heard, and then nothing for a while.
         let mut runs_out = |q: &mut Queue, blocks: usize| {
             for _ in 0..blocks {
-                q.add(Ready { block: Block { frames: vec![[0.5; 2]; 100], voices: vec![Vec::new()], ..Block::default() }, start: at, faster: 1.0 }, 200.0);
+                q.add(Ready { block: Block { frames: vec![[0.5; 2]; 100], voices: vec![Vec::new()], ..Block::default() }, start: at, faster: 1.0, follows: false }, 200.0);
                 at += 100;
             }
             for _ in 0..blocks * 100 + 50 {
@@ -1234,7 +1546,7 @@ mod tests {
     #[test]
     fn it_waits_for_enough_when_the_sound_runs_out() {
         const RATE: u32 = 1000;
-        let block = |start: usize| Ready { block: Block { frames: vec![[0.5; 2]; 100], voices: vec![Vec::new()], ..Block::default() }, start, faster: 1.0 };
+        let block = |start: usize| Ready { block: Block { frames: vec![[0.5; 2]; 100], voices: vec![Vec::new()], ..Block::default() }, start, faster: 1.0, follows: false };
         let mut q = Queue { volume: 1.0, volume_now: 1.0, back: 1.0, ..Queue::default() };
         let play = |q: &mut Queue, n: usize| (0..n).map(|_| q.next(RATE)[0]).collect::<Vec<f32>>();
         // Before a song begins it waits too, but that is no stop.
@@ -1479,6 +1791,177 @@ mod tests {
         assert_eq!(live.state().gaps, 0);
     }
 
+    /// Two songs, and what each of them is alone. The second begins loud.
+    fn two_songs(gain: f32, seconds: usize) -> ([Order; 2], [Vec<[f32; 2]>; 2]) {
+        let songs: [&[u8]; 2] = [include_bytes!("../testdata/demo8.aon"), include_bytes!("../testdata/demo.s3m")];
+        let orders = songs.map(|b| Order { song: Arc::new(Song::load(b).unwrap()), mode: Mode::Clean, options: Options::default(), gain });
+        let alone = [0, 1].map(|i| {
+            let (mut all, mut maker) = (Vec::new(), Maker::new(&orders[i], 48_000, 0.0));
+            while all.len() < 48_000 * seconds {
+                all.extend(maker.next().unwrap().block.frames);
+            }
+            all
+        });
+        (orders, alone)
+    }
+
+    fn jump(x: &[[f32; 2]]) -> f32 {
+        x.windows(2).map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn a_song_comes_in_over_the_end_of_the_one_before() {
+        const RATE: usize = 48_000;
+        let ([a, b], [x, y]) = two_songs(0.4, 9);
+        let live = quiet_live();
+        live.play(a.clone(), 0.0);
+        let mut heard = hear(&live, RATE);
+        live.follow(b.clone(), 5.0, 2.0);
+        assert_eq!(live.state().next, Beside::Coming);
+        until(&live, |l| l.state().next == Beside::Ready);
+        while live.state().followed == 0 {
+            heard.extend(hear(&live, 480));
+        }
+        assert_eq!((live.state().next, live.state().gaps), (Beside::Off, 0));
+        let long = lock(&live.queue).tail.long;
+        // It takes the block that begins at the right time or just after, and until where the song ends.
+        assert!((RATE * 2 - RATE / 20..=RATE * 2).contains(&long), "{long}");
+        let first = (5.0 * RATE as f64 / a.song.faster(a.mode)) as usize - long;
+        heard.extend(hear(&live, RATE * 6));
+        let late = Limiter::new(RATE as f64, 0.95).delay();
+        // Before the song there are 200 frames for the end of the last one.
+        let near = |i: usize, want: [f32; 2]| (0..2).all(|s| (heard[200 + i][s] - want[s]).abs() < 1e-5);
+        assert!((0..first).all(|i| near(i, x[i])), "not the first song");
+        for i in 0..RATE * 6 {
+            let (new, gone) = ((i as f32 + 0.5) / long as f32 * std::f32::consts::FRAC_PI_2).sin_cos();
+            let want = if i < long { [0, 1].map(|s| x[first + i][s] * gone + y[late + i][s] * new) } else { y[late + i] };
+            assert!(near(first + i, want), "{i} of {long}: {:?} and not {want:?}", heard[200 + first + i]);
+        }
+        let time = (heard.len() - 200 - first) as f64 / RATE as f64 * b.song.faster(b.mode);
+        assert!((live.state().time - time).abs() < 0.01, "{} and not {time}", live.state().time);
+        assert_eq!((live.state().gaps, live.state().followed, live.state().finished), (0, 1, false));
+        // What is left of the first one is let go.
+        until(&live, |l| { hear(l, 480); lock(&l.queue).tail.order.is_none() });
+    }
+
+    #[test]
+    fn two_loud_songs_together_are_not_too_loud() {
+        let ([a, b], _) = two_songs(3.0, 0);
+        let live = quiet_live();
+        live.play(a, 0.0);
+        hear(&live, 4800);
+        live.follow(b, 4.0, 3.0);
+        let heard = hear(&live, 48_000 * 6);
+        let most = heard.iter().flatten().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!((0.8..0.96).contains(&most), "{most}");
+        assert_eq!((live.state().followed, live.state().gaps), (1, 0));
+    }
+
+    /// Whatever somebody does before the next song is heard, or while both are, the right one goes on, without a gap or a click.
+    #[test]
+    fn whatever_is_pressed_while_one_song_turns_into_the_next() {
+        const RATE: usize = 48_000;
+        let ([a, b], [x, y]) = two_songs(0.4, 9);
+        let other = |o: &Order| Order { mode: Mode::Original, ..o.clone() };
+        let most = jump(&x).max(jump(&y)) * 1.6;
+        let begin = || {
+            let live = quiet_live();
+            live.play(a.clone(), 0.0);
+            hear(&live, 4800);
+            live.follow(b.clone(), 5.0, 2.0);
+            until(&live, |l| l.state().next == Beside::Ready);
+            live
+        };
+        let press: [(&str, &dyn Fn(&Live, &Order)); 5] = [
+            ("change", &|l, o| l.change(other(o))),
+            ("go over", &|l, o| l.go_over(other(o))),
+            ("beside", &|l, o| l.beside(Some(other(o)))),
+            ("stay", &|l, _| l.stay()),
+            ("nothing", &|l, _| l.pause(false)),
+        ];
+        for (name, press) in press {
+            // While it is only ready, when it has been made but is not heard, and when both are heard.
+            for stage in 0..3 {
+                let live = begin();
+                let mut heard = Vec::new();
+                let begun = Instant::now();
+                while match stage { 0 => false, 1 => !lock(&live.queue).unheard(), _ => live.state().followed == 0 } {
+                    assert!(begun.elapsed().as_secs() < 60, "{name} {stage}: {:?}", live.state());
+                    heard.extend(hear(&live, 480));
+                }
+                if stage == 2 {
+                    heard.extend(hear(&live, 9600));
+                }
+                let now = if stage == 2 { &b } else { &a };
+                let time = live.state().time;
+                press(&live, now);
+                heard.extend(hear(&live, RATE));
+                let state = live.state();
+                let goes_on = name == "nothing";
+                assert_eq!((state.gaps, state.followed), (0, u32::from(stage == 2 || goes_on && state.followed == 1)), "{name} {stage}");
+                if stage == 2 || !goes_on {
+                    assert!((state.time - time - 1.0).abs() < 0.05, "{name} {stage}: from {time} to {}", state.time);
+                }
+                if stage < 2 && !goes_on {
+                    // It can be asked for again, unless the other worker is busy with something else.
+                    assert_eq!(state.next, Beside::Off, "{name} {stage}");
+                    live.beside(None);
+                    until(&live, |l| lock(&l.queue).over.is_none() || { hear(l, 480); false });
+                    live.follow(b.clone(), 6.5, 1.0);
+                    let begun = Instant::now();
+                    while live.state().followed == 0 {
+                        assert!(begun.elapsed().as_secs() < 60, "{name} {stage}: {:?}", live.state());
+                        heard.extend(hear(&live, 480));
+                    }
+                }
+                heard.extend(hear(&live, RATE));
+                assert_eq!(live.state().gaps, 0, "{name} {stage}");
+                assert!(jump(&heard) < most, "{name} {stage}: {} and not {most}", jump(&heard));
+            }
+        }
+        // An order that comes too late, for the song that is not heard any more, changes nothing.
+        let live = begin();
+        while live.state().followed == 0 {
+            hear(&live, 480);
+        }
+        live.change(other(&a));
+        live.beside(Some(other(&a)));
+        hear(&live, RATE);
+        assert_eq!((live.state().beside, lock(&live.queue).spliced), (Beside::Off, 0));
+        // Another place begins with that song alone.
+        live.play(b.clone(), 1.0);
+        assert_eq!(live.state().followed, 0);
+        let again = hear(&live, 9600);
+        assert!((0..9400).all(|i| again[200 + i][0].abs() < 1.0) && live.state().time > 1.0);
+    }
+
+    #[test]
+    fn a_song_that_nothing_can_follow_ends_as_ever() {
+        let ([a, b], _) = two_songs(0.4, 0);
+        let end = |next: Option<(Order, f64)>| {
+            let live = quiet_live();
+            live.play(Order { options: Options { max_seconds: 3.0, ..a.options }, ..a.clone() }, 0.0);
+            let mut heard = hear(&live, 4800);
+            if let Some((next, end)) = next {
+                live.follow(next, end, 2.0);
+            }
+            while !live.state().finished {
+                heard.extend(hear(&live, 480));
+            }
+            assert_eq!(live.state().gaps, 0);
+            (heard, live.state().next, live.state().followed)
+        };
+        let alone = end(None).0;
+        // One that breaks, one that is too much for the computer, and one for which it is too late already.
+        let best = Options { quality: Quality::Best, ..b.options };
+        for (n, (next, at, told)) in [(Order { gain: 0.0, ..b.clone() }, 5.0, Beside::TooMuch), (Order { gain: SLOW, options: best, ..b.clone() }, 5.0, Beside::TooMuch), (b.clone(), 0.2, Beside::Ready)].into_iter().enumerate() {
+            let (heard, next, followed) = end(Some((next, at)));
+            assert_eq!((next, followed), (told, 0), "{n}");
+            // With the one that is too much, our card plays on while it is made, and not all of that gets here.
+            assert!(n == 1 || heard == alone, "{n}: the song itself is another");
+        }
+    }
+
     /// Goes from one sound to the other again and again in SONG as the window does, at the pace of a sound card, and tells when nothing is
     /// heard. SOLO is one voice alone. Several at once make the computer busy.
     #[test]
@@ -1536,7 +2019,7 @@ mod tests {
     #[test]
     fn the_supply_is_told_only_where_it_means_something() {
         const RATE: u32 = 48_000;
-        let block = |start: usize| Ready { block: Block { frames: vec![[0.5; 2]; 4800], voices: vec![Vec::new()], ..Block::default() }, start, faster: 1.0 };
+        let block = |start: usize| Ready { block: Block { frames: vec![[0.5; 2]; 4800], voices: vec![Vec::new()], ..Block::default() }, start, faster: 1.0, follows: false };
         let mut q = Queue { volume: 1.0, ..Queue::default() };
         (0..12).for_each(|i| {
             q.add(block(i * 4800), 9600.0);
@@ -1584,7 +2067,7 @@ mod tests {
     /// Whoever turns to the sound beside this one before the song has begun hears that one begin. It lay there, and nobody let it begin.
     #[test]
     fn a_song_begins_in_the_other_sound_too() {
-        let block = |start: usize| Ready { block: Block { frames: vec![[0.5; 2]; 1200], voices: vec![Vec::new()], ..Block::default() }, start, faster: 1.0 };
+        let block = |start: usize| Ready { block: Block { frames: vec![[0.5; 2]; 1200], voices: vec![Vec::new()], ..Block::default() }, start, faster: 1.0, follows: false };
         for over in [false, true] {
             let mut q = Queue { volume: 1.0, volume_now: 1.0, back: 1.0, ..Queue::default() };
             q.other = Other { frames: 6000, ready: (0..5).map(|i| block(i * 1200)).collect(), ..Other::default() };
