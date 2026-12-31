@@ -37,7 +37,7 @@ jobs:
         continue-on-error: true
         run: |
           cd try/wavelodia-*
-          for t in usual lamplight; do
+          for t in usual a500 glenz sand sandstone lamplight; do
             echo "theme $t"
             Wavelodia.app/Contents/MacOS/wavelodia-gui ../../testdata/demo.s3m --shot "$PWD/$t.ppm" --size 1360x800 --theme $t --play --press 3 --wait 6 2>&1 | tail -5
             mv $t.ppm ../../seen/
