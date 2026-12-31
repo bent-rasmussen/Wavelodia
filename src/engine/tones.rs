@@ -198,6 +198,8 @@ pub struct Tones {
     pub(super) first: Reel,
     /// So many of them are the sample's own. If it rings out for longer, that tells nothing about it.
     pub(super) own: usize,
+    /// It is struck once more on its way, as where a drum was recorded with a bass. When that comes is a part of the song's rhythm.
+    pub(super) again: bool,
     /// How far each overtone of those turns by itself between two rows.
     drift: Vec<f64>,
     /// The loop and how many turns it has. Its rows lie evenly, and after the last comes the first.
@@ -402,9 +404,14 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
         rows[i] = rows[i - 1].iter().map(|c| (c.0 * by, c.1 * by)).collect();
     }
     let top = (period / up as f64 / 2.0) as usize;
-    let strokes_out = |rows: &mut [Row]| if above_it(top, n) { without_strokes(rows, sure(top), n) };
+    // Where nothing is made anew they may stay where they are, and it only counts that there are any. One right after the beginning
+    // comes when it should at any pace, to a few thousandths of a second.
+    let strokes_out = |rows: &mut [Row]| {
+        let clear = if above_it(top, n) { without_strokes(rows, sure(top), n) } else { without_strokes(&mut rows.to_vec(), sure(top), n) };
+        clear.is_some_and(|i| i as f64 * hop > (EARLY * up) as f64)
+    };
     // Before anything is looked for in what they leave, or twice as many rows would see each stroke.
-    strokes_out(&mut rows[..=whole]);
+    let mut again = strokes_out(&mut rows[..=whole]);
     // What the rows lack is looked for in what they leave, once more: tones that beat change between two rows.
     let still = vec![1.0; n + 1];
     let same = play(&rows, false, end, &still, (&[], 0), |i| i / hop, |i| i / period);
@@ -444,8 +451,8 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
     let reel = |rows: Vec<Row>| Reel { rows, rest: Vec::new() };
     let own = rows.len().min(((x.len() * up) as f64 / hop) as usize + 2);
     let whole = whole.min(own - 1);
-    strokes_out(&mut rows[..=whole]);
-    let mut t = Tones { period, start: made[..hop as usize].to_vec(), drift: drift(&rows[..=whole]), first: reel(rows), own, looped: None, joined: None, fresh: None };
+    again |= strokes_out(&mut rows[..=whole]);
+    let mut t = Tones { period, start: made[..hop as usize].to_vec(), drift: drift(&rows[..=whole]), first: reel(rows), own, again, looped: None, joined: None, fresh: None };
     // Whatever that did not catch.
     let gains = vec![1.0; last + 1];
     let same = t.beginning(end, 1.0, 0.0, &gains);
@@ -486,18 +493,26 @@ fn near(k: usize, sure: usize) -> (usize, usize) {
     (from.min(to), to)
 }
 
+/// A stroke is one on the way after so many points of the sample, and belongs to the beginning before that.
+const EARLY: usize = 400;
+
 /// Takes strokes out of the overtones above the first `sure`, up to the one with number `most`, so that they stay in what is left,
 /// where they are. Those overtones are made anew, as strong as they were but not as they turned, and what was one point in time
-/// would become hiss before and after it.
-fn without_strokes(rows: &mut [Row], sure: usize, most: usize) {
+/// would become hiss before and after it. Tells where the last one is that anybody hears in the whole sound.
+fn without_strokes(rows: &mut [Row], sure: usize, most: usize) -> Option<usize> {
     /// A stroke is so much louder than what is around, in dB, and for fewer rows than this: the window is two turns wide, so
     /// no more than four see it.
     const LOUDER: f64 = 6.0;
     const ROWS: usize = 5;
     /// And it is one point in time: more than half of its power lies in this part of a turn. A bright beginning that dies away is none.
     const POINT: usize = 8;
+    /// Hiss has points like that too. A drum is louder than nearly all of the sound by so many dB, and no softer than this against
+    /// the loudest part of it. And so many rows before the end one hears where the sample was cut.
+    const CLEAR: f64 = 5.0;
+    const HEARD: f64 = -40.0;
+    const END: usize = 12;
     // The first turn stays as it was, see `go_on_above`.
-    let Some(rows) = rows.get_mut(SEES..).filter(|r| r.len() >= ROWS) else { return };
+    let Some(rows) = rows.get_mut(SEES..).filter(|r| r.len() >= ROWS) else { return None };
     // How strong each row is, and what lasts there for so many rows.
     let levels = |rows: &[Row], from: usize, to: usize| -> Vec<(f64, f64)> {
         let power: Vec<f64> = rows.iter().map(|r| r.iter().take(to + 1).skip(from).map(|c| size(c).powi(2)).sum::<f64>() + 1e-15).collect();
@@ -520,12 +535,19 @@ fn without_strokes(rows: &mut [Row], sure: usize, most: usize) {
     // How strong the new ones are made is read from those just below, too.
     let below = near(sure, sure).0;
     let (top, edge) = (levels(rows, sure + 1, most), levels(rows, below, sure));
-    let mut i = 0;
+    let clear = {
+        let mut usual: Vec<f64> = top.iter().map(|t| t.0).collect();
+        usual.sort_by(f64::total_cmp);
+        let loudest = rows.iter().map(|r| r.iter().skip(1).map(|c| size(c).powi(2)).sum::<f64>()).fold(0.0, f64::max);
+        (usual[usual.len() * 9 / 10] * 10f64.powf(CLEAR / 10.0)).max(loudest * 10f64.powf(HEARD / 10.0))
+    };
+    let (mut i, mut last) = (0, None);
     while i < rows.len() {
         let end = (i..rows.len()).find(|j| top[*j].0 <= top[*j].1).unwrap_or(rows.len());
         // The row in the middle of it tells what it is. Those beside it see only an edge, and any edge looks like a point.
         let best = (i..end).max_by(|a, b| (top[*a].0 / top[*a].1).total_cmp(&(top[*b].0 / top[*b].1)));
         if best.is_some_and(|j| top[j].0 > 10f64.powf(LOUDER / 10.0) * top[j].1 && point(&rows[j])) {
+            last = best.filter(|j| top[*j].0 > clear && j + END < rows.len()).map(|j| j + SEES).or(last);
             for j in i..end {
                 let [below_it, above_it] = [edge[j], top[j]].map(|(power, around)| (around / power).sqrt() as f32);
                 rows[j].iter_mut().enumerate().skip(below).for_each(|(k, c)| {
@@ -536,6 +558,7 @@ fn without_strokes(rows: &mut [Row], sure: usize, most: usize) {
         }
         i = end + 1;
     }
+    last
 }
 
 /// The share of the sample's own overtones that no recorder has dulled, and from which share on they tell how it goes on.

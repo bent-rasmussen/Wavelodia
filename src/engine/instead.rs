@@ -199,7 +199,8 @@ impl Synth {
         let Kept(data, first, voices) = known.unwrap_or_else(|| {
             let octaves = f64::from(tone) / 12.0;
             let how = Freely {
-                hurry: ((FOLLOW - 1.0) * octaves).exp2(),
+                // What is struck once more on its way does that when the sample does, whatever its pitch.
+                hurry: if tones.again { 1.0 } else { ((FOLLOW - 1.0) * octaves).exp2() },
                 tilt: TOUCH * (f64::from(strong) / f64::from(STEPS) - 1.0) - DEEPER * octaves + CHANCE[turn],
                 ring: RING * speed.clamp(1000.0, 60_000.0) * self.up as f64,
             };
@@ -555,18 +556,18 @@ pub mod tests {
             let synth = s.synth.as_ref().expect("a clear tone");
             let turn = TURN * synth.up as f64;
             let was = sharp(&s.data[..s.first], turn, PARTS);
-            for (higher, touch) in [(1.0, 1.0), (0.6, 1.0), (1.05, 1.0), (2.0, 1.0), (1.3, 0.4)] {
+            for (higher, touch) in [(1.0, 1.0), (0.5, 1.0), (0.6, 1.0), (1.05, 1.0), (2.0, 1.0), (1.3, 0.4)] {
                 let note = synth.whole(13_000.0 * higher, higher, touch, 0).0;
                 let is = sharp(&note.data[note.start..note.start + note.len], turn, PARTS);
                 let most = |v: &[f64]| v.iter().copied().fold(f64::MIN, f64::max);
-                // The later one comes when the note gets there, which is some turns sooner or later.
+                // The later one is a drum, and comes when the composer heard it.
                 let later = |v: &[f64]| (5 * PARTS..v.len() - 5 * PARTS).max_by(|a, b| v[*a].total_cmp(&v[*b])).unwrap();
                 for (name, a, b) in [("first", PARTS * 7 / 10, PARTS * 7 / 10), ("later", later(&was), later(&is))] {
                     let beside = |v: &[f64], at: usize| most(&v[at + 2..at + 5]).max(if at > 4 { most(&v[at - 3..at]) } else { v[at - 1] });
                     let (stroke, around, near) = (is[b] - was[a], beside(&is, b) - was[a], beside(&was, a) - was[a]);
                     println!("{top:?}, loop {}, {higher} as high, {name}: the stroke {stroke:+.1} dB, beside it {around:+.1} dB, in the sample {near:+.1}", looped.is_some());
-                    // A lower note goes faster and leaves turns out, so it may miss a part of the later one.
-                    assert!(stroke > if name == "first" { -2.0 } else { -10.0 } && around < f64::max(near + 3.0, -8.0), "{name}: {stroke:+.1} dB, beside it {around:+.1} dB");
+                    assert!(a.abs_diff(b) <= 1, "{name}: {:.1} turns late", (b as f64 - a as f64) / PARTS as f64);
+                    assert!(stroke > -2.0 && around < f64::max(near + 3.0, -8.0), "{name}: {stroke:+.1} dB, beside it {around:+.1} dB");
                 }
             }
         }
