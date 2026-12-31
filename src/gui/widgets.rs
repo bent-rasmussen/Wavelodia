@@ -1,6 +1,6 @@
 //! Knobs, lamps and plates.
 use super::theme::{self, Plates as _, Theme};
-use super::{colour, glenz, sand};
+use super::{colour, glenz, sand, stone};
 use eframe::egui::text::{CCursor, CCursorRange, LayoutJob, TextWrapping};
 use eframe::egui::{Align, Event, Galley, Id, Margin, MouseWheelUnit, TextEdit, UiBuilder, Vec2, Align2, Color32, CursorIcon, FontId, Mesh, Painter, Pos2, Rect, Response, Rounding, Sense, Shape, Stroke, Ui, pos2, vec2};
 use std::f32::consts::{PI, TAU};
@@ -12,7 +12,7 @@ fn arc(c: Pos2, r: f32, from: f32, to: f32) -> Vec<Pos2> {
 }
 
 /// A disc lit from above.
-fn disc(p: &Painter, c: Pos2, r: f32, top: Color32, bottom: Color32) {
+pub fn disc(p: &Painter, c: Pos2, r: f32, top: Color32, bottom: Color32) {
     const N: u32 = 48;
     let mut m = Mesh::default();
     let mix = |t: f32| Color32::from_rgb(
@@ -46,9 +46,9 @@ pub fn graded(m: &mut Mesh, r: Rect, top: Color32, bottom: Color32) {
     m.add_triangle(n, n + 2, n + 3);
 }
 
-/// A plate that things to turn and press are on. In Drifting sand they lie on the ground itself.
+/// A plate that things to turn and press are on. In Drifting sand and Sandstone they lie on the ground itself.
 pub fn raised(p: &Painter, r: Rect) {
-    if sand::on() {
+    if sand::on() || stone::on() {
         return;
     }
     if theme::case() {
@@ -76,6 +76,10 @@ pub fn headed(p: &Painter, r: Rect) {
         sand::headed(p, r, HEAD);
         return;
     }
+    if stone::on() {
+        stone::headed(p, r, HEAD);
+        return;
+    }
     if theme::case() {
         theme::plate(p, r, HEAD);
         return;
@@ -94,6 +98,10 @@ pub fn card(p: &Painter, r: Rect) {
     }
     if sand::on() {
         sand::card(p, r);
+        return;
+    }
+    if stone::on() {
+        stone::hollow(p, r, 7.0, colour::card());
         return;
     }
     if theme::now() == Theme::A500 {
@@ -156,7 +164,11 @@ pub fn setting(ui: &mut Ui, name: &str, what: &str, on: bool) -> Response {
     let name = p.layout_no_wrap(name.into(), FontId::proportional(16.0), colour::text());
     let what = p.layout(what.into(), FontId::proportional(13.0), colour::quiet(), width - EDGE * 2.0 - 58.0);
     let (r, response) = ui.allocate_exact_size(vec2(width, name.size().y + what.size().y + 6.0 + EDGE * 2.0), Sense::click());
-    p.filled(r, 8.0, colour::setting(response.hovered()));
+    if stone::on() {
+        stone::lifted(&p, r, 7.0, if response.hovered() { 0.02 } else { 0.0 });
+    } else {
+        p.filled(r, 8.0, colour::setting(response.hovered()));
+    }
     p.edged(r.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::line()));
     let at = r.min + vec2(EDGE, EDGE);
     let below = at + vec2(0.0, name.size().y + 6.0);
@@ -170,6 +182,10 @@ pub fn setting(ui: &mut Ui, name: &str, what: &str, on: bool) -> Response {
     }
     if glenz::on() {
         glenz::switch(&p, slot.shrink2(vec2(0.0, 1.5)), t);
+        return response.on_hover_cursor(CursorIcon::PointingHand);
+    }
+    if stone::on() {
+        stone::switch(&p, slot, t);
         return response.on_hover_cursor(CursorIcon::PointingHand);
     }
     p.rect_filled(slot, 11.5, colour::well());
@@ -397,11 +413,15 @@ fn blank_key(ui: &Ui, c: Pos2, id: (&str, usize), lit: Option<Color32>, size: Ve
     let ink = match lit {
         Some(ink) => {
             p.filled(r, 3.0, ink);
-            colour::well()
+            if stone::on() { stone::pale() } else { colour::well() }
         }
         None if theme::now() == Theme::A500 => {
             theme::grey_key(p, r, if response.hovered() { 0.1 } else { 0.0 });
             colour::oklch(0.22, 0.02, 70.0)
+        }
+        None if stone::on() => {
+            stone::lifted(p, r, 4.0, if response.hovered() { 0.02 } else { 0.0 });
+            if response.hovered() { colour::text() } else { colour::quiet() }
         }
         None => {
             p.filled(r, 3.0, colour::shade(if response.hovered() { 0.31 } else { 0.235 }, 0.024));
@@ -437,7 +457,7 @@ const THICK: f32 = 4.0;
 const CAP: f32 = 18.0;
 
 /// A soft shadow of something round.
-fn shade(p: &Painter, c: Pos2, r: f32, soft: f32, dark: u8) {
+pub fn shade(p: &Painter, c: Pos2, r: f32, soft: f32, dark: u8) {
     const N: u32 = 48;
     let mut m = Mesh::default();
     m.colored_vertex(c, Color32::from_black_alpha(dark));
@@ -459,6 +479,10 @@ fn cap(p: &Painter, c: Pos2, at: f32, hot: bool, ink: Color32) {
     if glenz::on() {
         glenz::stone(p, c, CAP + 1.0, at, hot);
         p.line_segment([c + d * CAP * 0.4, c + d * CAP * 0.88], Stroke::new(3.0_f32, if ink == colour::quiet() { ink } else { colour::text() }));
+        return;
+    }
+    if stone::on() {
+        stone::cap(p, c, CAP, at, hot, ink);
         return;
     }
     let case = theme::case();
@@ -541,11 +565,11 @@ pub fn knob(ui: &mut Ui, (name, lit): (&str, Color32), value: &mut f32, range: s
     let t = turning(ui, &response, (*value - lo) / (hi - lo), response.dragged());
     let at = from + (to - from) * t;
     let active = response.hovered() || response.dragged();
-    let thick = if sand::on() { 2.2 } else { THICK };
+    let thick = if sand::on() { 2.2 } else if stone::on() { 2.8 } else { THICK };
     p.add(Shape::line(arc(c, RING, from, to), Stroke::new(thick, colour::track())));
     let on = t > 0.002;
     if on {
-        if !sand::on() {
+        if !sand::on() && !stone::on() {
             p.add(Shape::line(arc(c, RING, from, at), Stroke::new(thick * 2.2, lit.gamma_multiply(0.1))));
         }
         p.add(Shape::line(arc(c, RING, from, at), Stroke::new(thick, lit)));
@@ -596,6 +620,11 @@ fn face_of(p: &Painter, r: Rect, light: f32, round: f32) {
         sand::chosen(p, r, round, light - 0.33, colour::accent());
         return;
     }
+    if stone::on() {
+        // The chosen one of several stands out of a hollow, and so does all that can be pressed.
+        stone::lifted(p, r, round, if light > CHOSEN { 0.01 } else { (light - 0.255) * 0.6 });
+        return;
+    }
     p.filled(r, round, colour::shade(light, 0.025));
     p.edged(r.shrink(0.5), round, Stroke::new(1.0_f32, if glenz::on() || sand::on() { colour::line() } else { colour::shade(light + 0.09, 0.025) }));
 }
@@ -634,7 +663,11 @@ pub fn pieces_with(ui: &mut Ui, names: &[&str], notes: &[&str], chosen: usize, s
 pub fn pick(ui: &mut Ui, wide: &[f32], chosen: usize, height: f32, hint: impl Fn(usize) -> &'static str, draw: impl Fn(&Painter, usize, Rect, bool, bool)) -> Option<usize> {
     let (r, _) = ui.allocate_exact_size(vec2(wide.iter().sum::<f32>() + 2.0 * RIM, height), Sense::hover());
     let p = ui.painter().clone();
-    p.filled(r, FRAME_ROUND, if theme::case() { colour::oklch(0.8, 0.033, 84.0) } else { colour::card() });
+    if stone::on() {
+        stone::hollow(&p, r, FRAME_ROUND, colour::oklch(0.865, 0.025, 78.0));
+    } else {
+        p.filled(r, FRAME_ROUND, if theme::case() { colour::oklch(0.8, 0.033, 84.0) } else { colour::card() });
+    }
     p.edged(r.shrink(0.5), FRAME_ROUND, Stroke::new(1.0_f32, colour::line()));
     let id = ui.next_auto_id();
     ui.skip_ahead_auto_ids(1);
@@ -736,12 +769,15 @@ pub fn field(ui: &mut Ui, text: &str, width: f32, height: f32, lit: bool) -> Res
     let r = if theme::case() {
         theme::plain_key(p, r, if response.hovered() { 0.285 } else { 0.255 });
         r.translate(vec2(0.0, -theme::RISE))
+    } else if stone::on() {
+        stone::hollow(p, r, 6.0, colour::oklch(if response.hovered() { 0.885 } else { 0.865 }, 0.025, 78.0));
+        r
     } else {
         p.filled(r, 5.0, colour::lit(if response.hovered() { 0.16 } else { 0.12 }, 0.03));
         p.edged(r, 5.0, Stroke::new(1.0_f32, colour::line()));
         r
     };
-    let ink = if !lit { colour::quiet() } else if theme::case() { colour::text() } else { colour::accent() };
+    let ink = if !lit { colour::quiet() } else if theme::light() { colour::text() } else { colour::accent() };
     let name = fitted(p, text, &[14.0], ink, r.width() - 48.0);
     place(p, r.center(), Align::Center, name, 14.0, ink);
     let c = pos2(r.right() - 14.0, r.center().y);
@@ -757,6 +793,10 @@ fn slot(p: &Painter, at: Pos2, on: bool) {
     }
     if glenz::on() {
         glenz::switch(p, slot, f32::from(u8::from(on)));
+        return;
+    }
+    if stone::on() {
+        stone::switch(p, slot, f32::from(u8::from(on)));
         return;
     }
     p.rect_filled(slot, 6.0, if on { colour::accent().gamma_multiply(0.45) } else if sand::on() { colour::track() } else { colour::well() });
@@ -980,7 +1020,9 @@ pub fn volume(ui: &Ui, r: Rect, value: &mut f32) -> bool {
             p.add(Shape::line(arc(at(7.4, 0.0), far, -TAU / 8.0, TAU / 8.0), Stroke::new(1.3_f32, ink)));
         }
     }
-    if sand::on() {
+    if stone::on() {
+        stone::groove(p, track.expand2(vec2(0.0, 0.5)), x);
+    } else if sand::on() {
         p.rect_filled(track.shrink2(vec2(0.0, 1.2)), 0.8, colour::track());
         p.rect_filled(track.shrink2(vec2(0.0, 0.8)).with_max_x(x), 1.2, colour::accent());
     } else {
@@ -992,6 +1034,8 @@ pub fn volume(ui: &Ui, r: Rect, value: &mut f32) -> bool {
         glenz::grip(p, pos2(x, track.center().y), if near { vec2(6.0, 8.0) } else { vec2(5.0, 7.0) });
     } else if theme::case() {
         theme::grip(p, pos2(x, track.center().y + 0.5), vec2(9.0, 15.0));
+    } else if stone::on() {
+        stone::grip(p, pos2(x, track.center().y), if near { 6.0 } else { 5.0 });
     } else if near {
         p.circle_filled(pos2(x, track.center().y), 5.0, colour::text());
     }
@@ -1066,7 +1110,7 @@ pub fn star(p: &Painter, c: Pos2, size: f32, ink: Color32, full: bool) {
 
 /// A small one of several that may each be on or off.
 pub fn chip(ui: &mut Ui, text: &str, on: bool) -> Response {
-    let ink = if on { colour::accent() } else { colour::quiet() };
+    let ink = on_pill(on, colour::quiet());
     let words = ui.painter().layout_no_wrap(text.into(), FontId::proportional(12.0), ink);
     let (r, response) = pill(ui, words.size().x, on);
     place(ui.painter(), r.center(), Align::Center, words, 12.0, ink);
@@ -1075,7 +1119,7 @@ pub fn chip(ui: &mut Ui, text: &str, on: bool) -> Response {
 
 /// The same with a star before the text, if there is any.
 pub fn stars(ui: &mut Ui, text: &str, on: bool) -> Response {
-    let ink = if on { colour::accent() } else { colour::quiet() };
+    let ink = on_pill(on, colour::quiet());
     let words = ui.painter().layout_no_wrap(text.into(), FontId::proportional(12.0), ink);
     let beside = if text.is_empty() { 0.0 } else { words.size().x + 4.0 };
     let (r, response) = pill(ui, 12.0 + beside, on);
@@ -1086,7 +1130,7 @@ pub fn stars(ui: &mut Ui, text: &str, on: bool) -> Response {
 
 /// The same with three lines before the text, each shorter than the one above it: for how a list is arranged.
 pub fn arranged(ui: &mut Ui, text: &str, on: bool) -> Response {
-    let ink = if on { colour::accent() } else { colour::quiet() };
+    let ink = on_pill(on, colour::quiet());
     let words = ui.painter().layout_no_wrap(text.into(), FontId::proportional(12.0), ink);
     let beside = if text.is_empty() { 0.0 } else { words.size().x + 4.0 };
     let (r, response) = pill(ui, 12.0 + beside, on);
@@ -1096,6 +1140,11 @@ pub fn arranged(ui: &mut Ui, text: &str, on: bool) -> Response {
     }
     place(ui.painter(), pos2(r.left() + 23.0, r.center().y), Align::Min, words, 12.0, ink);
     response
+}
+
+/// What is written on such a button. In Sandstone it is itself of clay when it is on.
+fn on_pill(on: bool, off: Color32) -> Color32 {
+    if !on { off } else if stone::on() { stone::pale() } else { colour::accent() }
 }
 
 fn pill(ui: &mut Ui, wide: f32, on: bool) -> (Rect, Response) {
@@ -1108,6 +1157,13 @@ fn pill(ui: &mut Ui, wide: f32, on: bool) -> (Rect, Response) {
     } else if on && glenz::on() {
         glenz::chip(ui.painter(), r, light);
         r
+    } else if stone::on() {
+        if on {
+            stone::chip(ui.painter(), r, light);
+        } else {
+            stone::lifted(ui.painter(), r, 4.0, light * 0.5);
+        }
+        r
     } else {
         ui.painter().filled(r, 4.0, if on { colour::lit(0.33 + light, 0.035) } else { colour::shade(0.265 + light, 0.024) });
         r
@@ -1118,25 +1174,29 @@ fn pill(ui: &mut Ui, wide: f32, on: bool) -> (Rect, Response) {
 /// The dot that stands before songs that were not heard, on a small button.
 pub fn dot(ui: &mut Ui, on: bool) -> Response {
     let (r, response) = pill(ui, 12.0, on);
-    ui.painter().circle_filled(r.center(), 3.5, if on { colour::accent() } else { colour::quiet() });
+    ui.painter().circle_filled(r.center(), 3.5, on_pill(on, colour::quiet()));
     response
 }
 
 /// A small one that opens something below it and closes it again. It is lit when what is in there is at work.
 pub fn fold(ui: &mut Ui, text: &str, open: bool, lit: bool) -> Response {
-    let ink = if lit { colour::accent() } else { colour::text() };
+    let ink = on_pill(lit, colour::text());
     let words = ui.painter().layout_no_wrap(text.into(), FontId::proportional(12.0), ink);
     let (r, response) = pill(ui, words.size().x + 13.0, lit);
     let (p, c) = (ui.painter(), pos2(r.left() + 11.0, r.center().y));
-    arrow(p, c, open);
+    pointer(p, c, open, on_pill(lit && stone::on(), colour::quiet()));
     place(p, pos2(c.x + 9.0, c.y), Align::Min, words, 12.0, ink);
     response
 }
 
 /// Down for what is open, and to the right for what is not.
 pub fn arrow(p: &Painter, c: Pos2, open: bool) {
+    pointer(p, c, open, colour::quiet());
+}
+
+fn pointer(p: &Painter, c: Pos2, open: bool, ink: Color32) {
     let points = if open { [vec2(-4.0, -2.5), vec2(4.0, -2.5), vec2(0.0, 3.0)] } else { [vec2(-2.5, -4.0), vec2(3.0, 0.0), vec2(-2.5, 4.0)] };
-    p.add(Shape::convex_polygon(points.map(|a| c + a).to_vec(), colour::quiet(), Stroke::NONE));
+    p.add(Shape::convex_polygon(points.map(|a| c + a).to_vec(), ink, Stroke::NONE));
 }
 
 /// Two handles on one line, for what lies between them. They stand on one of so many places each.
@@ -1158,11 +1218,19 @@ pub fn span(ui: &mut Ui, width: f32, places: usize, ends: &mut [usize; 2]) -> Re
         ui.data_mut(|d| d.remove::<usize>(id));
     }
     let p = ui.painter();
-    p.rect_filled(track, 2.0, colour::well());
+    if stone::on() {
+        stone::hollow(p, track.expand2(vec2(0.0, 0.5)), 2.5, colour::well());
+    } else {
+        p.rect_filled(track, 2.0, colour::well());
+    }
     p.rect_filled(Rect::from_x_y_ranges(x(ends[0])..=x(ends[1]), track.y_range()), 2.0, colour::accent());
     for e in *ends {
         if glenz::on() {
             glenz::grip(p, pos2(x(e), track.center().y), vec2(6.0, 8.0));
+            continue;
+        }
+        if stone::on() {
+            stone::grip(p, pos2(x(e), track.center().y), 6.5);
             continue;
         }
         p.circle_filled(pos2(x(e), track.center().y), 6.0, colour::text());
@@ -1256,6 +1324,8 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
         } else {
             glenz::key(p, c, size * 0.5, light);
         }
+    } else if stone::on() {
+        stone::key(p, c, size * 0.5 - if middle { 0.0 } else { 1.0 }, middle, active, light * 0.4);
     } else if sand::on() {
         p.circle_filled(c, size * 0.5, colour::shade(if middle { 0.28 } else { 0.25 } + light, 0.027));
         if middle && active {
@@ -1272,7 +1342,7 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
         p.circle_stroke(c, size * 0.5 - 0.5, Stroke::new(1.0_f32, colour::shade(0.38, 0.025)));
         p.circle_stroke(c, size * 0.5 - 1.0, Stroke::new(2.0_f32, colour::accent().gamma_multiply(ring.max(0.8 * down))));
     }
-    let tint = if matches!(sign, Sign::Repeat(true)) { colour::accent() } else if matches!(sign, Sign::Repeat(false)) { colour::quiet() } else if case && middle { Color32::from_white_alpha(if active { 255 } else { 110 }) } else if (case || glenz::on()) && active { colour::text() } else if active { colour::oklch(0.93 - 0.13 * down, 0.012 + 0.133 * down, 85.0 - 13.0 * down) } else { colour::shade(0.42, 0.02) };
+    let tint = if matches!(sign, Sign::Repeat(true)) { colour::accent() } else if matches!(sign, Sign::Repeat(false)) { colour::quiet() } else if case && middle { Color32::from_white_alpha(if active { 255 } else { 110 }) } else if stone::on() && middle { stone::pale() } else if (case || stone::on() || glenz::on()) && active { colour::text() } else if active { colour::oklch(0.93 - 0.13 * down, 0.012 + 0.133 * down, 85.0 - 13.0 * down) } else { colour::shade(0.42, 0.02) };
     let s = size * 0.17;
     let triangle = |x: f32, turn: f32| Shape::convex_polygon(vec![pos2(x + s * turn, c.y), pos2(x - s * 0.7 * turn, c.y - s), pos2(x - s * 0.7 * turn, c.y + s)], tint, Stroke::NONE);
     let bar = |x: f32, w: f32| Rect::from_center_size(pos2(x, c.y), vec2(w, s * 2.0));
@@ -1299,7 +1369,7 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
             p.rect_filled(bar(c.x + s * 1.05 * turn, s * 0.4), 1.0, tint);
         }
         Sign::Repeat(on) => {
-            if on && !case && !glenz::on() {
+            if on && !case && !glenz::on() && !stone::on() {
                 p.circle_filled(c, size * 0.5 + 3.0, colour::accent().gamma_multiply(0.12));
             }
             // Two arrows, each around a corner and on to the tail of the other.
@@ -1339,7 +1409,9 @@ pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>, (warm, hi
     let t = held.unwrap_or(now).clamp(0.0, 1.0);
     let p = ui.painter();
     let x = track.left() + track.width() * t;
-    if sand::on() {
+    if stone::on() {
+        stone::groove(p, track.expand2(vec2(0.0, 0.5)), x);
+    } else if sand::on() {
         p.rect_filled(track.shrink2(vec2(0.0, 1.7)), 0.8, colour::shade(0.35, 0.026));
     } else {
         p.rect_filled(track, 2.5, colour::well());
@@ -1369,12 +1441,16 @@ pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>, (warm, hi
         let at = pos2(track.left() + track.width() * m, track.bottom() + 2.5);
         p.rect_filled(Rect::from_min_size(at - vec2(0.75, 0.0), vec2(1.5, 5.5)), 0.0, if over == Some(*m) { colour::accent() } else { colour::quiet() });
     }
-    p.rect_filled(Rect::from_min_max(track.min, pos2(x, track.bottom())).shrink2(vec2(0.0, if sand::on() { 1.3 } else { 0.0 })), 2.5, colour::accent());
+    if !stone::on() {
+        p.rect_filled(Rect::from_min_max(track.min, pos2(x, track.bottom())).shrink2(vec2(0.0, if sand::on() { 1.3 } else { 0.0 })), 2.5, colour::accent());
+    }
     if glenz::on() {
         glenz::band(p, track, x);
         glenz::grip(p, pos2(x, track.center().y), vec2(8.0, 10.0));
     } else if theme::case() {
         theme::grip(p, pos2(x, track.center().y + 0.5), vec2(15.0, 21.0));
+    } else if stone::on() {
+        stone::grip(p, pos2(x, track.center().y), 8.0);
     } else {
         p.circle_filled(pos2(x, track.center().y), 11.0, colour::accent().gamma_multiply(0.15));
         p.circle_filled(pos2(x, track.center().y), 6.5, colour::text());

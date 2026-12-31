@@ -94,6 +94,8 @@ Choose one at the top of Settings. It changes how all windows look, the small pl
 - **Glenz** is made of see-through triangles, as in the demos around 1991. The figure behind the pause button turns while there is music.
 - **Drifting sand** is a desert at night. The spectrum, the waves and the meters are made of grains, and small drifts below the timeline show
   where in the song you often go back to.
+- **Sandstone** is the lightest one. The window is one stone in daylight: what shows something is cut into it, and what you can press stands
+  a little out of it. The waves lie in sand that has been raked.
 
 <img src="theme.png" width="800" alt="The window in the A500 theme">
 

@@ -23,6 +23,7 @@ mod playlist;
 mod portraits;
 mod rack;
 mod rest;
+mod sand;
 mod scan;
 mod scope;
 #[cfg(windows)]
@@ -33,9 +34,9 @@ mod song_patterns;
 mod song_samples;
 mod song_sound;
 mod song_window;
-mod sand;
 mod songs;
 mod still;
+mod stone;
 #[cfg(windows)]
 mod taskbar;
 mod text;
@@ -471,6 +472,10 @@ fn glass(p: &egui::Painter, r: Rect) {
         sand::glass(p, r);
         return;
     }
+    if stone::on() {
+        stone::hollow(p, r, 6.0, colour::oklch(0.862, 0.026, 78.0));
+        return;
+    }
     p.filled(r, 7.0, colour::lit(0.12, 0.03));
     p.edged(r, 7.0, Stroke::new(1.0_f32, colour::line()));
 }
@@ -585,6 +590,9 @@ fn sheet(ctx: &egui::Context, name: &'static str, width: f32, inside: impl FnOnc
         let p = ui.painter();
         p.filled(r.expand(1.0), 11.0, colour::line());
         p.filled(r, 10.0, colour::panel());
+        if stone::on() {
+            stone::grain(p, r.shrink(3.0));
+        }
         let shown = ui.allocate_new_ui(egui::UiBuilder::new().max_rect(r.shrink2(vec2(30.0, 24.0))).layout(Layout::top_down(Align::Center)), |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             inside(ui)
@@ -1660,7 +1668,7 @@ impl App {
             });
         }
         let on = theme::on_glass();
-        let glow = colour::accent();
+        let glow = theme::letters();
         let (state, waits, trouble) = self.hitches(ui);
         let now = self.playing_now();
         let p = ui.painter();
@@ -2537,6 +2545,11 @@ impl App {
 
     fn transport(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        if stone::on() {
+            let r = ui.max_rect().expand2(vec2(EDGE, 8.0));
+            stone::ground(ui.painter(), r);
+            stone::cut(ui.painter(), [r.left_top() + vec2(0.0, 0.5), r.right_top() + vec2(0.0, 0.5)]);
+        }
         if glenz::on() {
             glenz::shards(ui.painter(), ui.max_rect().expand2(vec2(EDGE, 8.0)), 105.0, 4.0, 0.07, 0.0);
         }
@@ -2678,6 +2691,11 @@ impl App {
     fn song_list(&mut self, ui: &mut Ui) {
         const ROW: f32 = 28.0;
         let whole = ui.max_rect().expand2(vec2(LIST, 0.0));
+        if stone::on() {
+            let r = whole.with_max_y(whole.bottom() + 10.0);
+            stone::ground(ui.painter(), r);
+            stone::cut(ui.painter(), [pos2(r.right() - 2.0, r.top() + HEADER), pos2(r.right() - 2.0, r.bottom())]);
+        }
         let crown = whole.with_max_y(whole.top() + CROWN);
         // One band goes across the whole window, and what stands in it follows the same lines on both sides: the logo
         // begins where the display does, and the folder ends where that ends.
@@ -2834,10 +2852,10 @@ impl App {
             let held = self.songs.held(&rows, top / ROW, most(view.height()));
             // All of it at once: between two of them the lines below would shine through.
             let low = held.iter().map(|h| h.down + 1.0).fold(0.0, f32::max);
-            ui.painter().rect_filled(view.with_max_y(view.top() + low * ROW), 0.0, colour::list());
+            theme::cover(ui.painter(), view.with_max_y(view.top() + low * ROW), colour::list());
             for h in held.iter().rev() {
                 let r = Rect::from_min_size(pos2(view.left(), view.top() + h.down * ROW), vec2(view.width(), ROW));
-                ui.painter().rect_filled(r, 0.0, colour::list());
+                theme::cover(ui.painter(), r, colour::list());
                 if h.line == held[held.len() - 1].line {
                     ui.painter().hline(r.x_range(), r.bottom(), Stroke::new(1.0_f32, colour::line()));
                     // What goes under it fades, and is not cut off.
@@ -3214,6 +3232,8 @@ impl App {
                 glenz::line(ui.painter(), r);
             } else if song && now && !guest && sand::on() {
                 sand::line(ui.painter(), r);
+            } else if song && now && !guest && stone::on() {
+                stone::row(ui.painter(), r);
             } else {
                 ui.painter().filled(r, 4.0, if song && now && !guest { colour::lit(0.31, 0.04) } else { colour::shade(light + if theme::case() { 0.04 } else { 0.0 }, 0.024) });
             }
@@ -3251,7 +3271,7 @@ impl App {
             Row::Song(i) => {
                 // All as wide, so that they stand in a column.
                 let badge = Rect::from_center_size(pos2(r.right() - 25.0, r.center().y), vec2(36.0, 16.0));
-                if !sand::on() {
+                if !sand::on() && !stone::on() {
                     p.filled(badge, 3.0, colour::shade(0.265, 0.024));
                 }
                 if now {
@@ -3922,6 +3942,7 @@ impl App {
         }
         egui::TopBottomPanel::top("header").exact_height(HEADER).show_separator_line(false).frame(plain(colour::panel(), EDGE, 10.0)).show(ctx, |ui| self.header(ui, list));
         egui::CentralPanel::default().frame(plain(colour::background(), EDGE, EDGE)).show(ctx, |ui| {
+            theme::ground(ui.painter(), ui.max_rect().expand(EDGE));
             let shown = self.live.as_ref().map(Live::take_shown).unwrap_or_default();
             self.scopes.feed(ui, shown, self.panels[0] || self.panels[1]);
             self.left = ui.max_rect().left();

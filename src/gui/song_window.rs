@@ -297,6 +297,7 @@ fn draw(ctx: &egui::Context, inside: &Mutex<Inside>) {
     }
     s.asks.extend(pressed.into_iter().map(Ask::Press));
     egui::CentralPanel::default().frame(egui::Frame::none().fill(colour::background())).show(ctx, |ui| {
+        theme::ground(ui.painter(), ui.max_rect());
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         let r = ui.max_rect();
         let Some(view) = s.view.clone() else {
@@ -342,7 +343,7 @@ fn header(ui: &mut Ui, r: Rect, view: &View, page: &mut usize) {
     let p = ui.painter().clone();
     crate::glass(&p, lcd);
     let on = theme::on_glass();
-    let (glow, dim) = (colour::accent(), colour::accent().gamma_multiply(0.7));
+    let (glow, dim) = (theme::letters(), theme::letters().gamma_multiply(0.7));
     let (left, right) = (lcd.left() + INSIDE, lcd.right() - INSIDE);
     let [upper, lower] = [lcd.top() + 20.5, lcd.top() + 43.5];
     // The artist gives way first, and then the title ends in dots.

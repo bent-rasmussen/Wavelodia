@@ -1,7 +1,7 @@
 //! The program's name and its mark, made for exactly as many pixels as they get. The name is drawn, so that every
 //! straight edge meets a whole pixel.
 use crate::oklch::rgb;
-use crate::{colour, theme};
+use crate::{colour, stone, theme};
 use eframe::egui::{Color32, ColorImage, Painter, Rect, TextureHandle, TextureOptions, pos2, vec2};
 
 /// The clef on its wave as it is in the taskbar, and the same with threads for where there is more room.
@@ -40,7 +40,11 @@ impl Picture {
         }
         if let Some(t) = &self.drawn {
             let at = pos2((r.left() * dots).round(), (r.top() * dots).round()) / dots;
-            p.image(t.id(), Rect::from_min_size(at, vec2(size[0] as f32, size[1] as f32) / dots), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), if self.letters && theme::case() { colour::text() } else { Color32::WHITE });
+            if self.letters && stone::on() {
+                // They are cut into the stone, and the light falls on their lower edge.
+                p.image(t.id(), Rect::from_min_size(at + vec2(0.0, 1.0), vec2(size[0] as f32, size[1] as f32) / dots), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), colour::oklch(0.99, 0.015, 90.0));
+            }
+            p.image(t.id(), Rect::from_min_size(at, vec2(size[0] as f32, size[1] as f32) / dots), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), if self.letters && theme::light() { colour::text() } else { Color32::WHITE });
         }
     }
 }

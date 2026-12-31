@@ -1,6 +1,6 @@
 //! Pictures of the sound.
 use super::theme::{self, Plates as _, Theme};
-use super::{colour, glenz, line, sand, text, widgets};
+use super::{colour, glenz, line, sand, stone, text, widgets};
 use eframe::egui::{Align, Align2, Color32, ColorImage, FontId, Mesh, Painter, Rect, Shape, Stroke, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use wavelodia::Audible;
 use wavelodia::live::Shown;
@@ -66,6 +66,7 @@ type Heat = LazyLock<[Color32; 4096]>;
 static HEAT: Heat = LazyLock::new(hot);
 static GLENZ: Heat = LazyLock::new(hot);
 static SAND: Heat = LazyLock::new(hot);
+static STONE: Heat = LazyLock::new(hot);
 static INKS: LazyLock<[Color32; BANDS]> = LazyLock::new(|| std::array::from_fn(|i| colour::pitch(i as f32 / BANDS as f32)));
 
 fn hot() -> [Color32; 4096] {
@@ -77,6 +78,7 @@ fn heat() -> &'static [Color32; 4096] {
     match theme::now() {
         Theme::Glenz => &GLENZ,
         Theme::Sand => &SAND,
+        Theme::Stone => &STONE,
         _ => &HEAT,
     }
 }
@@ -282,9 +284,13 @@ impl Scopes {
             g.falls(&(0..POINTS).map(points).collect::<Vec<_>>(), y(0.0), picture.height(), hue);
             g.done(p);
         }
-        let thin = [Stroke::new(1.2_f32, hue)];
+        if stone::on() {
+            stone::raked(p, &(0..POINTS).map(points).collect::<Vec<_>>(), y(0.0), stone::furrows(of, picture.height()));
+            stone::lower((0..POINTS).map(points), p);
+        }
+        let thin = [Stroke::new(if stone::on() { 1.5_f32 } else { 1.2 }, hue)];
         let both = [Stroke::new(4.0_f32, hue.gamma_multiply(0.13)), Stroke::new(1.5_f32, hue)];
-        line::draw(p, (0..POINTS).map(points), if sand::on() { &thin } else { &both });
+        line::draw(p, (0..POINTS).map(points), if sand::on() || stone::on() { &thin } else { &both });
 
         if theme::now() == Theme::A500 {
             theme::lines(p, picture);
@@ -292,12 +298,16 @@ impl Scopes {
         let bar = Rect::from_min_max(pos2(picture.right() + right - if tight { 8.0 } else { 17.0 }, picture.top()), pos2(picture.right() + right - if tight { 5.0 } else { 11.0 }, picture.bottom()));
         // In sand it is a thin line.
         let bar = if sand::on() { bar.shrink2(vec2(bar.width() * 0.5 - 1.0, 0.0)) } else { bar };
-        p.rect_filled(bar, 2.0, if sand::on() { colour::track() } else { colour::well() });
+        if !stone::on() {
+            p.rect_filled(bar, 2.0, if sand::on() { colour::track() } else { colour::well() });
+        }
         // The meter shows the last 48 dB.
         let height = |v: f32| ((20.0 * v.max(1e-5).log10() + 48.0) / 48.0).clamp(0.0, 1.0) * bar.height();
         let full = Rect::from_min_max(pos2(bar.left(), bar.bottom() - height(t.level)), bar.max);
         if glenz::on() {
             glenz::level(p, full, hue);
+        } else if stone::on() {
+            stone::level(p, bar, full.top(), hue);
         } else {
             p.rect_filled(full, 2.0, hue);
         }
@@ -336,8 +346,8 @@ impl Scopes {
         for (i, db) in hill.iter().enumerate() {
             // From edge to edge, though a band is highest in its middle.
             let x = across(match i { 0 => 0.0, i if i == BANDS - 1 => BANDS as f32, i => i as f32 + 0.5 });
-            let (top, ink) = (pos2(x, plot.bottom() - height(*db)), if sand::on() { sand::ink().gamma_multiply(0.65) } else { INKS[i] });
-            under.colored_vertex(top, ink.gamma_multiply(0.2));
+            let (top, ink) = (pos2(x, plot.bottom() - height(*db)), if sand::on() { sand::ink().gamma_multiply(0.65) } else if stone::on() { stone::crest() } else { INKS[i] });
+            under.colored_vertex(top, ink.gamma_multiply(if stone::on() { 0.1 } else { 0.2 }));
             under.colored_vertex(pos2(x, plot.bottom()), ink.gamma_multiply(0.03));
             if let Some(n) = (2 * i as u32).checked_sub(2) {
                 under.add_triangle(n, n + 1, n + 2);
@@ -385,6 +395,10 @@ impl Scopes {
                 g.bar(i, bar);
                 continue;
             }
+            if stone::on() {
+                stone::bar(&mut bars, bar, (i * each) as f32 / BANDS as f32);
+                continue;
+            }
             let ink = INKS[i * each];
             widgets::graded(&mut bars, bar, ink, ink.gamma_multiply(0.42));
         }
@@ -412,8 +426,15 @@ impl Scopes {
                 }
                 continue;
             }
-            p.rect_filled(bar, 2.0, if sand::on() { colour::track() } else { colour::well() });
             let along = |v: f32| bar.left() + part(v) * bar.width();
+            if stone::on() {
+                stone::groove(p, bar, along(*level));
+                if *peak > PEAK {
+                    p.vline(along(*peak), bar.expand(1.0).y_range(), Stroke::new(1.5_f32, colour::text()));
+                }
+                continue;
+            }
+            p.rect_filled(bar, 2.0, if sand::on() { colour::track() } else { colour::well() });
             if glenz::on() {
                 glenz::level(p, bar.with_max_x(along(*level)), colour::accent());
             } else {

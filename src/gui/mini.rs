@@ -208,7 +208,7 @@ impl App {
         let _glass = theme::on_glass();
         let (state, waits, trouble) = self.hitches(ui);
         let message = self.message(ui.ctx(), false);
-        let (glow, clip) = (colour::accent(), ui.painter().with_clip_rect(lcd.shrink(4.0)));
+        let (glow, clip) = (theme::letters(), ui.painter().with_clip_rect(lcd.shrink(4.0)));
         let dim = glow.gamma_multiply(0.65);
         let (left, right) = (lcd.left() + 13.0, lcd.right() - 13.0);
         let Some(l) = &self.loaded else {
