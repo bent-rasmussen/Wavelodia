@@ -649,7 +649,8 @@ impl App {
             steady: false,
             simpler: true,
             twice: true,
-            panels: [true; 3],
+            // The spectrum. The others cost the channels room, and are there for who wants them.
+            panels: [false, true, false],
             dots: true,
             in_sight: false,
             even: false,
