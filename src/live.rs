@@ -187,6 +187,9 @@ struct Queue {
     /// The worker has made enough for now.
     #[cfg(test)]
     resting: bool,
+    /// The song that comes in waits for the end of the one before.
+    #[cfg(test)]
+    waits: bool,
 }
 
 /// What has just been heard, for the display.
@@ -1032,7 +1035,11 @@ impl Joins<'_> {
                 q.tail.close();
                 break;
             }
+            #[cfg(test)]
+            (q.waits = true);
             q = self.queue.1.wait_timeout(q, Duration::from_millis(20)).map_or_else(|e| e.into_inner().0, |r| r.0);
+            #[cfg(test)]
+            (q.waits = false);
         }
         let long = q.tail.long;
         let old = q.tail.frames.get(from..to.min(q.tail.frames.len())).unwrap_or_default().to_vec();
@@ -1164,7 +1171,7 @@ fn workers(rate: u32, queue: &Shared) -> [Sender<Command>; 2] {
         std::thread::spawn(move || {
             Urgency::SOON.take();
             #[cfg(test)]
-            tests::listen(&theirs);
+            tests::listen(&theirs, id);
             work(rate, &receive, &theirs, id);
         });
         commands
@@ -1707,18 +1714,27 @@ mod tests {
         }
     }
 
-    thread_local!(static CARD: std::cell::RefCell<Option<Shared>> = const { std::cell::RefCell::new(None) });
+    thread_local!(static CARD: std::cell::RefCell<Option<(Shared, usize)>> = const { std::cell::RefCell::new(None) });
 
     /// So much time goes by while sound is being made, and the sound card plays on.
     pub fn pass(seconds: f64) {
         CARD.with_borrow(|card| {
-            let mut q = lock(card.as_ref().unwrap());
-            (0..(seconds * 48_000.0) as usize).for_each(|_| _ = q.next(48_000));
+            let (queue, id) = card.as_ref().unwrap();
+            let mut q = lock(queue);
+            for n in 0..(seconds * 48_000.0) as usize {
+                // This time is not the real one. Whoever makes the song that is heard may not have had its turn yet on a busy computer,
+                // and gets it first if it has something to do.
+                let begun = Instant::now();
+                while n % 480 == 0 && q.main != *id && q.started && !q.ended && !q.waits && q.frames - q.at < 28_800 && begun.elapsed().as_secs() < 5 {
+                    q = queue.1.wait_timeout(q, Duration::from_millis(1)).unwrap().0;
+                }
+                q.next(48_000);
+            }
         });
     }
 
-    pub fn listen(queue: &Shared) {
-        CARD.set(Some(queue.clone()));
+    pub fn listen(queue: &Shared, id: usize) {
+        CARD.set(Some((queue.clone(), id)));
     }
 
     /// A player with a sound card of our own, which plays when `next` is called.
@@ -1872,7 +1888,7 @@ mod tests {
         let live = quiet_live();
         live.play(a, 0.0);
         // Eight seconds of both are more than there is time for in eight seconds, so most of it has to be there before.
-        let begun = Instant::now();
+        let (begun, mut cut) = (Instant::now(), false);
         while live.state().followed == 0 || live.state().time < 12.0 {
             assert!(begun.elapsed().as_secs() < 60, "{:?}", live.state());
             if live.state().next == Beside::Off && live.state().followed == 0 && lock(&live.queue).started {
@@ -1883,11 +1899,13 @@ mod tests {
             if std::mem::take(&mut q.resting) {
                 (0..960).for_each(|_| _ = q.next(48_000));
             }
+            // Before there is a gap, the one that ends is broken off.
+            cut |= q.tail.whole && q.tail.frames.len() < q.tail.long;
             drop(q);
             live.queue.1.notify_all();
             std::thread::sleep(Duration::from_micros(500));
         }
-        assert_eq!((live.state().gaps, live.state().stops, live.state().eased), (0, 0, None));
+        assert_eq!((cut, live.state().gaps, live.state().stops, live.state().eased), (false, 0, 0, None));
     }
 
     /// A tone as a WAV file, and nothing before or after it.
@@ -2487,7 +2505,7 @@ mod tests {
             let (commands, receive) = channel();
             let theirs = queue.clone();
             let worker = std::thread::spawn(move || {
-                CARD.set(Some(theirs.clone()));
+                listen(&theirs, 0);
                 work(RATE, &receive, &theirs, 0);
             });
             commands.send(tell(What::Play(0.0), order(first), 1)).unwrap();
@@ -2533,7 +2551,7 @@ mod tests {
         let (commands, receive) = channel();
         let theirs = queue.clone();
         let worker = std::thread::spawn(move || {
-            CARD.set(Some(theirs.clone()));
+            listen(&theirs, 0);
             work(RATE, &receive, &theirs, 0);
         });
         commands.send(tell(What::Play(0.0), Order { song, mode: Mode::Enhanced, options, gain }, 1)).unwrap();
