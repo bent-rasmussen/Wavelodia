@@ -108,7 +108,8 @@ In **Drifting sand** the sound is drawn in grains, and **Sandstone** is cut into
 
 Drop in whole folders and find songs by format, stars, what you've heard, or whether they use samples or synths. Sort
 and group them the way you like, for example by artist. Wavelodia recognises a song by what's in the file, so its stars and
-history follow it when you move or rename it. Playlists are ordinary M3U8 files. [Your songs](docs/songs.md)
+history follow it when you move or rename it. Playlists are ordinary M3U8 files. Right-click a song to queue it, play the list in
+random order, or let songs fade into each other. [Your songs](docs/songs.md)
 
 ## Good to know
 
