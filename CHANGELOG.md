@@ -4,7 +4,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 
 ## Next
 
-- **Two more themes.** *Drifting sand* is a desert at night, with the sound drawn in grains. *Sandstone* is light: the window is one stone in daylight, with everything cut into it.
+- **Three more themes.** *Drifting sand* is a desert at night, with the sound drawn in grains. *Sandstone* is light: the window is one stone in daylight, with everything cut into it. *Lamplight* is a dark room where the place in the song is the lamp.
 
 ## 0.9.0
 

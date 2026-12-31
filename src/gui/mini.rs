@@ -158,6 +158,9 @@ impl App {
             if ui.interact(r, ui.id().with("move"), Sense::click_and_drag()).drag_started_by(egui::PointerButton::Primary) {
                 ctx.send_viewport_cmd(ViewportCommand::StartDrag);
             }
+            if lamp::on() {
+                lamp::galaxy(ui.painter(), pos2(at.keys.left() + KEYS[0] + APART + KEYS[1] * 0.5, at.keys.center().y), 0.55);
+            }
             self.small_signs(ui, &at);
             self.small_display(ui, &at);
             let inside = |r: Rect| egui::UiBuilder::new().max_rect(r).layout(Layout::left_to_right(Align::Center));

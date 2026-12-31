@@ -1,6 +1,6 @@
 //! Pictures of the sound.
 use super::theme::{self, Plates as _, Theme};
-use super::{colour, glenz, line, sand, stone, text, widgets};
+use super::{colour, glenz, lamp, line, sand, stone, text, widgets};
 use eframe::egui::{Align, Align2, Color32, ColorImage, FontId, Mesh, Painter, Rect, Shape, Stroke, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use wavelodia::Audible;
 use wavelodia::live::Shown;
@@ -20,6 +20,9 @@ struct Trace {
     /// What was drawn last, to line the next picture up with, and where in the history that begins.
     drawn: Vec<f32>,
     begins: usize,
+    /// What was drawn at some earlier moments, the latest first, and whether the next picture is one of them.
+    before: Vec<Vec<f32>>,
+    keeps: bool,
     level: f32,
     peak: f32,
     /// Scale of the picture; follows the level slowly.
@@ -67,6 +70,7 @@ static HEAT: Heat = LazyLock::new(hot);
 static GLENZ: Heat = LazyLock::new(hot);
 static SAND: Heat = LazyLock::new(hot);
 static STONE: Heat = LazyLock::new(hot);
+static LAMP: Heat = LazyLock::new(hot);
 static INKS: LazyLock<[Color32; BANDS]> = LazyLock::new(|| std::array::from_fn(|i| colour::pitch(i as f32 / BANDS as f32)));
 
 fn hot() -> [Color32; 4096] {
@@ -79,6 +83,7 @@ fn heat() -> &'static [Color32; 4096] {
         Theme::Glenz => &GLENZ,
         Theme::Sand => &SAND,
         Theme::Stone => &STONE,
+        Theme::Lamp => &LAMP,
         _ => &HEAT,
     }
 }
@@ -106,7 +111,7 @@ impl Scopes {
     /// `sides` when the two are left and right, and not two voices.
     pub fn new(voices: usize, rate: u32, sides: bool) -> Self {
         Self {
-            voices: (0..voices).map(|_| Trace { history: vec![0.0; HISTORY], drawn: vec![0.0; POINTS], begins: 0, level: 0.0, peak: 0.0, zoom: 1.0, dc: 0.0, sounds: false, synth: false }).collect(),
+            voices: (0..voices).map(|_| Trace { history: vec![0.0; HISTORY], drawn: vec![0.0; POINTS], begins: 0, before: Vec::new(), keeps: false, level: 0.0, peak: 0.0, zoom: 1.0, dc: 0.0, sounds: false, synth: false }).collect(),
             mix: vec![[0.0; 2]; HISTORY],
             rate: rate as f32,
             edges: edges(rate as f32),
@@ -149,6 +154,9 @@ impl Scopes {
                 *level = level.max((sum / s.frames.len().max(1) as f32).sqrt());
                 *peak = peak.max(most).min(1.0);
             }
+        }
+        if lamp::on() && !self.still {
+            lamp::hear((self.output[0].0 + self.output[1].0) * 0.5, dt);
         }
         let shown = if self.still { Vec::new() } else { shown };
         for t in &mut self.voices {
@@ -261,6 +269,14 @@ impl Scopes {
             alike(&t.history, &t.drawn, from, slack)
         };
         self.moves |= std::mem::replace(&mut t.begins, best) != best;
+        let echoes = if lamp::on() { lamp::echoes(of) } else { 0 };
+        t.keeps = !t.keeps;
+        if !self.still && t.keeps && echoes > 0 {
+            // The oldest one makes room for the picture before this one.
+            t.before.resize_with(echoes, || vec![0.0; POINTS]);
+            t.before.rotate_right(1);
+            t.before[0].copy_from_slice(&t.drawn);
+        }
         if !self.still {
             for (k, d) in t.drawn.iter_mut().enumerate() {
                 *d = *d * 0.35 + t.history[best + k * STRIDE] * 0.65;
@@ -288,9 +304,13 @@ impl Scopes {
             stone::raked(p, &(0..POINTS).map(points).collect::<Vec<_>>(), y(0.0), stone::furrows(of, picture.height()));
             stone::lower((0..POINTS).map(points), p);
         }
+        for (i, old) in t.before.iter().take(echoes).enumerate().rev() {
+            let at = |k: usize| pos2(picture.left() + picture.width() * k as f32 / (POINTS - 1) as f32, y(old[k]));
+            lamp::echo(p, &(0..POINTS).map(at).collect::<Vec<_>>(), i, hue);
+        }
         let thin = [Stroke::new(if stone::on() { 1.5_f32 } else { 1.2 }, hue)];
         let both = [Stroke::new(4.0_f32, hue.gamma_multiply(0.13)), Stroke::new(1.5_f32, hue)];
-        line::draw(p, (0..POINTS).map(points), if sand::on() || stone::on() { &thin } else { &both });
+        line::draw(p, (0..POINTS).map(points), if sand::on() || stone::on() || lamp::on() { &thin } else { &both });
 
         if theme::now() == Theme::A500 {
             theme::lines(p, picture);
@@ -298,7 +318,7 @@ impl Scopes {
         let bar = Rect::from_min_max(pos2(picture.right() + right - if tight { 8.0 } else { 17.0 }, picture.top()), pos2(picture.right() + right - if tight { 5.0 } else { 11.0 }, picture.bottom()));
         // In sand it is a thin line.
         let bar = if sand::on() { bar.shrink2(vec2(bar.width() * 0.5 - 1.0, 0.0)) } else { bar };
-        if !stone::on() {
+        if !stone::on() && !lamp::on() {
             p.rect_filled(bar, 2.0, if sand::on() { colour::track() } else { colour::well() });
         }
         // The meter shows the last 48 dB.
@@ -308,12 +328,14 @@ impl Scopes {
             glenz::level(p, full, hue);
         } else if stone::on() {
             stone::level(p, bar, full.top(), hue);
+        } else if lamp::on() {
+            lamp::level(p, bar, full.top(), hue);
         } else {
             p.rect_filled(full, 2.0, hue);
         }
         let top = bar.bottom() - height(t.peak);
         if t.peak > PEAK {
-            p.hline(if sand::on() { bar.expand(2.0) } else { bar }.x_range(), top, Stroke::new(1.5_f32, colour::text()));
+            p.hline(if sand::on() { bar.expand(2.0) } else { bar }.x_range(), top, if lamp::on() { Stroke::new(1.0_f32, colour::quiet()) } else { Stroke::new(1.5_f32, colour::text()) });
         }
         let size = if tight { 10.0 } else { 13.0 };
         let name = if self.sides && of == 2 { text::BOTH[i].to_owned() } else if r.height() < 44.0 { format!("{}", i + 1) } else { format!("{} {}", text::CHANNEL, i + 1) };
@@ -346,8 +368,8 @@ impl Scopes {
         for (i, db) in hill.iter().enumerate() {
             // From edge to edge, though a band is highest in its middle.
             let x = across(match i { 0 => 0.0, i if i == BANDS - 1 => BANDS as f32, i => i as f32 + 0.5 });
-            let (top, ink) = (pos2(x, plot.bottom() - height(*db)), if sand::on() { sand::ink().gamma_multiply(0.65) } else if stone::on() { stone::crest() } else { INKS[i] });
-            under.colored_vertex(top, ink.gamma_multiply(if stone::on() { 0.1 } else { 0.2 }));
+            let (top, ink) = (pos2(x, plot.bottom() - height(*db)), if sand::on() { sand::ink().gamma_multiply(0.65) } else if stone::on() { stone::crest() } else if lamp::on() { lamp::cold() } else { INKS[i] });
+            under.colored_vertex(top, ink.gamma_multiply(if stone::on() || lamp::on() { 0.1 } else { 0.2 }));
             under.colored_vertex(pos2(x, plot.bottom()), ink.gamma_multiply(0.03));
             if let Some(n) = (2 * i as u32).checked_sub(2) {
                 under.add_triangle(n, n + 1, n + 2);
@@ -356,6 +378,10 @@ impl Scopes {
             crest.push((top, ink.gamma_multiply(0.75)));
         }
         p.add(under);
+        if lamp::on() {
+            let tops: Vec<_> = self::hill(&self.bands).iter().enumerate().map(|(i, db)| pos2(across(match i { 0 => 0.0, i if i == BANDS - 1 => BANDS as f32, i => i as f32 + 0.5 }), plot.bottom() - height(*db))).collect();
+            lamp::veil(p, &tops, plot.bottom(), 1.0);
+        }
         if hill.iter().any(|db| *db > FLOOR + 1.0) {
             if sand::on() {
                 let mut g = sand::Grains::new(p, 420);
@@ -399,6 +425,11 @@ impl Scopes {
                 stone::bar(&mut bars, bar, (i * each) as f32 / BANDS as f32);
                 continue;
             }
+            if lamp::on() {
+                // In the small player there is no room for more light than that of the bars.
+                lamp::bar(&mut bars, bar, if plot.height() < 60.0 { 0.0 } else { bar.height() / plot.height() });
+                continue;
+            }
             let ink = INKS[i * each];
             widgets::graded(&mut bars, bar, ink, ink.gamma_multiply(0.42));
         }
@@ -431,6 +462,13 @@ impl Scopes {
                 stone::groove(p, bar, along(*level));
                 if *peak > PEAK {
                     p.vline(along(*peak), bar.expand(1.0).y_range(), Stroke::new(1.5_f32, colour::text()));
+                }
+                continue;
+            }
+            if lamp::on() {
+                lamp::thread(p, bar, along(*level));
+                if *peak > PEAK {
+                    p.vline(along(*peak), bar.y_range(), Stroke::new(1.0_f32, colour::quiet()));
                 }
                 continue;
             }
@@ -512,7 +550,11 @@ impl Scopes {
             line::draw(p, recent.iter().map(at), &[Stroke::new(1.0_f32, colour::accent().gamma_multiply(0.45 * strong))]);
         }
         let bar = Rect::from_min_max(pos2(r.left() + 12.0, r.bottom() - 14.0), pos2(r.right() - 12.0, r.bottom() - 9.0));
-        p.rect_filled(bar, 2.0, colour::well());
+        if lamp::on() {
+            lamp::thread(p, bar, bar.left());
+        } else {
+            p.rect_filled(bar, 2.0, colour::well());
+        }
         let x = bar.center().x + self.correlation.clamp(-1.0, 1.0) * bar.width() * 0.5;
         let (at, ink) = (pos2(x, bar.center().y), if self.correlation < 0.0 { colour::oklch(0.68, 0.2, 25.0) } else { colour::accent() }.gamma_multiply(strong));
         if glenz::on() {

@@ -13,6 +13,7 @@ mod groups;
 mod history;
 mod keeper;
 mod knobs;
+mod lamp;
 mod last;
 mod line;
 mod loading;
@@ -476,6 +477,10 @@ fn glass(p: &egui::Painter, r: Rect) {
         stone::hollow(p, r, 6.0, colour::oklch(0.862, 0.026, 78.0));
         return;
     }
+    if lamp::on() {
+        lamp::glass(p, r);
+        return;
+    }
     p.filled(r, 7.0, colour::lit(0.12, 0.03));
     p.edged(r, 7.0, Stroke::new(1.0_f32, colour::line()));
 }
@@ -592,6 +597,9 @@ fn sheet(ctx: &egui::Context, name: &'static str, width: f32, inside: impl FnOnc
         p.filled(r, 10.0, colour::panel());
         if stone::on() {
             stone::grain(p, r.shrink(3.0));
+        }
+        if lamp::on() {
+            lamp::edge(p, r, 10.0, 0.7);
         }
         let shown = ui.allocate_new_ui(egui::UiBuilder::new().max_rect(r.shrink2(vec2(30.0, 24.0))).layout(Layout::top_down(Align::Center)), |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -2550,6 +2558,9 @@ impl App {
             stone::ground(ui.painter(), r);
             stone::cut(ui.painter(), [r.left_top() + vec2(0.0, 0.5), r.right_top() + vec2(0.0, 0.5)]);
         }
+        if lamp::on() {
+            lamp::light(ui.painter(), ui.max_rect().expand2(vec2(EDGE, 8.0)));
+        }
         if glenz::on() {
             glenz::shards(ui.painter(), ui.max_rect().expand2(vec2(EDGE, 8.0)), 105.0, 4.0, 0.07, 0.0);
         }
@@ -2564,6 +2575,11 @@ impl App {
             let width = (side - LIST * 2.0).max(all + 2.0 * (BEFORE + APART * 2.0));
             let plate = Rect::from_min_size(pos2(LIST, area.top()), vec2(width, area.height()));
             widgets::raised(ui.painter(), plate);
+            if lamp::on() {
+                // It has the width of the list, and ends where that does.
+                let there = Rect::from_x_y_ranges(plate.left() - LIST..=plate.right() + LIST, area.y_range()).expand2(vec2(0.0, 8.0));
+                lamp::galaxy(&ui.painter().with_clip_rect(there), plate.center(), 1.0);
+            }
             let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(plate.center(), vec2(all, SIZES[1]))).layout(egui::Layout::left_to_right(egui::Align::Center)));
             inside.spacing_mut().item_spacing.x = APART;
             self.before(ui, plate.center().x - all / 2.0 - APART);
@@ -2695,6 +2711,9 @@ impl App {
             let r = whole.with_max_y(whole.bottom() + 10.0);
             stone::ground(ui.painter(), r);
             stone::cut(ui.painter(), [pos2(r.right() - 2.0, r.top() + HEADER), pos2(r.right() - 2.0, r.bottom())]);
+        }
+        if lamp::on() {
+            lamp::light(ui.painter(), whole.with_max_y(whole.bottom() + 10.0));
         }
         let crown = whole.with_max_y(whole.top() + CROWN);
         // One band goes across the whole window, and what stands in it follows the same lines on both sides: the logo
@@ -3234,6 +3253,8 @@ impl App {
                 sand::line(ui.painter(), r);
             } else if song && now && !guest && stone::on() {
                 stone::row(ui.painter(), r);
+            } else if song && now && !guest && lamp::on() {
+                lamp::row(ui.painter(), r);
             } else {
                 ui.painter().filled(r, 4.0, if song && now && !guest { colour::lit(0.31, 0.04) } else { colour::shade(light + if theme::case() { 0.04 } else { 0.0 }, 0.024) });
             }
@@ -3271,7 +3292,7 @@ impl App {
             Row::Song(i) => {
                 // All as wide, so that they stand in a column.
                 let badge = Rect::from_center_size(pos2(r.right() - 25.0, r.center().y), vec2(36.0, 16.0));
-                if !sand::on() && !stone::on() {
+                if !sand::on() && !stone::on() && !lamp::on() {
                     p.filled(badge, 3.0, colour::shade(0.265, 0.024));
                 }
                 if now {

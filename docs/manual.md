@@ -96,6 +96,8 @@ Choose one at the top of Settings. It changes how all windows look, the small pl
   where in the song you often go back to.
 - **Sandstone** is the lightest one. The window is one stone in daylight: what shows something is cut into it, and what you can press stands
   a little out of it. The waves lie in sand that has been raked.
+- **Lamplight** is a dark room with one lamp, and the lamp is the place in the song. The light and the shadows of the knobs move with it, it
+  flares up a little on the beat, and a galaxy of dust turns behind the pause button while there is music.
 
 <img src="theme.png" width="800" alt="The window in the A500 theme">
 

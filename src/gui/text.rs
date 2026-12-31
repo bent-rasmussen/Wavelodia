@@ -148,7 +148,7 @@ pub const VISUALS_LONG: &str = "The spectrum and the waveforms rest until there 
 pub const THEME: &str = "Theme";
 pub const THEME_WHAT: &str = "How all windows look, the small player too.";
 /// In the order of `Theme::ALL`.
-pub const THEMES: [&str; 5] = ["Wavelodia", "A500", "Glenz", "Drifting sand", "Sandstone"];
+pub const THEMES: [&str; 6] = ["Wavelodia", "A500", "Glenz", "Drifting sand", "Sandstone", "Lamplight"];
 pub const GIVES_WAY: &str = "Pause the visuals when the computer is busy";
 pub const GIVES_WAY_WHAT: &str = "If the sound is about to fall behind, the spectrum and the waveforms rest until there is time again. That leaves more of the processor for the music.";
 /// When the sound dropped out: how often, why, and what helps.

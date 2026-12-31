@@ -1,6 +1,7 @@
 //! How the window looks: which theme it has, and the shapes that only the A500 needs. Those of Glenz are in `glenz`, those of
-//! Drifting sand in `sand` and those of Sandstone in `stone`. The colours are in `colour`, and whatever can be pressed or turned is still drawn in `widgets`, which asks here.
-use super::{colour, glenz, sand, stone, widgets};
+//! Drifting sand in `sand`, those of Sandstone in `stone` and those of Lamplight in `lamp`. The colours are in `colour`, and whatever can be
+//! pressed or turned is still drawn in `widgets`, which asks here.
+use super::{colour, glenz, lamp, sand, stone, widgets};
 use eframe::egui::{self, Color32, Mesh, Painter, Rect, Rounding, Shape, Stroke, Vec2, pos2, vec2};
 use std::cell::Cell;
 
@@ -16,10 +17,12 @@ pub enum Theme {
     Sand,
     /// Stone in daylight, with everything cut into it or a little out of it.
     Stone,
+    /// A dark room, lit by the place in the song.
+    Lamp,
 }
 
 impl Theme {
-    pub const ALL: [Self; 5] = [Self::Usual, Self::A500, Self::Glenz, Self::Sand, Self::Stone];
+    pub const ALL: [Self; 6] = [Self::Usual, Self::A500, Self::Glenz, Self::Sand, Self::Stone, Self::Lamp];
 }
 
 thread_local! {
@@ -46,6 +49,7 @@ pub fn over_band(p: &Painter, r: Rect) {
         Theme::Glenz => glenz::shards(p, r, 123.0, 0.0, 0.13, 0.0),
         Theme::Sand => sand::drift(p, r),
         Theme::Stone => stone::band(p, r),
+        Theme::Lamp => lamp::light(p, r),
         _ => {}
     }
 }
@@ -55,10 +59,12 @@ pub fn banded() -> bool {
     matches!(now(), Theme::Glenz | Theme::Sand | Theme::Stone)
 }
 
-/// What a whole part of a window lies on, over its plain colour. Only stone has something to show there.
+/// What a whole part of a window lies on, over its plain colour: the stone itself, or the light of the lamp.
 pub fn ground(p: &Painter, r: Rect) {
     if stone::on() {
         stone::ground(p, r);
+    } else if lamp::on() {
+        lamp::light(p, r);
     }
 }
 
@@ -73,7 +79,7 @@ pub fn cover(p: &Painter, r: Rect, ink: Color32) {
 
 /// The colour of the letters in the display.
 pub fn letters() -> Color32 {
-    if stone::on() { stone::letters() } else { colour::accent() }
+    if stone::on() { stone::letters() } else if lamp::on() { lamp::letters() } else { colour::accent() }
 }
 
 pub fn now() -> Theme {
@@ -136,8 +142,9 @@ impl Plates for Painter {
     fn edged(&self, r: Rect, round: f32, line: Stroke) {
         if glenz::on() {
             self.add(Shape::closed_line(glenz::corners(r, round * CUT), line));
-        } else if !(sand::on() || stone::on()) || line.color != colour::line() {
-            // In Drifting sand, plates are only a little lighter or darker than what is around them, and in Sandstone they have shadows.
+        } else if !(sand::on() || stone::on() || lamp::on()) || line.color != colour::line() {
+            // In Drifting sand, plates are only a little lighter or darker than what is around them, in Sandstone they have shadows, and in
+            // Lamplight their edges are lit.
             self.rect_stroke(r, round, line);
         }
     }
@@ -184,7 +191,7 @@ pub fn frame() -> egui::ViewportCommand {
     egui::ViewportCommand::SetTheme(match now() {
         Theme::Usual => egui::SystemTheme::SystemDefault,
         Theme::A500 | Theme::Stone => egui::SystemTheme::Light,
-        Theme::Glenz | Theme::Sand => egui::SystemTheme::Dark,
+        Theme::Glenz | Theme::Sand | Theme::Lamp => egui::SystemTheme::Dark,
     })
 }
 

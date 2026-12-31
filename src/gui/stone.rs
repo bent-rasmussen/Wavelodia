@@ -32,7 +32,7 @@ pub fn letters() -> Color32 {
 }
 
 /// Points around a plate, each with the way out from there.
-fn around(r: Rect, round: f32) -> impl Iterator<Item = (Pos2, Vec2)> {
+pub fn around(r: Rect, round: f32) -> impl Iterator<Item = (Pos2, Vec2)> {
     const EACH: usize = 6;
     let round = round.min(r.width() * 0.5).min(r.height() * 0.5);
     let inner = r.shrink(round);
