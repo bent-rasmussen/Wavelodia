@@ -35,7 +35,7 @@ like, it also deepens the bass and sends it all through tube or tape. The switch
 Each voice shows its waveform and its level while it plays. Press **S** to hear it alone or **M** to leave it out, for as many
 voices as you like. That's how you find out who plays that bass line. If you export the song, the file has just the voices you hear.
 
-### 17 enhancements, each with its own switch
+### 18 enhancements, each with its own switch
 
 Samples on the Amiga were short, 8-bit and often cut off to save memory. Enhanced works on that, one problem at a time.
 A few examples:
@@ -50,7 +50,7 @@ A few examples:
 <img src="docs/enhancements.png" width="820" alt="The list of enhancements, with switches and what each one does in this song">
 
 The list shows which ones make a difference in the song you're playing, and in how many of its samples. You can turn them on and off
-while you listen. Seven of them, like Flowing loops and True tuning, are off until you do. [All 17 enhancements](docs/sound.md#the-enhancements)
+while you listen. Eight of them, like Flowing loops and True tuning, are off until you do. [All 18 enhancements](docs/sound.md#the-enhancements)
 
 ### Synths instead of samples
 
@@ -58,7 +58,9 @@ while you listen. Seven of them, like Flowing loops and True tuning, are off unt
 
 **Rebuilt synths** plays samples that have a clear tone on a synthesizer. Every note is made for its own pitch and volume, so low
 notes keep their bite and long ones don't jump at the loop. It recognises a few sounds from Yamaha and Korg synths, and plays those
-on a model of the real one. **Fuller synths** gives the thin ones several voices, slightly out of tune. Both are off until you turn them on. [How it works](docs/rebuilt-synths.md)
+on a model of the real one. **Fuller synths** gives the thin ones several voices, slightly out of tune. **Separate voices** is for
+those that were sampled with several voices mixed to mono, and plays each voice by itself in stereo. All three are off until you turn them
+on. [How it works](docs/rebuilt-synths.md)
 
 ### Compare by ear
 
@@ -79,7 +81,21 @@ which song it was made from, when, and with which mode, preset, knobs and enhanc
 
 The **Song info** window lists every sample with its waveform, shows what the enhancements do to each one, and lets you read the
 message if the composer left one. It also measures Original, Clean and Enhanced, so you can compare their spectrum, loudness
-and stereo width. [More about it](docs/manual.md#song-info)
+and stereo width, and it shows the notes of four-channel MODs as the tracker did. [More about it](docs/manual.md#song-info)
+
+### A small player
+
+<img src="docs/small.png" width="380" alt="The small player: the display with a spectrum, the timeline, the play buttons, the volume and the three modes">
+
+Press **M**, and Wavelodia shrinks to a small player that can stay in front of your other windows. Press it again to get the large
+window back. [More about it](docs/manual.md#the-small-player)
+
+### Themes
+
+<img src="docs/theme.png" width="410" alt="The window in the A500 theme, in light plastic with dark glass"> <img src="docs/theme-glenz.png" width="410" alt="The window in the Glenz theme, made of see-through triangles">
+
+Pick a theme in the settings. **A500** looks like the machine, and **Glenz** is made of see-through triangles, as in the demos around 1991.
+[Themes](docs/manual.md#themes)
 
 ### Keep track of a big collection
 

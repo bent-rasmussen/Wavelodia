@@ -2,7 +2,14 @@
 
 What GitHub shows for a release is the part below its number here. Keep each point on one line, for GitHub keeps the line breaks.
 
-## Next
+## 0.9.0
+
+A new window shows the samples of a song, its notes and measurements of it. Two new switches give thin synths several voices, and spread those that were sampled in mono out in stereo. There is a small player, and there are two themes. Songs begin sooner, and Enhanced takes half the work.
+
+### Download
+
+- **Windows:** take the `.zip`, unpack it and start `wavelodia-gui.exe`. The programs are not signed, so Windows may ask whether you trust them.
+- **Linux:** take the `.tar.gz`, unpack it and start `./wavelodia-gui`, or run `./install.sh` to put it among your programs. It needs Debian 12, Ubuntu 22.04, Fedora 35 or later.
 
 ### Song info
 

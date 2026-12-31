@@ -93,10 +93,16 @@ Choose one at the top of Settings. It changes how all windows look, the small pl
 - **A500** looks like the machine: light plastic with keys and red lamps, and dark glass for everything that shows the sound.
 - **Glenz** is made of see-through triangles, as in the demos around 1991. The figure behind the pause button turns while there is music.
 
+<img src="theme.png" width="800" alt="The window in the A500 theme">
+
+<img src="theme-glenz.png" width="800" alt="The window in the Glenz theme">
+
 ## The small player
 
 Press **M**, or click the small window next to the clock and the gear, and Wavelodia shrinks to the display, the timeline, the
 transport, the volume and the three modes. The music goes on, song after song.
+
+<img src="small.png" width="380" alt="The small player">
 
 - **Move it** by dragging it anywhere that isn't a button.
 - **The pin** keeps it in front of other windows. Click it to turn that on or off. There is no pin under Wayland on Linux, where
@@ -117,6 +123,8 @@ Click the **i** next to the title to open a window about the song that's playing
   song takes a while the first time, and it waits if the computer is busy. Louder or wider isn't always better.
 - **Patterns** shows the notes as the tracker did, with the row you hear in the middle. Point at a command to see what it does, or
   at a sample number to see its name. It stays on screen until you move the mouse. So far this works for MOD songs with four channels.
+
+<img src="patterns.png" width="800" alt="The Patterns page: four channels of notes, with the row that is heard in the middle">
 
 ## Headphones and other settings
 
