@@ -5,6 +5,7 @@
 //! instrument would.
 use super::front::{Note, Sound, Stretch};
 use super::fuller;
+use super::many::{Many, Place};
 use super::poly;
 use super::rebuilt;
 use super::struck::Struck;
@@ -42,16 +43,37 @@ enum From {
     Numbers(rebuilt::Synth),
     /// It is known from a synthesizer that has two outputs.
     Poly800(poly::Synth),
-    /// It was taken apart into its overtones. The second tells how it gets more of them, for those who want that, if it is thin.
-    Tones(Box<Tones>, OnceLock<Option<Opens>>, Mutex<Notes>),
+    /// It was taken apart into its overtones. The second tells how it gets more of them, for those who want that, if it is thin, and
+    /// the third who plays it, if that is several voices.
+    Tones(Box<Tones>, OnceLock<Option<Opens>>, OnceLock<Option<Many>>, Mutex<Notes>),
 }
 
-/// By half tones above the usual, strength and turn, and by its half tone if it has more overtones: the note, and where its loop
-/// begins.
-type Notes = HashMap<(i8, u8, u8, Option<i16>), (Arc<[f32]>, usize)>;
+/// By half tones above the usual, strength and turn, by its half tone if it has more overtones, and whether several voices play it.
+type Notes = HashMap<(i8, u8, u8, Option<i16>, bool), Kept>;
+
+/// A note, where its loop begins, and the same for what each of its voices plays.
+#[derive(Clone)]
+struct Kept(Arc<[f32]>, usize, Option<(Arc<[f32]>, Arc<[Place]>)>);
+
+/// What is to be done to the sounds of a synthesizer.
+#[derive(Debug, Clone, Copy, Default)]
+struct Wish {
+    /// Thin ones get more voices and more overtones.
+    fuller: bool,
+    /// Those that have several voices get each of them by itself.
+    voices: bool,
+}
 
 /// Half of what the right output lacks of the left one, and the loop it goes on with.
 pub type Half = (Stretch, Option<Stretch>);
+
+/// The voices of a note, that come when its stroke is over: what each of them plays, the loop that goes on with, and who they are.
+#[derive(Clone)]
+pub struct Voices {
+    pub now: Stretch,
+    pub then: Option<Stretch>,
+    pub places: Arc<[Place]>,
+}
 
 /// What is played instead of a sample.
 struct Made {
@@ -59,26 +81,28 @@ struct Made {
     looped: Option<Stretch>,
     /// If the synthesizer has two outputs. Then `note` is the left one.
     half: Option<Half>,
+    /// If several voices play it. Then `note` is only its stroke, and what is no tone in it.
+    voices: Option<Voices>,
 }
 
 impl Synth {
     /// For a sample with `up` times as many points in `made`, see `tones::take_apart`. If those have no hiss in the loop, `fresh` is
     /// what to lay over it.
     pub fn of(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize, fresh: Option<Fresh>) -> Option<Self> {
-        tones::take_apart(x, looped, made, up).map(|t| Self::by(up, From::Tones(Box::new(t.with(fresh)), OnceLock::new(), Mutex::default())))
+        tones::take_apart(x, looped, made, up).map(|t| Self::by(up, From::Tones(Box::new(t.with(fresh)), OnceLock::new(), OnceLock::new(), Mutex::default())))
     }
 
     /// A note and its loop, as `play` would have them.
     #[cfg(test)]
     pub fn whole(&self, speed: f64, higher: f64, touch: f32, turn: u32) -> (Stretch, Option<Stretch>) {
-        let m = self.note(speed, higher, touch, turn, false);
+        let m = self.note(speed, higher, touch, turn, Wish::default());
         (m.note, m.looped)
     }
 
     /// The points of a note.
     #[cfg(test)]
     pub fn usually(&self, speed: f64, higher: f64, touch: f32) -> Arc<[f32]> {
-        self.note(speed, higher, touch, 0, false).note.data
+        self.note(speed, higher, touch, 0, Wish::default()).note.data
     }
 
     /// Whether it changes at all where thin sounds are made fuller.
@@ -116,8 +140,14 @@ impl Synth {
 
     /// How it gets more overtones, if it is thin.
     fn opens(&self) -> Option<&Opens> {
-        let From::Tones(tones, opens, _) = &self.from else { return None };
+        let From::Tones(tones, opens, ..) = &self.from else { return None };
         opens.get_or_init(|| tones.opens()).as_ref()
+    }
+
+    /// Who plays it, if that is several voices.
+    pub fn many(&self) -> Option<&Many> {
+        let From::Tones(tones, _, many, _) = &self.from else { return None };
+        many.get_or_init(|| tones.many(self.up)).as_ref()
     }
 
     /// How much room there is for more voices that play the same, 0..=1.
@@ -132,11 +162,11 @@ impl Synth {
 
     /// A note and the loop it goes on with. `speed` is points of the sample per second, `higher` how many times higher it is
     /// than usual, `touch` how strong against the usual, and `turn` counts them.
-    /// If it is to be `fuller` it has more overtones.
-    fn note(&self, speed: f64, higher: f64, touch: f32, turn: u32, fuller: bool) -> Made {
-        let opens = self.opens().filter(|_| fuller);
+    fn note(&self, speed: f64, higher: f64, touch: f32, turn: u32, wish: Wish) -> Made {
+        let many = self.many().filter(|_| wish.voices);
+        let opens = self.opens().filter(|_| wish.fuller && many.is_none());
         let (tones, made) = match &self.from {
-            From::Numbers(s) => return Made { note: s.note(speed, touch.min(1.0), turn), looped: None, half: None },
+            From::Numbers(s) => return Made { note: s.note(speed, touch.min(1.0), turn), looped: None, half: None, voices: None },
             // It does not feel how hard a key is struck. Its notes are as loud as the song plays them, and no darker.
             From::Poly800(s) => {
                 let (one, half, first) = s.note(speed, higher, turn);
@@ -145,41 +175,53 @@ impl Synth {
                     (Stretch { start: 0, len: first, data }, looped)
                 };
                 let (note, looped) = parts(one);
-                return Made { note, looped, half: Some(parts(half)) };
+                return Made { note, looped, half: Some(parts(half)), voices: None };
             }
-            From::Tones(tones, _, made) => (tones, made),
+            From::Tones(tones, .., made) => (tones, made),
         };
         let tone = (12.0 * higher.log2()).round().clamp(-REACH, REACH) as i8;
         let strong = (touch.clamp(0.0, STRONG) * STEPS).round() as u8;
         let turn = turn as usize % CHANCE.len();
         let made = || made.lock().unwrap_or_else(|e| e.into_inner());
         // To the next half tone, so that a note is the same whoever plays it first.
-        let high = opens.map(|_| (12.0 * (speed * self.up as f64 / tones.period() / 440.0).log2()).round() as i16);
-        let key = (tone, strong, turn as u8, high);
+        let high = (opens.is_some() || many.is_some()).then(|| (12.0 * (speed * self.up as f64 / tones.period() / 440.0).log2()).round() as i16);
+        let key = (tone, strong, turn as u8, high, many.is_some());
         let known = made().get(&key).cloned();
         // Somebody else may want another one meanwhile.
-        let (data, first) = known.unwrap_or_else(|| {
+        let Kept(data, first, voices) = known.unwrap_or_else(|| {
             let octaves = f64::from(tone) / 12.0;
             let how = Freely {
                 hurry: ((FOLLOW - 1.0) * octaves).exp2(),
                 tilt: TOUCH * (f64::from(strong) / f64::from(STEPS) - 1.0) - DEEPER * octaves + CHANCE[turn],
                 ring: RING * speed.clamp(1000.0, 60_000.0) * self.up as f64,
             };
-            let more = opens.zip(high).map(|(o, h)| tones.fuller(o, 440.0 * (f64::from(h) / 12.0).exp2()));
-            let (note, first) = more.as_ref().unwrap_or(tones).note(&how);
-            let note: (Arc<[f32]>, usize) = (note.into(), first);
+            let rate = speed * self.up as f64;
+            let new = if let Some(many) = many {
+                let s = tones.several(many, &how, rate, turn as u64);
+                Kept(s.note.into(), s.first, Some((s.one.into(), s.places.into())))
+            } else {
+                let more = opens.zip(high).map(|(o, h)| tones.fuller(o, 440.0 * (f64::from(h) / 12.0).exp2()));
+                let (note, first) = more.as_ref().unwrap_or(tones).note(&how);
+                Kept(note.into(), first, None)
+            };
             let mut made = made();
-            if made.values().map(|n| n.0.len()).sum::<usize>() > KEPT {
+            if made.values().map(|n| n.0.len() + n.2.as_ref().map_or(0, |v| v.0.len())).sum::<usize>() > KEPT {
                 made.clear();
             }
-            made.entry(key).or_insert(note).clone()
+            made.entry(key).or_insert(new).clone()
         });
-        // New hiss takes seconds to come round, and all notes have the same. So it is not kept with each of them.
-        let looped = (first < data.len() && tones.loops()).then(|| match tones.freshened(&data[first..]) {
-            Some(long) => Stretch { start: 0, len: long.len(), data: long.into() },
-            None => Stretch { data: data.clone(), start: first, len: data.len() - first },
-        });
-        Made { note: Stretch { start: 0, len: if tones.loops() { first } else { data.len() }, data }, looped, half: None }
+        let parts = |data: &Arc<[f32]>| {
+            let looped = (first < data.len() && tones.loops()).then(|| Stretch { data: data.clone(), start: first, len: data.len() - first });
+            (Stretch { start: 0, len: if tones.loops() { first } else { data.len() }, data: data.clone() }, looped)
+        };
+        let (note, mut looped) = parts(&data);
+        // New hiss takes seconds to come round, and all notes have the same. So it is not kept with each of them. Of several voices none
+        // has it, for it is not theirs.
+        if let Some(long) = looped.as_ref().and_then(|_| tones.freshened(&data[first..])) {
+            looped = Some(Stretch { start: 0, len: long.len(), data: long.into() });
+        }
+        let voices = voices.map(|(one, places)| { let (now, then) = parts(&one); Voices { now, then, places } });
+        Made { note, looped, half: None, voices }
     }
 }
 
@@ -243,6 +285,8 @@ struct Hand {
     late: Option<Late>,
     /// The other output of the synthesizer, for a note that has just begun.
     half: Option<Half>,
+    /// The same for its voices.
+    voices: Option<Voices>,
     /// Its last note was one of these, and no sample.
     plays: bool,
     /// See `Instead::room`.
@@ -258,7 +302,7 @@ struct Late {
     higher: f64,
     touch: f32,
     turn: u32,
-    fuller: bool,
+    wish: Wish,
     /// The loop of the sample, for as long as the song wants no other.
     then: Option<Stretch>,
     /// Points that have gone by.
@@ -274,23 +318,24 @@ fn same(a: &Stretch, b: &Stretch) -> bool {
 pub struct Instead {
     usual: Usual,
     hands: Vec<Hand>,
-    /// If its sounds are to be fuller: all but those of these.
-    fuller: Option<Struck>,
+    /// What is to be done to its sounds, but not to those of these.
+    wish: Wish,
+    struck: Struck,
     /// The room of the samples that a synthesizer has played, by where they lie. One that is played from the middle is still a
     /// sample, and it has to be treated like the others.
     known: HashMap<usize, f32>,
 }
 
 impl Instead {
-    pub fn new(usual: Usual, fuller: Option<Struck>) -> Self {
-        Self { usual, hands: Vec::new(), fuller, known: HashMap::new() }
+    pub fn new(usual: Usual, struck: Struck, fuller: bool, voices: bool) -> Self {
+        Self { usual, hands: Vec::new(), wish: Wish { fuller, voices }, struck, known: HashMap::new() }
     }
 
     /// `skips` if nobody hears them; then `pass` has to follow, and in the end `arrive`.
     pub fn play(&mut self, notes: &mut [Option<Note>], skips: bool) {
         self.hands.resize(self.hands.len().max(notes.len()), Hand::default());
         for (hand, note) in self.hands.iter_mut().zip(notes) {
-            hand.half = None;
+            (hand.half, hand.voices) = (None, None);
             let Some(Note { who, gain, sound: Sound::Pcm { speed, now, then, own, part, side }, .. }) = note else {
                 (hand.looped, hand.late, hand.plays) = (None, None, false);
                 continue;
@@ -300,20 +345,20 @@ impl Instead {
             }
             if let Some(now) = now {
                 (hand.looped, hand.late, hand.plays) = (None, None, own.is_some());
-                let fuller = self.fuller.is_some_and(|struck| !struck.has(*who));
+                let wish = if self.struck.has(*who) { Wish::default() } else { self.wish };
                 let place = Arc::as_ptr(&now.data).cast::<f32>() as usize;
-                hand.room = if !fuller { 0.0 } else if let Some(synth) = own { *self.known.entry(place).or_insert_with(|| synth.room()) } else { self.known.get(&place).copied().unwrap_or_default() };
+                hand.room = if !wish.fuller || wish.voices && own.as_ref().is_some_and(|s| s.many().is_some()) { 0.0 } else if let Some(synth) = own { *self.known.entry(place).or_insert_with(|| synth.room()) } else { self.known.get(&place).copied().unwrap_or_default() };
                 let Some(synth) = own else { continue };
                 let speed = *speed / synth.up as f64;
                 let (higher, touch) = self.usual.of(*who, speed, *gain);
                 let turn = hand.turn;
                 hand.turn = turn.wrapping_add(1);
                 if skips {
-                    hand.late = Some(Late { synth: synth.clone(), speed, higher, touch, turn, fuller, then: then.clone(), passed: *part });
+                    hand.late = Some(Late { synth: synth.clone(), speed, higher, touch, turn, wish, then: then.clone(), passed: *part });
                     continue;
                 }
-                let Made { note, looped, half } = synth.note(speed, higher, touch, turn, fuller);
-                (*now, hand.half) = (note, half);
+                let Made { note, looped, half, voices } = synth.note(speed, higher, touch, turn, wish);
+                (*now, hand.half, hand.voices) = (note, half, voices);
                 hand.looped = then.clone().zip(looped);
             }
             if hand.plays {
@@ -344,6 +389,11 @@ impl Instead {
         self.hands.get_mut(voice)?.half.take()
     }
 
+    /// The voices of that note, if it has several.
+    pub fn voices(&mut self, voice: usize) -> Option<Voices> {
+        self.hands.get_mut(voice)?.voices.take()
+    }
+
     /// So many points of this voice's sample are skipped.
     pub fn pass(&mut self, voice: usize, points: f64) {
         if let Some(l) = self.hands.get_mut(voice).and_then(|h| h.late.as_mut()) {
@@ -356,8 +406,8 @@ impl Instead {
     pub fn arrive(&mut self, voice: usize) -> Option<(Stretch, Option<Stretch>, f64)> {
         let hand = self.hands.get_mut(voice)?;
         let l = hand.late.take()?;
-        let Made { note, looped, half } = l.synth.note(l.speed, l.higher, l.touch, l.turn, l.fuller);
-        hand.half = half;
+        let Made { note, looped, half, voices } = l.synth.note(l.speed, l.higher, l.touch, l.turn, l.wish);
+        (hand.half, hand.voices) = (half, voices);
         hand.looped = l.then.zip(looped);
         Some((note, hand.looped.as_ref().map(|l| l.1.clone()), l.passed))
     }
@@ -708,10 +758,61 @@ pub mod tests {
         }
     }
 
+    /// A stab of seven oscillators that was cut off.
+    fn stab() -> Vec<f32> {
+        (0..4400).map(|i| {
+            let tone: f64 = (0..7).map(|v| {
+                let at = (f64::from(v - 3) * 14.0 / 1200.0).exp2() * i as f64 / 61.3 + f64::from(v * v) * 0.377;
+                (1..14).map(|k| (std::f64::consts::TAU * f64::from(k) * at).sin() / f64::from(k)).sum::<f64>()
+            }).sum();
+            (0.12 * tone * 10f64.powf(-3.0 * i as f64 / 11_025.0) * (1.0 - (-(i as f64) / 30.0).exp())) as f32
+        }).collect()
+    }
+
+    /// The same for one that has several voices, each played by itself. The list goes by the sample alone, and the tail must not hide the
+    /// voices from who plays it.
+    #[test]
+    fn separate_voices_let_what_was_cut_short_ring_out() {
+        use super::super::restore::{Care, Recipe, restore_with, voices};
+        use super::super::tones::bands_against;
+        const RATE: f64 = 11_025.0;
+        let x = stab();
+        let made = |tail| restore_with(&x, None, Care { bits: 16, up: 8, top: Top::Heard(More { rebuilt: true, tail, ..Default::default() }), rate: RATE });
+        let (plain, rings) = (made(false), made(true));
+        assert!(rings.first > plain.first + 10_000, "it has no tail");
+        assert!(voices(&x, None, Recipe::Overtones)[1], "the list does not know that there are several voices");
+        for (higher, touch, turn) in [(1.0, 1.0, 0), (0.7, 1.0, 1), (1.4, 1.0, 2), (1.0, 0.5, 0)] {
+            let name = format!("{higher} as high, {touch} as strong, note {turn}");
+            let [a, b] = [&plain, &rings].map(|s| {
+                let n = s.synth.as_ref().expect("a clear tone").note(RATE * higher, higher, touch, turn, Wish { fuller: false, voices: true });
+                let v = n.voices.expect("several voices");
+                assert_eq!((v.places.len(), v.now.data.len()), (7, n.note.data.len()), "{name}");
+                (n.note.data, v.now.data)
+            });
+            let slower = higher.powf(0.75);
+            let at = |i: f64| (i * 8.0 * slower) as usize;
+            let (from, cut) = (2200.0, x.len() as f64);
+            // Until two turns before the cut they are the same as without the tail.
+            let off = [(&a.0, &b.0), (&a.1, &b.1)].map(|(a, b)| bands_against([&a[..at(cut - 120.0)], &[]], [&b[..at(cut - 120.0)], &[]], 8));
+            // And then a voice goes on as the sample does.
+            let falls = |x: &[f32], at: &dyn Fn(f64) -> usize| {
+                let [before, after] = [&x[at(from)..at(cut - 120.0)], &x[at(cut + 60.0)..at(rings.first as f64 / 8.0)]];
+                bands_against([before, &[]], [after, &[]], 8).map(|d| d - 10.0 * (after.len() as f64 / before.len() as f64).log10())
+            };
+            let [sample, voice] = [falls(&rings.data, &|i| (i * 8.0) as usize), falls(&b.1, &at)];
+            println!("{name}: before the cut {:.1?} and a voice {:.1?} dB, after it the sample {sample:.1?} and a voice {voice:.1?}", off[0], off[1]);
+            assert!(off[1][..5].iter().all(|d| d.abs() < 0.7), "{name}, a voice before the cut: {:?}", off[1]);
+            assert!(sample[1..5].iter().zip(&voice[1..5]).all(|(a, b)| (a - b).abs() < 3.0), "{name}, a voice after it: {voice:?}, not {sample:?}");
+        }
+    }
+
     /// The list tells how many sounds a synthesizer plays, and asks `playable` for that. Whatever else is on, it has to be true.
     #[test]
     fn whatever_else_is_on_a_sound_is_played_as_the_list_says() {
-        use super::super::restore::{Care, playable, restore_with};
+        use super::super::restore::{Care, Recipe, playable, restore_with, voices};
+        // Whether it is played, and whether by several voices.
+        let who = |s: &Arc<super::super::restore::Sample>| [false, true].map(|clean| s.choose(clean).synth.as_ref().map(|s| s.many().is_some()));
+        let mut several = 0;
         let (hissing, around) = breathy(20.0, 16);
         let whole = strings(12_000);
         let clicks: Vec<f32> = hissing.iter().enumerate().map(|(i, v)| if i + 1 == hissing.len() { v + 0.4 } else { *v }).collect();
@@ -719,28 +820,31 @@ pub mod tests {
             // What goes round is the end of the sample, or a piece from the middle of it.
             let mid = x[1000..1000 + around].to_vec();
             for looped in [&x[x.len() - around..], &mid] {
-                let told = playable(&x, Some(looped)).is_some();
+                assert!(playable(&x, Some(looped)).is_some(), "{name}");
+                let told = Some(voices(&x, Some(looped), Recipe::Overtones)[1]);
+                several += usize::from(told == Some(true));
                 // None of them, each alone, new hiss with one more, and all.
                 for on in [0, 1, 2, 4, 8, 5, 6, 15] {
                     let is = |n: usize| on >> n & 1 == 1;
                     let more = More { flow: is(0), calm: is(1), fresh: is(2), tail: is(3), rebuilt: true };
                     let s = Arc::new(restore_with(&x, Some(looped), Care { bits: 16, up: 4, top: Top::Heard(more), rate: 11_025.0 }));
                     // With clean loops and without.
-                    let plays = [false, true].map(|clean| s.choose(clean).synth.is_some());
-                    assert_eq!(plays, [told; 2], "{name}, {more:?}");
+                    assert_eq!(who(&s), [told; 2], "{name}, {more:?}");
                 }
-                assert!(told, "{name}");
             }
         }
-        for (name, x) in [("a pluck", plucked(16, 0.01, 0)), ("a faded pluck", plucked(8, 0.01, 100)), ("half of one", plucked(16, 0.01, 0)[..2000].to_vec()), ("a string", string(9000))] {
+        for (name, x) in [("a pluck", plucked(16, 0.01, 0)), ("a faded pluck", plucked(8, 0.01, 100)), ("half of one", plucked(16, 0.01, 0)[..2000].to_vec()), ("a string", string(9000)), ("a stab", stab())] {
             assert!(playable(&x, None).is_some(), "{name}");
+            let told = Some(voices(&x, None, Recipe::Overtones)[1]);
+            several += usize::from(told == Some(true));
             for on in 0..16 {
                 let is = |n: usize| on >> n & 1 == 1;
                 let more = More { flow: is(0), calm: is(1), fresh: is(2), tail: is(3), rebuilt: true };
                 let s = Arc::new(restore_with(&x, None, Care { bits: 16, up: 4, top: Top::Heard(more), rate: 11_025.0 }));
-                assert!([false, true].iter().all(|clean| s.choose(*clean).synth.is_some()), "{name}, {more:?}");
+                assert_eq!(who(&s), [told; 2], "{name}, {more:?}");
             }
         }
+        assert!(several > 0, "none of them has several voices");
     }
 
     #[test]
@@ -788,7 +892,7 @@ pub mod tests {
         let made = || match &synth.from { From::Tones(.., made) => made.lock().unwrap().len(), _ => panic!() };
         // The same with somebody listening, and without.
         let [heard, skipped] = [false, true].map(|skips| {
-            let mut i = Instead::new(Usual(std::array::from_fn(|n| if n == 0 { (1, 8000.0, 1.0) } else { (0, 0.0, 0.0) })), None);
+            let mut i = Instead::new(Usual(std::array::from_fn(|n| if n == 0 { (1, 8000.0, 1.0) } else { (0, 0.0, 0.0) })), Struck::default(), false, false);
             let mut last = None;
             for k in 0..40 {
                 let mut n = [note(1, 1.0, 32_000.0 * (1.0 + f64::from(k) / 80.0), Some(all.clone()), looped.clone(), Some(synth.clone()))];

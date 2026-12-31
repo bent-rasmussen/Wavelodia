@@ -1458,7 +1458,7 @@ mod tests {
         if let Some(v) = std::env::var("SOLO").ok().and_then(|v| v.parse::<usize>().ok()) {
             heard = crate::Audible::only(|i| i + 1 == v);
         }
-        let order = |rebuilt: bool| Order { song: song.clone(), mode: Mode::Enhanced, gain: a.gain, options: Options { heard, rebuilt, tone: a.tone, edge: a.edge, chairs: a.chairs, struck: a.struck, usual: a.usual, movement: true, variation: true, placed: true, ringing: true, full_tails: true, clean_loops: true, flowing_loops: true, less_hiss: true, ..Options::default() } };
+        let order = |rebuilt: bool| Order { song: song.clone(), mode: Mode::Enhanced, gain: a.gain, options: Options { heard, rebuilt, voices: rebuilt, tone: a.tone, edge: a.edge, chairs: a.chairs, struck: a.struck, usual: a.usual, movement: true, variation: true, placed: true, ringing: true, full_tails: true, clean_loops: true, flowing_loops: true, less_hiss: true, ..Options::default() } };
         let live = quiet_live();
         live.play(order(true), number("FROM", 0.0));
         let (begun, mut now, mut turn, mut swaps, mut played) = (Instant::now(), true, false, 0, 0usize);

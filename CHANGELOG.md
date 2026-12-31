@@ -14,6 +14,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 ### The sound
 
 - **Fuller synths,** a new enhancement for thin synths. With Rebuilt synths on, they get several voices, slightly out of tune, and a few more overtones. Pitch and loudness stay as they are. Drums and sounds that are full already are left alone. It is off at first.
+- **Separate voices,** a new enhancement for synths that were sampled with several voices at once. With Rebuilt synths on, each voice is played by itself and spread between left and right, as on the synth, where the sample had them mixed to mono. The beginning of a note and the bottom of a bass stay in the middle. It is off at first.
 - **Filters of ModPlug Tracker in Clean and Enhanced.** Songs from there can ask for filters that reach up to 10.7 kHz instead of 5.1, and that ring half as much. Six by Skaven do, `beyond the network` and `bookworm` among them. Filtered sounds in them rang too much, up to 1.8 dB in the middle of the range. Original still plays them as Impulse Tracker did.
 - **Rebuilt synths no longer click at the beginning of some notes.** In `sonarbreaks` by Skope one could hear it. Notes that were played higher than usual leapt after their first turn, and deep basses ticked softly.
 - **Fresh hiss and Rebuilt synths work together.** With both on, a string or choir that got new hiss wasn't played by the synth, though the list said it was. Now the synth plays it, with the new hiss over its notes. `antimatter` by Basehead has two voices like that.

@@ -241,7 +241,7 @@ fn hidden(b: egui::ViewportBuilder) -> egui::ViewportBuilder {
 }
 
 /// Which of `PARTS` come first: those that tell most about this very song, and last those that find something in nearly all.
-const FIRST: [usize; PARTS.len()] = [15, 13, 16, 10, 8, 9, 6, 11, 14, 12, 4, 5, 0, 7, 2, 3, 1];
+const FIRST: [usize; PARTS.len()] = [15, 13, 17, 16, 10, 8, 9, 6, 11, 14, 12, 4, 5, 0, 7, 2, 3, 1];
 
 /// What there is to tell about a song. `better` is what is on. What finds nothing to do is left out.
 pub fn deeds(s: &Sounds, edge: f32, does: &[Does; PARTS.len()], better: Better, recorded: bool) -> Vec<Deed> {

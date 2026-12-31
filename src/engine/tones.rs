@@ -4,6 +4,7 @@
 //! of each overtone is found from moment to moment, and what is left when they are taken away. Put together again as they
 //! were, that is the sample to the last point. At another pitch the overtones go with the note, and time does not.
 use super::dsp::{fft, from_spectrum};
+use super::many::{COMES, Many, Place, bottom};
 use super::restore::pitch;
 use std::f64::consts::TAU;
 use std::ops::Range;
@@ -29,15 +30,19 @@ const STOPS: f32 = 1024.0;
 /// Points under one turn of the highest overtone.
 const FINE: usize = 16;
 
+/// Turns that are enough for a loop, for with whole ones no speed fits exactly, and the most rounds for that.
+const ENOUGH: f64 = 200.0;
+const ROUNDS: f64 = 8.0;
+
 /// How strong each overtone is, as a complex number. The first is what does not turn at all.
-type Row = Vec<(f32, f32)>;
+pub(super) type Row = Vec<(f32, f32)>;
 
 /// A stretch of sound.
 #[derive(Clone)]
-struct Reel {
-    rows: Vec<Row>,
+pub(super) struct Reel {
+    pub rows: Vec<Row>,
     /// What is no overtone.
-    rest: Vec<f32>,
+    pub rest: Vec<f32>,
 }
 
 /// How far each overtone turns by itself from one row to the next, in radians. The overtones of a stiff string lie a little
@@ -61,7 +66,7 @@ fn drift(rows: &[Row]) -> Vec<f64> {
 }
 
 /// Rows to each side of the join of a loop that see it, and so many a loop must have for something to be done about it.
-const SEES: usize = 2;
+pub(super) const SEES: usize = 2;
 /// A sound whose first overtone is so much weaker than its strongest, in dB, is a chord. Those that were looked at have -21 to -55,
 /// and bells, pianos and basses with a weak one down to -15.
 const CHORD: f64 = -20.0;
@@ -190,15 +195,15 @@ pub struct Tones {
     /// The first half turn as it was.
     start: Vec<f32>,
     /// Rows half a turn apart.
-    first: Reel,
+    pub(super) first: Reel,
     /// So many of them are the sample's own. If it rings out for longer, that tells nothing about it.
-    own: usize,
+    pub(super) own: usize,
     /// How far each overtone of those turns by itself between two rows.
     drift: Vec<f64>,
     /// The loop and how many turns it has. Its rows lie evenly, and after the last comes the first.
-    looped: Option<(Reel, usize)>,
+    pub(super) looped: Option<(Reel, usize)>,
     /// If the loop was joined anew: how many turns of the tone it has, and how far each overtone turns by itself between two rows.
-    joined: Option<(f64, Vec<f64>)>,
+    pub(super) joined: Option<(f64, Vec<f64>)>,
     /// If the sound was given without the hiss of its loop: what is to be heard instead.
     fresh: Option<Arc<Fresh>>,
 }
@@ -638,7 +643,7 @@ fn short(row: Vec<(f64, f64)>) -> Row {
 
 /// Plays `n` points of overtones. `own` is the row where each point is, and `turned` how many turns there were before it.
 /// `ahead` is how much further each overtone is to turn from row to row than it does, if it is to at all, and from which row on.
-fn play(rows: &[Row], round: bool, n: usize, gains: &[f32], (ahead, since): (&[f64], usize), own: impl Fn(f64) -> f64 + Sync, turned: impl Fn(f64) -> f64 + Sync) -> Vec<f32> {
+pub(super) fn play(rows: &[Row], round: bool, n: usize, gains: &[f32], (ahead, since): (&[f64], usize), own: impl Fn(f64) -> f64 + Sync, turned: impl Fn(f64) -> f64 + Sync) -> Vec<f32> {
     let size = (FINE * (gains.len() - 1)).next_power_of_two().max(64);
     let row_at = |row: usize| if round { row % rows.len() } else { row.min(rows.len() - 1) };
     // One turn of a row, with a point before it and two after.
@@ -695,6 +700,32 @@ fn play(rows: &[Row], round: bool, n: usize, gains: &[f32], (ahead, since): (&[f
 /// How strong an overtone is.
 fn size(c: &(f32, f32)) -> f64 {
     f64::from(c.0).hypot(f64::from(c.1))
+}
+
+/// A note, and what several voices need to play it instead.
+struct Pieces {
+    note: Vec<f32>,
+    /// Points until the key is let go, or the loop begins.
+    held: usize,
+    /// How loud it still is after that, if it has no loop.
+    goes: Vec<f32>,
+    /// What is no overtone in it, up to its loop.
+    rest: Vec<f32>,
+    /// How much stronger each overtone is than in the sample.
+    gains: Vec<f32>,
+    /// What `beginning` was told.
+    more: f64,
+}
+
+/// A note for several voices.
+pub struct Several {
+    /// Its stroke, and what is no tone in it.
+    pub note: Vec<f32>,
+    /// What each of the voices plays.
+    pub one: Vec<f32>,
+    /// Where the loop of both begins.
+    pub first: usize,
+    pub places: Vec<Place>,
 }
 
 impl Tones {
@@ -882,6 +913,15 @@ impl Tones {
         format!("{}/{} overtones, {:.1} dB an octave, {} from {:.0} points", within(30.0), within(50.0), up / wide, low.join(" "), self.period)
     }
 
+    /// How many overtones of the sample's own no recorder has dulled. `up` is points for each of the sample's.
+    pub(super) fn own(&self, up: usize) -> usize {
+        ((self.period / up as f64 / 2.0 * SURE) as usize).max(1)
+    }
+
+    pub(super) fn is_chord(&self) -> bool {
+        self.first_of_all() < CHORD
+    }
+
     /// The same with this over its loop, which was given without hiss.
     pub fn with(self, fresh: Option<Fresh>) -> Self {
         Self { fresh: fresh.map(Arc::new), ..self }
@@ -982,20 +1022,24 @@ impl Tones {
         self.joined = Some((round.turns, drift(&looped.rows).iter().map(|d| TAU * (d * count as f64 / TAU).round() / count as f64).collect()));
     }
 
+    /// The points of one round of what `rounds` gives, the turns in it, and how many times the loop of the sample that is.
+    fn circle(&self, hurry: f64) -> Option<(usize, f64, f64)> {
+        let (r, turns) = self.looped.as_ref()?;
+        let Some((really, _)) = &self.joined else { return Some((r.rest.len(), *turns as f64, 1.0)) };
+        let many = (ENOUGH / *turns as f64).ceil().clamp(1.0, ROUNDS);
+        let turns = (many * really / hurry).round().max(1.0);
+        Some(((turns * r.rest.len() as f64 / really).round() as usize, turns, many))
+    }
+
     /// Its loop as it goes on in a note, at the note's own speed. Where a sample is played higher, its rounds come faster.
     fn rounds(&self, end: usize, hurry: f64, gains: &[f32]) -> Vec<f32> {
-        /// Turns that are enough, for with whole ones no speed fits exactly, and the most rounds for that.
-        const ENOUGH: f64 = 200.0;
-        const MOST: f64 = 8.0;
-        let Some((r, turns)) = &self.looped else { return Vec::new() };
+        let Some((r, _)) = &self.looped else { return Vec::new() };
         let len = r.rest.len();
         let Some((really, steady)) = &self.joined else {
             return self.turning(len, end, gains).iter().zip(&r.rest).map(|(y, r)| y + r).collect();
         };
+        let Some((n, turns, many)) = self.circle(hurry) else { return Vec::new() };
         let own = len as f64 / really;
-        let many = (ENOUGH / *turns as f64).ceil().clamp(1.0, MOST);
-        let turns = (many * really / hurry).round().max(1.0);
-        let n = (turns * own).round() as usize;
         let rows = many * r.rows.len() as f64;
         // No overtone gets higher or lower by that.
         let ahead: Vec<f64> = steady.iter().map(|d| TAU * (d * (n as f64 / (many * len as f64) - 1.0) * rows / TAU).round() / rows).collect();
@@ -1022,6 +1066,75 @@ impl Tones {
     /// As many points to a turn as it had, and as many in all as the note is long. After the first part comes the loop, if
     /// it has one; where that begins is told too.
     pub fn note(&self, how: &Freely) -> (Vec<f32>, usize) {
+        let p = self.pieces(how, true);
+        (p.note, p.held)
+    }
+
+    /// The same for several voices, with `rate` points a second. `turn` counts the notes.
+    pub fn several(&self, many: &Many, how: &Freely, rate: f64, turn: u64) -> Several {
+        let Pieces { note, held, goes, rest, gains, more } = self.pieces(how, false);
+        let (comes, hz) = (COMES.map(|s| s * rate), rate / self.period);
+        let (hop, pace) = (self.period / 2.0, self.pace(held));
+        let place = |i: f64| self.place(i, pace) / hop;
+        // The loop goes round only when the stroke is over.
+        let circle = self.circle(how.hurry);
+        let (first, round, turns) = circle.map_or((note.len(), 0, 0.0), |(n, turns, _)| {
+            let times = (ENOUGH / turns).ceil().clamp(1.0, ROUNDS);
+            (held.max(comes[1].ceil() as usize), n * times as usize, turns * times)
+        });
+        // Only the stroke is as it was, and the bottom, and what is no overtone, or none of theirs.
+        let (breath, blows) = &many.breath;
+        let last = (breath.len() - 1) as f64;
+        let bottom: Vec<f32> = gains.iter().enumerate().map(|(k, g)| g * bottom(k as f64 * hz) as f32).take_while(|g| *g > 0.0).collect();
+        let few: Vec<f32> = gains.iter().take(breath[0].len()).enumerate().map(|(k, g)| g - bottom.get(k).unwrap_or(&0.0)).collect();
+        let mut others = self.beginning(rest.len(), pace, more, &bottom);
+        let breath = play(breath, false, held, &few, (&[], 0), |i| place(i).min(last), |i| i / self.period);
+        let soft = (2.0 * self.period).min(held as f64 / 4.0);
+        // How much of it is left before it ends, or leads to its loop, and how much of that there is.
+        let ends = |i: usize| (std::f64::consts::FRAC_PI_2 * ((held - i) as f64 / soft).min(1.0)).sin_cos();
+        others.iter_mut().zip(&breath).enumerate().for_each(|(i, (o, b))| *o += b * ends(i).0 as f32);
+        others.iter_mut().zip(&rest).for_each(|(o, r)| *o += r);
+        if let Some(((n, turns, times), blows)) = circle.zip(blows.as_ref()) {
+            let old = self.first.rest.len();
+            let (rows, before) = (times * blows.len() as f64, (old as f64 / self.period).fract());
+            let blows = play(blows, true, n, &few, (&[], 0), |i| i * rows / n as f64, |i| before + i * turns / n as f64);
+            for i in held - soft as usize..held {
+                others[i] += blows[(i as isize - held as isize).rem_euclid(n as isize) as usize] * ends(i).1 as f32;
+            }
+            let mut x = self.rounds(old, how.hurry, &bottom);
+            x.iter_mut().zip(&blows).for_each(|(x, b)| *x += b);
+            others.extend(x.iter().cycle().take(first - held + round));
+        }
+        let around = |i: usize| if i < note.len() { i } else { held + (i - held) % (note.len() - held).max(1) };
+        for (i, r) in others.iter_mut().enumerate().take(comes[1].ceil() as usize) {
+            let own = (std::f64::consts::FRAC_PI_2 * f64::from(super::dsp::smoothstep(comes[0] as f32, comes[1] as f32, i as f32))).cos() as f32;
+            *r += (note.get(around(i)).copied().unwrap_or(0.0) - *r) * own;
+        }
+        // Hiss is no voice of a synthesizer, and stays in the middle.
+        if circle.is_some() {
+            self.hiss_comes(&mut others[..first], pace);
+        }
+        let mut one = many.one(self.period, first, (round, turns), place, &gains, hz, comes);
+        for x in [&mut others, &mut one] {
+            x[held..].iter_mut().zip(&goes).for_each(|(x, g)| *x *= g);
+        }
+        let at = (comes[0] + comes[1]) / 2.0;
+        Several { note: others, one, first, places: many.places(self, at, place(at), hz, turn) }
+    }
+
+    /// The new hiss of the loop comes in where the old one goes. The loop begins where these end.
+    fn hiss_comes(&self, y: &mut [f32], pace: f64) {
+        let Some(f) = self.fresh.as_ref().filter(|f| !f.hiss.is_empty()) else { return };
+        let (from, end) = (self.first.rest.len() as f64 - f.comes as f64, y.len());
+        for (i, y) in y.iter_mut().enumerate().rev() {
+            let come = (self.place(i as f64 + 0.5, pace) - from) / f.comes as f64;
+            if come <= 0.0 { break }
+            *y += f.hiss[f.hiss.len() - 1 - (end - 1 - i) % f.hiss.len()] * (std::f64::consts::FRAC_PI_2 * come.min(1.0)).sin() as f32;
+        }
+    }
+
+    /// See `note`. `hisses` is whether the new hiss of the loop comes in as well.
+    fn pieces(&self, how: &Freely, hisses: bool) -> Pieces {
         let rows = || self.telling(0);
         // From the middle of what it has, for a chord counts as overtones of a tone far below it.
         let middle = {
@@ -1051,7 +1164,8 @@ impl Tones {
         // `more` turns fit exactly into the points that were added, but for the rounding.
         let more = if self.looped.is_some() { old as f64 / self.period + more - held as f64 / self.period } else { 0.0 };
         let pace = self.pace(held);
-        let mut y = self.beginning(held + ring, pace, more * (held + ring) as f64 / held.max(1) as f64, &gains);
+        let more = more * (held + ring) as f64 / held.max(1) as f64;
+        let mut y = self.beginning(held + ring, pace, more, &gains);
         // What is left keeps its pitch, for it may have one of its own, and comes when the overtones do that it belongs to:
         // each turn of the note takes that of the sample which is as far on its way, a whole number of turns away. Left where
         // it was, the hiss of a stroke would be heard alone, before or after its tone. It stops softly if the note rings on.
@@ -1065,25 +1179,22 @@ impl Tones {
             self.first.rest.get(from).map_or(0.0, |r| r * end)
         };
         let (mut turn, mut now, mut next) = (0, away(0), away(1));
+        let mut others = Vec::new();
         for (i, y) in y.iter_mut().enumerate().take(held.max(old)) {
             let at = i as f64 / self.period;
             while at >= (turn + 1) as f64 {
                 turn += 1;
                 (now, next) = (next, away(turn + 1));
             }
-            *y += if now == next { rest(i, now) } else {
+            let r = if now == next { rest(i, now) } else {
                 let (s, c) = (std::f64::consts::FRAC_PI_2 * (at - turn as f64)).sin_cos();
                 rest(i, now) * c as f32 + rest(i, next) * s as f32
             };
+            *y += r;
+            others.push(r);
         }
-        // The new hiss of the loop comes in where the old one goes.
-        if let Some(f) = self.fresh.as_ref().filter(|f| !f.hiss.is_empty()) {
-            let from = old as f64 - f.comes as f64;
-            for (i, y) in y.iter_mut().enumerate().take(held).rev() {
-                let come = (self.place(i as f64 + 0.5, pace) - from) / f.comes as f64;
-                if come <= 0.0 { break }
-                *y += f.hiss[f.hiss.len() - 1 - (held - 1 - i) % f.hiss.len()] * (std::f64::consts::FRAC_PI_2 * come.min(1.0)).sin() as f32;
-            }
+        if hisses {
+            self.hiss_comes(&mut y[..held], pace);
         }
         // It begins as it did. Another colour of what the windows saw before it had begun would make it begin with a step.
         for (i, (y, was)) in y.iter_mut().zip(&self.start).enumerate() {
@@ -1092,12 +1203,16 @@ impl Tones {
         }
         let by = 10f64.powf(-3.0 / ring.max(1) as f64);
         let mut loud = 1.0;
+        let mut goes = Vec::new();
         for (i, y) in y[held..].iter_mut().enumerate() {
             loud *= by;
-            *y *= (loud * (10.0 * (1.0 - i as f64 / ring as f64)).clamp(0.0, 1.0)) as f32;
+            let loud = (loud * (10.0 * (1.0 - i as f64 / ring as f64)).clamp(0.0, 1.0)) as f32;
+            *y *= loud;
+            goes.push(loud);
         }
+        others.resize(y.len(), 0.0);
         y.extend(self.rounds(old, how.hurry, &gains));
-        (y, held)
+        Pieces { note: y, held, goes, rest: others, gains, more }
     }
 }
 

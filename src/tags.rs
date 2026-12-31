@@ -33,7 +33,7 @@ pub fn improved(o: &Options, recorded: bool) -> Vec<&'static str> {
     let voices = [
         ("movement", o.movement), ("varied hits", o.variation), ("placed echoes", o.placed), ("written echoes", !o.written.none()), ("ringing drums", o.ringing), ("full tails", o.full_tails),
         ("fixed places", !o.chairs.none()), ("clean loops", o.clean_loops), ("flowing loops", o.flowing_loops), ("less hiss", o.less_hiss), ("fresh hiss", o.fresh_hiss), ("true tuning", o.true_tuning),
-        ("rebuilt synths", o.rebuilt), ("fuller synths", o.rebuilt && o.fuller), ("both sides", o.both_sides),
+        ("rebuilt synths", o.rebuilt), ("fuller synths", o.rebuilt && o.fuller), ("separate voices", o.rebuilt && o.voices), ("both sides", o.both_sides),
     ];
     let all = std::iter::once(("balance", o.tone != [0.0; 5])).chain(voices.into_iter().filter(|_| !recorded)).chain(std::iter::once(("new treble", recorded && o.edge[0] > 0.0)));
     all.filter(|(_, on)| *on).map(|(name, _)| name).collect()

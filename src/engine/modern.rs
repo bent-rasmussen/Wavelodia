@@ -18,7 +18,7 @@ use super::stage::{self, Iron};
 use super::strand::{Curve, Strand};
 use super::strings::Strings;
 use super::fuller::{self, Copies};
-use super::instead::{Half, Instead};
+use super::instead::{Half, Instead, Voices};
 use super::struck::Struck;
 use super::variation::{Hits, Stroke, Variation, beginning};
 use super::walls::{Walls, reach};
@@ -116,6 +116,8 @@ struct Voice {
     other: Option<Half>,
     /// What makes a thin sound fuller, how strong that is to be in the next note, and how many notes there were.
     copies: Option<Copies>,
+    /// Those that play the note which has just begun, if it has several voices.
+    apart: Option<Voices>,
     fuller: f32,
     turn: u64,
     speed: f64,
@@ -336,6 +338,7 @@ impl Modern {
                 stereo: false,
                 other: None,
                 copies: None,
+                apart: None,
                 fuller: 0.0,
                 turn: 0,
                 speed: 0.0,
@@ -365,7 +368,7 @@ impl Modern {
         Self {
             voices: (0..sides.len()).map(&make).collect(),
             tails: Vec::new(),
-            instead: Instead::new(o.usual, Some(o.struck).filter(|_| enhanced && o.fuller)),
+            instead: Instead::new(o.usual, o.struck, enhanced && o.fuller, enhanced && o.voices),
             synths: Audible::NONE,
             skips: false,
             another: ringing.then(|| Box::new(make) as _),
@@ -473,7 +476,7 @@ impl Modern {
             Some(last)
         })).collect();
         self.let_ring(&mut voices, &notes);
-        voices.iter_mut().enumerate().for_each(|(c, v)| v.other = self.instead.half(c));
+        voices.iter_mut().enumerate().for_each(|(c, v)| (v.other, v.apart) = (self.instead.half(c), self.instead.voices(c)));
         for (c, v) in voices.iter_mut().enumerate() {
             v.fuller = fuller::strength(c, &notes, self.instead.room(c));
         }
@@ -682,7 +685,9 @@ impl Modern {
                 s.skip(passed);
                 s
             };
-            if let Some(c) = &mut v.copies {
+            if let Some(voices) = self.instead.voices(c) {
+                v.copies = Some(Copies::apart(&voices, &self.desk.curve, [v.speed, self.desk.rate], c, self.time, passed));
+            } else if let Some(c) = &mut v.copies {
                 c.there(&note, then.as_ref(), &self.desk.curve, v.speed / self.desk.rate);
             }
             *old = there(note, then);
@@ -746,7 +751,9 @@ impl Desk {
         let mut old_half = if matches!(note.sound, Sound::Pcm { .. }) { None } else { v.half.take() };
         // A sample begins, and not just goes on.
         let mut fresh = false;
-        let mut old_copies = if note.start || !matches!(note.sound, Sound::Pcm { .. }) { v.copies.take() } else { None };
+        // Several voices have no straight sound that would go on.
+        let apart = v.apart.is_some() || v.copies.as_ref().is_some_and(Copies::is_apart) && matches!(note.sound, Sound::Pcm { now: Some(_), .. });
+        let mut old_copies = if note.start || apart || !matches!(note.sound, Sound::Pcm { .. }) { v.copies.take() } else { None };
         // It has nothing in common with what the voice played before.
         let anew = note.start || old_copies.is_some();
         // The filter that the old note goes out through, and the one of this.
@@ -800,7 +807,9 @@ impl Desk {
                     old_strand = v.strand.replace(begin(now, then.clone()));
                     let old = old_copies.take().or_else(|| v.copies.take());
                     let much = if side.is_some() || v.other.is_some() { 0.0 } else { v.fuller };
-                    if much > 0.02 || !anew && old.is_some() {
+                    if let Some(voices) = v.apart.take() {
+                        v.copies = Some(Copies::apart(&voices, &self.curve, [speed, self.rate], c, time, *part));
+                    } else if much > 0.02 || !anew && old.is_some() {
                         v.turn += 1;
                         let new = Copies::new(now, then.as_ref(), &self.curve, [speed, self.rate, f64::from(note.tone)], c, v.turn, much);
                         v.copies = Some(if let Some(old) = old.as_ref().filter(|_| !anew) { new.go_on(old) } else { new });
@@ -814,7 +823,8 @@ impl Desk {
                     old_half = std::mem::replace(&mut v.half, other.map(|(now, then)| begin(&now, then)));
                 } else if let Some(s) = &mut v.strand {
                     let place = |s: &Option<Stretch>| s.as_ref().map(|s| (Arc::as_ptr(&s.data).cast::<f32>(), s.start));
-                    if place(&s.then) != place(then) {
+                    let new = place(&s.then) != place(then);
+                    if new {
                         match &mut v.half {
                             // The key was let go, and both sides go on to another loop.
                             Some(half) if v.stereo && side.is_some() => half.then = then.as_ref().and_then(beside),
@@ -824,7 +834,7 @@ impl Desk {
                     }
                     s.then = then.clone();
                     if let Some(c) = &mut v.copies {
-                        c.then(then.as_ref());
+                        c.then(then.as_ref(), new);
                     }
                 }
             }
@@ -918,7 +928,8 @@ impl Desk {
             v.beside.hush();
         }
         let mut ghost = old_tone.phases;
-        let manner: Manner = [if self.enhanced && recorded && !outputs { 0.4 * spread } else { 0.0 }, wide, sent, outer, v.spot.depth, v.spot.dull, loud[0], loud[1], ring, along];
+        let several = v.copies.as_ref().is_some_and(Copies::is_apart);
+        let manner: Manner = [if self.enhanced && recorded && !outputs && !several { 0.4 * spread } else { 0.0 }, wide, sent, outer, v.spot.depth, v.spot.dull, loud[0], loud[1], ring, along];
         // One that is silent has nothing left that could change.
         let before = v.manner.replace(manner).filter(|b| self.enhanced && !(was_silent && v.beside.is_silent()) && *b != manner);
         // On the way from the one to the other, for so many points, and where that ends.
@@ -1081,8 +1092,10 @@ impl Desk {
                 lacks[j] = lacks[j] * gain[j] + lacked[j] * old_gain[j];
             }
             // Alone it is heard in the middle.
+            let middle = |is: bool, s: &[[f32; PIECE]; 3], j: usize| s[0][j] + if is { (s[1][j] + s[2][j]) * 0.5 } else { 0.0 };
+            let went = old_copies.as_ref().is_some_and(Copies::is_apart);
             for (j, plain) in plain[from..from + m].iter_mut().enumerate() {
-                *plain = (s[0][j] + noise[0][j]) * gain[j] + under[0][j] * old_gain[j] - if v.stereo { lacks[j] } else { 0.0 };
+                *plain = (middle(several, &s, j) + noise[0][j]) * gain[j] + middle(went, &under, j) * old_gain[j] - if v.stereo { lacks[j] } else { 0.0 };
             }
             let Some(Buses { sum, send, wood, .. }) = to.as_deref_mut().filter(|_| self.placed) else { continue };
             // What the note brings with it.

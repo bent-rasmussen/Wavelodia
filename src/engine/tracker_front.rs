@@ -578,6 +578,68 @@ mod tests {
         }
     }
 
+    /// The song says again and again what a note is to go on with, and voices that took it for something new stopped after one round
+    /// of their loop.
+    #[test]
+    fn separate_voices_play_as_long_as_the_note() {
+        // Two oscillators, for one has a turn more in the loop.
+        let song = line(&|t, at| 0.5 * (sawtooth(t) + sawtooth(t + at + 0.3)), &[(0, 214, 64), (62, 0, 0)]);
+        let [one, two] = [false, true].map(|voices| play(&song, Mode::Enhanced, &Options { rebuilt: true, voices, ..none() }));
+        let loud = |x: &[[f32; 2]], of: &dyn Fn(&[f32; 2]) -> f32| 10.0 * (x.iter().map(|f| f64::from(of(f)).powi(2)).sum::<f64>() / x.len() as f64 + 1e-12).log10();
+        let leap = |x: &[[f32; 2]]| (0..2).flat_map(|s| x.windows(3).map(move |w| (w[0][s] - 2.0 * w[1][s] + w[2][s]).abs())).fold(0.0, f32::max);
+        // One round is half a second, and the two are together and against each other once in it.
+        const ROUND: usize = 23_520;
+        for (n, (a, b)) in one[9_600..].chunks_exact(ROUND).zip(two[9_600..].chunks_exact(ROUND)).take(12).enumerate() {
+            let [more, wide] = [loud(b, &|f| f[0].hypot(f[1])) - loud(a, &|f| f[0].hypot(f[1])), loud(b, &|f| f[0] - f[1]) - loud(b, &|f| f[0] + f[1])];
+            println!("round {n}: {more:.1} dB louder, sides {wide:.1} dB, leaps {:.4} and {:.4}", leap(a), leap(b));
+            assert!(more.abs() < 1.5 && wide > -12.0, "round {n}: {more:.1} dB louder, sides {wide:.1} dB");
+            assert!(leap(b) < 1.6 * leap(a), "round {n}: {} against {}", leap(b), leap(a));
+        }
+    }
+
+    /// They wander a little, each by itself. After a jump they began as if they had not, 3 dB apart from what is heard without one,
+    /// and as if no note had been before.
+    #[test]
+    fn a_jump_finds_separate_voices_where_they_would_be() {
+        let song = line(&|t, at| 0.5 * (sawtooth(t) + sawtooth(t + at + 0.3)), &[(0, 240, 64), (8, 214, 64), (62, 0, 0)]);
+        let options = Options { rebuilt: true, voices: true, ..none() };
+        let whole = play(&song, Mode::Enhanced, &options);
+        let (mut p, mut block, mut there) = (Player::new(&song, Mode::Enhanced, &options), Block::default(), Vec::new());
+        p.seek(4.0);
+        let start = p.frame() as usize;
+        while there.len() < 48_000 && p.next_block(&mut block) {
+            there.extend(block.frames.iter().map(|f| [f[0], f[1]]));
+        }
+        let loud = |x: &mut dyn Iterator<Item = f32>| 10.0 * (x.map(|v| f64::from(v).powi(2)).sum::<f64>() + 1e-12).log10();
+        // Not at once, for filters begin anew.
+        let (a, b) = (&there[9_600..48_000], &whole[start + 9_600..start + 48_000]);
+        let off = loud(&mut a.iter().flatten().zip(b.iter().flatten()).map(|(a, b)| a - b)) - loud(&mut b.iter().flatten().copied());
+        println!("{off:.1} dB apart after a jump");
+        assert!(off < -30.0, "{off:.1} dB apart after a jump");
+    }
+
+    /// New hiss lies over the note in the middle, for it is no voice. It has to be there, once, from the beginning of the loop on.
+    #[test]
+    fn separate_voices_leave_new_hiss_in_the_middle() {
+        let dice = std::cell::Cell::new(9u32);
+        let song = line(&|t, at| {
+            dice.set(dice.get().wrapping_mul(1_664_525).wrapping_add(1_013_904_223));
+            0.5 * (sawtooth(t) + sawtooth(t + at + 0.3)) + 0.03 * f64::from(dice.get() as i32) / f64::from(i32::MAX)
+        }, &[(0, 214, 64), (62, 0, 0)]);
+        let [old, one, two] = [(false, false), (true, false), (true, true)].map(|(fresh_hiss, voices)| play(&song, Mode::Enhanced, &Options { rebuilt: true, fresh_hiss, voices, ..none() }));
+        let loud = |x: &mut dyn Iterator<Item = f32>| { let (s, n) = x.fold((1e-12, 0), |(s, n), v| (s + f64::from(v).powi(2), n + 1)); 10.0 * (s / f64::from(n)).log10() };
+        // Far above the twelfth overtone there is only hiss.
+        let hiss = |x: &[[f32; 2]], side: f32| loud(&mut x.windows(5).map(|w| { let v = |i: usize| w[i][0] + side * w[i][1]; v(0) - 4.0 * v(1) + 6.0 * v(2) - 4.0 * v(3) + v(4) }));
+        assert!(old.iter().zip(&one).any(|(a, b)| a != b), "there is no new hiss");
+        const ROUND: usize = 23_520;
+        for (n, (a, b)) in one[4_800..].chunks_exact(ROUND).zip(two[4_800..].chunks_exact(ROUND)).take(12).enumerate() {
+            let more = loud(&mut b.iter().flatten().copied()) - loud(&mut a.iter().flatten().copied());
+            let (mid, sides) = (hiss(b, 1.0) - hiss(a, 1.0), hiss(b, -1.0) - hiss(a, 1.0));
+            println!("round {n}: {more:.1} dB louder, hiss {mid:.1} dB in the middle, {sides:.1} at the sides");
+            assert!(more.abs() < 1.5 && mid.abs() < 1.5, "round {n}: {more:.1} dB louder, hiss {mid:.1} dB");
+        }
+    }
+
     /// Clean once began every sound at once, and those that do not begin in silence clicked where FastTracker 2 had none.
     #[test]
     fn a_new_sound_comes_in_as_its_tracker_let_it() {

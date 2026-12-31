@@ -462,15 +462,15 @@ pub fn playable(x: &[f32], looped: Option<&[f32]>) -> Option<Recipe> {
     rebuilt::find(x).map(|f| Recipe::Numbers(f.name(), f.from())).or_else(famous).or_else(|| tones::clear(x, looped.filter(|l| !l.is_empty())).then_some(Recipe::Overtones))
 }
 
-/// Whether one that is played by this is thin, so that there is room for more voices.
-pub fn thin(x: &[f32], looped: Option<&[f32]>, by: Recipe) -> bool {
+/// Whether one that is played by this is thin, so that there is room for more voices, and whether it has several itself.
+pub fn voices(x: &[f32], looped: Option<&[f32]>, by: Recipe) -> [bool; 2] {
     match by {
-        Recipe::Numbers(..) => true,
-        Recipe::Oscillators(..) => false,
+        Recipe::Numbers(..) => [true, false],
+        Recipe::Oscillators(..) => [false; 2],
         Recipe::Overtones => {
             let looped = looped.filter(|l| !l.is_empty());
             let made = [x, looped.unwrap_or_default(), looped.unwrap_or_default()].concat();
-            tones::take_apart(x, looped, &made, 1).is_some_and(|t| t.thin() > 0.0)
+            tones::take_apart(x, looped, &made, 1).map_or([false; 2], |t| [t.thin() > 0.0, t.many(1).is_some()])
         }
     }
 }

@@ -120,6 +120,7 @@ pub const FRESH_HISS: (&str, &str) = ("Fresh hiss", "Keeps the hiss in strings a
 pub const TRUE_TUNING: (&str, &str) = ("True tuning", "Corrects the Amiga's notes, which are up to 6 cents off");
 pub const REBUILT: (&str, &str) = ("Rebuilt synths", "Plays samples with a clear tone on a synthesizer instead");
 pub const FULLER_SYNTHS: (&str, &str) = ("Fuller synths", "Several voices for thin synths, slightly out of tune");
+pub const SEPARATE_VOICES: (&str, &str) = ("Separate voices", "Each voice of a synth is played by itself, in stereo");
 pub const BOTH_SIDES: (&str, &str) = ("Both sides", "Plays stereo samples in stereo, not just the left side");
 /// For all of them at once.
 pub const ALL: (&str, &str) = ("All of them", "Turn all off and then one on, to hear what it does");
