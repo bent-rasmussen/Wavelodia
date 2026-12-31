@@ -98,7 +98,7 @@ Choose one at the top of Settings. It changes how all windows look, the small pl
   where in the song you often go back to. The moon goes over the spectrum once in each song. Around the buttons lies sand in the kind of
   figures it makes on a metal plate that sounds, another one for each song.
 - **Sandstone** is the lightest one. The window is one stone in daylight: what shows something is cut into it, and what you can press stands
-  a little out of it. The waves lie in sand that has been raked.
+  a little out of it. The waves lie in sand that has been raked, and the furrows go around the buttons too. A new song gets new ones.
 - **Lamplight** is a dark room with one lamp, and the lamp is the place in the song. The light and the shadows of the knobs move with it, it
   flares up a little on the beat, and a galaxy of dust turns behind the pause button while there is music.
 

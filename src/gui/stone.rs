@@ -1,12 +1,14 @@
 //! The shapes of the theme Sandstone: all of the window is one stone in daylight. What shows something is cut into it, and what can be
 //! pressed stands a little out of it. The light comes from above.
 use super::colour::{self, oklch};
+use super::drawn::{self, Sheet};
 use super::theme::{self, Theme};
 use super::ways::between;
 use super::{line, widgets};
 use eframe::egui::epaint::Shadow;
 use eframe::egui::{Color32, ColorImage, Id, Mesh, Painter, Pos2, Rect, Stroke, TextureHandle, TextureOptions, TextureWrapMode, Vec2, pos2, vec2};
 use std::f32::consts::PI;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
 pub fn on() -> bool {
     theme::now() == Theme::Stone
@@ -260,6 +262,76 @@ pub fn raked(p: &Painter, points: &[Pos2], middle: f32, furrows: usize) {
     }
 }
 
+/// The round keys below the list as stones: how far each is from the one in the middle, and how large it is.
+const STONES: [(f32, f32); 5] = [(-98.0, 14.0), (-54.0, 18.0), (0.0, 24.0), (54.0, 18.0), (98.0, 14.0)];
+/// How many furrows lie on each side of them, and how far they are from each other where nothing is in their way.
+const ROWS: usize = 9;
+const APART: f32 = 5.4;
+
+/// How far the furrows are from the middle line at `x`, from the nearest to the farthest. They go around the stones as water would.
+fn around_stones(x: f32) -> [f32; ROWS] {
+    const STEP: f32 = 0.5;
+    let flow = |y: f32| STONES.iter().fold(y, |sum, (at, r)| sum - (r + 3.0).powi(2) * y / ((x - at).powi(2) + y * y));
+    let (mut y, mut now, mut found) = (90.0, flow(90.0), [0.0; ROWS]);
+    // From far out inwards, for behind the edge of a stone it goes on in another way.
+    for (k, place) in found.iter_mut().enumerate().rev() {
+        let level = (k as f32 + 0.5) * APART;
+        while y > STEP {
+            let next = flow(y - STEP);
+            if next <= level {
+                break;
+            }
+            (y, now) = (y - STEP, next);
+        }
+        let next = flow(y - STEP);
+        *place = y - STEP * ((now - level) / (now - next).max(1e-3)).clamp(0.0, 1.0);
+    }
+    found
+}
+
+/// Sand around the keys below the list, drawn with a rake, as beside the waves. Each song has furrows of its own, and when one begins, the
+/// rake goes over the sand once. `c` is the middle of the keys.
+pub fn garden(p: &Painter, r: Rect, c: Pos2) {
+    let t = (theme::since() / 1.9).min(1.0);
+    let edge = r.left() - 30.0 + (r.width() + 68.0) * theme::smooth(t);
+    let [now, before] = theme::picks();
+    for (pick, part) in [(before, r.with_min_x(edge.max(r.left()))), (now, r.with_max_x(edge.min(r.right())))] {
+        if part.width() > 0.0 {
+            let mut key = DefaultHasher::new();
+            (pick, (c.x - r.left()).round() as i32, (c.y - r.top()).round() as i32).hash(&mut key);
+            drawn::show(&p.with_clip_rect(p.clip_rect().intersect(part)), "furrows", key.finish(), r, |s| rake(s, c - r.min, pick));
+        }
+    }
+}
+
+fn rake(s: &mut Sheet, c: Vec2, pick: usize) {
+    let [long, from] = [0, 1].map(|n| drawn::chance(pick as u32, n));
+    let long = 84.0 + 246.0 * long;
+    let much = 0.5 + long / 60.0;
+    let fine = s.fine;
+    let wide = s.size[0] as f32 / fine;
+    let columns: Vec<[f32; 2 * ROWS]> = (0..=s.size[0]).map(|px| {
+        let x = px as f32 / fine - c.x;
+        let (rows, swing) = (around_stones(x), much * ((x / long + from) * 2.0 * PI).sin());
+        std::array::from_fn(|i| {
+            let (k, side) = (i / 2, if i % 2 == 0 { -1.0 } else { 1.0 });
+            // Close to the stones they hardly swing, or they would run into them.
+            c.y + side * rows[k] + swing * (0.35 + 0.65 * theme::smooth(k as f32 / 5.0))
+        })
+    }).collect();
+    for (off, much) in [(0.95, 0.8), (0.0, 0.27)] {
+        for px in 0..s.size[0] {
+            for (y, next) in columns[px].iter().zip(&columns[px + 1]) {
+                // They fade out towards the line at the right, and below the list.
+                let seen = ((wide - px as f32 / fine) / 90.0).clamp(0.0, 1.0) * theme::smooth((y + 2.0) / 13.0);
+                let steep = ((next - y) * fine).hypot(1.0);
+                let ink = if off > 0.0 { bright(much * seen) } else { dark(much * seen) };
+                s.across(px, (y + off) * fine, 0.95 * fine * steep, ink);
+            }
+        }
+    }
+}
+
 /// The light on the lower side of a wave.
 pub fn lower(points: impl Iterator<Item = Pos2> + Clone, p: &Painter) {
     line::draw(p, points.map(|at| at + vec2(0.0, 1.3)), &[Stroke::new(1.6_f32, bright(0.95))]);
@@ -269,6 +341,20 @@ pub fn lower(points: impl Iterator<Item = Pos2> + Clone, p: &Painter) {
 mod tests {
     use super::*;
     use std::f32::consts::TAU;
+
+    #[test]
+    fn no_furrow_goes_through_a_key_or_another_furrow() {
+        for x in -210..=210 {
+            let rows = around_stones(x as f32);
+            assert!(rows.windows(2).all(|w| w[1] - w[0] > 0.8), "{x}: {rows:?}");
+            for (at, r) in STONES {
+                assert!(rows[0].hypot(x as f32 - at) > r + 1.0, "{x}: {} at {at}", rows[0]);
+            }
+        }
+        // Far from them they lie as far apart as they were drawn.
+        let far = around_stones(-900.0);
+        assert!((far[8] - 8.5 * APART).abs() < 0.3 && (far[0] - 0.5 * APART).abs() < 0.1, "{far:?}");
+    }
 
     #[test]
     fn a_plate_goes_once_around() {

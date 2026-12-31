@@ -2622,6 +2622,9 @@ impl App {
             widgets::raised(ui.painter(), plate);
             // It has the width of the list, and ends where that does.
             let there = Rect::from_x_y_ranges(plate.left() - LIST..=plate.right() + LIST, area.y_range()).expand2(vec2(0.0, 8.0));
+            if stone::on() {
+                stone::garden(ui.painter(), there, plate.center());
+            }
             if sand::on() {
                 let (r, size) = (area.expand2(vec2(EDGE, 8.0)), (there.width() / 412.0).min(1.0));
                 sand::dunes(ui.painter(), r, timeline(self.left.max(plate.right() + EDGE), r), plate.center(), size);
