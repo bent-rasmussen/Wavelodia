@@ -401,6 +401,10 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
         before = now.max(1e-9);
         rows[i] = rows[i - 1].iter().map(|c| (c.0 * by, c.1 * by)).collect();
     }
+    let top = (period / up as f64 / 2.0) as usize;
+    let strokes_out = |rows: &mut [Row]| if above_it(top, n) { without_strokes(rows, sure(top), n) };
+    // Before anything is looked for in what they leave, or twice as many rows would see each stroke.
+    strokes_out(&mut rows[..=whole]);
     // What the rows lack is looked for in what they leave, once more: tones that beat change between two rows.
     let still = vec![1.0; n + 1];
     let same = play(&rows, false, end, &still, (&[], 0), |i| i / hop, |i| i / period);
@@ -440,6 +444,7 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
     let reel = |rows: Vec<Row>| Reel { rows, rest: Vec::new() };
     let own = rows.len().min(((x.len() * up) as f64 / hop) as usize + 2);
     let whole = whole.min(own - 1);
+    strokes_out(&mut rows[..=whole]);
     let mut t = Tones { period, start: made[..hop as usize].to_vec(), drift: drift(&rows[..=whole]), first: reel(rows), own, looped: None, joined: None, fresh: None };
     // Whatever that did not catch.
     let gains = vec![1.0; last + 1];
@@ -461,8 +466,76 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
             }
         }
     }
-    t.go_on_above((period / up as f64 / 2.0) as usize, n, whole);
+    t.go_on_above(top, n, whole);
     Some(t)
+}
+
+/// Whether there is room for more overtones, up to `most`, above the sample's `own`.
+fn above_it(own: usize, most: usize) -> bool {
+    most > own + 1 && own >= 1
+}
+
+/// The last of the sample's `own` overtones that no recorder has dulled.
+fn sure(own: usize) -> usize {
+    ((own as f64 * SURE) as usize).max(1)
+}
+
+/// Which overtones up to the last of the `sure` ones tell how strong it is around one: the first and the last.
+fn near(k: usize, sure: usize) -> (usize, usize) {
+    let (from, to) = (((k as f64 * 0.75) as usize).max(1), ((k as f64 * 1.25) as usize).clamp(1, sure));
+    (from.min(to), to)
+}
+
+/// Takes strokes out of the overtones above the first `sure`, up to the one with number `most`, so that they stay in what is left,
+/// where they are. Those overtones are made anew, as strong as they were but not as they turned, and what was one point in time
+/// would become hiss before and after it.
+fn without_strokes(rows: &mut [Row], sure: usize, most: usize) {
+    /// A stroke is so much louder than what is around, in dB, and for fewer rows than this: the window is two turns wide, so
+    /// no more than four see it.
+    const LOUDER: f64 = 6.0;
+    const ROWS: usize = 5;
+    /// And it is one point in time: more than half of its power lies in this part of a turn. A bright beginning that dies away is none.
+    const POINT: usize = 8;
+    // The first turn stays as it was, see `go_on_above`.
+    let Some(rows) = rows.get_mut(SEES..).filter(|r| r.len() >= ROWS) else { return };
+    // How strong each row is, and what lasts there for so many rows.
+    let levels = |rows: &[Row], from: usize, to: usize| -> Vec<(f64, f64)> {
+        let power: Vec<f64> = rows.iter().map(|r| r.iter().take(to + 1).skip(from).map(|c| size(c).powi(2)).sum::<f64>() + 1e-15).collect();
+        let lasting: Vec<f64> = power.windows(ROWS).map(|w| w.iter().copied().fold(f64::MAX, f64::min)).collect();
+        power.iter().enumerate().map(|(i, p)| (*p, lasting[(i + 1).saturating_sub(ROWS)..=i.min(lasting.len() - 1)].iter().copied().fold(0.0, f64::max))).collect()
+    };
+    let point = |row: &Row| {
+        let size = (2 * POINT * (most + 1)).next_power_of_two();
+        let mut half = vec![(0.0, 0.0); size / 2];
+        half.iter_mut().zip(row).skip(sure + 1).for_each(|(h, c)| *h = (f64::from(c.0), f64::from(c.1)));
+        let turn: Vec<f64> = from_spectrum(&half).into_iter().map(|v| v * v).collect();
+        let mut part: f64 = turn[..size / POINT].iter().sum();
+        let mut loudest = part;
+        for i in 0..size {
+            part += turn[(i + size / POINT) % size] - turn[i];
+            loudest = loudest.max(part);
+        }
+        loudest > 0.5 * turn.iter().sum::<f64>()
+    };
+    // How strong the new ones are made is read from those just below, too.
+    let below = near(sure, sure).0;
+    let (top, edge) = (levels(rows, sure + 1, most), levels(rows, below, sure));
+    let mut i = 0;
+    while i < rows.len() {
+        let end = (i..rows.len()).find(|j| top[*j].0 <= top[*j].1).unwrap_or(rows.len());
+        // The row in the middle of it tells what it is. Those beside it see only an edge, and any edge looks like a point.
+        let best = (i..end).max_by(|a, b| (top[*a].0 / top[*a].1).total_cmp(&(top[*b].0 / top[*b].1)));
+        if best.is_some_and(|j| top[j].0 > 10f64.powf(LOUDER / 10.0) * top[j].1 && point(&rows[j])) {
+            for j in i..end {
+                let [below_it, above_it] = [edge[j], top[j]].map(|(power, around)| (around / power).sqrt() as f32);
+                rows[j].iter_mut().enumerate().skip(below).for_each(|(k, c)| {
+                    let by = if k > sure { above_it } else { below_it };
+                    *c = (c.0 * by, c.1 * by);
+                });
+            }
+        }
+        i = end + 1;
+    }
 }
 
 /// The share of the sample's own overtones that no recorder has dulled, and from which share on they tell how it goes on.
@@ -505,12 +578,11 @@ fn turned_since(row: &Row, then: &Row, plain: usize) -> f64 {
 /// follows them would tremble. Those in `even` are to be the same in all of the turn, and `place` is how far the tone has turned.
 /// Told is how much stronger each was heard than it would have gone on by itself, and what it is.
 fn above(row: &mut Row, own: usize, most: usize, falls: f64, plain: usize, even: &[Option<f64>], place: f64) -> Vec<(f64, f64, f64)> {
-    let sure = ((own as f64 * SURE) as usize).max(1);
+    let sure = sure(own);
     let size = |c: &(f32, f32)| f64::from(c.0).hypot(f64::from(c.1));
     // How strong it is around an overtone.
     let near = |row: &Row, k: usize| {
-        let (from, to) = (((k as f64 * 0.75) as usize).max(1), ((k as f64 * 1.25) as usize).clamp(1, sure));
-        let from = from.min(to);
+        let (from, to) = near(k, sure);
         (row[from..=to].iter().enumerate().map(|(i, c)| (size(c) * ((from + i) as f64 / k as f64).powf(falls)).powi(2)).sum::<f64>() / (to - from + 1) as f64).sqrt()
     };
     row.resize(most + 1, (0.0, 0.0));
@@ -578,7 +650,9 @@ impl Tones {
 
     /// Gives it the overtones above the sample's `own`, up to `most`. The sound ends after `whole` rows.
     fn go_on_above(&mut self, own: usize, most: usize, whole: usize) {
-        if most <= own + 1 || own < 1 {
+        /// An overtone that is less steady than this from one row to the next, as a share, turns at random.
+        const STEADY: f64 = 0.8;
+        if !above_it(own, most) {
             return;
         }
         let power = |k: usize| {
@@ -599,14 +673,30 @@ impl Tones {
         // The first turn stays as it was. Its end does not meet its beginning, and what makes that leap is in all overtones: the
         // sample leaves the turn there, so nobody hears it, but would if some of them were changed. A bass began with a hiss.
         self.first.rows.iter_mut().take(SEES).for_each(|r| r.resize(most + 1, (0.0, 0.0)));
-        // Each begins at the same place all the time, or it would go out of tune where that changes.
-        let mut more = vec![(0.0, 0.0, 0.0); most + 1];
-        for row in self.telling(SEES) {
-            more.iter_mut().zip(above(&mut row.clone(), own, most, falls, plain, &[], 0.0)).for_each(|(a, b)| *a = (a.0 + b.0, a.1 + b.1, a.2 + b.2));
-        }
-        let even: Vec<Option<f64>> = more.iter().enumerate().map(|(k, (more, re, im))| (*more > 0.0 || k > FAR * plain).then(|| im.atan2(*re))).collect();
         let first = |r: &Row| r[1].0.hypot(r[1].1);
         let then = self.first.rows.iter().skip(SEES).max_by(|a, b| first(a).total_cmp(&first(b))).cloned().unwrap_or_default();
+        // Each begins at the same place all the time, or it would go out of tune where that changes.
+        let mut more = vec![(0.0, 0.0, 0.0); most + 1];
+        // Beside what the tone itself has turned, from one row to the next: how far, and how far if it always were as much.
+        let mut steady = vec![(0.0, 0.0, 1e-30); most + 1];
+        let mut before: Option<(f64, Vec<(f64, f64, f64)>)> = None;
+        for row in self.telling(SEES) {
+            let (place, new) = (turned_since(row, &then, plain), above(&mut row.clone(), own, most, falls, plain, &[], 0.0));
+            more.iter_mut().zip(&new).for_each(|(a, b)| *a = (a.0 + b.0, a.1 + b.1, a.2 + b.2));
+            if let Some((was, old)) = &before {
+                for (k, (s, (a, b))) in steady.iter_mut().zip(old.iter().zip(&new)).enumerate() {
+                    let (sin, cos) = (k as f64 * (place - was)).sin_cos();
+                    let (re, im) = (a.1 * b.1 + a.2 * b.2, a.1 * b.2 - a.2 * b.1);
+                    *s = (s.0 + re * cos + im * sin, s.1 + im * cos - re * sin, s.2 + re.hypot(im));
+                }
+            }
+            before = Some((place, new));
+        }
+        // Worked out from many others, what is uncertain in each of them adds up. In a sound with an edge in each turn, that would be
+        // sharp in some turns and dull in others, and the sharp ones would tick.
+        let even: Vec<Option<f64>> = more.iter().zip(&steady).enumerate().map(|(k, ((more, re, im), s))| {
+            (*more > 0.0 || k > FAR * plain || s.0.hypot(s.1) < STEADY * s.2).then(|| im.atan2(*re))
+        }).collect();
         self.first.rows.iter_mut().skip(SEES).chain(self.looped.iter_mut().flat_map(|l| &mut l.0.rows)).for_each(|r| {
             let place = turned_since(r, &then, plain);
             above(r, own, most, falls, plain, &even, place);

@@ -527,6 +527,89 @@ pub mod tests {
         assert!(worst < 6.0, "{worst:.1} dB more");
     }
 
+    /// How sharp a sound is in each part of a turn, in dB: `parts` to a turn of `turn` points.
+    fn sharp(y: &[f32], turn: f64, parts: usize) -> Vec<f64> {
+        let at = |i: usize| (i as f64 * turn / parts as f64) as usize;
+        (0..(y.len() as f64 / turn) as usize * parts).map(|i| {
+            let part = &y[at(i)..(at(i + 1) + 3).min(y.len())];
+            10.0 * (part.windows(4).map(|w| f64::from(w[3] - 3.0 * w[2] + 3.0 * w[1] - w[0]).powi(2)).sum::<f64>() / part.len() as f64).max(1e-14).log10()
+        }).collect()
+    }
+
+    /// The bass of "west history" by Scorpik has a drum in it, near the end of its first turn and once more later. It became a hiss
+    /// that began half a turn before the stroke and went on for one after it.
+    #[test]
+    fn a_stroke_in_a_sample_stays_a_stroke() {
+        const TURN: f64 = 169.4;
+        const PARTS: usize = 5;
+        const LATER: f64 = 13.7;
+        let hit = |at: f64| if at < 0.0 { 0.0 } else { (at * 2.1).sin() * (-at / 6.0).exp() };
+        let x: Vec<f32> = (0..30 * TURN as usize).map(|i| {
+            let i = i as f64;
+            let tone: f64 = (1..20).map(|k| (std::f64::consts::TAU * f64::from(k) * i / TURN + f64::from(k * k)).cos() * 0.3 / f64::from(k).powf(1.3)).sum();
+            ((tone + 0.5 * (hit(i - 0.7 * TURN) + hit(i - LATER * TURN))) * 128.0).round() as f32 / 128.0
+        }).collect();
+        let more = More { rebuilt: true, ..Default::default() };
+        for (top, looped) in [(Top::Heard(more), None), (Top::Drawn(more), None), (Top::Heard(more), Some(&x[x.len() - (4.0 * TURN) as usize..]))] {
+            let s = restore(&x, looped, top);
+            let synth = s.synth.as_ref().expect("a clear tone");
+            let turn = TURN * synth.up as f64;
+            let was = sharp(&s.data[..s.first], turn, PARTS);
+            for (higher, touch) in [(1.0, 1.0), (0.6, 1.0), (1.05, 1.0), (2.0, 1.0), (1.3, 0.4)] {
+                let note = synth.whole(13_000.0 * higher, higher, touch, 0).0;
+                let is = sharp(&note.data[note.start..note.start + note.len], turn, PARTS);
+                let most = |v: &[f64]| v.iter().copied().fold(f64::MIN, f64::max);
+                // The later one comes when the note gets there, which is some turns sooner or later.
+                let later = |v: &[f64]| (5 * PARTS..v.len() - 5 * PARTS).max_by(|a, b| v[*a].total_cmp(&v[*b])).unwrap();
+                for (name, a, b) in [("first", PARTS * 7 / 10, PARTS * 7 / 10), ("later", later(&was), later(&is))] {
+                    let beside = |v: &[f64], at: usize| most(&v[at + 2..at + 5]).max(if at > 4 { most(&v[at - 3..at]) } else { v[at - 1] });
+                    let (stroke, around, near) = (is[b] - was[a], beside(&is, b) - was[a], beside(&was, a) - was[a]);
+                    println!("{top:?}, loop {}, {higher} as high, {name}: the stroke {stroke:+.1} dB, beside it {around:+.1} dB, in the sample {near:+.1}", looped.is_some());
+                    // A lower note goes faster and leaves turns out, so it may miss a part of the later one.
+                    assert!(stroke > if name == "first" { -2.0 } else { -10.0 } && around < f64::max(near + 3.0, -8.0), "{name}: {stroke:+.1} dB, beside it {around:+.1} dB");
+                }
+            }
+        }
+    }
+
+    /// The bass of "the dark half" by Mosez has two voices, a little out of tune with each other, so its overtones sway, and faster
+    /// the higher they are. Above the sample's own top the edge of the stronger one was sharp in some turns and dull in others,
+    /// and the sharp ones ticked.
+    #[test]
+    fn no_turn_is_far_sharper_than_those_around_it() {
+        const TURN: f64 = 126.7;
+        let saw = |t: f64| (1..=60).map(|k| (std::f64::consts::TAU * f64::from(k) * t).sin() * 0.25 / f64::from(k)).sum::<f64>();
+        let mut worst = f64::MIN;
+        for (second, off, from) in [(0.8, 0.01, 0.55), (0.8, 0.013, 0.65), (0.8, 0.017, 0.65), (0.6, 0.03, 0.85)] {
+            let x: Vec<f32> = (0..(24.0 * TURN) as usize).map(|i| {
+                let t = i as f64 / TURN;
+                (((saw(t) + second * saw(t * (1.0 - off) + from)) * 128.0).round() / 128.0) as f32
+            }).collect();
+            let more = More { rebuilt: true, ..Default::default() };
+            for top in [Top::Heard(more), Top::Drawn(more)] {
+                let s = restore(&x, None, top);
+                let synth = s.synth.as_ref().expect("a clear tone");
+                // By how much the sharpest point of a turn is sharper than those of all but one of the two turns before it and after it.
+                let uneven = |y: &[f32]| {
+                    let turns: Vec<f64> = sharp(y, TURN * synth.up as f64, 10).chunks(10).map(|t| t.iter().copied().fold(f64::MIN, f64::max)).collect();
+                    turns.windows(5).map(|w| {
+                        let mut near = [w[0], w[1], w[3], w[4]];
+                        near.sort_by(f64::total_cmp);
+                        w[2] - near[2]
+                    }).fold(f64::MIN, f64::max)
+                };
+                let was = uneven(&s.data[..s.first]);
+                for (higher, touch) in [(1.0, 1.0), (0.6, 1.0), (1.05, 1.0), (2.0, 1.0), (1.3, 0.4)] {
+                    let note = synth.whole(13_000.0 * higher, higher, touch, 0).0;
+                    let is = uneven(&note.data[note.start..note.start + note.len]);
+                    println!("{top:?}, {off} out of tune, {higher} as high, {touch} as strong: a turn is up to {is:.1} dB sharper than others, in the sample {was:.1}");
+                    worst = worst.max(is - was);
+                }
+            }
+        }
+        assert!(worst < 1.2, "{worst:.1} dB more than in the sample");
+    }
+
     /// All kinds of synthesizers and of notes. Whatever plays a sound anew can leap where the sample does not.
     #[test]
     fn no_synthesizer_clicks() {
