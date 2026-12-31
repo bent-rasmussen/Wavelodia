@@ -1634,6 +1634,13 @@ impl App {
         let middle = logo.center().y - if tagline { 9.0 } else { 0.0 };
         if wide > 0.0 {
             self.title.show(p, Rect::from_min_max(pos2(from, middle - high), pos2(logo.right(), middle + high)));
+            // On the line that the letters of the name stand on, where there is room for it.
+            let version = p.layout_no_wrap(text::version(), FontId::proportional(12.0), colour::quiet());
+            if logo.right() + 5.0 + version.size().x < signs - APART * 0.5 - 4.0 {
+                let fine = ui.ctx().pixels_per_point();
+                let base = ((middle + high) * fine).round() / fine;
+                p.galley(pos2(logo.right() + 5.0, base - foot(&version)), version, colour::quiet());
+            }
         }
         if tagline {
             p.text(pos2(from, logo.center().y + 6.0), Align2::LEFT_TOP, text::TAGLINE, FontId::proportional(13.0), colour::quiet());

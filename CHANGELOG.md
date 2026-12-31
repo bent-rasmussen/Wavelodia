@@ -4,6 +4,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 
 ## Next
 
+- **The version stands beside the name** at the top of the window, so that you need not open *About* to see it.
 - **Words stand in the middle of their buttons in the A500 theme.** The chosen one of Original, Clean and Enhanced, the letters S and M and the arrows beside the presets were one or two points too low. In all themes, the arrows and the formats in the list of songs are now in the middle as well.
 
 ## 1.0.0-rc.1

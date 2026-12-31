@@ -33,6 +33,17 @@ pub const REMEMBER: &str = "Remember what is played";
 pub const REMEMBER_WHAT: &str = "Log played songs, times and the parts you go back to, in history.txt next to your presets. It stays on this computer.";
 pub const RESUME_WHAT: &str = "When the program opens, continue playback from where you left off. Otherwise, wait until play is pressed.";
 pub const VERSION: &str = "Version";
+
+/// The number of this version as it stands beside the name: 1.0.0 is 1.0 there, and 1.0.1 stays as it is.
+pub fn version() -> String {
+    shortened(env!("CARGO_PKG_VERSION"))
+}
+
+fn shortened(version: &str) -> String {
+    let (number, trial) = version.split_at(version.find('-').unwrap_or(version.len()));
+    format!("{}{trial}", number.strip_suffix(".0").filter(|n| n.contains('.')).unwrap_or(number))
+}
+
 pub const RIGHTS: &str = "© 2026 Bent Rasmussen  ·  MIT licence  ·  vibe-coded with Claude";
 pub const OUTPUT_WHAT: &str = "How strong the sound is left and right, before the volume here and on your computer. The line marks the strongest of the last moments, and the right end is the most a file can hold. It cannot tell how loud it is in your ears.";
 pub const HOME: &str = "https://github.com/bent-rasmussen/Wavelodia";
@@ -870,6 +881,11 @@ pub fn span([from, to]: [Option<f32>; 2]) -> String {
 #[cfg(test)]
 mod tests {
     use super::Sounds;
+
+    #[test]
+    fn a_version_has_no_nought_at_its_end() {
+        assert_eq!(["1.0.0", "1.0.1", "1.10.0", "0.9.0", "1.0.0-rc.1"].map(super::shortened), ["1.0", "1.0.1", "1.10", "0.9", "1.0-rc.1"]);
+    }
 
     #[test]
     fn voices_that_follow_each_other_are_told_together() {
