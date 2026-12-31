@@ -140,6 +140,13 @@ pub const BUSY_SHORT: &str = "simpler quality: the computer is busy";
 pub const BUSY: &str = "This takes longer to calculate than to play, so it plays in a simpler quality until there is time again. Export still gives the best.";
 pub const SIMPLER: &str = "Lower the quality when the computer is busy";
 pub const SIMPLER_WHAT: &str = "If a song takes longer to calculate than to play, play it in a simpler quality until there is time again. When this is off, the sound may drop out instead. The display always tells you if it does.";
+/// When the pictures of the sound stand still, so that it does not drop out.
+pub const VISUALS: &str = "Visuals paused";
+pub const VISUALS_WHY: &str = "Your computer is busy, so music playback is prioritized";
+pub const VISUALS_SHORT: &str = "visuals paused: the computer is busy";
+pub const VISUALS_LONG: &str = "The spectrum and the waveforms stand still until there is time again. You can turn this off in the settings.";
+pub const GIVES_WAY: &str = "Pause the visuals when the computer is busy";
+pub const GIVES_WAY_WHAT: &str = "If the sound is about to fall behind, the spectrum and the waveforms stand still until there is time again. That leaves more of the processor for the music.";
 /// When the sound dropped out: how often, why, and what helps.
 pub const DROPPED: &str = "sound dropped out: the computer is too busy";
 pub fn dropped(times: u32) -> String {

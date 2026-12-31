@@ -128,7 +128,8 @@ These make it work harder still:
 - *A/B* plays two sounds at once, so it needs about twice as much.
 - *Rebuilt synths* does most of its work before a song starts and right after you change something, so you may have to wait a moment.
 
-If the computer can't keep up, Wavelodia switches to a simpler quality and says so in the display. On a slow computer, turn
+If the computer gets so busy that the sound might fall behind, Wavelodia first pauses the visuals, and they say so. The time, the timeline
+and all buttons go on. If that isn't enough, it switches to a simpler quality and says so in the display. Both can be turned off in Settings. On a slow computer, turn
 off *Best live* or listen in Clean. Exported files always get the quality you picked.
 
 ## Exporting

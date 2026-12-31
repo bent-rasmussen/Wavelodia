@@ -114,6 +114,8 @@ struct Queue {
     leaving: bool,
     /// Seconds computed ahead, if that has to be more than usual.
     lead: f64,
+    /// Seconds that are usually computed ahead of what is heard. A better quality has more, but only once it got there.
+    usual: f64,
     /// Nothing simpler is to take the place of what is too much.
     firm: bool,
     /// It had all that it wanted since somebody last asked for something, or has gone on for a while. Before that, it only begins.
@@ -159,6 +161,9 @@ pub struct State {
     pub eased: Option<Eased>,
     /// What comes now takes longer to calculate than to play.
     pub slow: bool,
+    /// How much is ready of what is usually ready ahead: 1 is all of it, and there may be more. Nothing while the song begins, turns
+    /// into another sound or ends, for then it is little for a moment, and no sign of trouble.
+    pub supply: Option<f32>,
     pub beside: Beside,
 }
 
@@ -555,7 +560,8 @@ impl Live {
     }
 
     pub fn state(&self) -> State {
-        lock(&self.queue).heard
+        let q = lock(&self.queue);
+        State { supply: q.supply(self.rate), ..q.heard }
     }
 
     /// Looks at the same from another thread, and at whether this output is of no use any more. Nothing once it is closed.
@@ -679,9 +685,24 @@ impl Queue {
         [0.0; 2]
     }
 
+    /// See `State`.
+    fn supply(&self, rate: u32) -> Option<f32> {
+        if !self.settled || self.ended || self.paused || self.over.is_some() || self.usual <= 0.0 {
+            return None;
+        }
+        // Once it has run out, what comes is not heard yet.
+        let ready = if self.short.is_some() { 0 } else { self.frames.saturating_sub(self.at) };
+        Some((ready as f64 / f64::from(rate) / self.usual) as f32)
+    }
+
+    /// More is ready now, of which `most` seconds are wanted.
+    fn reaches(&mut self, most: f64, rate: u32) {
+        self.usual = self.usual.max(self.frames as f64 / f64::from(rate)).clamp(ahead(Quality::Live), most);
+    }
+
     /// Somebody asked for another place or another sound.
     fn begins_anew(&mut self) {
-        (self.settled, self.since) = (false, 0);
+        (self.settled, self.since, self.usual) = (false, 0, 0.0);
     }
 
     /// The sound card had nothing left when it asked for more.
@@ -1113,6 +1134,7 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
             }
             let bytes = f64::from(rate) * 4.0 * (ready.block.voices.len() + 2) as f64;
             q.add(ready, head_start(quality, &maker.pace) * f64::from(rate));
+            q.reaches(ahead(quality), rate);
             q.heard.slow = maker.pace.too_slow();
             late = (simpler.is_some() || q.double()) && q.started && maker.pace.too_slow() && (q.frames as f64) < low(quality) * f64::from(rate);
             if full && (q.frames as f64) < lead * 0.5 * f64::from(rate) {
@@ -1496,6 +1518,36 @@ mod tests {
                 if !done { live.go_over(order(now)); }
             }
         }
+    }
+
+    /// The window lets its pictures stand still when there is little of it. While a song begins, ends or rests there is little too, and
+    /// that is no trouble.
+    #[test]
+    fn the_supply_is_told_only_where_it_means_something() {
+        const RATE: u32 = 48_000;
+        let block = |start: usize| Ready { block: Block { frames: vec![[0.5; 2]; 4800], voices: vec![Vec::new()], ..Block::default() }, start, faster: 1.0 };
+        let mut q = Queue { volume: 1.0, ..Queue::default() };
+        (0..12).for_each(|i| {
+            q.add(block(i * 4800), 9600.0);
+            q.reaches(3.0, RATE);
+        });
+        assert_eq!(q.supply(RATE), None, "it only begins");
+        q.settled = true;
+        // Best live wants more, but nothing is wrong while it is on its way there.
+        assert!((q.supply(RATE).unwrap() - 1.0).abs() < 1e-3);
+        (0..28_800).for_each(|_| _ = q.next(RATE));
+        assert!((q.supply(RATE).unwrap() - 0.5).abs() < 1e-3);
+        for (ended, paused) in [(true, false), (false, true)] {
+            (q.ended, q.paused) = (ended, paused);
+            assert_eq!(q.supply(RATE), None);
+        }
+        (q.ended, q.paused) = (false, false);
+        // It runs out, and what comes then is not heard before there is enough.
+        (0..30_000).for_each(|_| _ = q.next(RATE));
+        q.add(block(12 * 4800), 9600.0);
+        assert_eq!(q.supply(RATE), Some(0.0));
+        q.begins_anew();
+        assert_eq!(q.supply(RATE), None);
     }
 
     /// Whoever turns to the sound beside this one before the song has begun hears that one begin. It lay there, and nobody let it begin.

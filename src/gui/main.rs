@@ -38,6 +38,7 @@ mod still;
 mod taskbar;
 mod text;
 mod trail;
+mod visuals;
 mod waiting;
 mod ways;
 mod widgets;
@@ -210,6 +211,7 @@ struct App {
     /// Tells that the sound waits for the computer.
     waiting: waiting::Waiting,
     gaps: gaps::Gaps,
+    visuals: visuals::Visuals,
     mode: Mode,
     options: Options,
     /// Those that came with the program, then the user's own.
@@ -248,6 +250,8 @@ struct App {
     in_sight: bool,
     /// Whether something simpler may play while the computer is too busy.
     simpler: bool,
+    /// Whether the pictures of the sound stand still while it needs the processor itself.
+    gives_way: bool,
     /// Whether all songs are brought to the same loudness, how loud they are, what the one that plays is multiplied by for
     /// that, and when to look again for what there is to measure.
     even: bool,
@@ -630,6 +634,7 @@ impl App {
             scribe: None,
             waiting: waiting::Waiting::default(),
             gaps: gaps::Gaps::default(),
+            visuals: visuals::Visuals::default(),
             mode: Mode::Enhanced,
             options: preset::first(Options { rate, ..Options::default() }),
             presets: preset::built_in().into_iter().chain(preset::load()).collect(),
@@ -648,6 +653,7 @@ impl App {
             resume: false,
             steady: false,
             simpler: true,
+            gives_way: true,
             twice: true,
             // The spectrum. The others cost the channels room, and are there for who wants them.
             panels: [false, true, false],
@@ -711,7 +717,8 @@ impl App {
         // window about the song has measured all that it shows. --last, after --shot, opens
         // what was played last and remembers what is played now, as without all these. --keep FILE saves the songs that
         // are shown as a playlist before the picture. After --inside, which opens the window about the song, clicks, keys, the
-        // size and the picture are of that window. --gaps N shows what is said when the sound dropped out so many times.
+        // size and the picture are of that window. --gaps N shows what is said when the sound dropped out so many times,
+        // and --busy how it looks when the visuals are paused.
         let mut given = false;
         let mut args = std::env::args_os().skip(1);
         while let Some(a) = args.next() {
@@ -756,6 +763,9 @@ impl App {
                 }
             } else if a == "--gaps" {
                 app.gaps.pretend(args.next().and_then(|s| s.to_str()?.parse().ok()).unwrap_or(1));
+            } else if a == "--busy" {
+                // Once there is something in them.
+                app.visuals.pretend(6.0);
             } else if a == "--keep" {
                 app.keep = args.next().map(PathBuf::from);
             } else if a == "--song" {
@@ -837,13 +847,13 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, small_in_front: self.mini.front, groups: self.groups }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, gives_way: self.gives_way, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, small_in_front: self.mini.front, groups: self.groups }
     }
 
     fn turn(&mut self, k: Knobs) {
         self.options = k.on(self.options);
         self.preset = k.place(&self.presets);
-        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.resume, self.remembers, self.steady, self.simpler, self.twice, self.panels, self.dots, self.even, self.fuller, self.mini.front, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.resume, k.remember, k.steady, k.simpler, k.twice, k.panels, k.dots, k.even, k.fuller, k.small_in_front, k.groups, k.arranged);
+        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.resume, self.remembers, self.steady, self.simpler, self.gives_way, self.twice, self.panels, self.dots, self.even, self.fuller, self.mini.front, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.resume, k.remember, k.steady, k.simpler, k.gives_way, k.twice, k.panels, k.dots, k.even, k.fuller, k.small_in_front, k.groups, k.arranged);
     }
 
     /// Writes down how the knobs stand, when no hand is on them any more.
@@ -1017,6 +1027,7 @@ impl App {
             self.work = Some(Working::begin(&l, move || news.request_repaint()));
             self.loaded = Some(l);
             self.gaps.new_song(self.live.as_ref().map_or(0, |l| l.state().drops));
+            self.visuals.new_song();
             self.even_out();
             let go = self.go.take();
             let resume = quiet && go.unwrap_or(self.resume);
@@ -1757,7 +1768,10 @@ impl App {
         let waits = self.waiting.look(state.waiting.filter(|_| self.playing), state.stops, || self.loaded.as_ref().map_or([0; 2], |l| l.song.prepared()), now);
         let how = gaps::How { mode: self.mode, quality: self.options.quality, simpler: self.simpler };
         let trouble = self.gaps.look(&state, self.playing, &how, now);
-        (state, waits, trouble)
+        // What one hears comes before what one sees.
+        let still = self.visuals.look(state.supply, self.gives_way && self.playing && !state.finished, now);
+        self.scopes.still = still;
+        (state, waits, trouble.or_else(|| still.then(|| (text::VISUALS_SHORT, text::VISUALS_LONG.to_owned(), false))))
     }
 
     /// The star of a song in the display, which a click gives and takes. Tells how many it has.
@@ -1844,6 +1858,8 @@ impl App {
                     }
                     self.change();
                 }
+                ui.add_space(9.0);
+                self.gives_way ^= widgets::setting(ui, text::GIVES_WAY, text::GIVES_WAY_WHAT, self.gives_way).clicked();
                 ui.add_space(9.0);
                 if widgets::setting(ui, text::REMEMBER, text::REMEMBER_WHAT, self.remembers).clicked() {
                     self.remembers ^= true;
@@ -3492,6 +3508,9 @@ impl App {
         } else {
             rack(ui, place.min);
         }
+        if self.visuals.still() {
+            scope::paused(&p, if panels.is_empty() { place } else { top });
+        }
         self.work = work;
         if pressed {
             self.change();
@@ -3859,7 +3878,11 @@ impl App {
         // In a window that is minimised there is nothing to see, and only the songs have to go on.
         self.runs = self.playing && !hidden;
         if self.runs {
-            ctx.request_repaint();
+            if self.visuals.still() {
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(visuals::SELDOM));
+            } else {
+                ctx.request_repaint();
+            }
             return;
         }
         let sound = self.live.as_ref().is_ok_and(|l| l.lost() || l.moved());
@@ -3899,7 +3922,8 @@ impl App {
         }
         // A window that is minimised has no size, and nothing to picture.
         if ctx.input(|i| i.time) > *after && ctx.input(|i| i.viewport().minimized) != Some(true) && (!self.inside || self.song_window.drawn()) {
-            eprintln!("{} pictures, stood still for at most {:.0} ms", self.pictures, self.still * 1000.0);
+            let drops = self.live.as_ref().map_or(0, |l| l.state().drops);
+            eprintln!("{} pictures, stood still for at most {:.0} ms, visuals paused {} times, sound dropped out {drops} times", self.pictures, self.still * 1000.0, self.visuals.times);
             *after = f64::MAX;
             if self.inside { song_window::picture(ctx) } else { ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot) }
         }
@@ -3983,7 +4007,7 @@ impl App {
             deeds: does.map(|d| song_window::deeds(&l.analysis.sounds, l.analysis.edge[0], &d, better, recorded)),
             curves: curves.map(coarse),
             seen: self.portraits.seen(),
-            dots: self.dots,
+            dots: self.dots && !self.visuals.still(),
             false_above: song_window::ends(&l.analysis.sounds, recorded),
             seconds: l.seconds,
             facts: l.facts.clone(),

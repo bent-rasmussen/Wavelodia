@@ -1,6 +1,6 @@
 //! Pictures of the sound.
 use super::{colour, line, text, widgets};
-use eframe::egui::{Align2, Color32, ColorImage, FontId, Mesh, Painter, Rect, Shape, Stroke, TextureHandle, TextureOptions, Ui, pos2, vec2};
+use eframe::egui::{Align, Align2, Color32, ColorImage, FontId, Mesh, Painter, Rect, Shape, Stroke, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use wavelodia::Audible;
 use wavelodia::live::Shown;
 use std::f64::consts::TAU;
@@ -47,6 +47,8 @@ pub struct Scopes {
     output: [(f32, f32); 2],
     sides: bool,
     moves: bool,
+    /// They stand still, see `visuals`. Only the meters of the output go on.
+    pub still: bool,
 }
 
 /// Softer than this is not seen in the meters, nor is a peak below that.
@@ -93,6 +95,7 @@ impl Scopes {
             output: [(0.0, 0.0); 2],
             sides,
             moves: false,
+            still: false,
         }
     }
 
@@ -104,13 +107,24 @@ impl Scopes {
     /// `spectra` tells whether anybody looks at the spectrum or the spectrogram, which take most of the work.
     pub fn feed(&mut self, ui: &Ui, shown: Vec<Shown>, spectra: bool) {
         let dt = ui.input(|i| i.stable_dt).min(0.1);
-        for t in &mut self.voices {
-            t.level *= (-dt * 9.0).exp();
-            t.peak = (t.peak - dt * 0.35).max(0.0);
-        }
         for (level, peak) in &mut self.output {
             *level *= (-dt * 9.0).exp();
             *peak = (*peak - dt * 0.35).max(0.0);
+        }
+        for s in &shown {
+            for (side, (level, peak)) in self.output.iter_mut().enumerate() {
+                let (sum, most) = s.frames.iter().fold((0.0f32, 0.0f32), |(sum, most), f| (sum + f[side] * f[side], most.max(f[side].abs())));
+                *level = level.max((sum / s.frames.len().max(1) as f32).sqrt());
+                *peak = peak.max(most).min(1.0);
+            }
+        }
+        if self.still {
+            self.moves = true;
+            return;
+        }
+        for t in &mut self.voices {
+            t.level *= (-dt * 9.0).exp();
+            t.peak = (t.peak - dt * 0.35).max(0.0);
         }
         for p in self.peaks.iter_mut() {
             *p = (*p - dt * 14.0).max(FLOOR);
@@ -137,11 +151,6 @@ impl Scopes {
                 t.level = t.level.max(rms);
                 t.sounds |= rms > 1e-4;
                 t.peak = t.peak.max(v.iter().fold(0.0, |m, s| m.max(s.abs()))).min(1.0);
-            }
-            for (side, (level, peak)) in self.output.iter_mut().enumerate() {
-                let (sum, most) = s.frames.iter().fold((0.0f32, 0.0f32), |(sum, most), f| (sum + f[side] * f[side], most.max(f[side].abs())));
-                *level = level.max((sum / s.frames.len().max(1) as f32).sqrt());
-                *peak = peak.max(most).min(1.0);
             }
             push(&mut self.mix, &s.frames);
             self.pending += s.frames.len();
@@ -206,20 +215,24 @@ impl Scopes {
         let width = POINTS * STRIDE;
         let slack = HISTORY - width - 1;
         let from = slack - 2400.min(slack);
-        let best = if t.drawn.iter().all(|v| v.abs() < 1e-4) {
+        let best = if self.still {
+            t.begins
+        } else if t.drawn.iter().all(|v| v.abs() < 1e-4) {
             // Nothing to line up with yet: begin at a rise through zero.
             (from..slack).find(|&k| t.history[k] <= 0.0 && t.history[k + 1] > 0.0).unwrap_or(from)
         } else {
             alike(&t.history, &t.drawn, from, slack)
         };
         self.moves |= std::mem::replace(&mut t.begins, best) != best;
-        for (k, d) in t.drawn.iter_mut().enumerate() {
-            *d = *d * 0.35 + t.history[best + k * STRIDE] * 0.65;
+        if !self.still {
+            for (k, d) in t.drawn.iter_mut().enumerate() {
+                *d = *d * 0.35 + t.history[best + k * STRIDE] * 0.65;
+            }
         }
 
         let peak = t.history[best..best + width].iter().fold(0.02f32, |m, s| m.max(s.abs()));
         let wanted = 0.88 / peak.max(0.18);
-        t.zoom = if wanted < t.zoom { wanted } else { t.zoom + (wanted - t.zoom) * 0.05 };
+        t.zoom = if self.still { t.zoom } else if wanted < t.zoom { wanted } else { t.zoom + (wanted - t.zoom) * 0.05 };
         self.moves |= wanted - t.zoom > t.zoom * 2e-3;
         let y = |v: f32| picture.center().y - (v * t.zoom).clamp(-1.0, 1.0) * picture.height() * 0.5;
         let points = |k: usize| pos2(picture.left() + picture.width() * k as f32 / (POINTS - 1) as f32, y(t.history[best + k * STRIDE]));
@@ -233,6 +246,9 @@ impl Scopes {
         let top = bar.bottom() - height(t.peak);
         if t.peak > PEAK {
             p.hline(bar.x_range(), top, Stroke::new(1.5_f32, colour::text()));
+        }
+        if self.still {
+            veil(p, picture.union(bar));
         }
         let size = if tight { 10.0 } else { 13.0 };
         let name = if self.sides && of == 2 { text::BOTH[i].to_owned() } else if r.height() < 44.0 { format!("{}", i + 1) } else { format!("{} {}", text::CHANNEL, i + 1) };
@@ -272,11 +288,17 @@ impl Scopes {
             }
         }
         self.bars(p, plot, [FLOOR, 0.0]);
+        if self.still {
+            veil(p, plot);
+        }
     }
 
     /// Its bars alone, for where there is little room. They show what is between hardly heard and loud, or all of them would be low.
     pub fn low(&self, p: &Painter, r: Rect) {
         self.bars(p, r, [-66.0, -18.0]);
+        if self.still {
+            p.rect_filled(r, 0.0, colour::oklch(0.12, 0.03, 72.0).gamma_multiply(VEIL));
+        }
     }
 
     fn bars(&self, p: &Painter, plot: Rect, [floor, top]: [f32; 2]) {
@@ -327,6 +349,9 @@ impl Scopes {
             part(plot.left()..=x, [split, 1.0]);
             part(x..=plot.right(), [0.0, split]);
         }
+        if self.still {
+            veil(p, plot);
+        }
         for hz in [50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10_000.0] {
             let y = plot.bottom() - place(hz) * plot.height();
             // Where there is little room, only every tenfold has its number.
@@ -368,6 +393,35 @@ impl Scopes {
         p.rect_filled(bar, 2.0, colour::well());
         let x = bar.center().x + self.correlation.clamp(-1.0, 1.0) * bar.width() * 0.5;
         p.circle_filled(pos2(x, bar.center().y), 4.5, if self.correlation < 0.0 { colour::oklch(0.68, 0.2, 25.0) } else { colour::accent() });
+        if self.still {
+            veil(p, Rect::from_min_max(pos2(bar.left(), plot.top() - 14.0), bar.max + vec2(0.0, 3.0)));
+        }
+    }
+}
+
+/// How much is hidden of what stands still.
+const VEIL: f32 = 0.6;
+
+fn veil(p: &Painter, r: Rect) {
+    p.rect_filled(r.expand(1.0), 0.0, colour::card().gamma_multiply(VEIL));
+}
+
+/// Says in the middle of `r` that the pictures stand still, and why.
+pub fn paused(p: &Painter, r: Rect) {
+    const SIZES: [f32; 2] = [15.0, 12.5];
+    let wide = |words: &str, size| p.layout_no_wrap(words.to_owned(), FontId::proportional(size), Color32::WHITE).size().x;
+    // With little room it only says that. The display tells the rest.
+    let both = r.height() > 66.0 && wide(text::VISUALS_WHY, SIZES[1]) + 44.0 < r.width();
+    let (words, high) = if both { (text::VISUALS_WHY, 54.0) } else { (text::VISUALS, 28.0) };
+    let box_ = Rect::from_center_size(r.center().round(), vec2(((wide(words, if both { SIZES[1] } else { SIZES[0] }) + 36.0) * 0.5).round() * 2.0, high));
+    p.rect_filled(box_, 8.0, colour::oklch(0.25, 0.026, 275.0));
+    p.rect_stroke(box_.shrink(0.5), 8.0, Stroke::new(1.0_f32, colour::oklch(0.4, 0.03, 275.0)));
+    let line = |y: f32, words: &str, size: f32, ink| widgets::level(p, pos2(box_.center().x, y), Align::Center, words, size, ink);
+    if both {
+        line(box_.top() + 18.5, text::VISUALS, SIZES[0], colour::text());
+        line(box_.top() + 37.0, text::VISUALS_WHY, SIZES[1], colour::quiet());
+    } else {
+        line(box_.center().y, text::VISUALS, SIZES[0], colour::text());
     }
 }
 
