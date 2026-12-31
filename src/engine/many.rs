@@ -8,7 +8,7 @@
 //! it was. Several have drifted apart by then, and the higher the overtone, the sooner: the tenth after a tenth of the time.
 //! So all of them tell the same distance in cents. Noise and rooms do not do that, nor does a chord.
 use super::dsp::smoothstep;
-use super::tones::{Row, SEES, Tones, play};
+use super::tones::{Row, SEES, Tones, play, take_apart};
 use std::f64::consts::{FRAC_PI_2, LN_2, TAU};
 use std::ops::Range;
 
@@ -275,6 +275,21 @@ fn parted(rows: &[Row], round: bool, far: f64) -> (Vec<Row>, Vec<Row>) {
     (slow, fast)
 }
 
+/// Which voices play a sound, and how far from its pitch they usually are, in cents.
+#[derive(Debug, Clone, Copy)]
+pub struct Unison {
+    voices: &'static [(f64, f64)],
+    cents: f64,
+}
+
+/// Whether several voices play a sample. What the list tells and what is heard both go by this. Where it is a close call, the
+/// same sample with more points and more treble gives another answer.
+pub fn several(x: &[f32], looped: Option<&[f32]>) -> Option<Unison> {
+    let looped = looped.filter(|l| !l.is_empty());
+    let l = looped.unwrap_or_default();
+    take_apart(x, looped, &[x, l, l].concat(), 1)?.voices(1)
+}
+
 /// A sound of several voices.
 pub struct Many {
     voices: &'static [(f64, f64)],
@@ -301,30 +316,45 @@ pub struct Place {
 
 impl Tones {
     /// If it is played by several voices. `up` is points for each of the sample's.
-    pub fn many(&self, up: usize) -> Option<Many> {
+    pub fn voices(&self, up: usize) -> Option<Unison> {
         if self.restless() < RESTLESS || self.is_chord() {
             return None;
         }
         let falls = self.falls(up);
         let cents = apart(&falls)?;
         let two = returns(&self.parts(), &falls) > BACK;
-        let (voices, may): (&[_], _) = if two { (&PAIR, TWO) } else { (&MANY, APART) };
+        let (voices, may): (&'static [_], _) = if two { (&PAIR, TWO) } else { (&MANY, APART) };
         if !may.contains(&cents) {
             return None;
         }
-        let far = cents * LN_2 / 1200.0;
+        if self.joined.is_none() && self.looped.is_some() {
+            // A loop that could not be joined may be a rhythm, or something else than what comes before it.
+            let (first, looped, _) = self.courses(cents * LN_2 / 1200.0);
+            let n = first.moments.len();
+            if looped.is_some_and(|l| differ(&first.moments[n - n / 6 - 1], &l.moments[0]) > ALIKE) {
+                return None;
+            }
+        }
+        Some(Unison { voices, cents })
+    }
+
+    /// How the voices go from its beginning and in its loop, and what belongs to none of them, if they are so far apart.
+    fn courses(&self, far: f64) -> (Course, Option<Course>, (Vec<Row>, Option<Vec<Row>>)) {
         let (own, breath) = parted(&self.first.rows, false, far);
-        let mut first = Course::of(&own[..own.len() - 1], false, far);
+        let first = Course::of(&own[..own.len() - 1], false, far);
         // Overtones leap where a loop begins again that is not joined.
         let rounds = self.looped.as_ref().map(|l| parted(&l.0.rows, self.joined.is_some(), far));
         let (looped, blows) = rounds.map(|(own, breath)| (Course::of(&own, true, far), breath)).unzip();
+        (first, looped, (breath, blows))
+    }
+
+    /// The same sound, played by those.
+    pub fn many(&self, Unison { voices, cents }: Unison) -> Many {
+        let far = cents * LN_2 / 1200.0;
+        let (mut first, looped, breath) = self.courses(far);
         if let Some(l) = &looped {
-            // A loop that could not be joined may be a rhythm, or something else than what comes before it.
-            let n = first.moments.len();
-            if self.joined.is_none() && differ(&first.moments[n - n / 6 - 1], &l.moments[0]) > ALIKE {
-                return None;
-            }
             // The one leads to the other.
+            let n = first.moments.len();
             let from = n - n / 6;
             for (i, m) in first.moments.iter_mut().enumerate().skip(from) {
                 let t = (i + 1 - from) as f32 / (n - from) as f32;
@@ -333,7 +363,7 @@ impl Tones {
         }
         let loose = 1.0 - edges(&self.parts(), voices.len());
         let ahead = (0..first.moments[0].len()).map(|k| loose * (chance(k as u64 * 7919 + 13) - 0.5) * f64::from(smoothstep(3.0, 9.0, k as f32))).collect();
-        Some(Many { voices, far, ahead, first, looped, breath: (breath, blows) })
+        Many { voices, far, ahead, first, looped, breath }
     }
 
     /// See the function of that name.
@@ -454,7 +484,12 @@ mod tests {
     }
 
     fn told(x: &[f32]) -> Option<(usize, f64)> {
-        take_apart(x, None, x, 1)?.many(1).map(|m| (m.voices.len(), m.far * 1200.0 / LN_2))
+        several(x, None).map(|s| (s.voices.len(), s.cents))
+    }
+
+    /// As it is played in a song.
+    fn many(t: &Tones) -> Many {
+        t.many(t.voices(1).unwrap())
     }
 
     fn seven(cents: f64) -> Vec<(f64, f64)> {
@@ -500,7 +535,7 @@ mod tests {
             let edge = edges(&t.parts(), 7);
             assert!((least..=most).contains(&edge), "{edge:.2} is not from {least} to {most}");
             // One voice by itself: how far the strongest point stands out of the treble.
-            let m = t.many(1).unwrap();
+            let m = many(&t);
             let s = t.several(&m, &Freely { hurry: 1.0, tilt: 0.0, ring: 0.0 }, TURN * 220.0, 0);
             let y: Vec<f32> = s.one[20_000..20_000 + 713].windows(3).map(|w| w[0] - 2.0 * w[1] + w[2]).collect();
             let crest = y.iter().fold(0.0f32, |a, b| a.max(b.abs())) / (y.iter().map(|v| v * v).sum::<f32>() / y.len() as f32).sqrt();
@@ -513,7 +548,7 @@ mod tests {
     fn a_bass_keeps_its_bottom() {
         let x = saws(&seven(12.0), 40_000, 1e9);
         let t = take_apart(&x, None, &x, 1).unwrap();
-        let s = t.several(&t.many(1).unwrap(), &Freely { hurry: 1.0, tilt: 0.0, ring: 0.0 }, TURN * 40.0, 0);
+        let s = t.several(&many(&t), &Freely { hurry: 1.0, tilt: 0.0, ring: 0.0 }, TURN * 40.0, 0);
         let strong = |x: &[f32], k: f64| {
             let (a, b) = x.iter().enumerate().fold((0.0, 0.0), |a, (i, y)| {
                 let (s, c) = (TAU * k * i as f64 / TURN).sin_cos();
@@ -539,7 +574,7 @@ mod tests {
         let x = saws(&seven(12.0), 40_000, 1e9);
         let t = take_apart(&x, None, &x, 1).unwrap();
         let rate = TURN * 220.0;
-        let s = t.several(&t.many(1).unwrap(), &Freely { hurry: 1.0, tilt: 0.0, ring: 0.0 }, rate, 0);
+        let s = t.several(&many(&t), &Freely { hurry: 1.0, tilt: 0.0, ring: 0.0 }, rate, 0);
         assert_eq!((s.first, s.places.len()), (s.note.len(), 7));
         // After the stroke nothing is left of the sample in the middle.
         let power = |x: &[f32]| 10.0 * (x.iter().map(|v| f64::from(v * v)).sum::<f64>() / x.len() as f64 + 1e-20).log10();
@@ -553,7 +588,7 @@ mod tests {
         assert!((all - power(&x[from..])).abs() < 1.0, "{all:.1} against {:.1}", power(&x[from..]));
         assert!(s.places.iter().map(|p| p.side).sum::<f32>().abs() < 1e-6);
         // No two notes begin alike.
-        let begins = |turn| t.several(&t.many(1).unwrap(), &Freely { hurry: 1.0, tilt: 0.0, ring: 0.0 }, rate, turn).places.iter().map(|p| p.begins).collect::<Vec<_>>();
+        let begins = |turn| t.several(&many(&t), &Freely { hurry: 1.0, tilt: 0.0, ring: 0.0 }, rate, turn).places.iter().map(|p| p.begins).collect::<Vec<_>>();
         assert_ne!(begins(0), begins(1));
     }
 }

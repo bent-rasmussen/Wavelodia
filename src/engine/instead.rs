@@ -5,7 +5,7 @@
 //! instrument would.
 use super::front::{Note, Sound, Stretch};
 use super::fuller;
-use super::many::{Many, Place};
+use super::many::{self, Many, Place};
 use super::poly;
 use super::rebuilt;
 use super::struck::Struck;
@@ -34,6 +34,8 @@ const KEPT: usize = 6_000_000;
 pub struct Synth {
     up: usize,
     from: From,
+    /// The sample it was made from, and what that goes on with.
+    sample: Option<(Box<[f32]>, Option<Box<[f32]>>)>,
     /// See `room`.
     room: OnceLock<f32>,
 }
@@ -127,7 +129,12 @@ impl Synth {
     }
 
     fn by(up: usize, from: From) -> Self {
-        Self { up, from, room: OnceLock::new() }
+        Self { up, from, sample: None, room: OnceLock::new() }
+    }
+
+    /// Tells what the sample was before anything was made of it.
+    pub fn from_sample(self, x: &[f32], looped: Option<&[f32]>) -> Self {
+        Self { sample: Some((x.into(), looped.map(Into::into))), ..self }
     }
 
     pub fn numbers(synth: rebuilt::Synth, up: usize) -> Self {
@@ -147,7 +154,8 @@ impl Synth {
     /// Who plays it, if that is several voices.
     pub fn many(&self) -> Option<&Many> {
         let From::Tones(tones, _, many, _) = &self.from else { return None };
-        many.get_or_init(|| tones.many(self.up)).as_ref()
+        let (x, looped) = self.sample.as_ref()?;
+        many.get_or_init(|| many::several(x, looped.as_deref()).map(|s| tones.many(s))).as_ref()
     }
 
     /// How much room there is for more voices that play the same, 0..=1.

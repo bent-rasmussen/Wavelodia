@@ -145,7 +145,7 @@ impl Sample {
                 // A hit that was cut short may ring out for longer than its sample, and then all of that is played.
                 None => made.get(..if as_long { own.len() * up } else { s.first }),
             };
-            Synth::of(own, looped, made?, up, fresh).map(Arc::new)
+            Synth::of(own, looped, made?, up, fresh).map(|s| Arc::new(s.from_sample(x, looped)))
         };
         let from = old.as_ref().unwrap_or(&self);
         let (plain, clean) = (who(from), from.mended.as_deref().and_then(who));
@@ -465,12 +465,13 @@ pub fn playable(x: &[f32], looped: Option<&[f32]>) -> Option<Recipe> {
 /// Whether one that is played by this is thin, so that there is room for more voices, and whether it has several itself.
 pub fn voices(x: &[f32], looped: Option<&[f32]>, by: Recipe) -> [bool; 2] {
     match by {
-        Recipe::Numbers(..) => [true, false],
+        // With a loop it is played by its overtones, see `restore_with`.
+        Recipe::Numbers(..) if looped.is_none() => [true, false],
         Recipe::Oscillators(..) => [false; 2],
-        Recipe::Overtones => {
+        Recipe::Numbers(..) | Recipe::Overtones => {
             let looped = looped.filter(|l| !l.is_empty());
             let made = [x, looped.unwrap_or_default(), looped.unwrap_or_default()].concat();
-            tones::take_apart(x, looped, &made, 1).map_or([false; 2], |t| [t.thin() > 0.0, t.many(1).is_some()])
+            tones::take_apart(x, looped, &made, 1).map_or([false; 2], |t| [t.thin() > 0.0, t.voices(1).is_some()])
         }
     }
 }
