@@ -2915,6 +2915,9 @@ impl App {
         if theme::case() {
             theme::sunk(ui.painter(), view.expand2(vec2(3.0, 3.0)), colour::list());
         }
+        if lamp::on() {
+            lamp::shelf(ui.painter(), view.expand2(vec2(3.0, 3.0)));
+        }
         // Only what is in sight is drawn: there can be thousands.
         let seen = area.show_rows(ui, ROW - 2.0, rows.len(), |ui, range| {
             // A list at its very beginning is not to seem a trifle further down.
@@ -2946,6 +2949,11 @@ impl App {
             }
         });
         self.list = seen.state.offset.y;
+        if lamp::on() {
+            let plays = rows.iter().position(|l| matches!(l.row, Row::Song(i) if self.songs.now == Some(i))).map(|n| view.top() + n as f32 * ROW - self.list);
+            let more = rows.len() as f32 * ROW - 2.0 - self.list - view.height();
+            lamp::dusk(&ui.painter().with_clip_rect(view), view, plays.map(|y| [y, y + ROW - 2.0]), more / 26.0);
+        }
         self.jump = stays.or(self.jump);
         let ctx = ui.ctx().clone();
         if wanted.is_some() && !by_key {
@@ -3312,6 +3320,8 @@ impl App {
                 stone::row(ui.painter(), r);
             } else if song && now && !guest && lamp::on() {
                 lamp::row(ui.painter(), r);
+            } else if folder && lamp::on() && !response.hovered() && !here {
+                lamp::under(ui.painter(), r);
             } else {
                 ui.painter().filled(r, 4.0, if song && now && !guest { colour::lit(0.31, 0.04) } else { colour::shade(light + if theme::case() { 0.04 } else { 0.0 }, 0.024) });
             }

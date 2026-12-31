@@ -9,6 +9,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **Mountains in Glenz.** A ridge of triangles stands along the lower edge of the window, and the spectrum has fewer different colours beside each other.
 - **A desert in Drifting sand.** Dunes lie along the lower edge, and over the spectrum is a night with stars, where the moon goes from one side to the other while the song plays. The sand around the buttons lies in the figures that it makes on a metal plate when one makes it sound, and each song has its own.
 - **Raked sand in Sandstone.** Furrows as in a Japanese garden go around the buttons. When another song begins, the rake goes over the sand once.
+- **Finer light in Lamplight.** What sounds in a voice lights the floor of its picture, the spectrum is mirrored a little below, and the list gets darker with the way from the song that plays. The galaxy turns more slowly, and when another song begins, its heart lights up once.
 - **Words stand in the middle of their buttons in the A500 theme.** The chosen one of Original, Clean and Enhanced, the letters S and M and the arrows beside the presets were one or two points too low. In all themes, the arrows and the formats in the list of songs are now in the middle as well.
 
 ## 1.0.0-rc.1

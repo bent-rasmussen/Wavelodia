@@ -246,6 +246,9 @@ impl Scopes {
         let t = &mut self.voices[i];
         let hue = colour::voice(at.0, at.1).gamma_multiply(if heard { 1.0 } else { 0.28 });
         widgets::card(p, r);
+        if lamp::on() {
+            lamp::floor(p, r, hue, ((20.0 * t.level.max(1e-5).log10() + 48.0) / 48.0).clamp(0.0, 1.0), 0.34);
+        }
         let tight = tight(r);
         let (side, right, edge) = if tight { (7.0, 14.0, 5.0) } else { (12.0, 28.0, 10.0) };
         // Its name stands above the picture, unless there are so many that there is no room for that.
@@ -452,6 +455,9 @@ impl Scopes {
             if lamp::on() {
                 // In the small player there is no room for more light than that of the bars.
                 lamp::bar(&mut bars, bar, if plot.height() < 60.0 { 0.0 } else { bar.height() / plot.height() });
+                if plot.height() >= 60.0 {
+                    lamp::mirrored(&mut bars, bar);
+                }
                 continue;
             }
             if theme::now() == Theme::A500 {
@@ -620,6 +626,9 @@ fn named(p: &Painter, r: Rect, name: &str) -> Rect {
     widgets::card(p, r);
     if theme::now() == Theme::A500 {
         theme::copper(p, r, true);
+    }
+    if lamp::on() {
+        lamp::floor(p, r, lamp::glow(), 0.62 + 0.2 * lamp::beat(), 0.09);
     }
     p.text(pos2(r.right() - 12.0, r.top() + 8.0), Align2::RIGHT_TOP, name, FontId::proportional(12.0), colour::quiet());
     Rect::from_min_max(r.min + vec2(11.0, 28.0), r.max - vec2(11.0, 11.0))

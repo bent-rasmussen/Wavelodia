@@ -4,6 +4,7 @@
 use super::colour::{self, oklch};
 use super::theme::{self, Theme};
 use super::{stone, widgets};
+use eframe::egui::epaint::Shadow;
 use eframe::egui::layers::ShapeIdx;
 use eframe::egui::{Color32, Context, LayerId, Mesh, Painter, Pos2, Rect, Shape, Stroke, Vec2, ViewportId, pos2, vec2};
 use std::cell::{Cell, RefCell};
@@ -138,13 +139,18 @@ impl<const N: usize> Light<N> {
 
     /// It by itself, with nothing around it.
     pub fn alone(&self, m: &mut Mesh, c: Pos2, parts: u32) {
+        self.flat(m, c, parts, 1.0);
+    }
+
+    /// The same as something round that is seen from the side: it is `high` times as high as it is wide.
+    fn flat(&self, m: &mut Mesh, c: Pos2, parts: u32, high: f32) {
         let first = m.vertices.len() as u32;
         m.colored_vertex(c, seen(self.stops[0].1));
         for (ring, (far, k)) in self.stops.iter().enumerate().skip(1) {
             let from = first + 1 + (ring as u32 - 1) * parts;
             for i in 0..parts {
                 let (sin, cos) = (TAU * i as f32 / parts as f32).sin_cos();
-                m.colored_vertex(c + vec2(cos, sin) * self.radius * *far, seen(*k));
+                m.colored_vertex(c + vec2(cos, sin * high) * self.radius * *far, seen(*k));
                 let next = (i + 1) % parts;
                 if ring == 1 {
                     m.add_triangle(first, from + i, from + next);
@@ -207,9 +213,97 @@ fn plate(p: &Painter, r: Rect, ground: Color32, lit: f32, much: f32) {
     edge(p, r, ROUND, much);
 }
 
-/// What a picture is on.
+/// What a picture is on. The lamp is below, so its shadow falls upwards.
 pub fn card(p: &Painter, r: Rect) {
+    let shadow = Shadow { offset: vec2(0.0, -3.5), blur: 6.0, spread: 0.0, color: Color32::from_black_alpha(200) };
+    p.add(shadow.as_shape(Rect::from_min_max(r.min + vec2(1.0, 0.0), pos2(r.right() - 1.0, r.top() + 12.0)), 4.0));
     plate(p, r, colour::card(), 0.3, 0.8);
+    let cold = |much: f32| cold().gamma_multiply(much);
+    // The cold light falls a little way in from above.
+    let high = r.height().min(46.0);
+    let mut m = Mesh::default();
+    for (from, to, a, b) in [(0.0, 0.35, 0.13, 0.05), (0.35, 1.0, 0.05, 0.0)] {
+        widgets::graded(&mut m, Rect::from_x_y_ranges(r.shrink(1.0).x_range(), r.top() + 1.0 + (high - 1.0) * from..=r.top() + 1.0 + (high - 1.0) * to), cold(a), cold(b));
+    }
+    let along = |t: f32| r.left() + 4.0 + (r.width() - 8.0) * t;
+    across(&mut m, [0.0, 0.18, 0.6, 1.0].map(along), r.top() + 0.5, 1.0, [0.0, 0.5, 0.26, 0.0].map(cold));
+    p.add(m);
+    if r.height() > 60.0 {
+        p.rect_stroke(r.shrink(3.0), 2.6, Stroke::new(0.7_f32, cold(0.1)));
+    }
+}
+
+/// What sounds in a card lights its floor and its lower edge. `much` is from 0 to 1, and `flat` how high the light is against its width.
+pub fn floor(p: &Painter, r: Rect, ink: Color32, much: f32, flat: f32) {
+    const PARTS: u32 = 48;
+    let c = r.center_bottom();
+    let mut m = Mesh::default();
+    m.colored_vertex(c, ink.gamma_multiply(0.24 * much).additive());
+    // It falls off softly to all sides, and only its upper half is in the card.
+    for (ring, (far, part)) in [(0.35, 0.6), (0.7, 0.22), (1.0, 0.0)].into_iter().enumerate() {
+        for i in 0..=PARTS {
+            let (sin, cos) = (PI * i as f32 / PARTS as f32).sin_cos();
+            m.colored_vertex(c + vec2(cos, -sin * flat) * r.width() * 0.56 * far, ink.gamma_multiply(0.24 * much * part).additive());
+            if i > 0 {
+                let n = 1 + ring as u32 * (PARTS + 1) + i;
+                if ring == 0 {
+                    m.add_triangle(0, n - 1, n);
+                } else {
+                    m.add_triangle(n, n - 1, n - PARTS - 1);
+                    m.add_triangle(n - 1, n - PARTS - 1, n - PARTS - 2);
+                }
+            }
+        }
+    }
+    let line = ink.gamma_multiply(if flat > 0.2 { 0.66 } else { 1.0 } * (0.45 + 0.55 * much));
+    let half = r.width() * 0.44;
+    across(&mut m, [-1.0, -0.5, 0.0, 0.5, 1.0].map(|t| c.x + half * t), c.y - 0.6, 1.0, [0.0, 0.42, 1.0, 0.42, 0.0].map(|t| line.gamma_multiply(t)));
+    p.with_clip_rect(p.clip_rect().intersect(r)).add(m);
+}
+
+/// The light on the floor of a card that belongs to no voice.
+pub fn glow() -> Color32 {
+    oklch(0.8, 0.08, 58.0)
+}
+
+/// What the list of songs lies on.
+pub fn shelf(p: &Painter, r: Rect) {
+    p.rect_filled(r, 4.0, colour::list());
+    let mut m = Mesh::default();
+    let along = |t: f32| r.left() + 4.0 + (r.width() - 8.0) * t;
+    across(&mut m, [0.0, 0.2, 1.0].map(along), r.top() + 0.5, 1.0, [0.0, 0.34, 0.05].map(|t| cold().gamma_multiply(t)));
+    p.add(m);
+    edge(p, r, 4.0, 0.7);
+}
+
+/// The thin line below the name of a folder.
+pub fn under(p: &Painter, r: Rect) {
+    let mut m = Mesh::default();
+    let along = |t: f32| r.left() + 6.0 + (r.width() - 12.0) * t;
+    across(&mut m, [0.0, 0.7, 1.0].map(along), r.bottom() + 0.5, 0.8, [0.15, 0.06, 0.0].map(|t| cold().gamma_multiply(t)));
+    p.add(m);
+}
+
+/// The list gets a little darker with the way from the song that plays, which is between `plays`, and its end fades out as far as there
+/// is more below it: `more` is from 0 to 1.
+pub fn dusk(p: &Painter, view: Rect, plays: Option<[f32; 2]>, more: f32) {
+    let mut m = Mesh::default();
+    if let Some([top, bottom]) = plays {
+        // It is as dark at the end that is farthest away, wherever that song stands.
+        let most = (top - view.top()).max(view.bottom() - bottom).max(1.0);
+        let dark = |way: f32| Color32::from_black_alpha((38.0 * (way / most).clamp(0.0, 1.0)) as u8);
+        if top > view.top() {
+            widgets::graded(&mut m, view.with_max_y(top.min(view.bottom())), dark(top - view.top()), dark(top - view.bottom()));
+        }
+        if bottom < view.bottom() {
+            widgets::graded(&mut m, view.with_min_y(bottom.max(view.top())), dark(view.top() - bottom), dark(view.bottom() - bottom));
+        }
+    }
+    if more > 0.0 {
+        let ground = colour::list().gamma_multiply(more.min(1.0));
+        widgets::graded(&mut m, view.with_min_y(view.bottom() - 26.0), Color32::TRANSPARENT, ground);
+    }
+    p.add(m);
 }
 
 /// What shows words and numbers.
@@ -429,6 +523,15 @@ pub fn bar(m: &mut Mesh, r: Rect, strong: f32) {
     across(m, [x - cap, x + cap], r.top(), 1.7, [bright(); 2]);
 }
 
+static MIRROR: LazyLock<[Color32; 2]> = LazyLock::new(|| [[0.62, 0.06, 20.0, 0.22], [0.42, 0.05, 300.0, 0.0]].map(|k| seen(ink(k, true))));
+
+/// Its foot in the polished floor.
+pub fn mirrored(m: &mut Mesh, r: Rect) {
+    let [near, far] = *MIRROR;
+    let x = r.center().x;
+    widgets::graded(m, Rect::from_min_max(pos2(x - 0.8, r.bottom() + 1.2), pos2(x + 0.8, r.bottom() + 1.2 + (r.height() * 0.11).min(13.0))), near, far);
+}
+
 /// A veil of light behind them, with a soft upper edge. `tops` go from left to right.
 pub fn veil(p: &Painter, tops: &[Pos2], foot: f32, much: f32) {
     let inks = [[0.3, 0.05, 300.0, 0.0], [0.34, 0.05, 330.0, 0.34], [0.55, 0.06, 40.0, 0.42], [0.5, 0.06, 40.0, 0.0]].map(|[l, c, h, a]| seen(ink([l, c, h, a * much], true)));
@@ -509,10 +612,11 @@ static GALAXY: LazyLock<[Vec<Dust>; 2]> = LazyLock::new(|| {
     [clouds.collect(), grains.collect()]
 });
 
-/// A galaxy of dust, seen from the side, that turns slowly around `c` while there is music.
+/// A galaxy of dust, seen from the side, that turns around `c` while there is music: once in three minutes, so that one hardly sees it.
+/// When another song begins, its heart lights up once.
 pub fn galaxy(p: &Painter, c: Pos2, scale: f32) {
     const FLAT: f32 = 0.24;
-    let turned = theme::turned() * 0.1;
+    let turned = theme::turned() * 0.035;
     let (sin, cos) = (-0.06_f32).sin_cos();
     let place = |d: &Dust| {
         let (y, x) = (d.turn - turned).sin_cos();
@@ -535,7 +639,51 @@ pub fn galaxy(p: &Painter, c: Pos2, scale: f32) {
     for d in GALAXY[1].iter().step_by(every) {
         m.add_colored_rect(Rect::from_center_size(place(d), Vec2::splat(2.0 * d.size)), d.ink);
     }
+    let time = theme::since();
+    if time < QUASAR {
+        quasar(&mut m, c, scale, time);
+        // The wave goes out through the dust and lights it up.
+        let wave = 22.0 + 165.0 * ((time / 2.5).min(1.0) * PI * 0.5).sin();
+        let left = 1.0 - theme::smooth(time / 2.6);
+        for d in GALAXY[1].iter().step_by(every) {
+            let near = (d.out - wave) / 15.0;
+            if near.abs() < 2.2 {
+                m.add_colored_rect(Rect::from_center_size(place(d), Vec2::splat(0.85)), lit().gamma_multiply(0.5 * left * (-near * near).exp()).additive());
+            }
+        }
+    }
     p.add(m);
+}
+
+/// For how long it is seen.
+const QUASAR: f32 = 2.8;
+
+fn lit() -> Color32 {
+    oklch(0.9, 0.055, 68.0)
+}
+
+/// The light of its heart, and two narrow beams that come and fade.
+fn quasar(m: &mut Mesh, c: Pos2, scale: f32, time: f32) {
+    let a = theme::smooth(time / 0.5) * (1.0 - theme::smooth((time - 0.5) / (QUASAR - 0.5)));
+    Light::new(122.0 * scale, true, [(0.0, [0.93, 0.065, 70.0, 0.42 * a]), (0.3, [0.72, 0.1, 52.0, 0.2 * a]), (0.62, [0.5, 0.08, 330.0, 0.08 * a]), (1.0, [0.5, 0.08, 330.0, 0.0])]).flat(m, c, 48, 0.3);
+    let long = 60.0 + 52.0 * theme::smooth(time / 0.9);
+    let inks = [[0.93, 0.065, 70.0, 0.38 * a], [0.8, 0.06, 60.0, 0.16 * a], [0.8, 0.06, 60.0, 0.0]].map(|k| seen(ink(k, true)));
+    for way in [0.0, PI] {
+        let along = Vec2::angled(-0.48 - 0.1 * theme::smooth(time / QUASAR) + way);
+        for (i, (t, ink)) in [0.0, 0.45, 1.0].into_iter().zip(inks).enumerate() {
+            let (at, half) = (c + along * (20.0 + (long - 20.0) * t) * scale, (0.8 + 3.4 * t) * scale);
+            let n = m.vertices.len() as u32;
+            for (side, ink) in [(-half - 1.2, Color32::TRANSPARENT), (-half * 0.4, ink), (half * 0.4, ink), (half + 1.2, Color32::TRANSPARENT)] {
+                m.colored_vertex(at + along.rot90() * side, ink);
+            }
+            if i > 0 {
+                for k in 0..3 {
+                    m.add_triangle(n + k, n + k + 1, n + k - 4);
+                    m.add_triangle(n + k + 1, n + k - 4, n + k - 3);
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

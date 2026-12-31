@@ -100,7 +100,11 @@ Choose one at the top of Settings. It changes how all windows look, the small pl
 - **Sandstone** is the lightest one. The window is one stone in daylight: what shows something is cut into it, and what you can press stands
   a little out of it. The waves lie in sand that has been raked, and the furrows go around the buttons too. A new song gets new ones.
 - **Lamplight** is a dark room with one lamp, and the lamp is the place in the song. The light and the shadows of the knobs move with it, it
-  flares up a little on the beat, and a galaxy of dust turns behind the pause button while there is music.
+  flares up a little on the beat, and a galaxy of dust turns slowly behind the pause button while there is music. Its heart lights up when
+  another song begins.
+
+Drifting sand and Sandstone are inspired by the Amiga demo *Desert Dream* by Kefrens, and Lamplight by *Nexus 7* by Andromeda. Everything in
+them is drawn for Wavelodia; nothing is taken from the demos.
 
 <img src="theme-a500.webp" width="800" alt="The window in the A500 theme">
 
