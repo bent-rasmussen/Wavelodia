@@ -485,14 +485,19 @@ fn plate(ui: &mut Ui, on: bool, width: f32, height: f32) -> (eframe::egui::Rect,
     let hover = if response.hovered() { 0.03 } else { 0.0 };
     let press = if response.is_pointer_button_down_on() { 1.0 } else { 0.0 };
     let face = r.translate(vec2(0.0, press));
-    face_of(p, face, if on { 0.33 } else { 0.255 } + hover - 0.03 * press);
+    face_of(p, face, if on { 0.33 } else { 0.255 } + hover - 0.03 * press, 6.0);
     (face, response.on_hover_cursor(CursorIcon::PointingHand))
 }
 
-fn face_of(p: &Painter, r: Rect, light: f32) {
-    p.rect_filled(r, 6.0, colour::oklch(light, 0.025, 275.0));
-    p.rect_stroke(r.shrink(0.5), 6.0, Stroke::new(1.0_f32, colour::oklch(light + 0.09, 0.025, 275.0)));
+fn face_of(p: &Painter, r: Rect, light: f32, round: f32) {
+    p.rect_filled(r, round, colour::oklch(light, 0.025, 275.0));
+    p.rect_stroke(r.shrink(0.5), round, Stroke::new(1.0_f32, colour::oklch(light + 0.09, 0.025, 275.0)));
 }
+
+/// How far the pieces are from the frame around them. Their corners are as much rounder than its own, so that both run side by side.
+pub const RIM: f32 = 3.0;
+const FRAME_ROUND: f32 = 7.0;
+pub const PIECE_ROUND: f32 = FRAME_ROUND - RIM;
 
 /// Pieces in one frame, of which one is chosen. Returns the one that was clicked.
 pub fn pieces(ui: &mut Ui, names: &[&str], chosen: usize, width: f32, height: f32, hint: impl Fn(usize) -> &'static str) -> Option<usize> {
@@ -501,9 +506,10 @@ pub fn pieces(ui: &mut Ui, names: &[&str], chosen: usize, width: f32, height: f3
 
 /// The same with something quiet after some of the names.
 pub fn pieces_with(ui: &mut Ui, names: &[&str], notes: &[&str], chosen: usize, size: Vec2, hint: impl Fn(usize) -> &'static str) -> Option<usize> {
-    pick(ui, names.len(), chosen, size, hint, |p, i, piece, on, near| {
+    let wide = vec![(size.x - 2.0 * RIM) / names.len() as f32; names.len()];
+    pick(ui, &wide, chosen, size.y, hint, |p, i, piece, on, near| {
         if on {
-            face_of(p, piece, 0.34);
+            face_of(p, piece, 0.34, PIECE_ROUND);
         }
         let ink = if on || near { colour::text() } else { colour::quiet() };
         match notes.get(i).filter(|n| !n.is_empty()) {
@@ -517,20 +523,20 @@ pub fn pieces_with(ui: &mut Ui, names: &[&str], notes: &[&str], chosen: usize, s
     })
 }
 
-/// The frame, and the pieces in it that can be pressed. `draw` draws each of them, and is told whether it is the chosen one and
+/// The frame, and the pieces in it that can be pressed, each as wide as `wide` says. `draw` draws each of them, and is told whether it is the chosen one and
 /// whether the mouse is on it.
-pub fn pick(ui: &mut Ui, many: usize, chosen: usize, size: Vec2, hint: impl Fn(usize) -> &'static str, draw: impl Fn(&Painter, usize, Rect, bool, bool)) -> Option<usize> {
-    let (r, _) = ui.allocate_exact_size(size, Sense::hover());
+pub fn pick(ui: &mut Ui, wide: &[f32], chosen: usize, height: f32, hint: impl Fn(usize) -> &'static str, draw: impl Fn(&Painter, usize, Rect, bool, bool)) -> Option<usize> {
+    let (r, _) = ui.allocate_exact_size(vec2(wide.iter().sum::<f32>() + 2.0 * RIM, height), Sense::hover());
     let p = ui.painter().clone();
-    p.rect_filled(r, 7.0, colour::card());
-    p.rect_stroke(r.shrink(0.5), 7.0, Stroke::new(1.0_f32, colour::line()));
+    p.rect_filled(r, FRAME_ROUND, colour::card());
+    p.rect_stroke(r.shrink(0.5), FRAME_ROUND, Stroke::new(1.0_f32, colour::line()));
     let id = ui.next_auto_id();
     ui.skip_ahead_auto_ids(1);
-    let inside = r.shrink(3.0);
-    let wide = inside.width() / many as f32;
+    let mut at = r.min + Vec2::splat(RIM);
     let mut clicked = None;
-    for i in 0..many {
-        let piece = Rect::from_min_size(inside.min + vec2(wide * i as f32, 0.0), vec2(wide, inside.height()));
+    for (i, wide) in wide.iter().enumerate() {
+        let piece = Rect::from_min_size(at, vec2(*wide, height - 2.0 * RIM));
+        at.x += wide;
         let response = ui.interact(piece, id.with(i), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
         draw(&p, i, piece, i == chosen, response.hovered());
         let hint = hint(i);
@@ -1005,7 +1011,7 @@ pub fn icon(ui: &Ui, zone: Rect, id: Id, able: bool, draw: impl Fn(&Painter, Pos
     let down = sinking(ui, &response, response.is_pointer_button_down_on() || response.clicked());
     let (p, move_by) = (ui.painter(), vec2(0.0, down));
     if response.hovered() || down > 0.0 {
-        face_of(p, Rect::from_center_size(zone.center(), vec2(24.0, 24.0)).translate(move_by), 0.3 - 0.07 * down);
+        face_of(p, Rect::from_center_size(zone.center(), vec2(24.0, 24.0)).translate(move_by), 0.3 - 0.07 * down, 6.0);
     }
     draw(p, zone.center() + move_by, if response.hovered() || down > 0.0 { colour::accent() } else { colour::quiet() });
     response.on_hover_cursor(CursorIcon::PointingHand)

@@ -6,18 +6,27 @@ use eframe::egui::{Align, Color32, FontId, Mesh, Painter, Pos2, Rect, Shape, Str
 use std::f32::consts::TAU;
 use wavelodia::engine::Mode;
 
-/// How wide the wave is, how far it goes up and down, and the room between it and the name.
+/// How wide the wave is, how far it goes up and down, how thick it is, and the room between it and the name.
 const WIDE: f32 = 22.0;
 const HIGH: f32 = 6.0;
+const THICK: f32 = 1.9;
 const GAP: f32 = 6.5;
-/// The least room between two things in a button, and between them and its edge.
-const LEAST: f32 = 4.0;
 
 /// Returns the one that was chosen, if it is another than now.
 pub fn show(ui: &mut Ui, now: Mode, size: Vec2, hint: impl Fn(usize) -> &'static str) -> Option<Mode> {
     let chosen = Mode::ALL.iter().position(|m| *m == now).unwrap_or(0);
+    let names = Mode::ALL.map(|m| ui.painter().layout_no_wrap(m.title().to_owned(), FontId::proportional(14.0), Color32::WHITE).size().x);
+    let wide = widths(names, size.x - 2.0 * widgets::RIM, ui.ctx().pixels_per_point());
     let draw = |p: &Painter, i: usize, r: Rect, on: bool, near: bool| button(p, Mode::ALL[i], r, on, near);
-    widgets::pick(ui, Mode::ALL.len(), chosen, size, hint, draw).filter(|i| *i != chosen).map(|i| Mode::ALL[i])
+    widgets::pick(ui, &wide, chosen, size.y, hint, draw).filter(|i| *i != chosen).map(|i| Mode::ALL[i])
+}
+
+/// How wide each button is: what is in it, and the same room at both ends of all of them. They end on whole pixels, or their edges
+/// would be blurred.
+fn widths(names: [f32; 3], room: f32, pixels: f32) -> [f32; 3] {
+    let spare = (room - names.iter().map(|n| WIDE + GAP + n).sum::<f32>()) / 3.0;
+    let [first, second, _] = names.map(|n| ((WIDE + GAP + n + spare) * pixels).round() / pixels);
+    [first, second, room - first - second]
 }
 
 fn button(p: &Painter, mode: Mode, r: Rect, on: bool, near: bool) {
@@ -27,36 +36,26 @@ fn button(p: &Painter, mode: Mode, r: Rect, on: bool, near: bool) {
     let lit = on || near;
     let ink = if lit { colour::text() } else { colour::quiet() };
     let name = p.layout_no_wrap(mode.title().to_owned(), FontId::proportional(14.0), ink);
-    let (left, gap) = places(r, name.size().x);
-    wave(p, mode, pos2(left, r.center().y), on, lit);
-    widgets::place(p, pos2(left + WIDE + gap, r.center().y), Align::Min, name, 14.0, ink);
+    // What is seen of both stands in the middle: the line begins a little before the wave does, for it is thick, and a name has some
+    // room behind its last letter.
+    let left = r.center().x - (WIDE + GAP + name.size().x) * 0.5 + 0.8;
+    wave(p, mode, pos2(left, r.center().y), lit);
+    widgets::place(p, pos2(left + WIDE + GAP, r.center().y), Align::Min, name, 14.0, ink);
 }
 
-/// Where the wave begins in the button, and how far from it the name is. What is seen of both stands in the middle: the line
-/// begins a little before the wave does, for it is thick, and a name has some room behind its last letter.
-fn places(r: Rect, name: f32) -> (f32, f32) {
-    const BEFORE: f32 = 0.8;
-    let gap = (r.width() - WIDE - name - 2.0 * LEAST).clamp(LEAST, GAP);
-    (r.center().x - (WIDE + gap + name) * 0.5 + BEFORE, gap)
-}
-
-/// What lies behind the chosen one.
+/// What lies behind the chosen one. All three are equally strong.
 fn face(p: &Painter, mode: Mode, r: Rect) {
-    let [fill, edge] = match mode {
-        Mode::Original => [[colour::oklch(0.31, 0.055, 275.0); 2], [colour::oklch(0.52, 0.1, 275.0); 2]],
-        Mode::Clean => [[colour::oklch(0.3, 0.05, 195.0); 2], [colour::oklch(0.5, 0.085, 190.0); 2]],
-        Mode::Enhanced => [
-            [colour::oklch(0.3, 0.07, 318.0), colour::oklch(0.35, 0.06, 45.0)],
-            [colour::oklch(0.52, 0.13, 318.0), colour::oklch(0.66, 0.12, 65.0)],
-        ],
+    let (fill, edge) = match mode {
+        Mode::Original => (colour::oklch(0.31, 0.055, 275.0), colour::oklch(0.52, 0.1, 275.0)),
+        Mode::Clean => (colour::oklch(0.3, 0.05, 195.0), colour::oklch(0.5, 0.085, 190.0)),
+        Mode::Enhanced => (colour::oklch(0.31, 0.055, 340.0), colour::oklch(0.53, 0.1, 345.0)),
     };
-    let across = |[a, b]: [Color32; 2]| move |x: f32| between(a, b, (x - r.left()) / r.width());
-    shaded(p, Shape::rect_filled(r, 6.0, Color32::WHITE), across(fill));
-    shaded(p, Shape::rect_stroke(r.shrink(0.5), 6.0, Stroke::new(1.0_f32, Color32::WHITE)), across(edge));
+    p.rect_filled(r, widgets::PIECE_ROUND, fill);
+    p.rect_stroke(r.shrink(0.5), widgets::PIECE_ROUND, Stroke::new(1.0_f32, edge));
 }
 
 /// The tone from `from` to the right. It is a little brighter than the lines in the window about the song, for it is small.
-fn wave(p: &Painter, mode: Mode, from: Pos2, on: bool, lit: bool) {
+fn wave(p: &Painter, mode: Mode, from: Pos2, lit: bool) {
     let seen = |ink: Color32| if lit { ink } else { between(colour::card(), ink, 0.68) };
     let smooth = || (0..=44).map(|i| i as f32 / 44.0).map(|t| from + vec2(t * WIDE, -HIGH * (t * TAU).sin()));
     match mode {
@@ -64,14 +63,8 @@ fn wave(p: &Painter, mode: Mode, from: Pos2, on: bool, lit: bool) {
             let (points, thick) = steps(from, p.ctx().pixels_per_point());
             line::draw(p, points.into_iter(), &[Stroke::new(thick, seen(colour::oklch(0.68, 0.14, 275.0)))]);
         }
-        Mode::Clean => round(p, smooth().collect(), 1.8, |_| seen(colour::oklch(0.72, 0.12, 190.0))),
-        Mode::Enhanced => {
-            let ink = |x: f32| seen(logo((x - from.x) / WIDE));
-            if on {
-                glow(p, smooth().step_by(2), ink);
-            }
-            round(p, smooth().collect(), 2.5, ink);
-        }
+        Mode::Clean => round(p, smooth().collect(), |_| seen(colour::oklch(0.72, 0.12, 190.0))),
+        Mode::Enhanced => round(p, smooth().collect(), |x| seen(logo((x - from.x) / WIDE))),
     }
 }
 
@@ -86,7 +79,7 @@ fn logo(t: f32) -> Color32 {
 fn steps(from: Pos2, pixels: f32) -> (Vec<Pos2>, f32) {
     const LEVELS: [f32; 8] = [1.0, 2.0, 2.0, 1.0, -1.0, -2.0, -2.0, -1.0];
     let whole = |v: f32| (v * pixels).round().max(1.0);
-    let (wide, high, thick) = (whole(WIDE / LEVELS.len() as f32), whole(HIGH / 2.0 - 0.1), whole(1.7));
+    let (wide, high, thick) = (whole(WIDE / LEVELS.len() as f32), whole(HIGH / 2.0 - 0.1), whole(THICK - 0.2));
     // A line of three pixels has its middle in the middle of a pixel, one of two between them.
     let on = |v: f32| (v * pixels - thick * 0.5).round() + thick * 0.5;
     let (left, middle) = (on(from.x + WIDE * 0.5 - wide * LEVELS.len() as f32 * 0.5 / pixels), on(from.y));
@@ -100,26 +93,10 @@ fn steps(from: Pos2, pixels: f32) -> (Vec<Pos2>, f32) {
 }
 
 /// A line with round ends, whose colour depends on how far to the right it is.
-fn round(p: &Painter, points: Vec<Pos2>, thick: f32, ink: impl Fn(f32) -> Color32) {
-    let ends = [points[0], points[points.len() - 1]].map(|at| Shape::circle_filled(at, thick * 0.5, Color32::WHITE));
-    shaded(p, Shape::line(points, Stroke::new(thick, Color32::WHITE)), &ink);
+fn round(p: &Painter, points: Vec<Pos2>, ink: impl Fn(f32) -> Color32) {
+    let ends = [points[0], points[points.len() - 1]].map(|at| Shape::circle_filled(at, THICK * 0.5, Color32::WHITE));
+    shaded(p, Shape::line(points, Stroke::new(THICK, Color32::WHITE)), &ink);
     shaded(p, Shape::Vec(ends.into()), &ink);
-}
-
-/// The light that a line throws on what is behind it: soft spots close to each other.
-fn glow(p: &Painter, points: impl Iterator<Item = Pos2>, ink: impl Fn(f32) -> Color32) {
-    const FAR: f32 = 6.0;
-    const CORNERS: u32 = 12;
-    let mut m = Mesh::default();
-    for at in points {
-        let middle = m.vertices.len() as u32;
-        m.colored_vertex(at, ink(at.x).gamma_multiply(0.1));
-        for i in 0..CORNERS {
-            m.colored_vertex(at + Vec2::angled(TAU * i as f32 / CORNERS as f32) * FAR, Color32::TRANSPARENT);
-            m.add_triangle(middle, middle + 1 + i, middle + 1 + (i + 1) % CORNERS);
-        }
-    }
-    p.add(m);
 }
 
 /// A white shape in colours that depend on how far to the right they are. egui has one colour for each shape.
@@ -145,14 +122,30 @@ mod tests {
     use eframe::egui::RawInput;
 
     #[test]
-    fn wave_and_name_have_room_in_their_button() {
+    fn all_three_have_the_same_room_around_what_is_in_them() {
         for ctx in crate::looks() {
             let _ = ctx.run(RawInput::default(), |ctx| {
-                let r = Rect::from_min_size(pos2(3.0, 3.0), vec2(crate::MODE + 2.0, 26.0));
-                for m in Mode::ALL {
-                    let name = ctx.fonts(|f| f.layout_no_wrap(m.title().to_owned(), FontId::proportional(14.0), Color32::WHITE)).size().x;
-                    let (left, gap) = places(r, name);
-                    assert!(left >= r.left() + LEAST - 0.01 && gap >= LEAST, "{}: {name} wide, begins at {left} with {gap} between", m.title());
+                let names = Mode::ALL.map(|m| ctx.fonts(|f| f.layout_no_wrap(m.title().to_owned(), FontId::proportional(14.0), Color32::WHITE)).size().x);
+                for pixels in [1.0, 1.25, 1.5, 2.0] {
+                    let room = crate::MODES - 2.0 * widgets::RIM;
+                    let wide = widths(names, room, pixels);
+                    assert!((wide.iter().sum::<f32>() - room).abs() < 0.01);
+                    let around: Vec<f32> = wide.iter().zip(names).map(|(w, n)| (w - WIDE - GAP - n) * 0.5).collect();
+                    assert!(around.iter().all(|a| *a > 9.0 && (a - around[0]).abs() <= 1.0 / pixels), "{pixels}: {around:?} around {names:?}");
+                }
+            });
+        }
+    }
+
+    /// The field is narrower than it was. Names of our own are never cut short in it, also when a knob was turned.
+    #[test]
+    fn the_names_of_our_presets_fit_their_field() {
+        for ctx in crate::looks() {
+            let _ = ctx.run(RawInput::default(), |ctx| {
+                for p in wavelodia::preset::built_in() {
+                    let name = format!("{}{}", p.name, crate::text::EDITED);
+                    let wide = ctx.fonts(|f| f.layout_no_wrap(name.clone(), FontId::proportional(14.0), Color32::WHITE)).size().x;
+                    assert!(wide < crate::MODES - 2.0 * 34.0 - 48.0, "{name} is {wide} wide");
                 }
             });
         }

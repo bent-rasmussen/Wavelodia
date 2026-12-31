@@ -471,8 +471,12 @@ fn title(ui: &mut Ui, [from, top]: [f32; 2], name: &str, on: Option<(bool, bool)
     on.is_some_and(|(on, able)| widgets::power(ui, pos2(to - 13.0, y - 0.5), name, on, able).on_hover_text(if on { text::GROUP_OFF } else { text::GROUP_ON }).clicked())
 }
 
-/// How wide the button for one way to hear a song is.
-const MODE: f32 = 102.0;
+/// How wide the buttons for the three ways to hear a song are together, and what is beside them: the comparing, and below it the button
+/// that saves a preset. The two rows have the same heights and the same edges.
+const MODES: f32 = 318.0;
+const COMPARE: f32 = 108.0;
+const BESIDE: f32 = 12.0;
+const ROW: f32 = 32.0;
 /// How high all above it is, with room for three lines in the display.
 const HEADER: f32 = 108.0;
 /// How high the logo above the list is.
@@ -1591,9 +1595,7 @@ impl App {
         let p = ui.painter();
 
         // The display.
-        // Three of these, and beside them the comparing, which always has the same room.
-        const COMPARE: f32 = 108.0;
-        let modes = 3.0 * (MODE + 6.0) + 6.0 + COMPARE;
+        let modes = MODES + BESIDE + COMPARE;
         let lcd = Rect::from_min_max(pos2(left, r.top() + 2.0), pos2(r.right() - modes - 20.0, r.bottom() - 2.0));
         p.rect_filled(lcd, 7.0, colour::oklch(0.12, 0.03, 72.0));
         p.rect_stroke(lcd, 7.0, Stroke::new(1.0_f32, colour::line()));
@@ -1721,7 +1723,7 @@ impl App {
         let area = Rect::from_min_max(pos2(r.right() - modes, r.top() + 3.0), r.max);
         let mut changed = false;
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(area).layout(Layout::left_to_right(Align::Min)), |ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.spacing_mut().item_spacing.x = 0.0;
             let recorded = self.loaded.as_ref().is_some_and(|l| l.song.recorded());
             let hint = |i: usize| match Mode::ALL[i] {
                 m if recorded => text::RECORDED[m as usize],
@@ -1729,14 +1731,14 @@ impl App {
                 Mode::Clean => text::CLEAN,
                 Mode::Enhanced => text::ENHANCED,
             };
-            if let Some(m) = ways::show(ui, self.mode, vec2(3.0 * MODE + 12.0, 32.0), hint) {
+            if let Some(m) = ways::show(ui, self.mode, vec2(MODES, ROW), hint) {
                 self.mode = m;
                 changed = true;
             }
-            ui.add_space(6.0);
+            ui.add_space(BESIDE);
             self.comparing(ui, COMPARE);
         });
-        let area = Rect::from_min_max(pos2(r.right() - modes, r.top() + 43.0), r.max);
+        let area = Rect::from_min_max(pos2(r.right() - modes, r.top() + 3.0 + ROW + 8.0), r.max);
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(area).layout(Layout::left_to_right(Align::Min)), |ui| changed |= self.preset_bar(ui));
         if changed {
             self.change();
@@ -1951,7 +1953,7 @@ impl App {
 
     /// Two sounds beside each other: a button to begin, and then one for each and a cross to end it, in the same room.
     fn comparing(&mut self, ui: &mut Ui, width: f32) {
-        const HEIGHT: f32 = 32.0;
+        const HEIGHT: f32 = ROW;
         const END: f32 = 20.0;
         let slow = self.live.as_ref().is_ok_and(|l| l.state().beside == Beside::TooMuch);
         let mut clicked = false;
@@ -1993,18 +1995,19 @@ impl App {
 
     /// The name of the preset between two arrows, a list of all behind it, and a button to keep what is set now.
     fn preset_bar(&mut self, ui: &mut Ui) -> bool {
-        const HEIGHT: f32 = 26.0;
-        ui.spacing_mut().item_spacing.x = 6.0;
+        const GAP: f32 = 6.0;
+        const STEP: f32 = 28.0;
+        ui.spacing_mut().item_spacing.x = GAP;
         let own = preset::built_in().len();
         let edited = self.turned() != self.presets[self.preset].sound;
         let count = self.presets.len();
         let mut wanted = None;
-        if widgets::button(ui, "\u{2039}", 28.0, HEIGHT).on_hover_text(text::PRESET_BACK).clicked() {
+        if widgets::button(ui, "\u{2039}", STEP, ROW).on_hover_text(text::PRESET_BACK).clicked() {
             wanted = Some((self.preset + count - 1) % count);
         }
         let name = format!("{}{}", self.presets[self.preset].name, if edited { text::EDITED } else { "" });
-        let shown = widgets::field(ui, &name, ui.max_rect().width() - 28.0 * 2.0 - 64.0 - 6.0 * 3.0, HEIGHT, self.mode == Mode::Enhanced);
-        if widgets::button(ui, "\u{203a}", 28.0, HEIGHT).on_hover_text(text::PRESET_NEXT).clicked() {
+        let shown = widgets::field(ui, &name, MODES - 2.0 * (STEP + GAP), ROW, self.mode == Mode::Enhanced);
+        if widgets::button(ui, "\u{203a}", STEP, ROW).on_hover_text(text::PRESET_NEXT).clicked() {
             wanted = Some((self.preset + 1) % count);
         }
         let list = ui.make_persistent_id("presets");
@@ -2040,7 +2043,8 @@ impl App {
                 });
             }
         });
-        let keep = widgets::button(ui, text::SAVE, 64.0, HEIGHT);
+        ui.add_space(BESIDE - GAP);
+        let keep = widgets::button(ui, text::SAVE, COMPARE, ROW);
         let form = ui.make_persistent_id("save preset");
         if keep.clicked() {
             self.name = if self.preset >= own { self.presets[self.preset].name.clone() } else { String::new() };
@@ -2054,7 +2058,7 @@ impl App {
             ui.horizontal(|ui| {
                 let line = ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(166.0).char_limit(40));
                 save = line.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                save |= widgets::button(ui, text::SAVE, 56.0, HEIGHT).clicked();
+                save |= widgets::button(ui, text::SAVE, 56.0, 26.0).clicked();
                 if keep.clicked() {
                     line.request_focus();
                 }
