@@ -34,7 +34,7 @@ impl Rest {
 /// What the window shows of the sound also when none is heard: whether the other one is ready to compare with, that this one had to
 /// be made simpler, and that the sound card has gone away.
 fn seen(s: &State, away: bool) -> impl PartialEq + use<> {
-    (s.beside, s.eased, s.finished, s.failed, s.drops, s.stops, s.waiting.is_some(), away)
+    (s.beside, s.next, s.followed, s.eased, s.finished, s.failed, s.drops, s.stops, s.waiting.is_some(), away)
 }
 
 /// Calls `news` when any of that changes, for as long as this sound output is there. The threads that make the sound have no time to

@@ -7,6 +7,16 @@ use std::path::{Path, PathBuf};
 
 /// So many are given, in case the first of them is no song after all.
 const MOST: usize = 100;
+/// So many seconds before two songs are to be heard together, the second one is made ready.
+const READY: f64 = 15.0;
+
+/// Where a song ends for the next one to come in over that, and for how long they are heard together: no longer than half of
+/// either, and none if this one is over but for its last moments. `at` is how far it is, and `times` how often it is played.
+pub fn meeting(at: f64, times: f64, seconds: [f64; 2], wanted: f64) -> Option<(f64, f64)> {
+    let end = times * seconds[0];
+    let together = wanted.min(seconds[0] / 2.0).min(seconds[1] / 2.0).min(end - at - 1.0);
+    (wanted > 0.0 && together >= 0.5 && end - at < together + READY).then_some((end, together))
+}
 
 /// A line of the list, whatever its number is by now.
 #[derive(Clone, Debug, PartialEq)]
@@ -426,6 +436,19 @@ mod tests {
         let (mut a, mut s) = (Ahead::default(), list("a"));
         a.mix(true, None);
         assert_eq!(way(&mut a, &mut s, 1, 2), "a");
+    }
+
+    #[test]
+    fn two_songs_meet_at_the_end_of_the_first() {
+        // Not yet, now, and when somebody went to a place close to the end.
+        assert_eq!([100.0, 162.5, 175.0].map(|at| meeting(at, 1.0, [180.0, 200.0], 3.0)), [None, Some((180.0, 3.0)), Some((180.0, 3.0))]);
+        // What is left is shorter than wanted, or as good as nothing.
+        assert_eq!([177.0, 179.0, 200.0].map(|at| meeting(at, 1.0, [180.0, 200.0], 3.0)), [Some((180.0, 2.0)), None, None]);
+        // One that was to repeat and is not any more, in its third time.
+        assert_eq!([170.0, 530.0].map(|at| meeting(at, 3.0, [180.0, 200.0], 5.0)), [None, Some((540.0, 5.0))]);
+        // Jingles of a few seconds are heard by themselves as well.
+        assert_eq!((meeting(2.0, 1.0, [8.0, 200.0], 12.0), meeting(170.0, 1.0, [180.0, 6.0], 12.0)), (Some((8.0, 4.0)), Some((180.0, 3.0))));
+        assert_eq!((meeting(170.0, 1.0, [180.0, 0.4], 12.0), meeting(175.0, 1.0, [180.0, 200.0], 0.0)), (None, None));
     }
 
     #[test]

@@ -3,7 +3,7 @@
 - [Opening songs and folders](#opening-songs-and-folders)
 - [Sorting and grouping](#sorting-and-grouping)
 - [Playlists](#playlists)
-- [The queue and random order](#the-queue-and-random-order)
+- [The queue, random order and crossfade](#the-queue-random-order-and-crossfade)
 - [Finding songs](#finding-songs)
 - [Stars](#stars)
 - [History](#history)
@@ -47,7 +47,7 @@ Playlists are ordinary M3U8 files, so most other players can read them, and Wave
 of its own, which other players ignore, about the folders and which tune in a song you mean. If you move the
 playlist together with the folders below it, it still finds the songs.
 
-## The queue and random order
+## The queue, random order and crossfade
 
 **The queue** holds songs you want to hear next. Right-click a song in the list and choose *Play next* or *Add to queue*. The button to the
 far right of Play shows how many there are, and opens the queue. Drag a song there to move it, click it to play it now, or click the cross to
@@ -56,6 +56,11 @@ take it out. When the queue is empty, the list goes on where it was. The queue i
 **Random order** is the button with the crossing arrows. Every song in the list plays once before any plays again, and songs that the filter
 hides are left out. The button for the song before goes back to what you actually heard. It's off until you turn it on, and Wavelodia
 remembers your choice. Songs in the queue still come first.
+
+**Crossfade** fades the end of a song into the beginning of the next, over 1 to 12 seconds. Choose how long in Settings. It's off until you
+turn it on. It's for songs that follow each other by themselves: when you go to another song yourself, that one starts at once. There's no
+crossfade while Repeat is on, or while you compare two sounds with A/B. Short songs overlap for no more than half their length. If the
+computer hasn't time for two songs at once, the next one starts when the first has ended, as without crossfade.
 
 ## Finding songs
 

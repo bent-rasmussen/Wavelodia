@@ -32,6 +32,9 @@ pub const ENOUGH_WHAT: &str = "Whichever comes first. The dot in the list then g
 pub const REMEMBER: &str = "Remember what is played";
 pub const REMEMBER_WHAT: &str = "Log played songs, times and the parts you go back to, in history.txt next to your presets. It stays on this computer.";
 pub const RESUME_WHAT: &str = "When the program opens, continue playback from where you left off. Otherwise, wait until play is pressed.";
+pub const CROSSFADE: &str = "Crossfade";
+pub const NO_CROSSFADE: &str = "Off";
+pub const CROSSFADE_WHAT: &str = "Fade the end of a song into the beginning of the next. Not when you go to another song yourself, when Repeat is on or while you compare with A/B.";
 pub const VERSION: &str = "Version";
 /// The two lamps of the A500.
 pub const POWER: &str = "As on the Amiga, this lamp is bright while the treble filter is on and dimmer while it is off. Some songs switch it.";

@@ -28,6 +28,7 @@ The first release candidate for 1.0. It is the first version for macOS, and the 
 
 - **A queue.** Right-click a song and choose *Play next* or *Add to queue*. The button to the far right of Play shows how many songs wait and opens the queue, where you can move them, take them out or play one at once. After that, the list goes on where it was.
 - **Random order.** The button with the crossing arrows plays every song in the list once before any comes again, and the button for the song before goes back to what you heard. It is off until you turn it on.
+- **Crossfade.** The end of a song fades into the beginning of the next, over 1 to 12 seconds. You choose how long in the settings. It is off until you turn it on.
 
 ### The window
 

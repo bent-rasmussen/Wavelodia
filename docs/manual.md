@@ -155,7 +155,7 @@ Click the **i** next to the title to open a window about the song that's playing
   anything. It's off until you turn it on.
 - **Fuller bass** makes up for the bass your ears miss at low volume. It follows the volume in the window, and is off until you turn it on.
 - **Repeat**, the two arrows next to the play buttons, keeps a looping song going. Without it, the song fades out.
-- **The queue and random order** are described under [Your songs](songs.md#the-queue-and-random-order).
+- **The queue, random order and crossfade** are described under [Your songs](songs.md#the-queue-random-order-and-crossfade).
 
 ## If the sound stutters
 
@@ -163,7 +163,7 @@ Original and Clean hardly use the processor. Enhanced needs several times as muc
 These make it work harder still:
 
 - *Best live* needs several times as much again. With many voices, that can be more than one processor core.
-- *A/B* plays two sounds at once, so it needs about twice as much.
+- *A/B* plays two sounds at once, so it needs about twice as much. So does *Crossfade*, while one song goes over into the next.
 - *Rebuilt synths* does most of its work before a song starts and right after you change something, so you may have to wait a moment.
 
 If the computer gets so busy that the sound might fall behind, Wavelodia first pauses the visuals: the bars fall, and the window says why. The time, the timeline

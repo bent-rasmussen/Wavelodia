@@ -175,6 +175,15 @@ struct App {
     ahead: Ahead,
     /// When to look next whether that is still what is read already.
     peeked: f64,
+    /// What `next` is read for.
+    coming: Vec<Coming>,
+    /// For how many seconds two songs are heard together when one ends and the next begins. None if this is nought.
+    crossfade: f32,
+    /// The one that is to come in over the end of this one, and how many have come in that way since `play`.
+    crossing: Option<Crossing>,
+    followed: u32,
+    /// When it can be asked for again, for somebody may be turning a knob.
+    ask_again: f64,
     /// The one of the queue that is held by the mouse.
     carried: Option<usize>,
     /// Tells when files come or go there.
@@ -356,6 +365,21 @@ struct App {
     side: f32,
     /// How high the place with the keys is. In a low window it may be lower than that.
     high: f32,
+}
+
+/// A song that comes in over the end of the one before.
+struct Crossing {
+    songs: Vec<Coming>,
+    loaded: Loaded,
+    /// How it was asked to sound.
+    sound: (Mode, String, f32),
+}
+
+impl Crossing {
+    /// What tells one sound from another.
+    fn sound(o: &Order) -> (Mode, String, f32) {
+        (o.mode, format!("{:?}", Options { loops: 0, max_seconds: 0.0, ..o.options }), o.gain)
+    }
 }
 
 /// All that is chosen about how songs sound.
@@ -677,6 +701,11 @@ impl App {
             songs: Songs::default(),
             ahead: Ahead::default(),
             peeked: 0.0,
+            coming: Vec::new(),
+            crossfade: 0.0,
+            crossing: None,
+            followed: 0,
+            ask_again: 0.0,
             carried: None,
             watch: None,
             unasked: false,
@@ -939,13 +968,14 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, shuffle: self.ahead.by_chance(), volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, player: self.high, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, gives_way: self.gives_way, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, small_in_front: self.mini.front, groups: self.groups, theme: theme::now() }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, shuffle: self.ahead.by_chance(), crossfade: self.crossfade, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, player: self.high, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, gives_way: self.gives_way, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, small_in_front: self.mini.front, groups: self.groups, theme: theme::now() }
     }
 
     fn turn(&mut self, k: Knobs) {
         theme::set(k.theme);
         self.options = k.on(self.options);
         self.mix(k.shuffle);
+        self.crossfade = k.crossfade;
         self.preset = k.place(&self.presets);
         (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.high, self.resume, self.remembers, self.steady, self.simpler, self.gives_way, self.twice, self.panels, self.dots, self.even, self.fuller, self.mini.front, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.player, k.resume, k.remember, k.steady, k.simpler, k.gives_way, k.twice, k.panels, k.dots, k.even, k.fuller, k.small_in_front, k.groups, k.arranged);
     }
@@ -991,8 +1021,12 @@ impl App {
 
     fn order(&self, s: Choice) -> Option<Order> {
         let l = self.loaded.as_ref()?;
-        let options = Options { loops: if self.repeat { u32::MAX } else { self.passes }, max_seconds: if self.repeat || l.song.recorded() { f64::MAX } else { 3600.0 }, ..self.sound(l, s) };
-        Some(Order { song: l.song.clone(), mode: s.mode, options, gain: if self.even { self.evened } else { l.analysis.gain } })
+        Some(self.order_of(l, s, self.passes, if self.even { self.evened } else { l.analysis.gain }))
+    }
+
+    fn order_of(&self, l: &Loaded, s: Choice, passes: u32, gain: f32) -> Order {
+        let options = Options { loops: if self.repeat { u32::MAX } else { passes }, max_seconds: if self.repeat || l.song.recorded() { f64::MAX } else { 3600.0 }, ..self.sound(l, s) };
+        Order { song: l.song.clone(), mode: s.mode, options, gain }
     }
 
     /// A song as it is to be measured.
@@ -1021,7 +1055,9 @@ impl App {
     fn sound(&self, l: &Loaded, s: Choice) -> Options {
         // What is played, and on what, is the same for all.
         let (heard, better) = s.groups.heard(s.options, s.better);
-        let o = Options { rate: self.options.rate, subsong: self.options.subsong, level: l.analysis.level, tuned: l.analysis.tuned, max_seconds: if l.song.recorded() { f64::MAX } else { self.options.max_seconds }, heard: self.solo.heard(), ..heard };
+        // In another song the voices are something else.
+        let heard_ones = if self.loaded.as_ref().is_none_or(|now| now.path == l.path) { self.solo.heard() } else { Audible::ALL };
+        let o = Options { rate: self.options.rate, subsong: l.tune, level: l.analysis.level, tuned: l.analysis.tuned, max_seconds: if l.song.recorded() { f64::MAX } else { self.options.max_seconds }, heard: heard_ones, ..heard };
         better.on(o, &l.analysis)
     }
 
@@ -1063,6 +1099,7 @@ impl App {
 
     /// Plays the first of these files that is a song, as soon as it is ready. What plays now goes on until then.
     fn open(&mut self, mut songs: Vec<Entry>, ctx: &egui::Context) {
+        self.hold(ctx);
         let Some(first) = songs.first_mut() else { return };
         first.tune = self.tune.take().or(first.tune);
         (self.reveal, self.quiet, self.then_first) = (true, false, None);
@@ -1086,6 +1123,7 @@ impl App {
 
     /// Another tune of the same song.
     fn choose(&mut self, tune: usize, ctx: &egui::Context) {
+        self.hold(ctx);
         self.quiet = false;
         self.ahead.elsewhere(false);
         let ctx = ctx.clone();
@@ -1101,34 +1139,7 @@ impl App {
             self.say(ctx, t);
         }
         if let Some(l) = o.loaded {
-            self.scopes = scope::Scopes::new(l.song.channels(l.tune), self.options.rate, l.song.recorded());
-            if self.loaded.as_ref().is_none_or(|old| old.path != l.path) {
-                // In another song the voices are something else.
-                self.solo = Solo::default();
-            }
-            self.options.subsong = l.tune;
-            let listed = self.songs.play(&l.path, l.tune);
-            let ahead = self.ahead.begins(&l.path, l.tune, self.songs.now.map(|i| self.songs.line_at(i)));
-            self.peeked = 0.0;
-            // One from the queue may have left the list since.
-            if !listed && !quiet && !ahead {
-                // Those beside it. They take the place of those beside another one.
-                let beside = Root { path: l.path.parent().unwrap_or(Path::new("")).into(), ..Root::default() };
-                let kept: Vec<Root> = self.roots().into_iter().filter(|r| r.deep).collect();
-                self.look(songs::with(&kept, &[beside]), false, ctx);
-            }
-            self.reveal = true;
-            if let Some(last) = self.stop() {
-                self.trail.leave(last, self.heard(), &Stop { path: l.path.clone(), tune: l.tune });
-            }
-            self.leave();
-            self.listening = self.remembers.then(|| Listening::new(&l.path, l.tune, l.seconds));
-            let news = ctx.clone();
-            self.work = Some(Working::begin(&l, move || news.request_repaint()));
-            theme::plays(&l.path.file_name().unwrap_or_default().to_string_lossy(), l.tune);
-            self.loaded = Some(l);
-            self.gaps.new_song(self.live.as_ref().map_or(0, |l| l.state().drops));
-            self.visuals.new_song();
+            self.enter(l, quiet, ctx);
             self.even_out();
             let go = self.go.take();
             let resume = quiet && go.unwrap_or(self.resume);
@@ -1148,6 +1159,115 @@ impl App {
                 self.songs.play(&l.path, l.tune);
             }
             self.ahead.fails(self.loaded.as_ref().map(|l| Entry { path: l.path.clone(), tune: Some(l.tune) }));
+        }
+    }
+
+    /// The window goes over to this song. `quiet` tells that nobody asked for it.
+    fn enter(&mut self, l: Loaded, quiet: bool, ctx: &egui::Context) {
+        self.scopes = scope::Scopes::new(l.song.channels(l.tune), self.options.rate, l.song.recorded());
+        if self.loaded.as_ref().is_none_or(|old| old.path != l.path) {
+            // In another song the voices are something else.
+            self.solo = Solo::default();
+        }
+        self.options.subsong = l.tune;
+        let listed = self.songs.play(&l.path, l.tune);
+        let ahead = self.ahead.begins(&l.path, l.tune, self.songs.now.map(|i| self.songs.line_at(i)));
+        self.peeked = 0.0;
+        // One from the queue may have left the list since.
+        if !listed && !quiet && !ahead {
+            // Those beside it. They take the place of those beside another one.
+            let beside = Root { path: l.path.parent().unwrap_or(Path::new("")).into(), ..Root::default() };
+            let kept: Vec<Root> = self.roots().into_iter().filter(|r| r.deep).collect();
+            self.look(songs::with(&kept, &[beside]), false, ctx);
+        }
+        self.reveal = true;
+        if let Some(last) = self.stop() {
+            self.trail.leave(last, self.heard(), &Stop { path: l.path.clone(), tune: l.tune });
+        }
+        self.leave();
+        self.listening = self.remembers.then(|| Listening::new(&l.path, l.tune, l.seconds));
+        let news = ctx.clone();
+        self.work = Some(Working::begin(&l, move || news.request_repaint()));
+        theme::plays(&l.path.file_name().unwrap_or_default().to_string_lossy(), l.tune);
+        self.loaded = Some(l);
+        self.gaps.new_song(self.live.as_ref().map_or(0, |l| l.state().drops));
+        self.visuals.new_song();
+    }
+
+    /// Whether the song that was to come in over the end of this one is heard by now, and the window knows nothing of it yet.
+    fn passed(&self) -> bool {
+        self.live.as_ref().is_ok_and(|l| l.state().followed > self.followed)
+    }
+
+    /// No other song comes in over this one any more, whatever comes now. If one has, the window goes over to it first.
+    fn hold(&mut self, ctx: &egui::Context) {
+        if let (Some(_), Ok(l)) = (&self.crossing, &self.live) {
+            l.stay();
+            if self.passed() {
+                self.follow(ctx);
+            }
+            self.crossing = None;
+        }
+    }
+
+    /// Another song is heard by now, without having been asked for. The window goes over to it, and the sound stays as it is.
+    fn follow(&mut self, ctx: &egui::Context) {
+        let Ok(state) = self.live.as_ref().map(Live::state) else { return };
+        self.followed = state.followed;
+        let Some(c) = self.crossing.take() else { return };
+        if let (Some(l), Some(old)) = (&mut self.listening, &self.loaded) {
+            // The rest of it is heard as well.
+            l.hear(old.seconds);
+        }
+        let left = self.songs.now.map(|i| self.songs.line_at(i));
+        self.songs.set(self.songs.find_spot(&c.songs[0].line));
+        self.ahead.goes(c.songs, 1, left);
+        self.next = None;
+        self.enter(c.loaded, false, ctx);
+        (self.evened, self.passes) = (if self.even { c.sound.2 } else { self.evened }, 0);
+        if let Ok(l) = &self.live {
+            l.take_shown();
+        }
+        // Something may have been turned since it was asked for.
+        if self.order(self.chosen()).is_some_and(|o| Crossing::sound(&o) != c.sound) {
+            self.change();
+        }
+        self.prepare_beside();
+        self.remember();
+    }
+
+    /// Lets the next song come in over the end of this one, when that is near, if somebody wants it so.
+    fn cross(&mut self, now: f64, ctx: &egui::Context) {
+        let Ok(state) = self.live.as_ref().map(Live::state) else { return };
+        if !self.playing || self.loading.is_some() || state.finished || state.followed > self.followed {
+            return;
+        }
+        let free = !self.repeat && self.beside.is_none();
+        let next = self.next.as_ref().filter(|_| free && self.crossfade > 0.0).and_then(|n| n.ahead().map(|l| (n.first.clone(), l.clone())));
+        if let Some(c) = &self.crossing {
+            if next.as_ref().map(|n| &n.0) != Some(&c.songs[0].entry) {
+                // The queue is another one by now, or this song is to repeat.
+                self.hold(ctx);
+                return;
+            }
+            // It is off again after something was turned. What was too much stays so.
+            if state.next != Beside::Off {
+                return;
+            }
+            self.crossing = None;
+        }
+        let (Some((_, next)), Some(l)) = (next, &self.loaded) else { return };
+        if state.next != Beside::Off || now < self.ask_again || self.coming.is_empty() {
+            return;
+        }
+        if let Some((end, together)) = ahead::meeting(state.time, f64::from(self.passes) + 1.0, [l.seconds, next.seconds], f64::from(self.crossfade)) {
+            let gain = if self.even { self.levels.gain(self.job(&next).as_ref(), next.analysis.gain) } else { next.analysis.gain };
+            let order = self.order_of(&next, self.chosen(), 0, gain);
+            let sound = Crossing::sound(&order);
+            if let Ok(live) = &self.live {
+                live.follow(order, end, together);
+            }
+            (self.crossing, self.ask_again) = (Some(Crossing { songs: self.coming.clone(), loaded: next, sound }), now + 0.7);
         }
     }
 
@@ -1236,6 +1356,7 @@ impl App {
 
     fn play(&mut self, from: f64) {
         self.passes = 0;
+        (self.crossing, self.followed) = (None, 0);
         if let Some(l) = &mut self.listening {
             l.jump(from);
         }
@@ -1326,6 +1447,10 @@ impl App {
     fn listen_on(&mut self) {
         if self.playing && self.live.is_ok() {
             let at = self.place();
+            if self.passed() {
+                // That was the time of the next song.
+                return;
+            }
             if self.listening.as_mut().is_some_and(|l| l.hear(at)) {
                 self.once_more();
                 self.listening.iter_mut().for_each(|l| l.jump(at));
@@ -1347,6 +1472,8 @@ impl App {
     }
 
     fn step(&mut self, by: isize, ctx: &egui::Context) {
+        // The next one may just have come in by itself, and then it goes on from there.
+        self.hold(ctx);
         self.go_to(self.ahead.coming(by, &self.songs, &self.loved), by, ctx);
     }
 
@@ -2000,6 +2127,15 @@ impl App {
                 });
                 ui.add_space(9.0);
                 self.resume ^= widgets::setting(ui, text::RESUME, text::RESUME_WHAT, self.resume).clicked();
+                ui.add_space(9.0);
+                widgets::framed(ui, text::CROSSFADE, text::CROSSFADE_WHAT, 28.0, |ui| {
+                    let names = knobs::CROSSFADES.map(|s| if s > 0.0 { format!("{s} s") } else { text::NO_CROSSFADE.to_owned() });
+                    let at = knobs::CROSSFADES.iter().rposition(|s| *s <= self.crossfade).unwrap_or(0);
+                    let width = ui.available_width();
+                    if let Some(i) = widgets::pieces(ui, &names.each_ref().map(String::as_str), at, width, 28.0, |_| "") {
+                        self.crossfade = knobs::CROSSFADES[i];
+                    }
+                });
                 ui.add_space(9.0);
                 self.twice ^= widgets::setting(ui, text::TWICE, text::TWICE_WHAT, self.twice).clicked();
                 ui.add_space(9.0);
@@ -4127,6 +4263,9 @@ impl eframe::App for App {
         self.look_into(ctx);
         self.marked(ctx);
         self.copied(ctx);
+        if self.passed() {
+            self.follow(ctx);
+        }
         self.listen_on();
         // Letters typed into a field are not commands.
         let typing = ctx.wants_keyboard_input();
@@ -4195,11 +4334,13 @@ impl eframe::App for App {
         if self.playing && self.loading.is_none() && time >= self.peeked && self.live.as_ref().is_ok_and(|l| l.state().time > 3.0) {
             // The queue may be another one by now, or the list.
             self.peeked = time + 1.0;
-            let songs: Vec<Entry> = self.ahead.coming(1, &self.songs, &self.loved).into_iter().map(|c| c.entry).collect();
-            if songs.first() != self.next.as_ref().map(|n| &n.first) {
-                self.next = (!songs.is_empty()).then(|| Loading::files(songs, self.best(), || {}));
+            let coming = self.ahead.coming(1, &self.songs, &self.loved);
+            if coming.first().map(|c| &c.entry) != self.next.as_ref().map(|n| &n.first) {
+                self.next = (!coming.is_empty()).then(|| Loading::files(coming.iter().map(|c| c.entry.clone()).collect(), self.best(), || {}));
+                self.coming = coming;
             }
         }
+        self.cross(time, ctx);
 
         if self.mini.on {
             self.small(ctx);
