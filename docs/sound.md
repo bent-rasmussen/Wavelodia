@@ -132,10 +132,10 @@ the one Windows shows.
 | Late Night | Gentle, with bass that holds at low volume |
 | Open Strings | Strings ring along with the tune, in a larger room |
 
-**Save** stores the knobs under a name you choose. Your presets are plain text, in `%APPDATA%\wavelodia\presets.txt` on Windows and
-`~/.config/wavelodia/presets.txt` on Linux. If you'd rather keep them next to the program, for example on a memory stick, put an
-empty file called `wavelodia-presets.txt` there. Headphones, Volume, Best live, Normalize, Fuller bass and the enhancements
-aren't part of a preset.
+**Save** stores the knobs under a name you choose. Your presets are plain text, in `%APPDATA%\wavelodia\presets.txt` on Windows,
+`~/Library/Application Support/wavelodia/presets.txt` on macOS and `~/.config/wavelodia/presets.txt` on Linux. If you'd
+rather keep them next to the program, for example on a memory stick, put an empty file called `wavelodia-presets.txt` there.
+Headphones, Volume, Best live, Normalize, Fuller bass and the enhancements aren't part of a preset.
 
 Wavelodia remembers your knobs and switches until next time.
 

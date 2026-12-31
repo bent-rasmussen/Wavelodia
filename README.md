@@ -5,7 +5,7 @@
 Wavelodia plays tracker music from the Amiga and the PC: MOD, XM, IT, S3M, AHX, TFMX and more. You can hear a song the
 way it sounded back then, or without the limits of those old machines.
 
-**[Download for Windows and Linux](../../releases/latest)** · [Manual](docs/manual.md) · [Supported formats](#supported-formats)
+**[Download for Windows and Linux](../../releases/latest)** · [Try 1.0, also on macOS](../../releases) · [Manual](docs/manual.md) · [Supported formats](#supported-formats)
 
 ![The Wavelodia window while a song plays](docs/window.png)
 
@@ -126,6 +126,8 @@ Get the archive for your system from [Releases](../../releases) and unpack it.
 - **Windows:** run `wavelodia-gui.exe`. It isn't signed, so Windows may ask if you trust it.
 - **Linux:** run `./wavelodia-gui`, or `./install.sh` to add it to your applications. You need glibc 2.34 or newer, which
   means Debian 12, Ubuntu 22.04, Fedora 35 or later.
+- **macOS:** open `Wavelodia.app`. So far it only comes with the release candidate for 1.0. It isn't signed, so the Mac refuses the first
+  time. Then go to System Settings, *Privacy & Security*, and click *Open Anyway*. You need macOS 11 or later.
 
 You can also [build it yourself](docs/building.md) in a few minutes.
 
@@ -183,7 +185,7 @@ differs, in [docs/accuracy.md](docs/accuracy.md).
 - Stereo samples in Scream Tracker 3 songs play in mono.
 - The settings for Clean and Enhanced are based on measurements.
 - You can't drop files on the window on Linux with Wayland.
-- Nobody has tried it on macOS.
+- The macOS version is tested automatically, but nobody has listened to it on a real Mac yet. [Tell us](../../issues) how it goes.
 
 ## Contributing
 

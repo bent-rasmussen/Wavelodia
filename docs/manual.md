@@ -71,7 +71,7 @@ Press the cross to stop comparing. The sound you're listening to stays.
 ## Soloing and muting voices
 
 Each voice has an **S** and an **M** next to its name. S plays it alone, and M mutes it. You can pick as many as you like, or
-hold Ctrl to pick only one. If you export the song, the file has only the voices you can hear.
+hold Ctrl (Cmd on a Mac) to pick only one. If you export the song, the file has only the voices you can hear.
 
 ## What's on the screen
 

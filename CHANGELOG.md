@@ -2,6 +2,20 @@
 
 What GitHub shows for a release is the part below its number here. Keep each point on one line, for GitHub keeps the line breaks.
 
+## 1.0.0-rc.1
+
+The first release candidate for 1.0, and the first version for macOS. If it holds up, it becomes 1.0. Found something wrong? [Tell us](https://github.com/bent-rasmussen/Wavelodia/issues).
+
+### Download
+
+- **Windows:** take the `.zip` with `windows` in its name, unpack it and start `wavelodia-gui.exe`. The programs are not signed, so Windows may ask whether you trust them.
+- **macOS:** take the `.zip` with `macos` in its name, unpack it and open `Wavelodia.app`. It is not signed either, so the Mac refuses the first time. Then go to System Settings, *Privacy & Security*, and click *Open Anyway*. It needs macOS 11 or later.
+- **Linux:** take the `.tar.gz`, unpack it and start `./wavelodia-gui`, or run `./install.sh` to put it among your programs. It needs Debian 12, Ubuntu 22.04, Fedora 35 or later.
+
+### macOS
+
+- **Wavelodia for the Mac.** One app for both Apple and Intel processors. It is built and tested automatically, but nobody has listened to it on a real Mac yet, so tell us how it goes.
+
 ## 0.9.0
 
 A new window shows the samples of a song, its notes and measurements of it. Two new switches give thin synths several voices, and spread those that were sampled in mono out in stereo. There is a small player, and there are five new themes. Songs begin sooner, and Enhanced takes half the work.

@@ -25,7 +25,8 @@ for p in wavelodia wavelodia-gui; do
 done
 install -m 755 "$work/wavelodia-gui" "$app/MacOS/"
 install -m 755 "$work/wavelodia" "$work/$name/"
-sed "s/VERSION/$version/" packaging/mac/Info.plist > "$app/Info.plist"
+# A Mac wants numbers alone, without what comes after them in 1.0.0-rc.1.
+sed "s/VERSION/${version%%-*}/" packaging/mac/Info.plist > "$app/Info.plist"
 plutil -lint "$app/Info.plist"
 
 for size in 16 32 128 256 512; do

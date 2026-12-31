@@ -69,4 +69,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           awk -v v="${GITHUB_REF_NAME#v}" '/^## /{on=($2==v)} on&&!/^## /' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Wavelodia ${GITHUB_REF_NAME#v}" --notes-file notes.md dist/*
+          # A version such as 1.0.0-rc.1 is for those who want to try it. The others go on getting the one before.
+          case "$GITHUB_REF_NAME" in *-*) early=--prerelease ;; *) early= ;; esac
+          gh release create "$GITHUB_REF_NAME" --draft $early --verify-tag --title "Wavelodia ${GITHUB_REF_NAME#v}" --notes-file notes.md dist/*
