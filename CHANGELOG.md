@@ -6,6 +6,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 
 - **The version stands beside the name** at the top of the window, so that you need not open *About* to see it.
 - **More of the machine in the A500 theme.** Below the timeline are the slits of the case and its two lamps. POWER is bright while the treble filter of the Amiga is on and dimmer while it is off, as on the real one, and DISK is lit while a song is read and prepared. The keys below the list have softer corners, lines of copper run along the edges of the glass, and the spectrum has their colours.
+- **Mountains in Glenz.** A ridge of triangles stands along the lower edge of the window, and the spectrum has fewer different colours beside each other.
 - **Words stand in the middle of their buttons in the A500 theme.** The chosen one of Original, Clean and Enhanced, the letters S and M and the arrows beside the presets were one or two points too low. In all themes, the arrows and the formats in the list of songs are now in the middle as well.
 
 ## 1.0.0-rc.1

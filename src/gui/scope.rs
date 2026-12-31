@@ -435,7 +435,7 @@ impl Scopes {
             let [from, to] = [i, i + 1].map(|i| plot.left() + plot.width() * (i * each) as f32 / BANDS as f32);
             let bar = Rect::from_min_max(pos2(from + 0.5, plot.bottom() - ((db - floor) / (top - floor)).min(1.0) * plot.height()), pos2(to - 0.5, plot.bottom()));
             if glenz::on() {
-                glenz::bar(&within, bar, i & 1 == 1);
+                glenz::bar(&within, bar, (i * each) as f32 / BANDS as f32);
                 continue;
             }
             if let Some(g) = &mut sand {

@@ -4,6 +4,7 @@ use super::colour::{self, oklch};
 use super::theme::{self, Theme};
 use eframe::egui::{Color32, Mesh, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
 use std::f32::consts::PI;
+use std::ops::RangeInclusive;
 
 pub fn on() -> bool {
     theme::now() == Theme::Glenz
@@ -284,10 +285,46 @@ pub fn level(p: &Painter, r: Rect, ink: Color32) {
     facet(p, &[r.left_top(), r.right_top(), r.left_bottom()], ink);
 }
 
-/// One of the bars of the spectrum. Its sharp corners reach a little out of it below.
-pub fn bar(p: &Painter, r: Rect, odd: bool) {
-    facet(p, &[r.left_top(), r.right_top(), r.left_bottom()], if odd { light(cyan(), 0.66) } else { light(white(), 0.58) });
-    facet(p, &[r.right_top(), r.right_bottom(), r.left_bottom()], light(blue(), 0.72));
+/// One of the bars of the spectrum, `t` from the deepest to the highest tone. Its sharp corners reach a little out of it below.
+pub fn bar(p: &Painter, r: Rect, t: f32) {
+    facet(p, &[r.left_top(), r.right_top(), r.left_bottom()], light(oklch(0.74 + 0.06 * t, 0.13, 262.0 - 50.0 * t), 0.62));
+    facet(p, &[r.right_top(), r.right_bottom(), r.left_bottom()], light(oklch(0.5, 0.17, 280.0 - 22.0 * t), 0.62));
+}
+
+/// Mountains along the lower edge of a window, which stand still. They are lower between `low`, where the timeline is.
+pub fn ridge(p: &Painter, r: Rect, low: RangeInclusive<f32>) {
+    const WIDE: f32 = 40.0;
+    let some = |k: i32| ((k as f32 * 12.9898).sin() * 43_758.547).rem_euclid(1.0);
+    let n = (r.width() / WIDE).ceil() as i32;
+    let at = |j: f32| r.left() + j * WIDE;
+    // How high it is there, and not from one step to the next.
+    let much = |x: f32| {
+        let within = (x - low.start()).min(low.end() - x);
+        1.0 - 0.5 * theme::smooth(within / WIDE + 1.5)
+    };
+    let high = |j: i32| {
+        let k = j as f32;
+        (14.0 + 27.0 * ((k * 0.83 + 1.0).sin() * (k * 0.37 + 0.4).sin()).abs() + 12.0 * some(j + 5)) * much(at(k))
+    };
+    let top = |j: i32| pos2(at(j as f32 + 0.3 * some(j + 31)), r.bottom() - high(j) * 1.25);
+    let mid = |j: i32| pos2(at(j as f32 + 0.5 + 0.35 * (some(j + 71) - 0.5)), r.bottom() - high(j) * 0.5);
+    let foot = |j: i32| pos2(at(j as f32), r.bottom() + 1.0);
+    // The light comes from the left, so what rises to the right lies in it.
+    let face = |points: [Pos2; 3], k: i32, near: f32| {
+        let up = (points[1].y - points[0].y) * if points[1].x > points[0].x { 1.0 } else { -1.0 } / 30.0;
+        let lit = (0.45 + up * 0.8 + (some(k) - 0.5) * 0.35).clamp(0.0, 1.0);
+        // In 32 steps, for each colour has to be worked out.
+        let lit = (lit * 32.0).round() / 32.0;
+        facet(p, &points, oklch(0.2 + 0.15 * lit * near, 0.075 + 0.06 * lit, 268.0 - 22.0 * lit));
+    };
+    for j in -1..=n {
+        face([top(j), top(j + 1), mid(j)], j, 1.0);
+        face([mid(j - 1), top(j), mid(j)], j + 40, 0.9);
+        face([top(j), mid(j), foot(j)], j + 90, 0.7);
+        face([mid(j), foot(j), foot(j + 1)], j + 140, 0.5);
+        face([mid(j - 1), mid(j), foot(j)], j + 190, 0.6);
+    }
+    p.add(Shape::line((-1..=n + 1).map(top).collect(), Stroke::new(0.8_f32, cyan().gamma_multiply(0.34))));
 }
 
 /// What was heard a moment ago, behind the bars. Between two of the `tops` there are three triangles.
@@ -295,9 +332,9 @@ pub fn hills(p: &Painter, tops: &[Pos2], base: f32) {
     for (i, w) in tops.windows(2).enumerate() {
         let ([a, b], odd) = ([w[0], w[1]], i & 1 == 1);
         let m = pos2((a.x + b.x) * 0.5, base);
-        facet(p, &[a, b, m], if odd { light(pink(), 0.34) } else { light(blue(), 0.42) });
-        facet(p, &[pos2(a.x, base), a, m], light(blue(), 0.24));
-        facet(p, &[b, pos2(b.x, base), m], light(pink(), 0.18));
+        facet(p, &[a, b, m], if odd { light(pink(), 0.26) } else { light(blue(), 0.4) });
+        facet(p, &[pos2(a.x, base), a, m], light(blue(), 0.22));
+        facet(p, &[b, pos2(b.x, base), m], light(pink(), 0.14));
     }
 }
 

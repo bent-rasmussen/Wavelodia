@@ -463,6 +463,13 @@ fn to_beginning(plays: bool, place: f64, before: bool) -> bool {
     plays && (place > 3.0 || !before)
 }
 
+/// From where to where the timeline and its two times go, in the strip at the bottom, for what a theme has below it. `left` is where
+/// it begins.
+fn timeline(left: f32, r: Rect) -> std::ops::RangeInclusive<f32> {
+    // The meter is only there when there is room for it.
+    left - EDGE..=r.right() - if r.right() - left > 800.0 { 324.0 } else { 238.0 }
+}
+
 /// What the display is made of.
 fn glass(p: &egui::Painter, r: Rect) {
     if theme::now() == theme::Theme::A500 {
@@ -2597,7 +2604,9 @@ impl App {
             lamp::light(ui.painter(), ui.max_rect().expand2(vec2(EDGE, 8.0)));
         }
         if glenz::on() {
-            glenz::shards(ui.painter(), ui.max_rect().expand2(vec2(EDGE, 8.0)), 105.0, 4.0, 0.07, 0.0);
+            let r = ui.max_rect().expand2(vec2(EDGE, 8.0));
+            glenz::shards(ui.painter(), r, 105.0, 4.0, 0.07, 0.0);
+            glenz::ridge(ui.painter(), r, timeline(self.left, r));
         }
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
