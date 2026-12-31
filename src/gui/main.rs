@@ -38,6 +38,7 @@ mod taskbar;
 mod text;
 mod trail;
 mod waiting;
+mod ways;
 mod widgets;
 
 use eframe::egui::{self, Align, Align2, Color32, FontFamily, FontId, Key, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
@@ -470,6 +471,8 @@ fn title(ui: &mut Ui, [from, top]: [f32; 2], name: &str, on: Option<(bool, bool)
     on.is_some_and(|(on, able)| widgets::power(ui, pos2(to - 13.0, y - 0.5), name, on, able).on_hover_text(if on { text::GROUP_OFF } else { text::GROUP_ON }).clicked())
 }
 
+/// How wide the button for one way to hear a song is.
+const MODE: f32 = 102.0;
 /// How high all above it is, with room for three lines in the display.
 const HEADER: f32 = 108.0;
 /// How high the logo above the list is.
@@ -1589,7 +1592,6 @@ impl App {
 
         // The display.
         // Three of these, and beside them the comparing, which always has the same room.
-        const MODE: f32 = 102.0;
         const COMPARE: f32 = 108.0;
         let modes = 3.0 * (MODE + 6.0) + 6.0 + COMPARE;
         let lcd = Rect::from_min_max(pos2(left, r.top() + 2.0), pos2(r.right() - modes - 20.0, r.bottom() - 2.0));
@@ -1727,9 +1729,8 @@ impl App {
                 Mode::Clean => text::CLEAN,
                 Mode::Enhanced => text::ENHANCED,
             };
-            let now = Mode::ALL.iter().position(|m| *m == self.mode).unwrap_or(0);
-            if let Some(i) = widgets::pieces(ui, &Mode::ALL.map(Mode::title), now, 3.0 * MODE + 12.0, 32.0, hint).filter(|i| *i != now) {
-                self.mode = Mode::ALL[i];
+            if let Some(m) = ways::show(ui, self.mode, vec2(3.0 * MODE + 12.0, 32.0), hint) {
+                self.mode = m;
                 changed = true;
             }
             ui.add_space(6.0);

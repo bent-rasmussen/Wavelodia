@@ -22,6 +22,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 ### The window
 
 - **The spectrogram, the spectrum and the stereo image can be hidden,** one by one, and the channels get the space. Click the cross that comes when you point at one. A right click on a channel, or the settings, brings it back.
+- **Original, Clean and Enhanced are easier to tell apart.** Each button has its own colour and the same wave: in steps, smooth, and in the colours of the logo.
 - **The window needs less of the processor.** While music plays it takes about half as much as before, and next to nothing in a pause. It looks and moves as it did.
 
 ### When the computer is busy

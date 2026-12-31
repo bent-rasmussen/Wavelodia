@@ -501,6 +501,25 @@ pub fn pieces(ui: &mut Ui, names: &[&str], chosen: usize, width: f32, height: f3
 
 /// The same with something quiet after some of the names.
 pub fn pieces_with(ui: &mut Ui, names: &[&str], notes: &[&str], chosen: usize, size: Vec2, hint: impl Fn(usize) -> &'static str) -> Option<usize> {
+    pick(ui, names.len(), chosen, size, hint, |p, i, piece, on, near| {
+        if on {
+            face_of(p, piece, 0.34);
+        }
+        let ink = if on || near { colour::text() } else { colour::quiet() };
+        match notes.get(i).filter(|n| !n.is_empty()) {
+            Some(note) => {
+                let after = p.layout_no_wrap((*note).to_owned(), FontId::proportional(12.0), colour::quiet());
+                let name = level(p, piece.center() - vec2((after.size().x + 7.0) * 0.5, 0.0), Align::Center, names[i], 14.0, ink);
+                place(p, pos2(name.right() + 7.0, piece.center().y), Align::Min, after, 12.0, colour::quiet());
+            }
+            None => drop(level(p, piece.center(), Align::Center, names[i], 14.0, ink)),
+        }
+    })
+}
+
+/// The frame, and the pieces in it that can be pressed. `draw` draws each of them, and is told whether it is the chosen one and
+/// whether the mouse is on it.
+pub fn pick(ui: &mut Ui, many: usize, chosen: usize, size: Vec2, hint: impl Fn(usize) -> &'static str, draw: impl Fn(&Painter, usize, Rect, bool, bool)) -> Option<usize> {
     let (r, _) = ui.allocate_exact_size(size, Sense::hover());
     let p = ui.painter().clone();
     p.rect_filled(r, 7.0, colour::card());
@@ -508,23 +527,12 @@ pub fn pieces_with(ui: &mut Ui, names: &[&str], notes: &[&str], chosen: usize, s
     let id = ui.next_auto_id();
     ui.skip_ahead_auto_ids(1);
     let inside = r.shrink(3.0);
-    let wide = inside.width() / names.len() as f32;
+    let wide = inside.width() / many as f32;
     let mut clicked = None;
-    for (i, name) in names.iter().enumerate() {
+    for i in 0..many {
         let piece = Rect::from_min_size(inside.min + vec2(wide * i as f32, 0.0), vec2(wide, inside.height()));
         let response = ui.interact(piece, id.with(i), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
-        if i == chosen {
-            face_of(&p, piece, 0.34);
-        }
-        let ink = if i == chosen || response.hovered() { colour::text() } else { colour::quiet() };
-        match notes.get(i).filter(|n| !n.is_empty()) {
-            Some(note) => {
-                let after = p.layout_no_wrap((*note).to_owned(), FontId::proportional(12.0), colour::quiet());
-                let name = level(&p, piece.center() - vec2((after.size().x + 7.0) * 0.5, 0.0), Align::Center, name, 14.0, ink);
-                place(&p, pos2(name.right() + 7.0, piece.center().y), Align::Min, after, 12.0, colour::quiet());
-            }
-            None => drop(level(&p, piece.center(), Align::Center, name, 14.0, ink)),
-        }
+        draw(&p, i, piece, i == chosen, response.hovered());
         let hint = hint(i);
         let response = if hint.is_empty() { response } else { response.on_hover_text(hint) };
         if response.clicked() {
