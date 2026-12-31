@@ -4,7 +4,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 
 ## 1.0.0-rc.1
 
-The first release candidate for 1.0. It is the first version for macOS, and the five themes have more to look at. If it holds up, it becomes 1.0. Found something wrong? [Tell us](https://github.com/bent-rasmussen/Wavelodia/issues).
+The first release candidate for 1.0. It is the first version for macOS. Songs can wait in a queue, come in random order and fade into each other, and the five themes have more to look at. If it holds up, it becomes 1.0. Found something wrong? [Tell us](https://github.com/bent-rasmussen/Wavelodia/issues).
 
 ### Download
 

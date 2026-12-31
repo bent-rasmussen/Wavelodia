@@ -163,7 +163,7 @@ Original and Clean hardly use the processor. Enhanced needs several times as muc
 These make it work harder still:
 
 - *Best live* needs several times as much again. With many voices, that can be more than one processor core.
-- *A/B* plays two sounds at once, so it needs about twice as much. So does *Crossfade*, while one song goes over into the next.
+- *A/B* plays two sounds at once, so it needs about twice as much. *Crossfade* also makes two songs at once, for a short while before one goes over into the next.
 - *Rebuilt synths* does most of its work before a song starts and right after you change something, so you may have to wait a moment.
 
 If the computer gets so busy that the sound might fall behind, Wavelodia first pauses the visuals: the bars fall, and the window says why. The time, the timeline
