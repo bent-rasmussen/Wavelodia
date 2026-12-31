@@ -191,6 +191,8 @@ pub struct Tones {
     start: Vec<f32>,
     /// Rows half a turn apart.
     first: Reel,
+    /// So many of them are the sample's own. If it rings out for longer, that tells nothing about it.
+    own: usize,
     /// How far each overtone of those turns by itself between two rows.
     drift: Vec<f64>,
     /// The loop and how many turns it has. Its rows lie evenly, and after the last comes the first.
@@ -369,10 +371,11 @@ pub fn clear(x: &[f32], looped: Option<&[f32]>) -> bool {
 }
 
 /// Takes a sound apart if it has a clear pitch. `x` is its points as they were and `looped` what it goes on with, and `made`
-/// those that it got instead, `up` for each, with room for the loop after them.
+/// those that it got instead, `up` for each, with room for the loop after them. Without a loop there may be more of them: then it
+/// rings out after its end, and all of that is played.
 pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) -> Option<Tones> {
     let around_loop = looped.map_or(0, <[f32]>::len);
-    let end = x.len() * up;
+    let end = if looped.is_some() { x.len() * up } else { made.len().max(x.len() * up) };
     if made.len() < end + 2 * around_loop * up {
         return None;
     }
@@ -430,7 +433,9 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
     let last = (1..=n).rev().find(|&k| share(k) > WEAK * all).unwrap_or(1);
     rows.iter_mut().chain(turning.iter_mut().flat_map(|t| &mut t.0)).for_each(|r| r.truncate(last + 1));
     let reel = |rows: Vec<Row>| Reel { rows, rest: Vec::new() };
-    let mut t = Tones { period, start: made[..hop as usize].to_vec(), drift: drift(&rows[..=whole]), first: reel(rows), looped: None, joined: None, fresh: None };
+    let own = rows.len().min(((x.len() * up) as f64 / hop) as usize + 2);
+    let whole = whole.min(own - 1);
+    let mut t = Tones { period, start: made[..hop as usize].to_vec(), drift: drift(&rows[..=whole]), first: reel(rows), own, looped: None, joined: None, fresh: None };
     // Whatever that did not catch.
     let gains = vec![1.0; last + 1];
     let same = t.beginning(end, 1.0, 0.0, &gains);
@@ -561,14 +566,18 @@ fn heard(row: &Row, own: usize, most: usize) -> Vec<f64> {
 }
 
 impl Tones {
+    /// The rows that tell what the sound is like, but for so many at its beginning.
+    fn telling(&self, but: usize) -> impl Iterator<Item = &Row> {
+        self.first.rows[..self.own].iter().skip(but).chain(self.looped.iter().flat_map(|l| &l.0.rows))
+    }
+
     /// Gives it the overtones above the sample's `own`, up to `most`. The sound ends after `whole` rows.
     fn go_on_above(&mut self, own: usize, most: usize, whole: usize) {
         if most <= own + 1 || own < 1 {
             return;
         }
         let power = |k: usize| {
-            let all = || self.first.rows.iter().chain(self.looped.iter().flat_map(|l| &l.0.rows));
-            all().map(|r| r.get(k).map_or(0.0, |c| f64::from(c.0 * c.0 + c.1 * c.1))).sum::<f64>().max(1e-18)
+            self.telling(0).map(|r| r.get(k).map_or(0.0, |c| f64::from(c.0 * c.0 + c.1 * c.1))).sum::<f64>().max(1e-18)
         };
         // A straight line through what is known, in octaves.
         let [from, to] = [TELLS, SURE].map(|s| ((own as f64 * s) as usize).max(1));
@@ -587,7 +596,7 @@ impl Tones {
         self.first.rows.iter_mut().take(SEES).for_each(|r| r.resize(most + 1, (0.0, 0.0)));
         // Each begins at the same place all the time, or it would go out of tune where that changes.
         let mut more = vec![(0.0, 0.0, 0.0); most + 1];
-        for row in self.first.rows.iter().skip(SEES).chain(self.looped.iter().flat_map(|l| &l.0.rows)) {
+        for row in self.telling(SEES) {
             more.iter_mut().zip(above(&mut row.clone(), own, most, falls, plain, &[], 0.0)).for_each(|(a, b)| *a = (a.0 + b.0, a.1 + b.1, a.2 + b.2));
         }
         let even: Vec<Option<f64>> = more.iter().enumerate().map(|(k, (more, re, im))| (*more > 0.0 || k > FAR * plain).then(|| im.atan2(*re))).collect();
@@ -698,7 +707,7 @@ impl Tones {
             return None;
         }
         let (mut mean, mut steady) = (vec![0.0; count], vec![(0.0, 0.0, 1e-30); count]);
-        for rows in [&self.first.rows[SEES.min(self.first.rows.len() - 1)..]].into_iter().chain(self.looped.iter().map(|l| &l.0.rows[..])) {
+        for rows in [&self.first.rows[SEES.min(self.own - 1)..self.own]].into_iter().chain(self.looped.iter().map(|l| &l.0.rows[..])) {
             for row in rows {
                 mean.iter_mut().zip(row).for_each(|(m, c)| *m += size(c).powi(2));
             }
@@ -772,7 +781,7 @@ impl Tones {
         if let Some((l, _)) = &mut new.looped {
             l.rows.iter_mut().for_each(|r| change(r, 0.0, 1.0));
         }
-        let power = |t: &Self| t.first.rows.iter().skip(SEES).chain(t.looped.iter().flat_map(|l| &l.0.rows)).flat_map(|r| &r[1..]).map(|c| size(c).powi(2)).sum::<f64>();
+        let power = |t: &Self| t.telling(SEES).flat_map(|r| &r[1..]).map(|c| size(c).powi(2)).sum::<f64>();
         // As loud as it was, but a bass keeps its bottom.
         let even = (power(self) / power(&new).max(1e-15)).sqrt().min(1.0).powf(f64::from(super::dsp::smoothstep(BASS[0], BASS[1], hz as f32))) as f32;
         new.first.rows.iter_mut().chain(new.looped.iter_mut().flat_map(|l| &mut l.0.rows)).flatten().for_each(|c| *c = (c.0 * even, c.1 * even));
@@ -795,7 +804,7 @@ impl Tones {
     /// tone far below them, which nobody plays.
     fn first_of_all(&self) -> f64 {
         let mut sums = vec![1e-15; self.first.rows[0].len()];
-        for r in self.first.rows.iter().skip(SEES).chain(self.looped.iter().flat_map(|l| &l.0.rows)) {
+        for r in self.telling(SEES) {
             sums.iter_mut().zip(r).for_each(|(s, c)| *s += f64::from(c.0 * c.0 + c.1 * c.1));
         }
         let most = sums.iter().skip(1).fold(1e-15f64, |m, s| m.max(*s));
@@ -844,14 +853,14 @@ impl Tones {
             }).sum();
             Some((sum / all, n as f64))
         };
-        let (a, b) = (of(&self.first.rows), self.looped.as_ref().and_then(|l| of(&l.0.rows)));
+        let (a, b) = (of(&self.first.rows[..self.own]), self.looped.as_ref().and_then(|l| of(&l.0.rows)));
         let (sum, all) = a.iter().chain(&b).fold((0.0, 0.0), |(s, a), (v, n)| (s + v * n, a + n));
         if all > 0.0 { (sum / all).sqrt() } else { 0.0 }
     }
 
     /// How strong all other overtones together are against the first, in dB. A sawtooth has -2, and a flute may have -20.
     pub fn above_first(&self) -> f64 {
-        let rows = || self.first.rows.iter().skip(SEES).chain(self.looped.iter().flat_map(|l| &l.0.rows));
+        let rows = || self.telling(SEES);
         let power = |c: &(f32, f32)| f64::from(c.0 * c.0 + c.1 * c.1);
         let (one, others) = rows().filter(|r| r.len() > 1).fold((1e-15, 1e-15), |(a, b), r| (a + power(&r[1]), b + r[2..].iter().map(power).sum::<f64>()));
         10.0 * (others / one).log10()
@@ -860,7 +869,7 @@ impl Tones {
     /// How many overtones lie within 30 and 50 dB of the strongest, and how fast they fall, in dB for each octave.
     #[cfg(test)]
     pub fn colour(&self) -> String {
-        let rows = || self.first.rows.iter().skip(SEES).chain(self.looped.iter().flat_map(|l| &l.0.rows));
+        let rows = || self.telling(SEES);
         let level: Vec<f64> = (1..self.first.rows[0].len()).map(|k| 10.0 * (rows().map(|r| f64::from(r[k].0 * r[k].0 + r[k].1 * r[k].1)).sum::<f64>() + 1e-15).log10()).collect();
         let top = level.iter().copied().fold(f64::MIN, f64::max);
         let within = |db: f64| level.iter().filter(|l| **l > top - db).count();
@@ -1013,7 +1022,7 @@ impl Tones {
     /// As many points to a turn as it had, and as many in all as the note is long. After the first part comes the loop, if
     /// it has one; where that begins is told too.
     pub fn note(&self, how: &Freely) -> (Vec<f32>, usize) {
-        let rows = || self.first.rows.iter().chain(self.looped.iter().flat_map(|l| &l.0.rows));
+        let rows = || self.telling(0);
         // From the middle of what it has, for a chord counts as overtones of a tone far below it.
         let middle = {
             let (sum, all) = rows().flat_map(|r| r.iter().enumerate().skip(1)).fold((0.0, 1e-30), |(s, a), (k, c)| {

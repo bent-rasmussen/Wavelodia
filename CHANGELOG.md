@@ -17,6 +17,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **Filters of ModPlug Tracker in Clean and Enhanced.** Songs from there can ask for filters that reach up to 10.7 kHz instead of 5.1, and that ring half as much. Six by Skaven do, `beyond the network` and `bookworm` among them. Filtered sounds in them rang too much, up to 1.8 dB in the middle of the range. Original still plays them as Impulse Tracker did.
 - **Rebuilt synths no longer click at the beginning of some notes.** In `sonarbreaks` by Skope one could hear it. Notes that were played higher than usual leapt after their first turn, and deep basses ticked softly.
 - **Fresh hiss and Rebuilt synths work together.** With both on, a string or choir that got new hiss wasn't played by the synth, though the list said it was. Now the synth plays it, with the new hiss over its notes. `antimatter` by Basehead has two voices like that.
+- **Full tails and Rebuilt synths work together.** With both on, a plucked or struck note that had been cut short wasn't played by the synth, though the list said it was. Now the synth plays it and lets it fade out. `the dark half` by Mosez has a bass like that.
 - **Enhanced no longer clicks between the notes of some instruments.** One could hear it in the Moog of `first encounters` by Quazar and Phandral. Fast lines that leap and arpeggios on samples clicked most, in songs with many voices above all.
 
 ### The window

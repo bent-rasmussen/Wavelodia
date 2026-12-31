@@ -482,7 +482,7 @@ New treble is for recordings alone. Three songs were cut off at 11 and at 16 kHz
 Two enhancements that are fine by themselves could still harm the sound together. So 214 pairs were measured in six songs, in five
 bands: each alone, both at once, and the difference from the sum of the two.
 
-- **No pair took what neither takes alone.** Three of the 214 were more than 1 dB from the sum. The largest was 1.4 dB: Full tails and Rebuilt synths in one song, where the one takes back what the other changed.
+- **No pair took what neither takes alone.** Three of the 214 were more than 1 dB from the sum. The largest was 1.4 dB: Full tails and Rebuilt synths in one song, where the one took back what the other changed. That was a fault, and is mended: see *Tails for hits that were cut short*.
 - **Less hiss and Rebuilt synths do not touch each other.** A sample that a synthesizer plays from its own numbers is no longer cleaned first. Nobody heard that, and it only cost time.
 - **What it rests on:** fourteen things, twelve enhancements with Punch and Tape, make 91 kinds of pairs, and 72 of them came up in the six songs. Balance, Fixed places and Written echoes were not measured in pairs, and three or more at once were measured only as all of them together. Bands do not show clicks.
 - **A test keeps it so**, in two songs of our own (`no_two_of_them_take_what_neither_takes_alone`).
@@ -952,6 +952,13 @@ For sounds a quarter as loud the middle values are 0.05, 0.13 and 0.13 dB. Among
 - **With a known answer:** the level of the tail, in blocks of 20 ms and four bands, is 9 dB off in the middle hit, against 20 dB for the silence of today. In the worst 5 % it is 17 dB off, against 29.
 - **Which ones.** Only sounds that do nothing but fall, by 12 dB within a quarter of a second, and are 8-35 dB down where they stop. That is 1028 of 3909, and only 303 of them stop above −20 dB. Chords, speech and beats are left alone; they were most of the 33 %.
 - **In songs.** Of 60 songs, 30 do not change. In the middle one of the others the tails are 42 dB below the song, and in a quarter of them louder than −30 dB. No band gets louder by more than 0.1 dB.
+- **Together with Rebuilt synths.** A note that got a tail is longer than its sample, and only samples that kept their length went to a synthesizer. So it did not play these, though the list in the window said so. Now it takes the tail as part of the note. What the sound is like, such as its pitch, colour and how thin it is, still goes by the sample alone, for the tail is only a guess.
+  - **How many.** 5484 songs, the first minute of each: 666 such sounds in 488 of them, and in 228 they make up more than 5 % of what is heard. Not one was played. Now 664 are looked at again and 662 are played. The other two are not played without Full tails either.
+  - **Before the cut the note is as it was without Full tails.** Of seven bands none differs by more than 1 dB in 663 sounds played as they were sampled, nor in soft ones. Among low notes 4 have a band that does, 2.2 dB at most, and among high ones 1.
+  - **After the cut it is as strong as the tail of the sample.** 249 sounds were looked at closely: up to 0.3 of the rate of the sample, no band is more than 3 dB off. Further up a synthesizer puts overtones of its own in place of the mirror images, with a tail or without, and there the note is 3.4 dB weaker than the tail in the middle one. When the tail is over nothing is left, 74 dB below the loudest at most.
+  - **Nothing else comes with it.** 28 such sounds, each played five ways, have 10 soft clicks near their beginning, and the same 10 are there without the tail. In 24 songs, 25 seconds of each, the comparison with Rebuilt synths alone found no fault.
+  - **How thin a sound is** comes out a little different in 20 of them, for its last turns are no longer guessed. It matters with Fuller synths alone, and no sound changed from thin to not thin.
+  - **What it costs:** getting such a sound ready takes 0.07 s where it took 0.04.
 
 **Which songs have the old disks in them.** All samples of 319 MODs were held against 651 that are named after a disk, by the first 1024 points, wherever they begin and however loud they are. Alike by more than 0.98: 824 samples in 98 songs. Of these, 112 in 38 songs are called something else, such as "bass" or "rip it for your".
 

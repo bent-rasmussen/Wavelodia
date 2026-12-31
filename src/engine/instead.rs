@@ -654,9 +654,63 @@ pub mod tests {
         }
     }
 
+    /// A string that was plucked and cut off to save memory, 22 dB below its loudest. The hiss is as strong as the hundredth part of
+    /// it or so. Some were faded out over the last few points, so that they would not click.
+    fn plucked(bits: i32, hiss: f64, fades: usize) -> Vec<f32> {
+        const LEN: usize = 4000;
+        let mut seed = 5u32;
+        let step = 2f64.powi(1 - bits);
+        (0..LEN).map(|i| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let t = i as f64 / 11_025.0;
+            // The higher an overtone, the sooner it is gone.
+            let tone: f64 = (1..12).map(|k| (std::f64::consts::TAU * f64::from(k) * i as f64 / 61.3 + f64::from(k * k)).sin() * 0.35 / f64::from(k) * 10f64.powf(-t * (60.0 + 4.0 * f64::from(k)) / 20.0)).sum();
+            let all = (tone + hiss * f64::from(seed as i32) / f64::from(i32::MAX) * 10f64.powf(-t * 3.0)) * (1.0 - (-(i as f64) / 30.0).exp()) * ((LEN - i) as f64 / fades.max(1) as f64).min(1.0);
+            ((all / step).round() * step) as f32
+        }).collect()
+    }
+
+    /// With Full tails a hit that was cut short is longer than its sample, and no synthesizer played it any more, though the list said
+    /// so. Now it plays the same note as without, and lets it ring out as the sample does.
+    #[test]
+    fn a_synthesizer_lets_what_was_cut_short_ring_out() {
+        use super::super::restore::{Care, restore_with};
+        use super::super::tones::bands_against;
+        const RATE: f64 = 11_025.0;
+        const HEARD: fn(More) -> Top = Top::Heard;
+        for (bits, hiss, fades, top) in [(16, 0.0, 0, HEARD), (16, 0.02, 0, Top::Drawn), (8, 0.004, 0, HEARD), (8, 0.02, 100, HEARD)] {
+            let x = plucked(bits as i32, hiss, fades);
+            let made = |tail| restore_with(&x, None, Care { bits, up: 8, top: top(More { rebuilt: true, tail, ..Default::default() }), rate: RATE });
+            let (plain, rings) = (made(false), made(true));
+            assert!(rings.first > plain.first + 20_000, "it has no tail");
+            let (was, is) = (plain.synth.as_ref().expect("a clear tone"), rings.synth.as_ref().expect("a clear tone that rings out"));
+            // The list tells by the sample itself whether it is thin.
+            assert!((was.room() - is.room()).abs() < 0.05, "room {} and {}", was.room(), is.room());
+            for (higher, touch, turn) in [(1.0, 1.0, 0), (1.0, 1.0, 1), (0.6, 1.0, 0), (1.6, 1.0, 2), (1.0, 0.5, 0)] {
+                let name = format!("{bits} bits, hiss {hiss}, faded over {fades}, {higher} as high, {touch} as strong, note {turn}");
+                let [a, b] = [was, is].map(|s| s.whole(RATE, higher, touch, turn).0.data);
+                // A higher note is not over so much sooner as a sample would be. Two turns before the cut, and one after it.
+                let slower = higher.powf(0.75);
+                let [before, after] = [-120.0, 60.0].map(|d| ((x.len() - fades) as f64 + d) * 8.0);
+                let own = (before * slower) as usize;
+                let begins = bands_against([&a[..own], &[]], [&b[..own], &[]], 8);
+                let (sample, note) = (&rings.data[after as usize..rings.first], &b[(after * slower) as usize..(rings.first as f64 * slower) as usize]);
+                let longer = 10.0 * (note.len() as f64 / sample.len() as f64).log10();
+                let tail = bands_against([sample, &[]], [note, &[]], 8).map(|d| d - longer);
+                println!("{name}: {begins:.1?} dB before the cut, and after it {tail:.1?} of the sample");
+                assert!(begins.iter().all(|d| d.abs() < 0.5), "{name}, before the cut: {begins:?}");
+                assert!(tail[..6].iter().all(|d| d.abs() < 3.0), "{name}, after it: {tail:?}");
+            }
+            for (higher, touch, was, is) in clicks_of(&rings, is, RATE) {
+                println!("{bits} bits, {higher} as high, {touch} as strong: {was:.1} in the sample, clicks {is:?}");
+                assert!(is.is_empty(), "{bits} bits, {higher} as high, {touch} as strong: {is:?}");
+            }
+        }
+    }
+
     /// The list tells how many sounds a synthesizer plays, and asks `playable` for that. Whatever else is on, it has to be true.
     #[test]
-    fn whatever_else_is_on_a_loop_is_played_as_the_list_says() {
+    fn whatever_else_is_on_a_sound_is_played_as_the_list_says() {
         use super::super::restore::{Care, playable, restore_with};
         let (hissing, around) = breathy(20.0, 16);
         let whole = strings(12_000);
@@ -676,6 +730,15 @@ pub mod tests {
                     assert_eq!(plays, [told; 2], "{name}, {more:?}");
                 }
                 assert!(told, "{name}");
+            }
+        }
+        for (name, x) in [("a pluck", plucked(16, 0.01, 0)), ("a faded pluck", plucked(8, 0.01, 100)), ("half of one", plucked(16, 0.01, 0)[..2000].to_vec()), ("a string", string(9000))] {
+            assert!(playable(&x, None).is_some(), "{name}");
+            for on in 0..16 {
+                let is = |n: usize| on >> n & 1 == 1;
+                let more = More { flow: is(0), calm: is(1), fresh: is(2), tail: is(3), rebuilt: true };
+                let s = Arc::new(restore_with(&x, None, Care { bits: 16, up: 4, top: Top::Heard(more), rate: 11_025.0 }));
+                assert!([false, true].iter().all(|clean| s.choose(*clean).synth.is_some()), "{name}, {more:?}");
             }
         }
     }

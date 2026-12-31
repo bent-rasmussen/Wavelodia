@@ -138,8 +138,14 @@ impl Sample {
         let old = Some(care.with_old_hiss()).filter(|_| looped.is_some() && self.first != x.len() * up).map(again);
         let who = |s: &Self| {
             let (made, fresh) = old.as_ref().and_then(|_| s.apart(care)).unzip();
-            // A hit that was made longer is no such sound.
-            Some(s).filter(|s| s.first == x.len() * up).and_then(|s| Synth::of(own, looped, made.as_deref().unwrap_or(&s.data), up, fresh)).map(Arc::new)
+            let made = made.as_deref().unwrap_or(&s.data);
+            let as_long = s.first == x.len() * up;
+            let made = match looped {
+                Some(_) => Some(made).filter(|_| as_long),
+                // A hit that was cut short may ring out for longer than its sample, and then all of that is played.
+                None => made.get(..if as_long { own.len() * up } else { s.first }),
+            };
+            Synth::of(own, looped, made?, up, fresh).map(Arc::new)
         };
         let from = old.as_ref().unwrap_or(&self);
         let (plain, clean) = (who(from), from.mended.as_deref().and_then(who));

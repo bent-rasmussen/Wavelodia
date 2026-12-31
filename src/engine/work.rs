@@ -469,15 +469,65 @@ mod tests {
         }
     }
 
+    /// The same for hits that ring out with Full tails. Before the cut the note is held against that without it, and after it against
+    /// the sample.
+    #[test]
+    #[ignore = "asks for songs"]
+    fn what_a_tail_does_to_a_synthesizer() {
+        use super::super::restore::{More, Top, restore_with};
+        use super::super::tones::bands_against;
+        let names = std::fs::read_to_string(std::env::var("SONGS").unwrap()).unwrap();
+        for name in names.lines() {
+            let Ok(song) = Song::open(name.as_ref()) else { continue };
+            let mut l = Listener::default();
+            l.follow(&song, 0, 60.0, &Struck::default(), false, &|| true);
+            for p in l.parts.iter().filter(|p| p.loud > 0.0 && p.ended && !p.stereo) {
+                let (x, None) = p.points() else { continue };
+                let Some((n, tail)) = super::super::tail::after(&x, p.care.rate) else { continue };
+                if restore::playable(&x, None) != Some(Recipe::Overtones) { continue }
+                let made = |tail| {
+                    let begun = std::time::Instant::now();
+                    let s = restore_with(&x, None, Care { top: match p.care.top { Top::Drawn(_) => Top::Drawn, _ => Top::Heard }(More { rebuilt: true, tail, ..More::NONE }), ..p.care });
+                    (s, begun.elapsed().as_millis())
+                };
+                let ((plain, before), (rings, after)) = (made(false), made(true));
+                let song = name.rsplit('/').next().unwrap();
+                println!("TAIL {}+{} points, {} times finer, {before} and {after} ms, {:4.1} % of all, {} {song}", x.len(), tail.len(), p.care.up, 100.0 * p.loud / l.all, p.who);
+                let (Some(was), Some(is)) = (&plain.synth, &rings.synth) else { println!("TAIL no synthesizer: {} {}", plain.synth.is_some(), rings.synth.is_some()); continue };
+                let turn = 4.0 * tones::turn(&x, 0).map_or(0.0, |t| t.0);
+                println!("TAIL room {:.2} and {:.2}", was.room(), is.room());
+                // As it was sampled it is the sample itself. Where is it furthest from that after the cut, against the loudest of it?
+                let power = |x: &[f32]| x.chunks(40 * p.care.up).map(|x| x.iter().map(|v| f64::from(v * v)).sum::<f64>()).collect::<Vec<_>>();
+                let (sample, note) = (&rings.data[..rings.first], is.whole(p.care.rate, 1.0, 1.0, 0).0.data);
+                let (all, off) = (power(sample), power(&note[n * p.care.up..rings.first].iter().zip(&sample[n * p.care.up..]).map(|(a, b)| a - b).collect::<Vec<_>>()));
+                let (top, most) = (all.iter().copied().fold(1e-15, f64::max), off.iter().copied().enumerate().fold((0, 1e-15), |a, b| if b.1 > a.1 { b } else { a }));
+                let rings_on = power(&note[rings.first..]).into_iter().fold(1e-15, f64::max);
+                println!("TAIL off {:.0} dB at {} of {}, after its end {:.0} dB", 10.0 * (most.1 / top).log10(), n + 40 * most.0, n + tail.len(), 10.0 * (rings_on / top).log10());
+                for (higher, touch, turns) in [(1.0f64, 1.0, 0), (0.6, 1.0, 1), (1.6, 1.0, 2), (1.0, 0.5, 0)] {
+                    let [a, b] = [was, is].map(|s| s.whole(p.care.rate, higher, touch, turns).0.data);
+                    let (slower, up) = (higher.powf(0.75), p.care.up as f64);
+                    let own = (((n as f64 - turn) * up * slower) as usize).min(a.len());
+                    let from = (n as f64 + turn / 4.0) * up;
+                    let (sample, note) = (&rings.data[(from as usize).min(rings.first)..rings.first], &b[(from * slower) as usize..(rings.first as f64 * slower) as usize]);
+                    let longer = 10.0 * (note.len() as f64 / sample.len() as f64).log10();
+                    // The measure looks at 1024 points at a time.
+                    if note.len() < 2048 * p.care.up { continue }
+                    println!("TAIL {higher:<3} {touch:<3} before {:>5.1?} after {:>5.1?}", bands_against([&a[..own], &[]], [&b[..own], &[]], p.care.up), bands_against([sample, &[]], [note, &[]], p.care.up).map(|d| d - longer));
+                }
+            }
+        }
+    }
+
     /// Clicks in what a synthesizer plays that the sample has not: SONGS is a file with one path in each line. Every sound that
-    /// it can play is heard higher, lower, softer and stronger. With FRESH set those alone whose loops get new hiss, and with that.
+    /// it can play is heard higher, lower, softer and stronger. With FRESH set those alone whose loops get new hiss, and with that,
+    /// and with TAILS=1 those that ring out for longer. TAILS=0 plays the same ones without that.
     #[test]
     #[ignore = "asks for songs"]
     fn where_a_synthesizer_clicks() {
         use super::super::instead::tests::{clicks_of, strokes_of};
         use super::super::restore::{More, Top};
         let names = std::fs::read_to_string(std::env::var("SONGS").unwrap()).unwrap();
-        let fresh = std::env::var("FRESH").is_ok();
+        let (fresh, tails) = (std::env::var("FRESH").is_ok(), std::env::var("TAILS").ok());
         let (mut sounds, mut notes, mut bad) = (0, 0, 0);
         for name in names.lines() {
             let Ok(song) = Song::open(name.as_ref()) else { continue };
@@ -487,8 +537,9 @@ mod tests {
             for p in l.parts.iter().filter(|p| p.loud > 0.0) {
                 let (x, then) = p.points();
                 if fresh && !(p.ended && !p.stereo && restore::works(&x, then.as_deref(), p.care)[4]) { continue }
+                if tails.is_some() && !(p.ended && !p.stereo && then.is_none() && super::super::tail::after(&x, p.care.rate).is_some()) { continue }
                 let top = match p.care.top { Top::Drawn(_) => Top::Drawn, _ => Top::Heard };
-                let care = if fresh { Care { top: top(More { rebuilt: true, fresh, ..More::NONE }), ..p.care } } else { p.care };
+                let care = if fresh || tails.is_some() { Care { top: top(More { rebuilt: true, fresh, tail: tails.as_deref() == Some("1"), ..More::NONE }), ..p.care } } else { p.care };
                 let s = restore::rebuilt_for_a_test(&x, then.as_deref(), care);
                 let Some(synth) = s.synth.as_ref() else { continue };
                 sounds += 1;
