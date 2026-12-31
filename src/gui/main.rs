@@ -340,6 +340,8 @@ struct App {
     /// Clicks to make by itself, one a second, and whether they are for that window; for testing.
     clicks: Vec<(egui::Pos2, f32, bool, Option<egui::Pos2>)>,
     beat: u32,
+    /// How many pictures of the window there were since the last of these.
+    drawn: u32,
     /// Typed just before the last click; for testing.
     typed: Option<String>,
     /// Keys to press after the clicks; for testing.
@@ -803,6 +805,7 @@ impl App {
             inside: false,
             clicks: Vec::new(),
             beat: 0,
+            drawn: 0,
             typed: None,
             presses: Vec::new(),
             keep: None,
@@ -4204,8 +4207,12 @@ impl eframe::App for App {
             // Nor is there anything to press in the window about the song before there is a song.
             return;
         }
+        // What the last one opened is not there to be hit before it has been drawn, and a busy computer takes its time for that.
+        self.drawn += 1;
+        let seen = self.drawn > 3;
         let Some((at, long, _, to)) = self.clicks.first().copied() else {
-            if !self.presses.is_empty() && t > f64::from(self.beat) * 0.3 {
+            if !self.presses.is_empty() && seen && t > f64::from(self.beat) * 0.3 {
+                self.drawn = 0;
                 let (key, _) = self.presses.remove(0);
                 raw.events.extend([true, false].map(|pressed| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE }));
                 self.beat += 1;
@@ -4225,7 +4232,8 @@ impl eframe::App for App {
             // It is drawn there in one picture, and let go in a later one.
             raw.events.push(egui::Event::PointerMoved(to));
             (self.clicks[0].0, self.clicks[0].3) = (to, None);
-        } else if t > f64::from(beat) * 0.3 {
+        } else if (seen || beat % 3 == 2) && t > f64::from(beat) * 0.3 {
+            self.drawn = 0;
             raw.events.push(next);
             // Once the field has had time to open.
             if beat % 3 == 0 && self.clicks.len() == 1 {
