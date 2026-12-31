@@ -4,7 +4,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 
 ## Next
 
-- **A theme more, *Drifting sand*.** It is a desert at night, with the sound drawn in grains.
+- **One more theme, *Drifting sand*.** It is a desert at night, with the sound drawn in grains.
 
 ## 0.9.0
 
