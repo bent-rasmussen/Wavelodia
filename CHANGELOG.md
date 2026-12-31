@@ -2,13 +2,9 @@
 
 What GitHub shows for a release is the part below its number here. Keep each point on one line, for GitHub keeps the line breaks.
 
-## Next
-
-- **Three more themes.** *Drifting sand* is a desert at night, with the sound drawn in grains. *Sandstone* is light: the window is one stone in daylight, with everything cut into it. *Lamplight* is a dark room where the place in the song is the lamp.
-
 ## 0.9.0
 
-A new window shows the samples of a song, its notes and measurements of it. Two new switches give thin synths several voices, and spread those that were sampled in mono out in stereo. There is a small player, and there are two themes. Songs begin sooner, and Enhanced takes half the work.
+A new window shows the samples of a song, its notes and measurements of it. Two new switches give thin synths several voices, and spread those that were sampled in mono out in stereo. There is a small player, and there are five new themes. Songs begin sooner, and Enhanced takes half the work.
 
 ### Download
 
@@ -40,7 +36,7 @@ A new window shows the samples of a song, its notes and measurements of it. Two 
 - **The window needs less of the processor.** While music plays it takes about half as much as before, and next to nothing in a pause. It looks and moves as it did.
 - **Original, Clean and Enhanced are easier to tell apart.** Each button has its own colour and the same wave: in steps, smooth, and in the colours of the logo.
 - **A small player,** for when you do something else. Press M, or click the small window next to the gear. It has the display with a spectrum, the timeline, the transport, the volume and the three modes. The pin keeps it in front of other windows, and M brings the large window back.
-- **A theme, chosen in the settings.** *A500* looks like the machine: light plastic with keys and red lamps, and dark glass for the display and the waves. *Glenz* is made of see-through triangles, as in the demos around 1991. All windows change, the small player too.
+- **Five themes, chosen in the settings.** *A500* looks like the machine: light plastic with keys and red lamps, and dark glass for the display and the waves. *Glenz* is made of see-through triangles, as in the demos around 1991. *Drifting sand* is a desert at night, with the sound drawn in grains. *Sandstone* is one stone in daylight, with everything cut into it. *Lamplight* is a dark room where the place in the song is the lamp. All windows change, the small player too.
 
 ### When the computer is busy
 

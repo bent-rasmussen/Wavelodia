@@ -92,10 +92,15 @@ window back. [More about it](docs/manual.md#the-small-player)
 
 ### Themes
 
-<img src="docs/theme.png" width="410" alt="The window in the A500 theme, in light plastic with dark glass"> <img src="docs/theme-glenz.png" width="410" alt="The window in the Glenz theme, made of see-through triangles">
+<img src="docs/theme-lamplight.webp" width="820" alt="The window in the Lamplight theme, dark and lit from the place in the song">
 
-Pick a theme in the settings. **A500** looks like the machine, and **Glenz** is made of see-through triangles, as in the demos around 1991.
-[Themes](docs/manual.md#themes)
+<img src="docs/theme-a500.webp" width="410" alt="The window in the A500 theme, in light plastic with dark glass"> <img src="docs/theme-glenz.webp" width="410" alt="The window in the Glenz theme, made of see-through triangles">
+
+<img src="docs/theme-sand.webp" width="410" alt="The window in the Drifting sand theme, a desert at night"> <img src="docs/theme-sandstone.webp" width="410" alt="The window in the Sandstone theme, cut into light stone">
+
+Pick one of five themes in the settings, or stay with the usual look. In **Lamplight**, at the top, the place in the song is the lamp, and the
+shadows of the knobs move with it. **A500** looks like the machine, and **Glenz** is made of see-through triangles, as in the demos around 1991.
+In **Drifting sand** the sound is drawn in grains, and **Sandstone** is cut into one light stone. [More about them](docs/manual.md#themes)
 
 ### Keep track of a big collection
 

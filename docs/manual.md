@@ -99,9 +99,15 @@ Choose one at the top of Settings. It changes how all windows look, the small pl
 - **Lamplight** is a dark room with one lamp, and the lamp is the place in the song. The light and the shadows of the knobs move with it, it
   flares up a little on the beat, and a galaxy of dust turns behind the pause button while there is music.
 
-<img src="theme.png" width="800" alt="The window in the A500 theme">
+<img src="theme-a500.webp" width="800" alt="The window in the A500 theme">
 
-<img src="theme-glenz.png" width="800" alt="The window in the Glenz theme">
+<img src="theme-glenz.webp" width="800" alt="The window in the Glenz theme">
+
+<img src="theme-sand.webp" width="800" alt="The window in the Drifting sand theme">
+
+<img src="theme-sandstone.webp" width="800" alt="The window in the Sandstone theme">
+
+<img src="theme-lamplight.webp" width="800" alt="The window in the Lamplight theme">
 
 ## The small player
 
