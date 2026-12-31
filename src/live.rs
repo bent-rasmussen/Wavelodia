@@ -120,6 +120,8 @@ struct Queue {
     firm: bool,
     /// It had all that it wanted since somebody last asked for something, or has gone on for a while. Before that, it only begins.
     settled: bool,
+    /// It ran out while it only began, which happens where samples have to be made ready first, and has not had all it wanted since.
+    forgiven: bool,
     /// Frames heard since then.
     since: usize,
     /// Seconds before trying what was too much again.
@@ -659,7 +661,9 @@ impl Queue {
             self.heard.time = self.frame as f64 / f64::from(rate) * self.faster;
             self.back = (self.back + 0.004).min(1.0);
             self.since += 1;
-            self.settled |= self.since as f64 > SETTLES * f64::from(rate);
+            if self.since as f64 > SETTLES * f64::from(rate) {
+                (self.settled, self.forgiven) = (true, false);
+            }
             let f = self.bass.next(f, if self.fuller { self.volume } else { 1.0 }, rate);
             self.last = f.map(|s| s * self.volume_now * self.back);
             return self.last;
@@ -674,7 +678,12 @@ impl Queue {
                 self.short = Some(AGAIN[usize::from(self.heard.stops > 0)] * f64::from(rate));
                 self.heard.stops += 1;
                 // One is forgiven while it begins, and not the next.
-                self.heard.drops += u32::from(std::mem::replace(&mut self.settled, true));
+                self.forgiven = !std::mem::replace(&mut self.settled, true);
+                if self.forgiven {
+                    self.since = 0;
+                } else {
+                    self.heard.drops += 1;
+                }
                 self.heard.waiting = Some(0.0);
             }
             // Without a click, now and when it is back.
@@ -687,7 +696,7 @@ impl Queue {
 
     /// See `State`.
     fn supply(&self, rate: u32) -> Option<f32> {
-        if !self.settled || self.ended || self.paused || self.over.is_some() || self.usual <= 0.0 {
+        if !self.settled || self.forgiven || self.ended || self.paused || self.over.is_some() || self.usual <= 0.0 {
             return None;
         }
         // Once it has run out, what comes is not heard yet.
@@ -702,7 +711,7 @@ impl Queue {
 
     /// Somebody asked for another place or another sound.
     fn begins_anew(&mut self) {
-        (self.settled, self.since, self.usual) = (false, 0, 0.0);
+        (self.settled, self.forgiven, self.since, self.usual) = (false, false, 0, 0.0);
     }
 
     /// The sound card had nothing left when it asked for more.
@@ -1103,7 +1112,7 @@ fn make(pending: &mut Option<Command>, run: &mut u64, rate: u32, receive: &Recei
             while wanted(&q) && if main(&q) { q.frames } else { q.other.frames } as f64 > lead * f64::from(rate) {
                 full = true;
                 if main(&q) {
-                    q.settled = true;
+                    (q.settled, q.forgiven) = (true, false);
                 }
                 #[cfg(test)]
                 (q.resting = true);
@@ -1548,6 +1557,26 @@ mod tests {
         assert_eq!(q.supply(RATE), Some(0.0));
         q.begins_anew();
         assert_eq!(q.supply(RATE), None);
+        // It runs out before it is on its way, for its samples are not ready yet. That does not tell that the computer is busy.
+        (q.started, q.short) = (true, None);
+        (0..10_000).for_each(|_| _ = q.next(RATE));
+        assert_eq!((q.heard.waiting, q.supply(RATE)), (Some(0.0), None));
+        let goes_on = |q: &mut Queue, from: usize, blocks: usize| {
+            q.short = None;
+            (from..from + blocks).for_each(|i| q.add(block(i * 4800), 9600.0));
+            q.reaches(1.2, RATE);
+        };
+        goes_on(&mut q, 13, 12);
+        assert_eq!(q.supply(RATE), None);
+        // It does when that happens once more, and it is told how much there is when some seconds went well.
+        (0..60_000).for_each(|_| _ = q.next(RATE));
+        assert_eq!(q.supply(RATE), Some(0.0));
+        q.begins_anew();
+        q.short = None;
+        (0..10).for_each(|_| _ = q.next(RATE));
+        goes_on(&mut q, 25, 40);
+        (0..(SETTLES * f64::from(RATE)) as usize + 10).for_each(|_| _ = q.next(RATE));
+        assert!(q.supply(RATE).is_some_and(|s| s > 0.5));
     }
 
     /// Whoever turns to the sound beside this one before the song has begun hears that one begin. It lay there, and nobody let it begin.
