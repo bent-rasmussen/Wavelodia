@@ -395,13 +395,13 @@ fn clicking() -> Song {
     one_sample([3000, 64, 1000, 2000], (0..6000).map(|i| (f64::from(i) * std::f64::consts::TAU * 80.4 / 4000.0).sin() * 100.0))
 }
 
-/// Three notes with hiss 19 dB below them, in a loop of two thirds of a second.
+/// Three notes of ten overtones with hiss 19 dB below them, in a loop of two thirds of a second.
 fn hissing() -> Song {
     let mut n = 1u32;
     one_sample([3000, 64, 0, 3000], (0..6000).map(move |i| {
         n = n.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        let tones: f64 = [160, 202, 240].iter().map(|f| (f64::from(f * i % 6000) / 6000.0 * std::f64::consts::TAU).sin()).sum();
-        30.0 * tones + 7.0 * f64::from(n as i32) / f64::from(i32::MAX)
+        let tones: f64 = (1..=10).flat_map(|h| [160, 202, 240].map(|f| (f64::from(h * f * i % 6000) / 6000.0 * std::f64::consts::TAU).sin() / f64::from(h))).sum();
+        25.0 * tones + 7.0 * f64::from(n as i32) / f64::from(i32::MAX)
     }))
 }
 
@@ -504,15 +504,20 @@ fn what_can_be_turned_off_is_for_enhanced_alone() {
     let (was, is) = (drum(false), drum(true));
     println!("{was:.1?} {is:.1?}");
     assert!((was[0] - is[0]).abs() < 0.5 && was[1] < was[0] - 20.0 && is[1] > is[0] - 12.0 && is[2] < is[1] - 5.0 && is[3] < -80.0, "{was:?} {is:?}");
-    // And so is much of the hiss, between the tones and above them.
+    // And so is much of the hiss between the tones. A tone above the last of them is nothing else, and there it stays.
     let hiss = |less_hiss| {
         let x = super::render(&songs[4], Mode::Enhanced, &Options { less_hiss, room: 0.0, stage: super::Stage::Off, ..none });
         let mut a: Vec<(f64, f64)> = (0..65_536).map(|i| (f64::from(x[24_000 + i][0]) * (i as f64 / 65_536.0 * std::f64::consts::PI).sin().powi(2), 0.0)).collect();
         super::dsp::fft(&mut a, false);
-        10.0 * a[1400..5000].iter().map(|v| v.0 * v.0 + v.1 * v.1).sum::<f64>().log10()
+        // What turns once in the loop is at this place, and so each tone is at so many times that.
+        let once = 8287.0 / 6000.0 * 65_536.0 / 48_000.0;
+        let tone = |k: usize| [160.0, 202.0, 240.0].iter().any(|f| (1..=10).any(|h| (k as f64 - f64::from(h) * f * once).abs() < 8.0));
+        [300..3000, 4850..5300].map(|all| 10.0 * all.filter(|k| !tone(*k)).map(|k| a[k].0 * a[k].0 + a[k].1 * a[k].1).sum::<f64>().log10())
     };
     let (before, after) = (hiss(false), hiss(true));
-    assert!((3.0..12.0).contains(&(before - after)), "{before} {after}");
+    let less: [f64; 2] = std::array::from_fn(|i| before[i] - after[i]);
+    println!("{less:.1?} dB less hiss");
+    assert!((3.0..12.0).contains(&less[0]) && less[1].abs() < 1.5, "{less:?}");
 }
 
 #[derive(Clone, Copy, PartialEq)]

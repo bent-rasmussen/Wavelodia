@@ -1092,9 +1092,88 @@ mod tests {
             let song = Song::open(format!("{}/testdata/{name}", env!("CARGO_MANIFEST_DIR")).as_ref()).map_err(|e| e.to_string()).unwrap();
             for (switch, off) in each_switch(&song, 6.0, Audible::ALL, "") {
                 println!("{name}: {switch}: {off:.1?} dB from bass to treble");
-                // Less hiss is there to take something away.
-                let most = if ["less hiss", "all"].contains(&switch) { -3.0 } else { -1.5 };
+                // With all of them Balance has its word as well.
+                let most = if switch == "all" { -2.0 } else { -1.5 };
                 assert!(off.iter().all(|d| *d > most), "{name}: {switch}: {off:?}");
+            }
+        }
+    }
+
+    /// A module with two pads that begin with nothing and grow, as those in "contrast" by Clawz, and a drum on every fourth row. The one
+    /// in the first voice is a chord of a synthesizer with its voices a little out of tune, and that in the third is one note of two
+    /// voices, which the fourth plays at full strength. They are in 8 bits, with hiss, and a loop over all of it.
+    fn pads_and_drums() -> Vec<u8> {
+        const LEN: usize = 24_000;
+        let mut b = vec![0u8; 20 + 31 * 30];
+        for (at, len, looped) in [(42, LEN, LEN), (72, 1200, 2), (102, LEN, LEN)] {
+            b[at..at + 2].copy_from_slice(&(len as u16 / 2).to_be_bytes());
+            b[at + 3] = 64;
+            b[at + 6..at + 8].copy_from_slice(&(looped as u16 / 2).to_be_bytes());
+        }
+        b.extend([1, 127]);
+        b.extend([0; 128]);
+        b.extend(b"M.K.");
+        let mut notes = [0u8; 1024];
+        for row in 0..64 {
+            // Volume 1, and from there up by one in each tick but the first.
+            let pad = match row % 32 { 0 => [1, 0xac, 0x1c, 1], 1..8 => [0, 0, 0x0a, 0x10], _ => [0; 4] };
+            notes[row * 16..][..4].copy_from_slice(&pad);
+            notes[row * 16 + 8..][..4].copy_from_slice(&if pad[0] == 1 { [1, 0xac, 0x3c, 1] } else { pad });
+            if row % 8 == 4 {
+                notes[row * 16 + 12..][..4].copy_from_slice(&[1, 0xac, 0x3c, 64]);
+            }
+            if row % 4 == 0 {
+                notes[row * 16 + 4..][..4].copy_from_slice(&[1, 0xac, 0x20, 0]);
+            }
+        }
+        b.extend(notes);
+        let mut lot = 12_345u32;
+        let mut noise = || {
+            lot = lot.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            f64::from(lot as i32) / f64::from(i32::MAX)
+        };
+        let mut pad = |notes: &[i32], voices: i32, loud: f64, falls: f64| {
+            let mut pad = vec![0.0; LEN];
+            for &f in notes {
+                for voice in 0..voices {
+                    for h in 1..32 {
+                        let at = (f64::from(f * h) * (1.0 + 0.0021 * (f64::from(voice - voices / 2) + 0.37 * noise()))).round();
+                        if at < 0.48 * LEN as f64 {
+                            let (strong, from) = (loud / f64::from(h).powf(falls), 9.0 * noise());
+                            pad.iter_mut().enumerate().for_each(|(i, v)| *v += strong * (std::f64::consts::TAU * (at * i as f64 / LEN as f64) + from).sin());
+                        }
+                    }
+                }
+            }
+            pad.iter().map(|v| (v + 0.8 * noise()).round().clamp(-127.0, 127.0) as i8 as u8).collect::<Vec<u8>>()
+        };
+        let (chord, one) = (pad(&[376, 563, 710, 893], 9, 2.5, 2.2), pad(&[376], 2, 25.0, 1.2));
+        b.extend(chord);
+        b.extend((0..1200).map(|i| (110.0 * noise() * (-f64::from(i) / 300.0).exp()) as i8 as u8));
+        b.extend(one);
+        b
+    }
+
+    /// The pads in "contrast" lost 3 to 7 dB of their treble in Enhanced, and no measure of the whole song told, for the drums had got
+    /// more at the same time. So here is the pad alone, with everything on and the knobs up as a listener had them. Less hiss took its
+    /// upper voices for hiss, and Rebuilt synths played it as the softest of strokes, for it begins with next to nothing.
+    #[test]
+    fn a_pad_keeps_its_treble_with_everything_on() {
+        let song = Song::load(&pads_and_drums()).map_err(|e| e.to_string()).unwrap();
+        let a = analyse(&song, 0);
+        let bands = |x: &[[f32; 2]]| master::balance(x, 48_000.0);
+        for voice in [0, 2] {
+            let usual = Options { quality: Quality::Live, max_seconds: 7.5, heard: Audible::only(|v| v == voice), ..Options::default() };
+            let knobs = Options { chairs: a.chairs, written: a.written, struck: a.struck, usual: a.usual, level: a.level, depth: 0.7, room: 1.0, bass: 0.3, body: 0.3, punch: 0.4, stage: Stage::Tape, ..usual };
+            let clean = bands(&render(&song, Mode::Clean, &usual));
+            let mut nothing = None;
+            for (name, change) in SWITCHES.into_iter().filter(|s| ["nothing", "less hiss", "fresh hiss", "rebuilt synths", "all"].contains(&s.0)) {
+                let own = bands(&render(&song, Mode::Enhanced, &change(knobs)));
+                let off: [f64; 5] = std::array::from_fn(|i| own[i] - clean[i]);
+                println!("voice {voice}, {name}: {off:.1?} dB over Clean, from bass to treble; Clean has {clean:.0?}");
+                // Neither less than in Clean nor than with nothing on.
+                let nothing = nothing.get_or_insert(off);
+                assert!((2..5).all(|i| off[i] > -1.5 && off[i] > nothing[i] - 0.8), "voice {voice}, {name}: {off:?}");
             }
         }
     }

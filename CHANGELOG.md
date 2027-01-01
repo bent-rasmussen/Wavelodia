@@ -33,6 +33,12 @@ Enhanced keeps more of the treble:
 - **Depth** made all voices duller, those in front as well. Now the near ones are a little brighter than the middle and the far ones a
   little duller, and the whole song keeps its treble.
 - **Tape, Triode and Push-pull** took 1 to 2 dB at the very top that has nothing to do with how they sound. That is mended.
+- **Less hiss** took synths with many voices for hiss, and soft pads sounded as under a blanket. Now it only takes the hiss of the recording,
+  and the tones get as much stronger as the hiss gets softer, so that nothing becomes duller.
+- **Rebuilt synths** played pads that fade in as if somebody had hardly touched the key, and much too dark. Soft notes are as bright as the
+  sample now.
+
+On the command line, `wavelodia voices SONG` writes every voice of a song to a file of its own.
 
 ## 1.0.0-rc.1
 

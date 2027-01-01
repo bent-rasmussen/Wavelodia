@@ -27,7 +27,7 @@ Begun on 23 December 2026. This says what has been tried, what was measured, and
 | First echoes for the place of each voice | Two places have 12 % of their echoes in common, against all of them before | Kept as a switch, on, needs listening |
 | A fixed place for each instrument | An instrument that takes over a voice has a place of its own in 70-99 % of the cases, against none before, loudness within 0.5 dB | Kept as a switch, on, needs a blind test |
 | Echoes that the composer wrote stand further back | 7-38 % of the notes in seven songs, none in six others, loudness within 0.04 dB | Kept as a switch, on, needs listening |
-| Hiss that goes round in loops, turned down | 4-6 dB better signal-to-noise where the answer is known, treble of whole songs 0.1 dB softer in the middle one | Kept as a switch, off |
+| Hiss that goes round in loops, turned down | 2-4 dB less between the tones, and the sound stays as bright | Kept as a switch, off |
 | Clicks out of loops | The sharpest bend at a bad seam from 1.66 to 0.03 | Kept as a switch, on |
 | Notes that ring on where the Amiga had no voice left | The best rule is right in 73-81 % of the cuts it chooses, but that is 4 notes in a minute | Built for drums alone |
 | Guessing the tops of clipped samples | 1.4-3.7 dB closer in the middle sample, up to 20 dB further off in the worst 5 % | Not built |
@@ -230,7 +230,7 @@ The real treble is not in the sample, so it is always an educated guess.
 - **With a known answer:** 15 clean loops of 16 bits got hiss put on. With hiss 18 or 24 dB below the sound, signal-to-noise got 4-6 dB better. The clean ones are not touched.
 - **In `overture`:** 4-5 dB less between the tones of the whole song, and the tones below 1.5 kHz stay within 0.2 dB.
 - **What is left alone:** hiss nearly as strong as the tones (less than 12 dB below), for it belongs to the sound; hiss that comes and goes, as in a loop of drums; and loops shorter than about a fifth of a second. Between touched and not touched there is a slope and no edge.
-- **Treble comes first.** Where there is hardly anything but hiss, it is the treble of the sound. No octave may lose more than about 4 dB. In 1738 loops from 507 songs the most any band lost is 5.7 dB, and the middle one 0.3 dB at 1.5-3 kHz and 1.7 dB above. In 24 whole songs, 18 changed, by 0.1 dB in the middle one and up to 3 dB in the treble of the worst.
+- **Treble comes first.** Where there is hardly anything but hiss, it is the treble of the sound. No octave was to lose more than about 4 dB. (That was still too much, and it is 1 dB now: see "The pads at the back" in part 5.) In 1738 loops from 507 songs the most any band lost is 5.7 dB, and the middle one 0.3 dB at 1.5-3 kHz and 1.7 dB above. In 24 whole songs, 18 changed, by 0.1 dB in the middle one and up to 3 dB in the treble of the worst.
 - **On the way:** a click where the loop is joined made two strings look like drums. The places around the joint no longer count when it is judged how steady the hiss is.
 - *Risk:* the breath of a flute and the air of a choir are hiss too, and get softer. That is why it has to be asked for.
 
@@ -484,11 +484,29 @@ A listener found several songs by Clawz duller in Enhanced than in Clean. Eleven
 - **Rebuilt synths** (`above` in `src/engine/tones.rs`). In 81 sounds of 24 other songs, half had lost more than 2.4 dB between 0.7 and 1 times the rate of the sample, and 39 had lost more than 1.5 dB just below its top. An overtone above the top takes its strength from two lower ones, as the square root of both multiplied. Where strong ones stand beside weak ones, as in a pulse wave or when two voices beat, that is less than they have on the average, and it adds up on the way. Now the new ones are as strong on the average as they should be. The uppermost fifth of the sample's own overtones was made anew as well, for a recorder may have dulled it, but also where it was stronger than the guess. Those now stay. And an overtone that turns at random from one row to the next lost up to 1.8 dB between the two; that is given back. After that the middle of the 81 is within 0.6 dB in the same bands, and 2 instead of 39 have lost more than 1.5 dB just below the top. No new clicks in eight songs. *Kept.* Tried on the way: to make what is only a guess as strong as it says, too. One sound in `live techno` then had 7 dB more at its top than the sample. So only what was heard is given back in full. That song has up to 13 dB more between 2.5 and 7 kHz than before for a moment, and still no voice of it has more than half a dB over its samples there.
 - **Depth** (`src/engine/space.rs`). Air takes treble from what is far away. It was counted from the listener, so even the nearest voice was duller than its sample, and the whole song lost about 1 dB at 9 to 14 kHz. Now it is counted from where the voices sit on the average. Near and far differ as much as before. *Kept.*
 - **Tape, Triode and Push-pull** (`AVERAGED` in `src/engine/stage.rs`). Against false tones, the curve is averaged from one point to the next, and that takes 1.3 dB at 16 kHz from everything, also from what is too soft to be bent. A small filter gives it back, to 0.2 dB. *Kept.* Recordings never lost it, for there only what the stage adds is used.
-- **Less hiss** takes the most in `cyberotica` and `out of control`, about 2 dB at 5 to 9 kHz. It cannot tell the treble of a bright sound from hiss. *Left as it is:* it is off until somebody asks for it, and Fresh hiss takes no treble.
+- **Less hiss** took the most in `cyberotica` and `out of control`, about 2 dB at 5 to 9 kHz. It could not tell the treble of a bright sound from hiss. It was left as it was, for it is off at first. That was wrong, see "The pads at the back" below.
 
 The fixed lift above 9 kHz (`AIR` in `src/engine/modern.rs`) was there to make up for depth and the stages. With those mended it gave 2 to 4 dB too much at the top, so it is half of what it was.
 
 A listener compared five songs before and after, with every switch on. `hibakusha2`, `out of control` and `live techno` were better, the first two clearly: more treble, and more open. `cyberotica` and `mr. smith` were as good, perhaps a little better. None was worse. *One listener, five songs, with the names in view.*
+
+**The pads at the back** (1 January 2027). The same listener heard a soft synth in `contrast` by Clawz that was still dull. No measure of the whole song told, for the drums had got 3 to 4 dB more treble at the same time. So each voice was played by itself, with everything on that the listener had on. The pads in voices 6, 8 and 9 had 3 to 7 dB less than in Clean between 1 and 5 kHz. Turning off one thing at a time gave two causes:
+
+- **Less hiss** (`src/engine/hiss.rs`). It took for hiss whatever does not stand out of its neighbours. But in a chord of a synthesizer with its voices a little out of tune, the upper overtones lie as close as hiss does. Three things are different now:
+  - *The hiss of a recording is about as strong everywhere.* So nothing counts as hiss that is stronger than where there is least of it, in the lowest tenth of all frequencies.
+  - *What goes as hiss comes back as tone.* Around each frequency the sound is turned up again by what it lost, up to 3 dB. Where there is nothing but hiss, that is hiss again, and nothing happens.
+  - *What is made up for stays near.* It was half an octave to each side before, and now it is a semitone. Otherwise a strong tone at the bottom hid what was lost at the top.
+
+  In 618 long loops, every ninth of a list of the sounds that play most, 57 % had lost more than 1.5 dB in some third of an octave within 45 dB of the sound. Now 8 % do. It costs something: between the tones of the upper octaves the hiss goes down by 2 dB in the middle loop, where it was 5. Clean loops with hiss put on got 4 dB closer to the clean ones in the treble before, and 1 to 2 dB now. *Kept: bright and a little hissy is better than clean and dull.*
+- **Rebuilt synths** (`note` in `src/engine/instead.rs`). A softer note was made darker, as on a real synthesizer, and how soft it is was told from how it begins. Many pads begin with nothing and grow. They were played as the softest stroke from beginning to end, and lost 1 to 3 dB. Now no note is darker than the sample, and only strong and low ones are brighter. A note that is both soft and low is as the sample. At first the softness had no say at all any more, and such notes came out brighter than the sample and thinner at the bottom. *Kept.*
+
+With both mended, voice 8 is 2 dB stronger at 500 to 1000 Hz and 4.3 dB from there to 2 kHz than before, and within 1.3 dB of Clean. *Tests:* `voices_a_little_out_of_tune_are_no_hiss`, `a_pad_keeps_its_treble_with_everything_on`.
+
+*Measured afterwards:* each voice of 26 other songs, 14 seconds of each, against the build before. The chords in "ascent of the cloud eagle" and "starlight symphony" have 1 to 2 dB less below 1 kHz and 1.5 to 3 dB more above. They had been darker than their samples, and now they are within about 1 dB of them. One soft voice in "12th warrior", 21 dB below the song, has 1 dB less at 7 to 9 kHz. No other voice lost anything that Clean has. Original, Clean and Enhanced as it comes are the same bit for bit in 24 songs, and in none of these does Less hiss add anything that is not there without it.
+
+*Tried on the way:* to let low notes of a rebuilt bass keep all of their first overtone. It gave 0.1 dB, for what is missing there is missing in time and not in colour. Dropped.
+
+**Why it was not found before.** Each switch had been measured by itself, whole songs with all of them, and single voices without room, depth and output stage. Nobody had measured a single voice as it is listened to. `tools/compare/each_voice.py` does that now, and [AGENTS.md](../AGENTS.md) tells when.
 
 ### How much each enhancement changes
 
@@ -1200,6 +1218,30 @@ So a new octave that might be heard comes to 37 samples, in at most 2 to 3 % of 
 
 *What was not seen:* the list of papers of DAFx 2025 and 2026 could not be opened, and only parts of the survey.
 
+### A third look, 1 January 2027: less low-fi
+
+The question was what still makes a sample sound like a sample of 8 bits and 8 to 16 kHz in Enhanced, and what could make a rebuilt synthesizer better. Some of it was counted, and the rest was read. *Nothing of it is built yet.*
+
+| | What | What was found | Work |
+|---|---|---|---|
+| 1 | **Attacks in Rebuilt synths.** Take the first 30 ms apart with a window of only three turns, follow each overtone along its own curve, and look again | [Caetano and others](https://www.mdpi.com/2076-3417/6/5/127/htm) did so with 89 sounds of instruments: 5 dB closer in the attack than with overtones that die away, and 31 dB closer than the usual way. Twenty listeners heard no difference from the recording in 10 of 21 sounds. Attacks are where listeners still find fault with ours | Medium |
+| 2 | **A filter that follows the key and the strength**, as on a synthesizer, in place of the even tilt we have | [Derenyi and Dannenberg](https://www.cs.cmu.edu/afs/cs.cmu.edu/Web/People/rbd/papers/csis98/csis98.htm) made a trumpet from spectra between four neighbours in pitch and strength. A song often has the same synth sampled more than once, or a long sample in which the filter moves | Medium |
+| 3 | **Hiss in samples without a loop.** Less hiss and Fresh hiss work on loops only | 2,405 of 5,479 clear single tones have no loop. In those of 8 bits, what lies between the overtones is 30 dB below the sound in the middle one, 8 dB above the rounding, and in 9 of 100 it is above 20 dB. Turn by turn a tone can be told from hiss also without a loop | Medium |
+| 4 | **Treble that is hiss and nothing else.** In many loops the tone ends where the hiss of the recording begins, at 2 to 3 kHz. Overtones could go on from there, as they do above the top of a sample now | Not counted yet | Medium |
+| 5 | **A more open top in PC songs.** Our new treble is as strong as the tracker's was, which is 6 to 12 dB below what real sounds have there | Measured before, see "Above the sample's top". It would need a switch of its own and somebody to listen | Small |
+| 6 | **Tone, stroke and hiss apart in drums**, each with its own new treble | [Fierro and Välimäki](https://arxiv.org/abs/2210.14041) do it in two rounds, with long and then short windows, and listeners found it better than three others or as good | Medium |
+| 7 | **Chords taken apart** into their notes, each rebuilt by itself | 527 of 17,701 sounds in our list are chords | Large |
+| 8 | **Known synthesizers, one by one**, with their settings found by a search that spoils each guess as the sampler did before it compares | [Instrumental](https://arxiv.org/abs/2603.15905) got half the error with several voices out of tune and a floor of hiss. [A chorus](https://arxiv.org/abs/2601.04867) can be found the same way | Large, for each |
+
+**What gives little,** and was counted or read about:
+
+- **Overtones folded down by the sampler.** If a sampler had no filter, overtones above half its rate lie in the sample as tones that do not belong there. Of 1,200 clear tones it shows in one of 10 to 15, and there it is 37 dB below the sound in the middle one.
+- **The rounding of 8 bits.** [The best method of 2025](https://arxiv.org/abs/2510.16813) was heard with 6 and 7 bits only, and its authors say nothing of 8.
+- **Folding taken out again** has been done with several microphones, and a sample has one.
+- **Networks that learn from music.** They make new treble closer to the real one, but they are large, and they may invent things.
+
+*What it rests on:* 17,701 sounds from the songs on one computer, those that play most, and the papers named. Of the first paper only part of the page could be read, and one on the same subject (HAL) could not be opened.
+
 ### Others
 
 - **UniverSR**, AI from 2025, a possible improvement for another time. In the paper it beats AudioSR and FlashSR on both music and sound effects. The code is MIT and the model CC-BY 4.0. It was begun on 26 December 2026 and stopped after five sounds, which is too few to judge it by.
@@ -1232,6 +1274,7 @@ So a new octave that might be heard comes to 37 samples, in at most 2 to 3 % of 
 | Loudness and speed | `cargo run --release -p wavelodia-tools --bin level -- SONG` |
 | Which notes were cut off for want of a voice | `tools/research/squeeze.py DUMP_TRACKER 120 SONGS`, with songs of many voices |
 | Size of FLAC files, and the time they take | `cargo run --release -p wavelodia-tools --bin flac_size -- RECORDINGS` |
+| Every voice by itself, in Enhanced against Clean and against an older build | `tools/compare/each_voice.py PROGRAM SONGS --against OLD` |
 | Times faster than the song, in its worst second | `cargo run --release -p wavelodia-tools --bin speed -- SONGS` |
 | Playing on a crowded computer (Windows) | `cargo test --release --lib a_busy_computer_is_no -- --ignored --nocapture` |
 | Movement in long notes | `cargo run --release -p wavelodia-tools --bin movement -- 25 SONGS` |

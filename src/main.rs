@@ -12,12 +12,13 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
   wavelodia compare SONG [options]      all three modes, at equal loudness
   wavelodia stages  SONG [options]      every output stage, at equal loudness
   wavelodia presets SONG [options]      every preset, at equal loudness
+  wavelodia voices  SONG [options]      every voice by itself, each as strong as it is in the song
 
   --mode original|clean|enhanced   default enhanced
   --quality live|best|max        default best for files, live for play; max is for files: 512-point sinc and 16 times
                                  the rate inside, in about twice the time of best
-  --out PATH                 file for render, folder for compare, stages and presets
-  --format wav|flac          for the same three, default wav
+  --out PATH                 file for render, folder for the others
+  --format wav|flac          for those, default wav
   --rate HZ                  44100..192000, default 48000 (files)
   --bits 16|24               of the same files, default 24
   --equal-loudness on|off    files at -18 LUFS, measured as EBU R 128 says, or a little softer if their peaks are too
@@ -255,6 +256,7 @@ fn run() -> Result<(), Error> {
             let takes: Vec<_> = all.iter().zip(&names).map(|(p, name)| (name.as_str(), Mode::Enhanced, p.sound.on(a.options))).collect();
             compare((&song, &a.song), &takes, &stem, a.out, &a.format, a.bits)?;
         }
+        "voices" => voices((&song, &a.song), &a, &stem)?,
         "play" => play(song, &a, analysis.gain)?,
         other => return Err(format!("unknown command {other}\n\n{HELP}").into()),
     }
@@ -285,6 +287,52 @@ fn compare((song, path): (&Song, &Path), takes: &[(&str, Mode, Options)], stem: 
         file::write_told(&out, options.rate, bits, x, &Tags::of(&made))?;
         println!("{} ({:.1} s, peak {:.2})", out.display(), x.len() as f64 / f64::from(options.rate), true_peak(x));
     }
+    Ok(())
+}
+
+/// Writes the song and then every voice of it by itself, all turned up as much as the song is. One that would be clipped then is turned
+/// up less, and that is told.
+fn voices((song, path): (&Song, &Path), a: &Args, stem: &str) -> Result<(), Error> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let dir = a.out.clone().unwrap_or_else(|| ".".into());
+    std::fs::create_dir_all(&dir)?;
+    let seconds = length(song, a.options.subsong, 3600.0);
+    let write = |name: &str, options: &Options, x: &mut [[f32; 2]], gain: f32| -> Result<(), Error> {
+        let gain = gain.min(CEILING / true_peak(x).max(1e-9));
+        scale(x, gain);
+        let out = dir.join(format!("{stem}_{name}.{}", a.format));
+        let made = Made { song, path, mode: a.mode, options, kind: file::kind(&out), bits: a.bits, seconds, loud: Level::of(options.rate, x).map(|l| l.loud) };
+        file::write_told(&out, options.rate, a.bits, x, &Tags::of(&made))?;
+        println!("{name}: {:+.1} dB for the file, {}", 20.0 * gain.log10(), out.display());
+        Ok(())
+    };
+    let whole = Options { heard: Audible::ALL, ..a.options };
+    let mut all = render(song, a.mode, &whole);
+    let gain = file_gain(song, a.mode, &all);
+    write("song", &whole, &mut all, gain)?;
+    drop(all);
+    // A few at a time, for each takes as much memory as the whole song.
+    let (next, last) = (AtomicUsize::new(0), song.channels(a.options.subsong));
+    let some = || -> Result<(), String> {
+        loop {
+            let v = next.fetch_add(1, Ordering::Relaxed);
+            if v >= last {
+                return Ok(());
+            }
+            if !a.options.heard.has(v) {
+                continue;
+            }
+            let options = Options { heard: Audible::only(|w| w == v), ..a.options };
+            let mut x = render(song, a.mode, &options);
+            if x.iter().flatten().any(|s| s.abs() > 1e-5) {
+                write(&format!("voice{}", v + 1), &options, &mut x, gain).map_err(|e| e.to_string())?;
+            }
+        }
+    };
+    std::thread::scope(|t| {
+        let hands: Vec<_> = (0..3).map(|_| t.spawn(some)).collect();
+        hands.into_iter().try_for_each(|h| h.join().expect("rendering failed"))
+    })?;
     Ok(())
 }
 

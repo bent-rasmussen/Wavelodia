@@ -5,7 +5,9 @@
 //! has no end, so it can be looked at for as long as it takes to tell tones from what lies between them.
 //!
 //! What does not stand out above its neighbours is turned down, never taken away, and only where there are clear tones
-//! to be found: a loop of a drum or of the wind is all hiss, and is left alone.
+//! to be found: a loop of a drum or of the wind is all hiss, and is left alone. Many voices a little out of tune do not stand
+//! out either. But the hiss of a recording is about as strong everywhere, and they are not: so nothing counts as hiss that is
+//! stronger than where there is least of it. And what goes as hiss comes back as tone, so that the sound stays as bright.
 //!
 //! Or it is as strong as it was, but new: then the loop becomes many times as long, with hiss of the same colour that does not come
 //! round with it.
@@ -24,10 +26,18 @@ const CALM: usize = 2;
 const OVER: f64 = 2.0;
 /// Moments that are enough to know a loop by, however long it is.
 const MOMENTS: usize = 300;
-/// How far the hiss is turned down at most, in dB, and how much any octave may lose with all that is in it: where there
-/// is little else than hiss, it is the treble of the sound.
+/// How far the hiss is turned down at most, in dB, and how much any part of the sound may lose with all that is in it:
+/// where there is little else than hiss, it is the treble of the sound.
 const MOST: f64 = 12.0;
 const LOSS: f64 = 4.0;
+/// How much stronger the tones may get for it, in dB. So none of it is more than 1 dB softer than it was.
+const BACK: f64 = 3.0;
+/// Where there is least of it: this part of all frequencies has less, and they are looked at between these two parts of the highest.
+/// At the very bottom is the rest of a tone, and at the very top a filter may have taken it.
+const LEAST: f64 = 0.1;
+const LOOKED: [f64; 2] = [0.06, 0.85];
+/// It goes up and down by about so much, as a factor.
+const ROUGH: f64 = 1.26;
 
 /// The same for hiss that is put back again.
 const DEEP: f64 = 24.0;
@@ -43,12 +53,16 @@ fn times(len: usize, rate: f64) -> usize {
 /// What is known about the hiss of a loop.
 #[derive(Debug, Clone)]
 pub struct Hiss {
-    /// How strong it is at each frequency.
+    /// How strong it is at each frequency, with the breath of a flute and what is as dense as hiss.
     level: Vec<f64>,
-    /// How much of the power around there goes if nothing is left of the hiss.
-    share: Vec<f64>,
-    /// All of it against all of the tones, in dB.
+    /// All of that against all of the tones, in dB.
     pub against: f64,
+    /// How strong the hiss of the recording is, which is as strong everywhere.
+    even: Vec<f64>,
+    /// How much of the power around there goes if nothing is left of it.
+    share: Vec<f64>,
+    /// And all of it against all the rest, in dB.
+    below: f64,
     /// How unsteady it is: 0 dB for hiss that is always there, more for what comes and goes.
     pub unsteady: f64,
 }
@@ -107,9 +121,14 @@ fn listen_by(l: &[f32], n: usize) -> Option<Hiss> {
         (near.iter().sum::<f64>() / near.len() as f64).exp()
     }).collect();
     let mean: Vec<f64> = (0..=n / 2).map(|k| frames.iter().map(|f| f[k]).sum::<f64>() / frames.len() as f64).collect();
+    let least = ROUGH * median(level[(LOOKED[0] * n as f64 / 2.0) as usize..(LOOKED[1] * n as f64 / 2.0) as usize].to_vec(), LEAST);
+    let even: Vec<f64> = level.iter().map(|l| l.min(least)).collect();
     // The average of hiss is 1.44 times what lies in the middle of it.
-    let hiss: f64 = level.iter().zip(&mean).map(|(l, m)| (1.44 * l).min(*m)).sum();
-    let tones: f64 = mean.iter().sum::<f64>() - hiss;
+    let against = |level: &[f64]| {
+        let hiss: f64 = level.iter().zip(&mean).map(|(l, m)| (1.44 * l).min(*m)).sum();
+        10.0 * ((hiss + 1e-12) / (mean.iter().sum::<f64>() - hiss + 1e-12)).log10()
+    };
+    let (against, below) = (against(&level), against(&even));
     // How much it changes, where there is no tone. A click where the loop is joined does not count.
     let inside = (0..moments).take_while(|f| f * l.len() / moments + n <= l.len()).count();
     let frames = &frames[..if inside < 4 { moments } else { inside }];
@@ -119,17 +138,17 @@ fn listen_by(l: &[f32], n: usize) -> Option<Hiss> {
         all += 1.44 * median(frames.iter().map(|f| f[k]).collect(), 0.5);
     }
     let unsteady = 10.0 * ((now + 1e-12) / (all + 1e-12)).log10();
-    // Half an octave to each side.
+    // A tone to each side, for what goes in one place is not made up for by what stays far from it.
     let sums = |x: &mut dyn Iterator<Item = f64>| x.fold(vec![0.0], |mut s, v| {
         s.push(s[s.len() - 1] + v);
         s
     });
-    let (noise, whole) = (sums(&mut level.iter().zip(&mean).map(|(l, m)| (OVER * l).min(*m))), sums(&mut mean.iter().copied()));
+    let (noise, whole) = (sums(&mut even.iter().zip(&mean).map(|(l, m)| (OVER * l).min(*m))), sums(&mut mean.iter().copied()));
     let share = (0..=n / 2).map(|k| {
-        let (a, b) = (k * 5 / 7, (k * 7 / 5 + 1).min(n / 2 + 1));
+        let (a, b) = ((k * 16 / 17).min(k.saturating_sub(AROUND / 2)), (k * 17 / 16).max(k + AROUND / 2).min(n / 2) + 1);
         ((noise[b] - noise[a]) / (whole[b] - whole[a] + 1e-12)).clamp(0.0, 1.0)
     }).collect();
-    Some(Hiss { level, share, against: 10.0 * ((hiss + 1e-12) / (tones + 1e-12)).log10(), unsteady })
+    Some(Hiss { level, against, even, share, below, unsteady })
 }
 
 impl Hiss {
@@ -137,7 +156,7 @@ impl Hiss {
     /// so does what comes and goes; what is far below them nobody hears.
     fn care(&self) -> f64 {
         let between = |x: f64, none: f64, all: f64| ((x - none) / (all - none)).clamp(0.0, 1.0);
-        between(self.against, -12.0, -16.0) * between(self.unsteady, 4.0, 2.0) * between(self.against, -34.0, -30.0)
+        between(self.against, -12.0, -16.0) * between(self.below, -12.0, -16.0) * between(self.unsteady, 4.0, 2.0) * between(self.below, -34.0, -30.0)
     }
 
     pub fn bothers(&self) -> bool {
@@ -154,13 +173,14 @@ impl Hiss {
     pub fn less(&self, x: &[f32], l: &[f32]) -> (Vec<f32>, Vec<f32>) {
         let power_of = |db: f64| 10f64.powf(-db * self.care() / 10.0);
         let least: Vec<f64> = self.share.iter().map(|s| power_of(MOST).max((power_of(LOSS) - 1.0 + s) / (s + 1e-12))).collect();
-        self.down(x, l, &least)
+        let back: Vec<f64> = self.share.iter().zip(&least).map(|(s, least)| (1.0 / (1.0 - s * (1.0 - least))).min(10f64.powf(BACK / 10.0))).collect();
+        self.down(x, l, &self.even, &least, &back)
     }
 
     /// `x`, which goes on into `l` for ever, and what it can go on into instead: many times the same, with hiss that is as strong as
     /// before and never the same. `x` gets longer by one time around, in which one turns into the other. `rate` is points per second.
     pub fn renew(&self, x: &[f32], l: &[f32], rate: f64) -> (Vec<f32>, Vec<f32>) {
-        let (_, tones) = self.down(&[], l, &self.deep());
+        let (_, tones) = self.without(&[], l);
         let new: Vec<f32> = self.anew(l, &tones, times(l.len(), rate)).iter().enumerate().map(|(i, h)| tones[i % l.len()] + h).collect();
         let seam = (self.level.len() - 1) / 2;
         let mut first = x.to_vec();
@@ -176,7 +196,7 @@ impl Hiss {
         let (before, end) = x.split_at(x.len() - fades);
         // With enough before that to know what is hiss there.
         let known = &x[x.len().saturating_sub(8 * fades)..];
-        let (tones, round) = self.down(known, l, &self.deep());
+        let (tones, round) = self.without(known, l);
         let hiss = self.anew(l, &round, times(l.len() / up, rate));
         let mut first = before.to_vec();
         first.extend(end.iter().zip(&tones[known.len() - fades..]).enumerate().map(|(i, (was, is))| {
@@ -185,9 +205,10 @@ impl Hiss {
         (first, round, hiss, fades)
     }
 
-    /// How far it is turned down before it is made new.
-    fn deep(&self) -> Vec<f64> {
-        vec![10f64.powf(-DEEP / 10.0); self.level.len()]
+    /// Next to nothing is left of it before it is made new.
+    fn without(&self, x: &[f32], l: &[f32]) -> (Vec<f32>, Vec<f32>) {
+        let all = |v: f64| vec![v; self.level.len()];
+        self.down(x, l, &self.level, &all(10f64.powf(-DEEP / 10.0)), &all(1.0))
     }
 
     /// New hiss that goes round once while `l` does so many times, as strong as what is missing in `tones`.
@@ -215,9 +236,9 @@ impl Hiss {
         }).collect()
     }
 
-    /// The same turned down to `least` of its power, where it is.
-    fn down(&self, x: &[f32], l: &[f32], least: &[f64]) -> (Vec<f32>, Vec<f32>) {
-        let n = 2 * (self.level.len() - 1);
+    /// The same with what is as weak as `level` turned down to `least` of its power, and then all of it up by `back`.
+    fn down(&self, x: &[f32], l: &[f32], level: &[f64], least: &[f64], back: &[f64]) -> (Vec<f32>, Vec<f32>) {
+        let n = 2 * (level.len() - 1);
         let (hop, window) = (n / 4, window(n));
         // The loop is taken from where it has forgotten what came before it.
         let start = x.len() + (2 * n).div_ceil(l.len()) * l.len();
@@ -239,7 +260,7 @@ impl Hiss {
             }
             let mut a: Wave = near[f.min(CALM)].iter().enumerate().map(|(k, v)| {
                 let now = near.iter().map(|f| power(&f[k])).sum::<f64>() / near.len() as f64;
-                let gain = (1.0 - OVER * self.level[k] / (now + 1e-12)).max(least[k]).sqrt();
+                let gain = ((1.0 - OVER * level[k] / (now + 1e-12)).max(least[k]) * back[k]).sqrt();
                 (v.0 * gain, v.1 * gain)
             }).collect();
             a.resize(n, (0.0, 0.0));
@@ -376,14 +397,26 @@ mod tests {
     #[test]
     fn tones_come_out_of_the_hiss_as_they_went_in() {
         let clean = chord();
-        for (below, better) in [(18.0, 4.5), (24.0, 4.5)] {
+        for (below, better) in [(18.0, 3.5), (24.0, 3.5)] {
             let l = with_hiss(&clean, below);
             let h = listen(&l, 4).unwrap();
             assert!(h.bothers() && (h.against + below).abs() < 2.0 && h.unsteady.abs() < 1.0, "{h:?}");
             let (first, round) = h.less(&l, &l);
             assert_eq!((first.len(), round.len()), (LEN, LEN));
-            assert!(apart(&round, &clean) > below + better, "{below}: {}", apart(&round, &clean));
-            // Each tone by itself, against what it was.
+            // What lies between the tones, each of which is at one frequency of the whole loop. Above them is nothing but hiss, and that stays.
+            let between = |x: &[f32]| {
+                let hiss = (1..331 * 11).filter(|k| ![220, 277, 331].iter().any(|f| k % f == 0 && k / f < 12)).map(|k| {
+                    // One frequency at a time (Goertzel), for the length is no power of two.
+                    let turn = 2.0 * (TAU * k as f64 / LEN as f64).cos();
+                    let (a, b) = x.iter().fold((0.0, 0.0), |(a, b), &v| (f64::from(v) + turn * a - b, a));
+                    a * a + b * b - turn * a * b
+                });
+                10.0 * hiss.sum::<f64>().log10()
+            };
+            let less = between(&l) - between(&round);
+            println!("{below} below: {less:.1} dB less between the tones, {:.1} dB from the clean one", apart(&round, &clean));
+            assert!(less > better && apart(&round, &clean) > below + 2.0, "{below}: {less}");
+            // Each tone by itself, against what it was. It may be stronger, for it takes the place of the hiss around it.
             for f in [220, 277, 331, 4 * 220, 5 * 331] {
                 let strength = |x: &[f32]| {
                     let (a, b) = x.iter().enumerate().fold((0.0, 0.0), |(a, b), (i, &v)| {
@@ -393,7 +426,8 @@ mod tests {
                     20.0 * a.hypot(b).log10()
                 };
                 let off = strength(&round) - strength(&l);
-                assert!(off.abs() < 0.3, "{f}: {off} dB");
+                println!("{f}: {off:.2} dB");
+                assert!((-0.3..3.1).contains(&off), "{f}: {off} dB");
             }
             // From the first time around into the next, and from there into itself, as smoothly as anywhere else.
             let steps = |x: &[f32]| x.windows(3).map(|w| (w[0] - 2.0 * w[1] + w[2]).abs()).fold(0.0, f32::max);
@@ -418,6 +452,43 @@ mod tests {
         assert!(listen(&chord()[..2000], 4).is_none());
     }
 
+    /// How much stronger each octave of `b` is than in `a`, in dB, from a 64th of the highest frequency up.
+    fn octaves(a: &[f32], b: &[f32]) -> [f64; 6] {
+        let all = |x: &[f32]| look(|i| x[i % x.len()], &window(16_384)).iter().map(power_).collect::<Vec<_>>();
+        let (a, b) = (all(a), all(b));
+        std::array::from_fn(|o| (128 << o, 256 << o)).map(|(from, to)| 10.0 * (b[from..to].iter().sum::<f64>() / a[from..to].iter().sum::<f64>()).log10())
+    }
+
+    /// The pads of "contrast" by Clawz lost 3 to 7 dB of their treble. They are four notes of a synthesizer with its voices a little out
+    /// of tune, and high up these lie as close as hiss does. They fall towards the top, and the hiss of the recording does not.
+    #[test]
+    fn voices_a_little_out_of_tune_are_no_hiss() {
+        let mut n = noise(9);
+        let mut pad = vec![0.0f64; LEN];
+        for f in [131, 196, 247, 311] {
+            for voice in 0..9 {
+                for h in 1..40 {
+                    let at = ((f * h) as f64 * (1.0 + 0.0021 * (f64::from(voice) - 4.0 + 0.37 * f64::from(n())))).round();
+                    if at < 0.48 * LEN as f64 {
+                        let (strong, from) = (0.03 / (h as f64).powf(1.4), 9.0 * f64::from(n()));
+                        pad.iter_mut().enumerate().for_each(|(i, v)| *v += strong * (TAU * (at * i as f64 / LEN as f64) + from).sin());
+                    }
+                }
+            }
+        }
+        let pad: Vec<f32> = pad.iter().map(|v| *v as f32).collect();
+        for below in [26.0, 30.0] {
+            let l = with_hiss(&pad, below);
+            for up in [1, 2, 4] {
+                let Some(h) = listen(&l, up) else { continue };
+                let new = h.less(&l, &l).1;
+                let off = octaves(&l, &new);
+                println!("hiss {below} below, {up} times finer, care {:.2}: {off:.1?} dB, {:.1} dB and now {:.1} from the clean one", h.care(), apart(&l, &pad), apart(&new, &pad));
+                assert!(h.bothers() && off.iter().all(|d| d.abs() < 1.3), "{below} {up}: {off:?}");
+            }
+        }
+    }
+
     #[test]
     fn treble_that_is_mostly_hiss_is_hardly_softer() {
         // Tones below, and above them nothing else than hiss.
@@ -428,7 +499,7 @@ mod tests {
         let new = h.less(&low, &low).1;
         let treble = |x: &[f32]| 10.0 * power(x.windows(3).map(|w| w[0] - 2.0 * w[1] + w[2])).log10();
         let softer = treble(&low) - treble(&new);
-        assert!((1.0..5.0).contains(&softer), "{softer}");
+        assert!((-0.2..1.3).contains(&softer), "{softer}");
     }
 
     #[test]

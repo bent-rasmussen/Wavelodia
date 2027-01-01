@@ -58,7 +58,8 @@ Two things that sound wrong and are not:
 | Necros, `metroplex`, and 5 other S3M songs with 24 voices | Sounds without a loop ended after two thirds in Clean and Enhanced | The place in the sample went by the rate of the card with 16 voices | `a_sound_is_heard_to_its_end_however_many_voices_the_card_has` |
 | OpenMPT's test `ParamMemory` (S3M) | Slides were missing in Clean and Enhanced | Each command had its own memory, where OpenMPT has one for all, as Scream Tracker | `commands_share_what_they_remember_where_scream_tracker_is_followed` |
 | Clawz, `hibakusha2` | Dull in Enhanced with Rebuilt synths, 2 dB at 5 to 9 kHz and 6 dB above 14 kHz | New overtones were only as strong as the weaker ones they came from, and the uppermost ones of the sample were made anew as weak as a guess | `whatever_its_overtones_are_like_a_sound_keeps_its_top` |
-| Clawz, `out of control` and `cyberotica` | Duller in Enhanced than in Clean | Depth and the stage took treble from every song. What is left is mostly Less hiss, which cannot tell the treble of a bright sound from hiss | `who_is_near_is_brighter_and_all_together_are_as_bright_as_they_were`, `no_stage_takes_treble_from_what_is_soft` |
+| Clawz, `out of control` and `cyberotica` | Duller in Enhanced than in Clean | Depth and the stage took treble from every song, and Less hiss could not tell the treble of a bright sound from hiss | `who_is_near_is_brighter_and_all_together_are_as_bright_as_they_were`, `no_stage_takes_treble_from_what_is_soft` |
+| Clawz, `contrast` | The pads in voices 6, 8 and 9 are dull in Enhanced, 3 to 7 dB at 1 to 5 kHz | Less hiss took voices a little out of tune for hiss. Rebuilt synths played a pad that fades in as the softest of strokes | `voices_a_little_out_of_tune_are_no_hiss`, `a_pad_keeps_its_treble_with_everything_on` |
 
 Whoever has the songs can have them played and measured:
 

@@ -15,18 +15,19 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 /// How much of the way the speed of a note follows its pitch, where a sample goes all of it.
 const FOLLOW: f64 = 0.25;
-/// How much stronger overtones get for each octave above the first, in dB: for each octave that a note is lower, and from
-/// the softest to the usual note.
+/// How much stronger overtones get for each octave above the first, in dB: for each octave that a note is lower, and from the softest
+/// to the usual note. Both together make no note darker than the sample, or what stays behind the others would lie under a blanket.
+/// And how a note begins does not tell how strong it gets: many pads begin with nothing and grow.
 const DEEPER: f64 = 1.2;
 const TOUCH: f64 = 3.0;
 /// The same by chance, one note after the other.
-const CHANCE: [f64; 4] = [0.0, 0.45, -0.3, 0.2];
+const CHANCE: [f64; 4] = [0.0, 0.45, 0.1, 0.2];
 /// Seconds until a note is gone after the key was let go.
 const RING: f64 = 0.35;
-/// How far from the usual a note may be, in half tones and in strength, and steps of strength.
+/// How far from the usual a note may be, in half tones and in strength, and the steps in which it gets brighter, in dB.
 const REACH: f64 = 24.0;
 const STRONG: f32 = 1.25;
-const STEPS: f32 = 16.0;
+const STEP: f64 = 0.1875;
 /// Points of all the notes that are kept, more or less.
 const KEPT: usize = 6_000_000;
 
@@ -188,20 +189,21 @@ impl Synth {
             From::Tones(tones, .., made) => (tones, made),
         };
         let tone = (12.0 * higher.log2()).round().clamp(-REACH, REACH) as i8;
-        let strong = (touch.clamp(0.0, STRONG) * STEPS).round() as u8;
+        // A soft note that is low as well is as bright as the sample: the one takes what the other gives.
+        let octaves = f64::from(tone) / 12.0;
+        let bright = ((TOUCH * f64::from(touch.clamp(0.0, STRONG) - 1.0) - DEEPER * octaves).max(0.0) / STEP).round() as u8;
         let turn = turn as usize % CHANCE.len();
         let made = || made.lock().unwrap_or_else(|e| e.into_inner());
         // To the next half tone, so that a note is the same whoever plays it first.
         let high = (opens.is_some() || many.is_some()).then(|| (12.0 * (speed * self.up as f64 / tones.period() / 440.0).log2()).round() as i16);
-        let key = (tone, strong, turn as u8, high, many.is_some());
+        let key = (tone, bright, turn as u8, high, many.is_some());
         let known = made().get(&key).cloned();
         // Somebody else may want another one meanwhile.
         let Kept(data, first, voices) = known.unwrap_or_else(|| {
-            let octaves = f64::from(tone) / 12.0;
             let how = Freely {
                 // What is struck once more on its way does that when the sample does, whatever its pitch.
                 hurry: if tones.again { 1.0 } else { ((FOLLOW - 1.0) * octaves).exp2() },
-                tilt: TOUCH * (f64::from(strong) / f64::from(STEPS) - 1.0) - DEEPER * octaves + CHANCE[turn],
+                tilt: STEP * f64::from(bright) + CHANCE[turn],
                 ring: RING * speed.clamp(1000.0, 60_000.0) * self.up as f64,
             };
             let rate = speed * self.up as f64;

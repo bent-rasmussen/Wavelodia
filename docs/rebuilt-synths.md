@@ -33,7 +33,7 @@ something else than overtones.
 
 - **Time** follows the pitch only a quarter of the way, where a sample goes all of it. If a drum was recorded along with the tone, the note
   keeps the time of the sample, so the drum comes when it should.
-- **Colour:** low notes keep more of their bite, and soft ones are a little darker than strong ones. Pitch and loudness stay as the composer
+- **Colour:** low notes keep more of their bite, and strong ones are a little brighter than the others. Soft and high ones are as bright as the sample. Pitch and loudness stay as the composer
   wrote them.
 - **The instrument, not the sample.** The sample tells how strong the overtones were, as far up as it goes. Above that, an old computer
   adds mirror images of the bass. Here the overtones go on instead, and fall as fast as they did below.

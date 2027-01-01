@@ -8,6 +8,7 @@ wavelodia play    song.ahx --preset warm-tape
 wavelodia render  song.aon --out song.flac --rate 96000
 wavelodia render  song.ml  --mode original --amiga a500 --out song.wav
 wavelodia compare song.xm  --out folder        all three modes, equally loud
+wavelodia voices  song.xm  --out folder        every voice by itself, each as loud as in the song
 ```
 
 Run `wavelodia` on its own to see every option.
