@@ -405,7 +405,7 @@ mod tests {
     #[test]
     #[ignore = "asks for songs"]
     fn what_a_synthesizer_does_to_the_bands() {
-        use super::super::tones::bands_against;
+        use super::super::tones::bands_finer;
         let names = std::fs::read_to_string(std::env::var("SONGS").unwrap()).unwrap();
         let mut all = Vec::new();
         for name in names.lines() {
@@ -419,7 +419,7 @@ mod tests {
                 let loop_ = |l: &Option<Stretch>| l.as_ref().map_or(Vec::new(), |l| l.data[l.start..l.start + l.len].to_vec());
                 for (higher, touch, turn) in [(1.0, 1.0, 0), (1.0, 1.0, 2), (0.6, 1.0, 0), (1.6, 1.0, 0), (1.0, 0.5, 0)] {
                     let (note, on) = synth.whole(p.care.rate, higher, touch, turn);
-                    let d = bands_against([&s.data[..s.first], &loop_(&s.looped)], [&note.data[note.start..note.start + note.len], &loop_(&on)], p.care.up);
+                    let d = bands_finer([&s.data[..s.first], &loop_(&s.looped)], [&note.data[note.start..note.start + note.len], &loop_(&on)], p.care.up);
                     all.push((d.iter().copied().fold(0.0, f64::min), format!("{higher:<3} {touch:<3} {turn} {d:>5.1?} {:>6}+{:<6} {:>6.1} {}", x.len(), then.as_ref().map_or(0, Vec::len), p.loud, name.rsplit('/').next().unwrap())));
                 }
             }

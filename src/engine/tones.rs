@@ -594,13 +594,24 @@ fn turned_since(row: &Row, then: &Row, plain: usize) -> f64 {
     place
 }
 
+/// How an overtone turns that no recorder can be trusted with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Turns {
+    /// The sample has it, and as strong as it should be, so it is left alone.
+    AsItDid,
+    /// With the two whose numbers make up its own.
+    AsTheOthers,
+    /// So that no part of the turn has more of them than another. This is how far it has turned anyway.
+    Evenly(f64),
+}
+
 /// The overtones above the first `own`, up to the one with number `most`. What a sample played on the old computers has there
 /// are mirror images of its bass. The instrument's own went on as they fell below, and `falls` tells how fast that was. But where
 /// a sample ends dark, that is far less than anybody ever heard of the song, so they are at least as strong as what was there.
 /// The first `plain` are strong enough to tell how they turn. Those that hardly rise above the hiss turn at random, and what
-/// follows them would tremble. Those in `even` are to be the same in all of the turn, and `place` is how far the tone has turned.
+/// follows them would tremble. `turns` tells how each of them goes, and `place` is how far the tone has turned.
 /// Told is how much stronger each was heard than it would have gone on by itself, and what it is.
-fn above(row: &mut Row, own: usize, most: usize, falls: f64, plain: usize, even: &[Option<f64>], place: f64) -> Vec<(f64, f64, f64)> {
+fn above(row: &mut Row, own: usize, most: usize, falls: f64, plain: usize, turns: &[Turns], place: f64) -> Vec<(f64, f64, f64)> {
     let sure = sure(own);
     let size = |c: &(f32, f32)| f64::from(c.0).hypot(f64::from(c.1));
     // How strong it is around an overtone.
@@ -609,7 +620,8 @@ fn above(row: &mut Row, own: usize, most: usize, falls: f64, plain: usize, even:
         (row[from..=to].iter().enumerate().map(|(i, c)| (size(c) * ((from + i) as f64 / k as f64).powf(falls)).powi(2)).sum::<f64>() / (to - from + 1) as f64).sqrt()
     };
     row.resize(most + 1, (0.0, 0.0));
-    let heard = heard(row, own, most);
+    let mut heard = heard(row, own, most);
+    (sure + 1..=own).for_each(|k| heard[k] = size(&row[k]));
     let edge = near(row, sure);
     let mut more = vec![(0.0, 0.0, 0.0); most + 1];
     let level: Vec<f64> = (0..=sure).map(|k| if k == 0 { 1.0 } else { near(row, k).max(1e-12) }).collect();
@@ -622,42 +634,65 @@ fn above(row: &mut Row, own: usize, most: usize, falls: f64, plain: usize, even:
         // As strong as either, and never far from the usual.
         let by = much.sqrt().min(1.5) / much;
         all.push((re * by, im * by));
-        if k <= sure {
-            continue;
-        }
+    }
+    // Where strong overtones stand beside weak ones, what lies between the two is less than both together. What was heard is given
+    // back in full. What nobody heard is a guess, and stays that much more careful.
+    let usual = around(&all.iter().map(|c| c.0 * c.0 + c.1 * c.1).collect::<Vec<f64>>(), sure, most);
+    for k in sure + 1..=most {
+        let (re, im) = all[k];
         let goes_on = edge * (k as f64 / sure as f64).powf(-falls);
-        let loud = goes_on.max(heard[k]) * by;
+        let loud = goes_on.max(heard[k] / usual[k].sqrt().max(0.05));
         more[k] = (heard[k].powi(2) - goes_on.powi(2), re * loud, im * loud);
-        row[k] = match even.get(k).copied().flatten() {
+        row[k] = match turns.get(k).copied().unwrap_or(Turns::AsTheOthers) {
+            Turns::AsItDid => continue,
             // What little is uncertain in the first ones would be many times as much up here. The tone itself is surer.
-            Some(_) if k > FAR * plain => {
+            Turns::Evenly(_) if k > FAR * plain => {
                 let (sin, cos) = (std::f64::consts::PI * GOLDEN * (k * k) as f64 + k as f64 * place).sin_cos();
                 let loud = loud * re.hypot(im);
                 ((cos * loud) as f32, (sin * loud) as f32)
             }
-            Some(usual) => {
+            Turns::Evenly(usual) => {
                 let (sin, cos) = (std::f64::consts::PI * GOLDEN * (k * k) as f64 - usual).sin_cos();
                 (((re * cos - im * sin) * loud) as f32, ((re * sin + im * cos) * loud) as f32)
             }
-            None => ((re * loud) as f32, (im * loud) as f32),
+            Turns::AsTheOthers => ((re * loud) as f32, (im * loud) as f32),
         };
     }
     more
 }
 
+/// What these are on the average, half an octave to either side of each one above the first `own`, up to the one with number `most`.
+fn around(of: &[f64], own: usize, most: usize) -> Vec<f64> {
+    let mut sums = vec![0.0; most + 2];
+    for k in own + 1..=most {
+        sums[k + 1] = sums[k] + of[k];
+    }
+    (0..=most).map(|k| {
+        let wide = std::f64::consts::SQRT_2;
+        let (from, to) = (((k as f64 / wide) as usize).max(own + 1), ((k as f64 * wide) as usize).min(most));
+        if k <= own || from > to { 0.0 } else { (sums[to + 1] - sums[from]) / (to + 1 - from) as f64 }
+    }).collect()
+}
+
+/// From one row to the next a note goes straight over. An overtone that turns meanwhile is weaker halfway than at either end, by a
+/// third of its power if it turns at random. Those that were `made` get that back.
+fn as_strong_between(rows: &mut [Row], made: &[usize]) {
+    for &k in made {
+        let (with, all) = rows.windows(2).fold((0.0, 1e-30), |(with, all), w| {
+            let [a, b] = [w[0][k], w[1][k]].map(|c| (f64::from(c.0), f64::from(c.1)));
+            (with + a.0 * b.0 + a.1 * b.1, all + (a.0 * a.0 + a.1 * a.1 + b.0 * b.0 + b.1 * b.1) / 2.0)
+        });
+        let by = ((2.0 + (with / all).clamp(0.0, 1.0)) / 3.0).sqrt().recip() as f32;
+        rows.iter_mut().for_each(|r| r[k] = (r[k].0 * by, r[k].1 * by));
+    }
+}
+
 /// How strong each overtone above the first `own` was in what was heard, up to the one with number `most`. The images crowd around
 /// some places and leave others empty, as no instrument does, so each stands for half an octave to either side.
 fn heard(row: &Row, own: usize, most: usize) -> Vec<f64> {
-    let mut sums = vec![0.0; most + 2];
-    for (k, c) in row.iter().enumerate() {
-        // In a sound that falls by 6 dB an octave these are all alike.
-        sums[k + 1] = sums[k] + if k > own { f64::from(c.0 * c.0 + c.1 * c.1) * (k * k) as f64 } else { 0.0 };
-    }
-    let mut all: Vec<f64> = (0..=most).map(|k| {
-        let wide = std::f64::consts::SQRT_2;
-        let (from, to) = (((k as f64 / wide) as usize).max(own + 1), ((k as f64 * wide) as usize).min(most));
-        if k <= own || from > to { 0.0 } else { ((sums[to + 1] - sums[from]) / (to + 1 - from) as f64).sqrt() / k as f64 }
-    }).collect();
+    // In a sound that falls by 6 dB an octave these are all alike.
+    let flat: Vec<f64> = row.iter().enumerate().map(|(k, c)| f64::from(c.0 * c.0 + c.1 * c.1) * (k * k) as f64).collect();
+    let mut all: Vec<f64> = around(&flat, own, most).iter().enumerate().map(|(k, v)| v.sqrt() / k.max(1) as f64).collect();
     // Shared out like that, together they are still as strong.
     let was: f64 = row.iter().skip(own + 1).map(|c| f64::from(c.0 * c.0 + c.1 * c.1)).sum();
     let by = (was / all.iter().map(|v| v * v).sum::<f64>().max(1e-30)).sqrt();
@@ -717,13 +752,25 @@ impl Tones {
         }
         // Worked out from many others, what is uncertain in each of them adds up. In a sound with an edge in each turn, that would be
         // sharp in some turns and dull in others, and the sharp ones would tick.
-        let even: Vec<Option<f64>> = more.iter().zip(&steady).enumerate().map(|(k, ((more, re, im), s))| {
-            (*more > 0.0 || k > FAR * plain || s.0.hypot(s.1) < STEADY * s.2).then(|| im.atan2(*re))
+        let turns: Vec<Turns> = more.iter().zip(&steady).enumerate().map(|(k, ((more, re, im), s))| {
+            if k <= own && *more > 0.0 {
+                Turns::AsItDid
+            } else if *more > 0.0 || k > FAR * plain || s.0.hypot(s.1) < STEADY * s.2 {
+                Turns::Evenly(im.atan2(*re))
+            } else {
+                Turns::AsTheOthers
+            }
         }).collect();
         self.first.rows.iter_mut().skip(SEES).chain(self.looped.iter_mut().flat_map(|l| &mut l.0.rows)).for_each(|r| {
             let place = turned_since(r, &then, plain);
-            above(r, own, most, falls, plain, &even, place);
+            above(r, own, most, falls, plain, &turns, place);
         });
+        let from = SEES.min(self.first.rows.len());
+        let made: Vec<usize> = (sure(own) + 1..=most).filter(|k| more[*k].0 > 0.0 && turns[*k] != Turns::AsItDid).collect();
+        as_strong_between(&mut self.first.rows[from..], &made);
+        if let Some((r, _)) = &mut self.looped {
+            as_strong_between(&mut r.rows, &made);
+        }
         self.drift = drift(&self.first.rows[..=whole]);
         if let (Some((_, steady)), Some((r, _))) = (&mut self.joined, &self.looped) {
             *steady = drift(&r.rows).iter().map(|d| TAU * (d * count / TAU).round() / count).collect();
@@ -1334,19 +1381,30 @@ impl Tones {
 /// once lost and nobody looked. Bands in which the first has next to nothing count for nothing.
 #[cfg(test)]
 pub(super) fn bands_against(was: [&[f32]; 2], is: [&[f32]; 2], up: usize) -> [f64; 7] {
+    bands_between([0.004, 0.02, 0.05, 0.1, 0.18, 0.3, 0.42, 1.9], was, is, up)
+}
+
+/// The same with the last one in four: up to the top of the sample, which was once lost as well, and three above it.
+#[cfg(test)]
+pub(super) fn bands_finer(was: [&[f32]; 2], is: [&[f32]; 2], up: usize) -> [f64; 10] {
+    bands_between([0.004, 0.02, 0.05, 0.1, 0.18, 0.3, 0.42, 0.5, 0.7, 1.0, 1.9], was, is, up)
+}
+
+/// The same between these, in cycles for each point of the sample.
+#[cfg(test)]
+fn bands_between<const N: usize, const E: usize>(edges: [f64; E], was: [&[f32]; 2], is: [&[f32]; 2], up: usize) -> [f64; N] {
     const WINDOW: usize = 1024;
-    const EDGES: [f64; 8] = [0.004, 0.02, 0.05, 0.1, 0.18, 0.3, 0.42, 1.9];
     let window = WINDOW * up;
     let bands = |start: &[f32], on: &[f32]| {
         let n = if on.is_empty() { start.len() } else { start.len() + (3 * on.len()).max(30_000 * up) };
         let all: Vec<f64> = start.iter().chain(on.iter().cycle()).take(n).map(|v| f64::from(*v)).collect();
-        let mut sums = [1e-30; 7];
+        let mut sums = [1e-30; N];
         let mut count = 1e-9;
         for w in all.windows(window).step_by(window / 2) {
             let w: Vec<f64> = w.iter().enumerate().map(|(i, v)| v * (std::f64::consts::PI * i as f64 / window as f64).sin().powi(2)).collect();
             for (k, (re, im)) in super::dsp::spectrum(&w).into_iter().enumerate().take(window / 2) {
                 let f = k as f64 / WINDOW as f64;
-                if let Some(b) = EDGES.windows(2).position(|e| (e[0]..e[1]).contains(&f)) {
+                if let Some(b) = edges.windows(2).position(|e| (e[0]..e[1]).contains(&f)) {
                     sums[b] += re * re + im * im;
                 }
             }

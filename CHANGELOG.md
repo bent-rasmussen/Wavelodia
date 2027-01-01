@@ -26,6 +26,14 @@ same. What was not:
 
 The numbers are in [accuracy.md](docs/accuracy.md).
 
+Enhanced keeps more of the treble:
+
+- **Rebuilt synths** lost treble in more than half of the sounds it plays, mostly above 5 kHz, and often 3 dB or more. They have as much as
+  the samples now.
+- **Depth** made all voices duller, those in front as well. Now the near ones are a little brighter than the middle and the far ones a
+  little duller, and the whole song keeps its treble.
+- **Tape, Triode and Push-pull** took 1 to 2 dB at the very top that has nothing to do with how they sound. That is mended.
+
 ## 1.0.0-rc.1
 
 The first release candidate for 1.0. It is the first version for macOS. Songs can wait in a queue, come in random order and fade into each other, and the five themes have more to look at. If it holds up, it becomes 1.0. Found something wrong? [Tell us](https://github.com/bent-rasmussen/Wavelodia/issues).

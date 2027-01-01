@@ -32,12 +32,16 @@ const DETUNE: f64 = 1.0023;
 const REVERB: f32 = 0.2;
 /// How far back each voice stands, 0 near to 1 far; neighbours differ.
 pub const DEPTHS: [f32; 8] = [0.15, 0.7, 0.3, 0.55, 0.65, 0.2, 0.8, 0.4];
+/// The middle of them.
+fn usually(depths: &[f32]) -> f32 {
+    depths.iter().sum::<f32>() / depths.len() as f32
+}
 /// So many voices are not worth sharing among cores while they only have to keep up with the ear.
 const FEW: usize = 8;
 /// And so many share them otherwise.
 const HANDS: usize = 6;
-/// Lift of the highest treble; depth and warmth take a little of it away.
-const AIR: f32 = 0.45;
+/// Lift of the highest treble. It was twice as much while depth and the stages took treble away.
+const AIR: f32 = 0.22;
 
 #[derive(Clone)]
 struct Tone {
@@ -348,7 +352,7 @@ impl Modern {
                 gain: 0.0,
                 pan: side * o.width,
                 manner: None,
-                spot: Spot::new(rate as f32, o.headphones, if enhanced { depth * o.depth } else { 0.0 }),
+                spot: Spot::new(rate as f32, o.headphones, if enhanced { depth * o.depth } else { 0.0 }, if enhanced { usually(&DEPTHS) * o.depth } else { 0.0 }),
                 who: 0,
                 side,
                 moved: false,
@@ -385,7 +389,7 @@ impl Modern {
                 sides,
                 loud: level.unwrap_or(super::voice_gain(sides.len())) * makeup,
                 punch: o.punch,
-                stage: stage::Curve::new(o.stage, o.warmth, rate),
+                stage: stage::Curve::new(o.stage, o.warmth, rate).as_open(),
                 pace: Pace::new(rate as f32),
                 walls: enhanced && o.placed && o.room > 0.0,
                 wood: o.body != 0.0 || !strings.silent(),

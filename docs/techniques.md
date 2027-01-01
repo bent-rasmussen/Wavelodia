@@ -206,7 +206,7 @@ The real treble is not in the sample, so it is always an educated guess.
 | Enhanced now | 6 | +4.8 dB |
 
 - **It took loudness too.** In `data jack` the peaks of the new treble needed so much room that the whole song was 2.2 dB softer.
-- **What is left** comes from a lift above 9 kHz that Enhanced gives all songs, by 3 dB at most (`AIR` in `src/engine/modern.rs`). Without it Enhanced had 9 bursts in five other songs, against 6 in Clean. *Kept, for it is what makes Enhanced a little more open.*
+- **What is left** comes from a lift above 9 kHz that Enhanced gives all songs, by 3 dB at most then and half of that now (`AIR` in `src/engine/modern.rs`). Without it Enhanced had 9 bursts in five other songs, against 6 in Clean. *Kept, for it is what makes Enhanced a little more open.*
 - **Further from real recordings,** as on the Amiga: 6-12 dB off on average in the four new bands of 22 sounds, and mostly too weak. That is the price of the balance that was heard.
 - The guess is no longer in the program. The tilts it was made of still decide how much of the new treble is tone and how much is hiss.
 
@@ -476,6 +476,17 @@ It finds none in `stardust memories`, `testlast`, `solar wind`, `jesus stole my 
 **Clicks where loops are joined** (`src/engine/restore.rs`). In 10 ProTracker songs, 6 of 48 loops of more than 1000 points had a jump of more than 4 times what is usual in that sample. The last 64 points of such a loop now turn into what comes before its beginning, as loud on the way as at both ends. Loops without a click are not touched, and neither are short ones, where what is sharp belongs to the tone. *Kept as a switch. A small gain, in few songs.*
 
 The three together take 9-21 % more time to calculate, measured in two songs.
+
+### Where the treble of Enhanced went
+
+A listener found several songs by Clawz duller in Enhanced than in Clean. Eleven of them were measured, 24 seconds of each, at equal loudness and with every switch on. Four had lost 1 to 5 dB at 5 to 9 kHz or above. There were four causes, and three of them took treble from other songs as well:
+
+- **Rebuilt synths** (`above` in `src/engine/tones.rs`). In 81 sounds of 24 other songs, half had lost more than 2.4 dB between 0.7 and 1 times the rate of the sample, and 39 had lost more than 1.5 dB just below its top. An overtone above the top takes its strength from two lower ones, as the square root of both multiplied. Where strong ones stand beside weak ones, as in a pulse wave or when two voices beat, that is less than they have on the average, and it adds up on the way. Now the new ones are as strong on the average as they should be. The uppermost fifth of the sample's own overtones was made anew as well, for a recorder may have dulled it, but also where it was stronger than the guess. Those now stay. And an overtone that turns at random from one row to the next lost up to 1.8 dB between the two; that is given back. After that the middle of the 81 is within 0.6 dB in the same bands, and 2 instead of 39 have lost more than 1.5 dB just below the top. No new clicks in eight songs. *Kept.* Tried on the way: to make what is only a guess as strong as it says, too. One sound in `live techno` then had 7 dB more at its top than the sample. So only what was heard is given back in full. That song has up to 13 dB more between 2.5 and 7 kHz than before for a moment, and still no voice of it has more than half a dB over its samples there.
+- **Depth** (`src/engine/space.rs`). Air takes treble from what is far away. It was counted from the listener, so even the nearest voice was duller than its sample, and the whole song lost about 1 dB at 9 to 14 kHz. Now it is counted from where the voices sit on the average. Near and far differ as much as before. *Kept.*
+- **Tape, Triode and Push-pull** (`AVERAGED` in `src/engine/stage.rs`). Against false tones, the curve is averaged from one point to the next, and that takes 1.3 dB at 16 kHz from everything, also from what is too soft to be bent. A small filter gives it back, to 0.2 dB. *Kept.* Recordings never lost it, for there only what the stage adds is used.
+- **Less hiss** takes the most in `cyberotica` and `out of control`, about 2 dB at 5 to 9 kHz. It cannot tell the treble of a bright sound from hiss. *Left as it is:* it is off until somebody asks for it, and Fresh hiss takes no treble.
+
+The fixed lift above 9 kHz (`AIR` in `src/engine/modern.rs`) was there to make up for depth and the stages. With those mended it gave 2 to 4 dB too much at the top, so it is half of what it was.
 
 ### How much each enhancement changes
 

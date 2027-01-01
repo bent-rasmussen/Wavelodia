@@ -118,6 +118,8 @@ pub struct Curve {
     area: Vec<f64>,
     /// Treble is lifted before the tape and lowered after it.
     lift: Option<Lift>,
+    /// See `AVERAGED`.
+    gives_back: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -133,7 +135,13 @@ pub struct Memory {
     last_area: f64,
     before: f32,
     after: f32,
+    /// See `AVERAGED`.
+    sharp: f32,
 }
+
+/// The average of two points has less treble than they had: 1.3 dB at 16 kHz and 96,000 points per second. So much of the last
+/// result is taken from the next one, which gives it back to 0.3 dB.
+const AVERAGED: f32 = 0.5;
 
 impl Curve {
     pub fn new(stage: Stage, warmth: f32, rate: f64) -> Self {
@@ -159,7 +167,12 @@ impl Curve {
             area.iter_mut().for_each(|a| *a -= middle);
         }
         let lift = (stage == Stage::Tape).then(|| Lift { speed: (1.0 - (-TAU * 3200.0 / rate).exp()) as f32, amount: 0.8 });
-        Self { table, area, lift }
+        Self { table, area, lift, gives_back: 0.0 }
+    }
+
+    /// The same for who hears it as it is, and does not take the straight line from it again.
+    pub fn as_open(self) -> Self {
+        Self { gives_back: AVERAGED, ..self }
     }
 
     /// The bent signal, averaged over the way from the last sample to this one. Bending
@@ -177,7 +190,8 @@ impl Curve {
         let (step, grown) = (f64::from(x) - f64::from(m.last), area - m.last_area);
         let y = if step.abs() > 1e-5 { (grown / step) as f32 } else { self.at((x + m.last) * 0.5) };
         (m.last, m.last_area) = (x, area);
-        y
+        m.sharp = settle(y * (1.0 + self.gives_back) - m.sharp * self.gives_back);
+        m.sharp
     }
 
     fn at(&self, x: f32) -> f32 {
@@ -253,6 +267,22 @@ mod tests {
         };
         let first = part(1);
         [2, 3, 4, 5].map(|k| 20.0 * (part(k) / first + 1e-9).log10())
+    }
+
+    /// What is so soft that nothing bends it comes out as it went in. The treble did not.
+    #[test]
+    fn no_stage_takes_treble_from_what_is_soft() {
+        for s in Stage::ALL {
+            for hz in [1000.0, 7000.0, 12_000.0, 16_000.0] {
+                let (c, mut m) = (Curve::new(s, 0.5, 96_000.0).as_open(), Memory::default());
+                let y = (0..9600).map(|i| f64::from(c.run((0.003 * (TAU * hz * f64::from(i) / 96_000.0).sin()) as f32, &mut m))).collect::<Vec<_>>();
+                let low = { let mut m = Memory::default(); (0..9600).map(|i| f64::from(c.run((0.003 * (TAU * 200.0 * f64::from(i) / 96_000.0).sin()) as f32, &mut m))).collect::<Vec<_>>() };
+                let power = |y: &[f64]| { let mean = y[960..].iter().sum::<f64>() / 8640.0; y[960..].iter().map(|v| (v - mean).powi(2)).sum::<f64>() };
+                let off = 10.0 * (power(&y) / power(&low)).log10();
+                println!("{:12} {hz:6} Hz {off:+.2} dB", s.name());
+                assert!(off.abs() < 0.3, "{} {hz} {off}", s.name());
+            }
+        }
     }
 
     #[test]

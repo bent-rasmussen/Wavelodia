@@ -54,15 +54,18 @@ pub struct Spot {
     air: [f32; 2],
     air_speed: f32,
     pub depth: f32,
+    /// Where most of them sit. The air between there and the listener is not heard, or the whole song would be duller.
+    usual: f32,
     /// How much more treble is gone, from 0 to 1.
     pub dull: f32,
 }
 
 impl Spot {
-    pub fn new(rate: f32, headphones: bool, depth: f32) -> Self {
+    /// `depth` is how far away it is, and `usual` how far the others are.
+    pub fn new(rate: f32, headphones: bool, depth: f32, usual: f32) -> Self {
         let size = ((rate * 0.0008) as usize + 8).next_power_of_two();
         let ear = || Ear { line: vec![0.0; size], at: 0, delay: 2.0, b: [1.0, 0.0], a: 0.0, x: 0.0, y: 0.0 };
-        let mut s = Self { rate, pan: f32::NAN, gains: [1.0; 2], ears: headphones.then(|| [ear(), ear()]), air: [0.0; 2], air_speed: 1.0 - (-2.0 * PI * 4500.0 / rate).exp(), depth, dull: 0.0 };
+        let mut s = Self { rate, pan: f32::NAN, gains: [1.0; 2], ears: headphones.then(|| [ear(), ear()]), air: [0.0; 2], air_speed: 1.0 - (-2.0 * PI * 4500.0 / rate).exp(), depth, usual, dull: 0.0 };
         s.turn(0.0);
         s
     }
@@ -86,7 +89,7 @@ impl Spot {
     pub fn run(&mut self, mut x: [f32; 2]) -> [f32; 2] {
         for (x, air) in x.iter_mut().zip(&mut self.air) {
             *air = settle(*air + (*x - *air) * self.air_speed);
-            *x = (*x - (*x - *air) * (0.45 * self.depth + self.dull)) * (1.0 - 0.2 * self.depth);
+            *x = (*x - (*x - *air) * (0.45 * (self.depth - self.usual) + self.dull)) * (1.0 - 0.2 * self.depth);
         }
         match &mut self.ears {
             Some([left, right]) => [left.run(x[0]), right.run(x[1])],
@@ -110,7 +113,7 @@ impl Head {
 
     pub fn new(rate: f64) -> Self {
         let n = ((rate * 0.02) as usize).next_power_of_two();
-        let mut ears = Spot::new(rate as f32, true, 0.0);
+        let mut ears = Spot::new(rate as f32, true, 0.0, 0.0);
         ears.turn(-Self::ANGLE / 75.0);
         // The left one, heard by both ears: near and far.
         let mut both: Vec<(f64, f64)> = (0..n).map(|i| {
@@ -171,7 +174,7 @@ mod tests {
     use super::*;
 
     fn response(pan: f32, hz: f32) -> [f32; 2] {
-        let mut s = Spot::new(48_000.0, true, 0.0);
+        let mut s = Spot::new(48_000.0, true, 0.0, 0.0);
         s.turn(pan);
         let mut power = [0.0f32; 2];
         for i in 0..9600 {
@@ -184,6 +187,21 @@ mod tests {
         power.map(|p| 10.0 * (p / 2400.0).log10())
     }
 
+    /// Everybody was duller than the sample, those in front as well, and with the usual setting a whole song lost 1 to 2 dB of treble.
+    #[test]
+    fn who_is_near_is_brighter_and_all_together_are_as_bright_as_they_were() {
+        let all = super::super::modern::DEPTHS.map(|d| d * 0.7);
+        let usual = all.iter().sum::<f32>() / all.len() as f32;
+        let gains = all.map(|depth| {
+            let mut s = Spot::new(48_000.0, false, depth, usual);
+            let loud = |hz: f32, s: &mut Spot| (0..4800).map(|i| s.run([(2.0 * PI * hz * i as f32 / 48_000.0).sin(); 2])[0]).skip(480).map(|v| v * v).sum::<f32>();
+            10.0 * (loud(12_000.0, &mut s) / loud(200.0, &mut s)).log10()
+        });
+        let middle = gains.iter().sum::<f32>() / gains.len() as f32;
+        println!("{gains:.1?}, in the middle {middle:.2} dB");
+        assert!(middle.abs() < 0.15 && gains[0] > 0.3 && gains[6] < -0.3);
+    }
+
     #[test]
     fn a_head_shadows_treble_but_not_bass() {
         let (bass, treble, middle) = (response(1.0, 80.0), response(1.0, 6000.0), response(0.0, 6000.0));
@@ -194,7 +212,7 @@ mod tests {
 
     #[test]
     fn the_far_ear_hears_later() {
-        let mut s = Spot::new(48_000.0, true, 0.0);
+        let mut s = Spot::new(48_000.0, true, 0.0, 0.0);
         s.turn(1.0);
         let out: Vec<[f32; 2]> = (0..100).map(|i| s.run([if i == 0 { 1.0 } else { 0.0 }; 2])).collect();
         let peak = |side: usize| (0..100).max_by(|a, b| out[*a][side].abs().total_cmp(&out[*b][side].abs())).unwrap();

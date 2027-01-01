@@ -675,6 +675,31 @@ pub mod tests {
         }
     }
 
+    /// Half of the synthesizers in twenty songs lost 2 dB and more at the top. What goes on above a sample was only as strong as the
+    /// weaker overtones, and the uppermost ones of the sample itself had to fall as those below did, also where they do not.
+    #[test]
+    fn whatever_its_overtones_are_like_a_sound_keeps_its_top() {
+        use super::super::tones::bands_finer;
+        // How strong the overtones are, each against those of a sawtooth.
+        let every = |n: usize, weak: f64| move |k: usize| if k % n == 1 { 1.0 } else { weak };
+        let by_chance = |k: usize| 10f64.powf(-1.5 * (k as f64 * 0.618_034 * k as f64).fract());
+        let bright = |k: usize| if k > 26 { 4.0 } else { 1.0 };
+        let kinds: [(&str, &dyn Fn(usize) -> f64); 5] = [("saw", &|_| 1.0), ("every second", &every(2, 0.03)), ("every third", &every(3, 0.05)), ("by chance", &by_chance), ("bright at the top", &bright)];
+        for (name, strong) in kinds {
+            // Two voices that beat, each overtone at a pace of its own, as in most sounds that were sampled from a synthesizer.
+            let x: Vec<f32> = (0..12_000).map(|i| (1..=32).map(|k| {
+                let (turn, k2) = (std::f64::consts::TAU * (k * i) as f64 / 65.3, (k * k) as f64);
+                0.12 * strong(k) / k as f64 * ((turn + k2).sin() + 0.6 * (turn * 1.003 + 2.3 * k2).sin())
+            }).sum::<f64>() as f32).collect();
+            let s = restore(&x, None, Top::Heard(More { rebuilt: true, ..Default::default() }));
+            let synth = s.synth.as_ref().expect("a clear tone");
+            let (note, _) = synth.whole(16_000.0, 1.0, 1.0, 0);
+            let off = bands_finer([&s.data[..s.first], &[]], [&note.data[note.start..note.start + note.len], &[]], s.first / x.len());
+            println!("{name}: {off:.1?} dB");
+            assert!(off.iter().all(|d| *d > -2.2), "{name}: {off:?}");
+        }
+    }
+
     /// The bass of "ascent of the cloud eagle" lost all of its treble, up to 26 dB, for its sample ends dark, and what the players put
     /// above it was left out. The measure saw nothing, for it stopped at the top of the sample.
     #[test]
@@ -784,8 +809,9 @@ pub mod tests {
                 println!("{name}: {off:.1?} dB, of the sample {sample:.1?}, beginning {begins:.1?}, {times} times {n} for {}, new hiss {hiss:.1?}", a_round.len());
                 assert!(begins.iter().all(|d| d.abs() < 1.0), "{name}, before the loop: {begins:?}");
                 assert!(off[..4].iter().all(|d| d.abs() < 0.5), "{name}, tones: {off:?}");
-                // Never stronger than in the sample, and none of what the synthesizer had is lost.
-                assert!(sample[4..].iter().all(|d| *d < 1.5) && off[4..].iter().all(|d| *d > -1.2), "{name}, hiss and treble: {sample:?} {off:?}");
+                // The new hiss makes nothing stronger than in the sample, where the synthesizer was not stronger still without it, and
+                // takes nothing from the synthesizer that the sample has.
+                assert!(off[4..].iter().zip(&sample[4..]).all(|(d, s)| (*s < 1.5 || *d < 0.0) && (*d > -1.2 || *s > 0.0)), "{name}, hiss and treble: {sample:?} {off:?}");
                 assert!((hiss[0] - hiss[1]).abs() < 1.5, "{name}, new hiss: {hiss:?}");
                 assert!(b_round.len() as f64 > 4.0 * 8.0 * RATE, "{name}: it comes round after {} points", b_round.len());
             }
