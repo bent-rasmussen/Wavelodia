@@ -26,6 +26,13 @@ fn damaged_modules_never_panic() {
     assert!(played > 100, "only {played} damaged modules for the Amiga still loaded");
 }
 
+#[test]
+fn every_leap_is_told() {
+    for good in [&include_bytes!("../../../testdata/torture1.xm")[..], include_bytes!("../../../testdata/torture2.xm"), include_bytes!("../../../testdata/torture3.xm"), include_bytes!("../../../testdata/torture4.xm"), include_bytes!("../../../testdata/demo.xm"), include_bytes!("../../../testdata/eight.mod")] {
+        assert!(fuzz::leaps(good, open) > 100);
+    }
+}
+
 /// The same module, as other programs would have written it.
 #[test]
 fn modules_from_the_atari_and_taketracker_are_known() {

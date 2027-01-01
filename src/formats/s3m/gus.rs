@@ -242,6 +242,8 @@ impl Ultrasound {
             return;
         }
         slot.voice = Some(self.tried);
+        // The program reckoned with 16 voices here, however many there were, and put it right in the next tick.
+        let speed = if self.voices.len() > self.count { self.speed(slot.speed) } else { u32::from((slot.speed >> 6) as u16 >> 1) };
         let v = &mut self.voices[self.tried];
         let looped = slot.back != NO_LOOP;
         *v = Voice {
@@ -249,8 +251,7 @@ impl Ultrasound {
             sample: slot.sample,
             at: slot.at,
             part: 0,
-            // For 16 voices, however many there are. It is put right in the next tick.
-            speed: u32::from((slot.speed >> 6) as u16 >> 1),
+            speed,
             begin: if looped { slot.back } else { 0 },
             end: slot.end,
             looped,

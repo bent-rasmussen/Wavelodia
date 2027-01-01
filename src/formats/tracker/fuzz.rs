@@ -1,5 +1,5 @@
 //! What the tests for damaged songs have in common.
-use super::{Bank, Loop, Tracker};
+use super::{Bank, Loop, Tracker, Voice};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -77,4 +77,39 @@ pub fn silence(good: &[u8], open: Open) {
         all += f64::from(*a).powi(2);
     }
     assert!(wrong < all * 1e-4, "{:.1} dB apart", 10.0 * (wrong / all).log10());
+}
+
+/// A voice that does not say that it begins has to be where it would have come to by itself: Clean and Enhanced hear
+/// of a leap in no other way. Gives how many ticks of a voice were looked at.
+pub fn leaps(good: &[u8], open: Open) -> usize {
+    let (mut p, _) = open(good).unwrap();
+    p.mute(true);
+    let (mut before, mut looked): (Vec<Option<(Voice, f64)>>, _) = (Vec::new(), 0);
+    // Along the way, and how long it is before it comes to the same place again.
+    let along = |v: &Voice| {
+        let (begin, end) = (v.path.begin as f64, v.path.end as f64);
+        let turn = f64::from(u8::from(v.path.around == Loop::PingPong));
+        (if v.backwards { 2.0 * end - turn - v.at } else { v.at }, 2.0f64.powi(i32::from(v.path.around != Loop::Forward)) * (end - begin))
+    };
+    for tick in 0..3000 {
+        let Some(frames) = p.tick() else { break };
+        let seconds = frames as f64 / p.rate();
+        let now = p.voices();
+        before.resize_with(now.len().max(before.len()), || None);
+        for (n, (v, old)) in now.iter().zip(&before).enumerate() {
+            let (Some(v), Some((old, seconds))) = (v, old) else { continue };
+            if v.start || v.path != old.path {
+                continue;
+            }
+            let ((at, turn), (from, _)) = (along(v), along(old));
+            let (moved, by) = (at - from, old.hz * seconds);
+            let wrong = if v.path.around == Loop::Not { moved - by } else { (moved - by + turn / 2.0).rem_euclid(turn) - turn / 2.0 };
+            // Whoever is at the end stays there. The cards begin a frame or two late.
+            let over = v.path.around == Loop::Not && from + by >= v.path.end as f64 - 4.0;
+            assert!(over || wrong.abs() < 4.0 + by * 0.02, "tick {tick}, voice {n}: {wrong:.1} points beside, {old:?} and then {v:?}");
+            looked += 1;
+        }
+        before = now.iter().map(|v| Some((v.clone()?, seconds))).collect();
+    }
+    looked
 }

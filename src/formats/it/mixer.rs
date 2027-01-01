@@ -370,6 +370,7 @@ impl Mixer {
             return false;
         }
         s.flags &= !(slave::PAN_OLD | slave::VOLUME_OLD | slave::PITCH | slave::VOLUME_NEW | slave::NEW | slave::STOP | slave::LOOP_NEW | slave::PAN_NEW);
+        s.leaps = false;
         true
     }
 

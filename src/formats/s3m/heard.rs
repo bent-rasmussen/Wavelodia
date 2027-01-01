@@ -143,6 +143,21 @@ fn near(a: f64, b: f64) -> bool {
 
 const NOTE: Cell = (0, 0, C4, 1, 255, 0, 0);
 
+/// With 24 or 32 voices the Ultrasound was slower, and a sound that is played once was over too early.
+#[test]
+fn a_sound_is_heard_to_its_end_however_many_voices_the_card_has() {
+    // Nearly a second, which is eight rows.
+    let mut song = Made::new(0x1320, &[NOTE]);
+    song.samples = vec![Sample { points: sine(32).repeat(256), turns: None, c2: 8363 }];
+    for voices in [16, 24, 32] {
+        let mut b = song.bytes();
+        b[52] = voices;
+        let out = play(&b, Mode::Clean, 1.5, 48_000);
+        let loud = [1, 3, 5, 7, 9].map(|r| row(&out, r)[0] > 0.01);
+        assert_eq!(loud, [true, true, true, true, false], "{voices} voices");
+    }
+}
+
 #[test]
 fn a_voice_that_stands_still_does_not_silence_the_song() {
     // A short waveform is cut off, or never had a pitch.
@@ -237,6 +252,16 @@ fn commands_remember_only_what_is_theirs() {
     };
     let (alone, other) = (pitch(&m(b'J', 0), 8), pitch(&m(b'X', 0x40), 8));
     assert!(near(alone, other), "{alone} {other}");
+}
+
+#[test]
+fn commands_share_what_they_remember_where_scream_tracker_is_followed() {
+    // A slide down without a number after one of the volume, which has one.
+    let slides = |with| {
+        let out = Made::new(with, &[NOTE, (4, 0, 255, 0, 255, b'D', 0x80), (5, 0, 255, 0, 255, b'E', 0)]).clean(1.2);
+        pitch(&out, 8) < 0.85 * pitch(&out, 2)
+    };
+    assert_eq!([OWN, 0x5130, 0x6100, 0x7100, OTHER, 0x2100, 0x4100].map(slides), [true, true, true, true, false, false, false]);
 }
 
 #[test]

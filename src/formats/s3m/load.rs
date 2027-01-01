@@ -389,6 +389,12 @@ impl Song {
         })
     }
 
+    /// Whether its commands each have a memory of their own. Scream Tracker has one for nearly all of them, and OpenMPT,
+    /// BeRoTracker and CreamTracker play these songs as it did.
+    pub fn remembers_apart(&self) -> bool {
+        self.others && !matches!(self.made_with >> 12, 5..=7)
+    }
+
     /// The program that made it.
     pub fn tracker(&self) -> &'static str {
         match self.made_with >> 12 {

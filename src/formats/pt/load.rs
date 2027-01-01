@@ -249,7 +249,7 @@ impl Song {
             memory.extend([0; WAVE]);
         }
         let restart = usize::from(data[length + 1]);
-        let restart = if made_with == Tracker::StarTrekker && restart < positions { restart } else { 0 };
+        let restart = if matches!(made_with, Tracker::StarTrekker | Tracker::Other) && restart < positions { restart } else { 0 };
         let text = |b: &[u8]| b.iter().take_while(|&&b| b != 0).map(|&b| char::from(b)).filter(|c| !c.is_control()).collect::<String>().trim().to_owned();
         let (name, words) = (text(&data[..20]), (0..kept).map(|n| text(&data[20 + 30 * n..42 + 30 * n])).collect());
         Ok(Self { name, words, made_with, order, patterns, written, restart, timer, samples, synths, waves, memory, restored: Arc::default() })

@@ -33,6 +33,14 @@ fn damaged_modules_never_panic() {
 }
 
 #[test]
+fn every_leap_is_told() {
+    for good in TORTURE.into_iter().chain([DEMO]) {
+        // Not as Original: when the card ran out of voices, two channels told one voice how fast to go.
+        assert!(fuzz::leaps(good, free) > 100);
+    }
+}
+
+#[test]
 fn silence_changes_nothing() {
     for good in TORTURE.into_iter().chain([DEMO, SYNTH]) {
         fuzz::silence(good, exact);

@@ -569,7 +569,8 @@ impl Replayer {
         (self.row, self.break_row, self.jump) = (self.break_row, 0, false);
         self.position = (self.position + 1) & 127;
         if self.position >= self.song.positions() {
-            self.position = 0;
+            // ProTracker always begins again at the first one.
+            self.position = self.song.restart;
         }
     }
 

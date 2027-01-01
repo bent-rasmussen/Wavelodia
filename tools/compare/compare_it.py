@@ -10,7 +10,7 @@ import ctypes, os, subprocess, sys, tempfile
 from functools import partial
 import numpy as np
 from cc import Unit
-from ours import program
+from ours import program, target
 import make_it as m
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -93,7 +93,7 @@ if __name__ == "__main__":
     if len(sys.argv) < 4:
         sys.exit(__doc__)
     u, seconds = build(sys.argv[1]), int(sys.argv[2])
-    with tempfile.TemporaryDirectory(dir=os.path.join(HERE, "../../target")) as t:
+    with tempfile.TemporaryDirectory(dir=target()) as t:
         if sys.argv[3] != "--random":
             for song in sys.argv[3:]:
                 print(os.path.basename(song), compare(partial(original, u), song, seconds, t), flush=True)

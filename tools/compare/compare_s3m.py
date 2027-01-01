@@ -22,7 +22,7 @@ import ctypes, os, subprocess, sys, tempfile, wave
 from functools import partial
 import numpy as np
 from cc import Unit
-from ours import program
+from ours import program, target
 from make_s3m import scramble
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,7 +36,7 @@ def build(source):
     # All of it is in the stub, which has to lie beside the headers it asks for.
     u = Unit(packed={"ds_fileheader", "ds_smp", "ds_adl"})
     text = open(os.path.join(HERE, "s3m_stub.c")).read().replace('#include "', '#include "' + os.path.abspath(source).replace("\\", "/") + "/")
-    with tempfile.TemporaryDirectory(dir=os.path.join(HERE, "../../target")) as t:
+    with tempfile.TemporaryDirectory(dir=target()) as t:
         stub = os.path.join(t, "stub.c")
         open(stub, "w").write(text)
         u.add(stub, {"AUDIODRIVER_SDL": ""})
@@ -172,7 +172,7 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     seconds = int(args[1])
     original = partial(Played, build(args[0]), card=CARDS[card], mend=31 if "all" in mend else sum(MENDS[m] for m in set(mend)))
-    with tempfile.TemporaryDirectory(dir=os.path.join(HERE, "../../target")) as t:
+    with tempfile.TemporaryDirectory(dir=target()) as t:
         if args[2] == "--alone":
             for song in args[4:]:
                 name = os.path.basename(song)

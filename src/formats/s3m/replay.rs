@@ -369,7 +369,11 @@ impl Replayer {
     }
 
     fn set_pitch(&mut self, c: usize) {
-        let rate = self.rate();
+        // The Ultrasound works out its own step from what the program thought its rate was.
+        let rate = match self.song.card {
+            Card::SoundBlaster => self.rate(),
+            Card::Ultrasound => self.thought.into(),
+        };
         let (ch, slot) = (&mut self.channels[c], &mut self.slots[c]);
         let (amiga, [low, high]) = (self.song.flags & flag::AMIGA != 0, self.limits);
         ch.used |= 128;
@@ -659,7 +663,7 @@ impl Replayer {
                     }
                 }
             }
-            ch.memory = if self.free && self.song.others { memory(ch.cmd) } else { 0 };
+            ch.memory = if self.free && self.song.remembers_apart() { memory(ch.cmd) } else { 0 };
             if ch.info > 0 {
                 ch.last_info[ch.memory] = ch.info;
             }

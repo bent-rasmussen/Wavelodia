@@ -18,6 +18,9 @@ compiler in `cc.py`, plays songs in both, and compares every sample. Run a scrip
 | `compare/compare_xm.py` | [ft2play](https://github.com/8bitbubsy/ft2play) |
 | `compare/compare_s3m.py ... --mend all` | [st3play](https://github.com/8bitbubsy/st3play), commit 14dfb28. `--mend` changes the six places told of in [s3m-history.md](../docs/s3m-history.md); without it they show as differences |
 
+`compare/compare_many.py` does it for a list of songs, several at once, and goes on where it was stopped. It takes MODs against UADE
+as well. `compare/compare_loudness.py` holds Clean against Original in such a list.
+
 **The Amiga players** were run in [UADE](https://zakalwe.fi/uade/) with a small change, which is not included here: it
 writes what the emulated sound chip is told and what comes out of it. A dump is two files:
 

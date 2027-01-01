@@ -781,7 +781,8 @@ ProTracker has three octaves, C-1 to B-3 (periods 856 to 113). FastTracker, Scre
 | `cyberride`, from an Amiga, for comparison | 0.997 | 0.997 |
 
 - **Songs that should not change** are the same bit for bit in Original, Clean and Enhanced, against a build of the version before: 48 songs, up to 40 seconds of each. They are the nine that were looked at, 16 other MODs with `M.K.`, five with signs of their own or eight voices, and two or more each of XM, S3M, IT, AHX, Art of Noise, Future Composer, MusicLine and TFMX.
-- **Not done.** Nine of the 103 use `8xx` to place a voice between left and right, `saxxonpike theme` 721 times. It is ignored, as ProTracker does. So is the place where a song begins again, which some of these programs wrote into the file.
+- **Not done.** Nine of the 103 use `8xx` to place a voice between left and right, `saxxonpike theme` 721 times. It is ignored, as ProTracker does. In the collection of 1 January 2027 it is 10 of 111 such songs, and the numbers look like places from 0 to 255: `dragon (shian lee)` moves two voices from side to side with it.
+- **Where a song begins again** is now read from the file in these songs, as FastTracker 2 and StarTrekker do. 3 of 111 have such a place: `green rain`, `particle tea can` and `would you like`. ProTracker wrote 127 there and begins at the first position, and so do we in its songs.
 - *Tests:* `notes_that_protracker_had_not_tell_of_a_pc`, `only_what_is_played_counts`, `every_note_has_its_pitch`, `what_moves_goes_on_above_and_below`, `a_sample_begins_and_goes_round_where_it_is_told_to`, `notes_beyond_three_octaves_are_heard_as_written`.
 
 **Impulse Tracker: a PC that works it all out by itself**
@@ -795,6 +796,8 @@ Here there is no sound chip to imitate. Impulse Tracker 2.14 mixes up to 128 voi
 | 216 random songs of six kinds | 211 the same |
 
 The five have two explanations. In one of them the right answer reads outside its table at a very large slide, and there we stop at the end of the table. The other four are the same song in four kinds: one of the filter's numbers lies exactly halfway between two whole numbers and is rounded in different directions. The author of it2play writes that 0.06 % of those numbers can be one away from the real Impulse Tracker. The right answer also skips all samples after one with a loop that is far too short, and therefore refuses `satellite one`. We play it.
+
+See also "Many more songs against the originals" below: two mistakes were found there.
 
 **Clean and Enhanced** are only told which part of which sample each voice plays, and how. The rest is ours:
 
@@ -972,9 +975,38 @@ What is left is meant to be: a strong note is brighter than a soft one, and wher
 
 Songs in TFMX for the Atari ST were refused, because that machine has another sound chip, the YM2149: three square waves, one noise and one envelope for all. The player is written from the original one, and the chip (`src/chips/ym.rs`) from what is known of it.
 
-- **Pitch and volume** are the same as the original player's, tick by tick, in the first tune of all 13 songs and in two of our own, one of them random with every command. The original ran in UADE, where it is adapted to the Amiga. What it tells the chip has therefore been checked; the sound of the chip itself has not been held against a real Atari or another emulator.
+- **Pitch and volume** are the same as the original player's, tick by tick, in the first tune of all 13 songs and in two of our own, one of them random with every command. The original ran in UADE, where it is adapted to the Amiga. What it tells the chip has therefore been checked.
 - **The three voices share one pin**, so loud ones leave less room for each other. That is imitated. The machine's own amplifier is not.
+- **How loud each step is** was wrong until January 2027. Paulo Simoes has measured all 4,096 combinations of the three volumes on a real Atari ST; the table is in the source of Hatari, from which nothing was copied but the numbers that our test needs. Our formula gave soft voices 4 to 6 dB too much, and typically 3.5 dB. The steps of 1.5 dB are what one voice has on the pin by itself, not what each resistor lets through. Worked out that way it is typically 0.45 dB off, 99.4 % of the combinations are within 1 dB, and the worst, where all is nearly silent, is 4.7 dB off. So drums and echoes in soft volumes are softer than they were, in all three modes. Tone, noise, envelope and a period of 0 agree with what the authors of Hatari measured.
 - **Clean and Enhanced** take each voice apart into tone and noise. Many songs let the envelope go round as fast as a tone and tune the two against each other, 1 to 2, 3, 4, 5 or 8. Their beating is the sound that was meant, so those voices are played as the chip makes them, 250,000 values a second. Clean is mostly within 1 dB of the same balance as Original from 60 Hz up. Below that, Original has thumps when a volume jumps, which Clean leaves out.
+
+### Many more songs against the originals
+
+*1 January 2027.* The papers said that few real songs had been compared, and those were well-known ones. So whole collections were: all XM, IT and S3M songs in the collection that the other counts here rest on, 128 MODs picked at random from it, 60 with 6 to 32 voices from Modland, and the songs that OpenMPT made to test players with (23 MOD, 81 XM, 22 S3M and 125 IT, from https://resources.openmpt.org/player_tests). Those are the known hard ones: each is about one thing that players get wrong. They have no licence, so they are not here.
+
+| What | Songs | The same | The others |
+|---|---|---|---|
+| IT against it2play, 90 s | 246 | 244 | 1 file is cut off, 1 is refused by the original |
+| XM against ft2play, 90 s | 638 | 622 | 14 have loops without a length, 2 are refused |
+| S3M against st3play, 90 s | 181 | 176 | 4 have 16-bit samples, 1 is refused |
+| MOD against UADE, 40 s, pitch and volume only | 128 | 123 | 2 have notes without a sound, 3 from a PC have notes that ProTracker does not know. UADE refused 6 more |
+| MOD with 6 to 32 voices against ft2play, 45 s | 60 | 59 | 1 has the sign `25CH`, which FastTracker 2 reads as rubbish |
+| OpenMPT's tests | 251 | 249 | 1 is refused, 1 has a note without a sound |
+
+The XM and S3M songs that differ were also played with only that one thing changed in the file: a loop switched off, or a sample turned into 8 bits. Then all 18 are the same, number for number.
+
+What was wrong with us:
+
+- **Chance in Impulse Tracker.** An instrument can put each note at a random place. Impulse Tracker also draws lots for notes that go to a synthesizer outside, which nobody hears, and we did not. So in `voxel` every place after the first such note was another one. Found in 1 of 246 songs.
+- **A vibrato of an unknown shape** in an IT sample was left out. Impulse Tracker plays it as a sine. `voxel` has those too. Three more songs of the 246 have them without strength or speed, and sound as before.
+- **A leap without a note.** In Impulse Tracker, an instrument and the command O are enough to go on at another place in the sample. Original did it, but Clean and Enhanced were never told, and played on as if nothing had happened. None of the 246 songs does it; OpenMPT's `OffsetWithInstr` does. A test now follows every voice in all songs of our own and sees that whoever leaps says so.
+- **Sounds that ended too early in S3M.** The Ultrasound plays slower the more voices it has: 38,588 Hz with 16, 25,725 Hz with 24. In Clean and Enhanced the place in the sample went by the wrong one of the two, 1.5 times too fast with 24 voices and twice with 32. The pitch was right, but a sound that is played once was cut off after two thirds of it. 6 of the 181 songs play on it with 24 voices: `gateway`, `isotoxin`, `metroplex`, `revelation` and `the grey note` by Necros, and `fishpower!` by Mystical. The new test for leaps found it.
+- **What commands remember in S3M files from OpenMPT,** BeRoTracker and CreamTracker. Nearly all commands share one memory in Scream Tracker, and these programs follow it. We did so in Original, but gave each command its own in Clean and Enhanced, which is right for files from Impulse Tracker, Schism Tracker and Imago Orpheus alone. So a slide could go missing. None of the 181 songs is from those three.
+
+What is left:
+
+- **Impulse Tracker's filter cuts off what becomes too strong.** With much resonance on a loud note, ours in Clean and Enhanced can be 7 dB louder there. Of 238 songs, the first 60 seconds or so of each, 52 use filters. It never happens in 44 of them, and in the others in at most 0.7 % of the ticks of a voice, so it was left as it is.
+- MODs were compared in pitch and volume. The sound itself has been compared in fewer.
 
 ### StarTrekker with synthetic sounds
 
@@ -1179,6 +1211,8 @@ So a new octave that might be heard comes to 37 samples, in at most 2 to 3 % of 
 | Waveforms | `cargo run --release -p wavelodia-tools --bin wavetables` |
 | Aliasing | `cargo run --release -p wavelodia-tools --bin aliasing` (add `best` or `max`) |
 | The songs that found mistakes, once more | `tools/compare/compare_known.py PROGRAM FOLDER`; see [problem-songs.md](problem-songs.md) |
+| Many songs against the original players | `tools/compare/compare_many.py KIND SOURCE SECONDS WORKERS SONGS OUT` |
+| Where Clean is silent and Original is not | `tools/compare/compare_loudness.py PROGRAM SECONDS WORKERS SONGS OUT` |
 | Restoring samples | `cargo run --release -p wavelodia-tools --bin restoring -- FILES.wav` |
 | New treble in recordings | `tools/research/measure_crown.py PROGRAM FOLDER SONGS` |
 | Loudness of recordings | `cargo run --release -p wavelodia-tools --bin level_recorded -- SONGS` |

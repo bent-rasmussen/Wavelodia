@@ -13,15 +13,29 @@ in UADE, an emulator; the PC ones are the ports by Olav Sørensen, which follow 
 | MusicLine and Future Composer: pitch and volume | The same everywhere |
 | Art of Noise: pitch and volume | Pitch the same, volume 98 to 100 %. UADE's player for 4 voices has zeros for +2 and +6 in the table of effects 15 and 16; the one for 8 voices has the whole table, and so do we |
 | TFMX: pitch and volume, 39 real songs and 9 of our own | The same in 29 songs, at least 99.9 % in the others |
-| TFMX on the Atari ST: pitch and volume, the first tune of 13 real songs and 2 of our own | The same everywhere. What the player tells the sound chip is checked, the sound of the chip is not |
+| TFMX on the Atari ST: pitch and volume, the first tune of 13 real songs and 2 of our own | The same everywhere. What the chip makes of it is held against measurements of a real one: 4,096 combinations of the three volumes, typically 0.45 dB off |
 | StarTrekker with synthetic sounds: pitch and volume, 45 real songs and one of our own, 30 seconds of each | The same from the first note to the last |
-| ProTracker: pitch and volume | At least 99.5 % in every song |
+| ProTracker: pitch and volume, 128 real songs picked at random, 40 seconds of each | The same in 123, and why not in the others is told below |
+| The same for 23 songs that OpenMPT made to test players | The same in all, again apart from a note without a sound |
+| MODs with 6 to 32 voices against ft2play, 60 songs from Modland | Every sample the same in 59. The last has a sign that FastTracker 2 does not know |
 | The sound itself, 151 songs of the Amiga formats, nearly all picked at random | Typically −56 to −60 dB apart |
 | The mixers for 8 voices | 99 % of all samples the same in MusicLine; 94 to 100 % of all pieces in Art of Noise |
-| Impulse Tracker against it2play | Every sample the same in 6 real songs, 6 of our own and 211 of 216 random ones |
-| FastTracker 2 against ft2play | Every sample the same in 8 real songs, 6 of our own and 200 random ones |
-| Scream Tracker 3 against st3play, both cards and the AdLib chip | Every number the same in 10 real songs, 6 of our own and over 1,400 random ones, once st3play is changed in six places where we think ST3 did something else (see [s3m-history.md](s3m-history.md)) |
+| Impulse Tracker against it2play | Every sample the same in 244 of 246 real songs, 90 seconds of each, in 124 of 125 test songs by OpenMPT, 8 of our own and 211 of 216 random ones |
+| FastTracker 2 against ft2play | Every sample the same in 622 of 638 real songs, 90 seconds of each, in all 81 test songs by OpenMPT, 6 of our own and 200 random ones |
+| Scream Tracker 3 against st3play, both cards and the AdLib chip | Every number the same in 176 of 181 real songs, 90 seconds of each, in all 22 test songs by OpenMPT, 6 of our own and over 1,400 random ones, once st3play is changed in six places where we think ST3 did something else (see [s3m-history.md](s3m-history.md)) |
 | WAV, FLAC, MP3 and OGG against libsndfile, 39 files | WAV and FLAC number for number, MP3 and OGG within −124 dB. ADPCM in WAV is −35 to −38 dB apart |
+
+The songs that differ have been looked at one by one. In all of them we play what was meant, and the original stumbles:
+
+- **14 XM songs** have samples whose loop is switched on but has no length. ft2play goes silent there or never comes back. The
+  whole FastTracker 2 clone by the same author plays such a sample once, and so do we. With that loop switched off, all 14 are
+  the same, number for number. Two more XM songs ft2play does not open.
+- **4 S3M songs** have 16-bit samples, which Scream Tracker 3 did not know and plays as noise. With 8-bit ones they are the
+  same. One more is not opened by st3play.
+- **2 IT songs:** one file is cut off in the middle of its last sample, and the other it2play does not open.
+- **3 MODs from a PC** have notes above or below the three octaves of ProTracker, which UADE's player moves to another note.
+- **Notes without a sound in 2 MODs.** UADE's player leaves the pitch as it was when a sample is empty. ProTracker sets it.
+  Nobody can hear the difference.
 
 All 3,112 songs that Modland had in AHX, Art of Noise, MusicLine, Future Composer and TFMX have been played to the end. None
 hangs, and none stops the program.

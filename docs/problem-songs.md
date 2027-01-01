@@ -53,6 +53,10 @@ Two things that sound wrong and are not:
 - **Mr. Chaos, `beat it up!` (MusicLine)**, second tune, suddenly gets quiet 27 seconds in. The composer turned all four voices down there, and brings them up again with a roll.
 
 ## Check them again
+| Beek, `voxel` (IT) | Notes stood at other places than in Impulse Tracker | Lots are also drawn for notes that go to a synthesizer outside, and we did not | `notes_for_outside_leave_the_lots_of_the_others_alone` |
+| OpenMPT's test `OffsetWithInstr` (IT) | Clean and Enhanced played on where the song leaps to another place in the sample | They were only told of new notes | `an_offset_needs_no_note`, and `every_leap_is_told` for all three trackers |
+| Necros, `metroplex`, and 5 other S3M songs with 24 voices | Sounds without a loop ended after two thirds in Clean and Enhanced | The place in the sample went by the rate of the card with 16 voices | `a_sound_is_heard_to_its_end_however_many_voices_the_card_has` |
+| OpenMPT's test `ParamMemory` (S3M) | Slides were missing in Clean and Enhanced | Each command had its own memory, where OpenMPT has one for all, as Scream Tracker | `commands_share_what_they_remember_where_scream_tracker_is_followed` |
 
 Whoever has the songs can have them played and measured:
 

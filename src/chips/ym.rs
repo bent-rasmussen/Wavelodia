@@ -1,7 +1,8 @@
 //! The YM2149, the sound chip of the Atari ST: three square waves, one noise that they share, and one envelope.
 //!
 //! Everything in it moves in steps of eight of its clocks. The volumes are steps of 3 dB, those of the envelope
-//! 1.5 dB, and the three voices leave through one pin, where loud ones leave less room for the others.
+//! 1.5 dB, and the three voices leave through one pin, where loud ones leave less room for the others. Because of
+//! that pin the loudest steps are a little further apart.
 use std::sync::{Arc, LazyLock};
 
 /// Steps a second. The Atari's processor gets 8.010613 MHz, the chip a quarter of that.
@@ -9,9 +10,12 @@ pub const STEPS: f64 = 8_010_613.0 / 32.0;
 /// Steps for one of the Atari's 50 pictures a second: 313 lines of 512 of the processor's clocks.
 pub const PICTURE: u64 = 313 * 512 / 32;
 
-/// How loud each step of the envelope is, 0..=1. A volume of the chip's own is every other of these.
+/// How loud a voice alone is at each step of the envelope, 0..=1. A volume of the chip's own is every other of these.
 pub fn loudness(step: u8) -> f32 {
-    static ALL: LazyLock<[f32; 32]> = LazyLock::new(|| std::array::from_fn(|s| if s < 2 { 0.0 } else { 10f32.powf(-1.5 * (31.0 - s as f32) / 20.0) }));
+    static ALL: LazyLock<[f32; 32]> = LazyLock::new(|| std::array::from_fn(|s| {
+        let step = if s < 2 { 0.0 } else { 10f32.powf(-1.5 * (31.0 - s as f32) / 20.0) };
+        3.0 * step / (4.0 - step)
+    }));
     ALL[usize::from(step.min(31))]
 }
 
@@ -116,7 +120,7 @@ impl Speech {
     }
 
     fn volume(&self) -> u8 {
-        // It rests at 13, which is half as loud as 15.
+        // It rests at 13, which is a little less than half as loud as 15.
         self.data.get(self.at).map_or(13, |&v| v as u8 & 15)
     }
 
@@ -190,11 +194,13 @@ impl Ym {
                 continue;
             }
             let volume = self.registers[8 + v];
-            *open = loudness(match &self.speech {
+            let alone = loudness(match &self.speech {
                 Some(s) if s.voice == v => step(s.volume()),
                 _ if volume & 16 != 0 => self.envelope.level(),
                 _ => step(volume),
-            }) / 2.0;
+            });
+            // What it takes to be that loud with nobody else there.
+            *open = alone / (3.0 - alone);
         }
         // Each voice pulls the pin up through as much as its volume lets through, and one resistor pulls it down.
         let share = 2.0 * 5.0 / 3.0 / (1.0 + open.iter().sum::<f32>());
@@ -378,6 +384,10 @@ mod tests {
         };
         let [one, two, three] = [[15, 0, 0], [15, 15, 0], [15, 15, 15]].map(top);
         assert!((three - 2.0).abs() < 1e-5 && one * 2.0 > two && two + one > three && two > one, "{one} {two} {three}");
-        assert!((top([13, 0, 0]) / one - 0.6).abs() < 0.02);
+        // Measured on a real Atari ST by Paulo Simoes, against one voice at 15.
+        for (volumes, measured) in [([14, 0, 0], 0.665), ([13, 0, 0], 0.425), ([10, 0, 0], 0.149), ([5, 0, 0], 0.0244), ([15, 10, 0], 1.048), ([13, 13, 0], 0.780), ([10, 10, 10], 0.409), ([15, 15, 0], 1.607), ([15, 15, 15], 1.889)] {
+            let off = 20.0 * (top(volumes) / one / measured).log10();
+            assert!(off.abs() < 1.0, "{volumes:?}: {off} dB");
+        }
     }
 }

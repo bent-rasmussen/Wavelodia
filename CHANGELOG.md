@@ -10,6 +10,22 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **Save is dimmed until you turn a knob.** Saving a preset you had not changed gave you the same one under another name.
 - **Your own presets can get another name.** Click the pencil beside one in the list of presets.
 
+### The sound
+
+More than 1,200 songs were held against the original players, and 251 that OpenMPT made to test players with. Nearly all were the
+same. What was not:
+
+- **Atari ST:** soft voices were 4 to 6 dB too loud. They are now as on a real one that somebody measured.
+- **Impulse Tracker:** instruments with random panning stand where they did in Impulse Tracker, also in songs that send notes to a
+  synthesizer outside. Samples with an odd kind of vibrato are no longer played without it.
+- **Impulse Tracker, in Clean and Enhanced:** a song can go on at another place in a sample without a new note. That was not heard.
+- **S3M, in Clean and Enhanced:** in songs for an Ultrasound with 24 or 32 voices, sounds without a loop were cut off after two
+  thirds or half of them. `metroplex` by Necros is one.
+- **S3M files from OpenMPT, in Clean and Enhanced:** some slides were missing.
+- **MODs from a PC** begin again where the song says.
+
+The numbers are in [accuracy.md](docs/accuracy.md).
+
 ## 1.0.0-rc.1
 
 The first release candidate for 1.0. It is the first version for macOS. Songs can wait in a queue, come in random order and fade into each other, and the five themes have more to look at. If it holds up, it becomes 1.0. Found something wrong? [Tell us](https://github.com/bent-rasmussen/Wavelodia/issues).

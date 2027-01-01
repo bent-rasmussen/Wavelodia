@@ -123,6 +123,22 @@ mod tests {
         assert_eq!([b"N.T.", b"FLT4", b"4CHN"].map(|sign| made(sign, &[107, 95])), [Tracker::NoiseTracker, Tracker::StarTrekker, Tracker::Other]);
     }
 
+    /// The byte behind the number of positions. ProTracker writes 127 there and begins at the first one.
+    #[test]
+    fn a_song_begins_again_where_it_is_told_to() {
+        let after = |sign: &[u8; 4], note: u16, from: u8| {
+            let mut b = vec![0u8; SIGNATURE + 4 + 1024];
+            (b[950], b[951]) = (3, from);
+            b[SIGNATURE..][..4].copy_from_slice(sign);
+            b[SIGNATURE + 4..][..2].copy_from_slice(&note.to_be_bytes());
+            let mut p = replay(Arc::new(Song::load(&b, None).unwrap()));
+            (0..3 * 64 * 6 + 3).for_each(|_| { p.tick().unwrap(); });
+            p.place().position
+        };
+        assert_eq!(after(b"M.K.", 107, 2), 2);
+        assert_eq!([(107, 0), (107, 3), (107, 127), (428, 2)].map(|(note, from)| after(b"M.K.", note, from)), [0; 4]);
+    }
+
     /// What no position plays may be anything.
     #[test]
     fn only_what_is_played_counts() {

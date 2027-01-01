@@ -142,6 +142,8 @@ pub struct Slave {
     pub way: Way,
     pub around: Loop,
     pub backwards: bool,
+    /// It goes on at another place in its sample without a new note: an instrument and O are enough for that.
+    pub leaps: bool,
     pub volumes: [i32; 2],
     pub frequency: i32,
     frequency_set: i32,
@@ -555,6 +557,11 @@ impl Replayer {
             }
         }
         if outside {
+            // Nobody hears it, but lots are drawn for it, and what the notes after it get depends on that.
+            if self.hosts[h].mask & 0x11 != 0 {
+                self.random();
+                self.random();
+            }
             *flags &= !host::ON;
             return None;
         }
@@ -1255,7 +1262,7 @@ impl Replayer {
                         }
                         at = v.end - 1;
                     }
-                    (v.position, v.fraction) = (at, 0);
+                    (v.position, v.fraction, v.leaps) = (at, 0, true);
                 }
             }
             // P: slide of panning
@@ -1851,7 +1858,8 @@ impl Replayer {
             v.vibrato_at = v.vibrato_at.wrapping_add(speed);
         }
         let at = v.vibrato_at;
-        let by = i32::from(self.wave(kind, at));
+        // Impulse Tracker looks for other shapes behind its tables, in whatever is there. A sine is the usual one.
+        let by = i32::from(self.wave(if kind > 3 { 0 } else { kind }, at));
         let by = (by * i32::from(self.slaves[s].vibrato_depth >> 8)) >> 6;
         if by != 0 {
             self.bend_linear(s, by);
@@ -1982,7 +1990,7 @@ impl Replayer {
         let stop = v.flags & slave::STOP != 0;
         Some(Voice {
             channel: v.host,
-            start: v.flags & slave::NEW != 0,
+            start: v.flags & slave::NEW != 0 || v.leaps,
             stop,
             path: Path { sample: v.sample, around: v.around, begin: v.begin as usize, end: v.end as usize },
             at: f64::from(v.position.max(0)) + f64::from(v.fraction) / 65536.0,
