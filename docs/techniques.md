@@ -488,6 +488,8 @@ A listener found several songs by Clawz duller in Enhanced than in Clean. Eleven
 
 The fixed lift above 9 kHz (`AIR` in `src/engine/modern.rs`) was there to make up for depth and the stages. With those mended it gave 2 to 4 dB too much at the top, so it is half of what it was.
 
+A listener compared five songs before and after, with every switch on. `hibakusha2`, `out of control` and `live techno` were better, the first two clearly: more treble, and more open. `cyberotica` and `mr. smith` were as good, perhaps a little better. None was worse. *One listener, five songs, with the names in view.*
+
 ### How much each enhancement changes
 
 The list in the program shows this with one to three steps. 41 songs were picked by chance from a collection of 598 in seven formats,
