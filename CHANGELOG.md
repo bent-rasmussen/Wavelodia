@@ -2,6 +2,14 @@
 
 What GitHub shows for a release is the part below its number here. Keep each point on one line, for GitHub keeps the line breaks.
 
+## Next
+
+### The window
+
+- **Wavelodia tells when a newer version is out.** Once a day it asks GitHub for the number of the newest release, also when it has been open for days. If that is newer than yours, a sign appears beside the version at the top of the window, and a click opens the page where you can read about it and download it. *About* tells whether you have the newest. Nothing is downloaded, and nothing about you or your music is sent; GitHub sees your IP address, as when you open a web page. You can turn it off in Settings. Trial versions such as 1.0.0-rc.1 are not told of.
+- **Save is dimmed until you turn a knob.** Saving a preset you had not changed gave you the same one under another name.
+- **Your own presets can get another name.** Click the pencil beside one in the list of presets.
+
 ## 1.0.0-rc.1
 
 The first release candidate for 1.0. It is the first version for macOS. Songs can wait in a queue, come in random order and fade into each other, and the five themes have more to look at. If it holds up, it becomes 1.0. Found something wrong? [Tell us](https://github.com/bent-rasmussen/Wavelodia/issues).

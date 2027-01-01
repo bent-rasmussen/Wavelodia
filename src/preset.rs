@@ -85,6 +85,21 @@ pub fn tidy(name: &str) -> String {
     name.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Gives one of the presets another name. Tells whether it has become another, or else which one has that name already.
+pub fn rename(all: &mut [Preset], which: usize, name: &str) -> Result<bool, usize> {
+    let name = tidy(name);
+    if name.is_empty() || name == all[which].name {
+        return Ok(false);
+    }
+    match all.iter().enumerate().position(|(i, p)| i != which && p.name.to_lowercase() == name.to_lowercase()) {
+        Some(other) => Err(other),
+        None => {
+            all[which].name = name;
+            Ok(true)
+        }
+    }
+}
+
 fn read_all(text: &str) -> Vec<Preset> {
     let own = text.lines().filter(|l| !l.trim_start().starts_with('#')).filter_map(|l| l.split_once('='));
     own.map(|(name, s)| Preset { name: tidy(name), hint: "", sound: Sound::read(s) }).filter(|p| !p.name.is_empty()).collect()
@@ -180,6 +195,18 @@ mod tests {
         }
         assert_eq!((all[1].name.as_str(), all[1].sound), ("Standard", Sound::of(&Options::default())));
         assert!(all.iter().enumerate().all(|(i, a)| all[..i].iter().all(|b| a.sound != b.sound && a.name != b.name)));
+    }
+
+    #[test]
+    fn a_new_name_takes_no_other_preset_away() {
+        let mut all = read_all("One = width 0.10\nTwo = width 0.20\n");
+        let sounds = [all[0].sound, all[1].sound];
+        assert_eq!(rename(&mut all, 0, " two "), Err(1));
+        assert_eq!((rename(&mut all, 0, "  "), rename(&mut all, 0, "One ")), (Ok(false), Ok(false)));
+        // Only the letters' size, and a sign that the file cannot hold.
+        assert_eq!((rename(&mut all, 0, "ONE"), rename(&mut all, 1, "2 = two")), (Ok(true), Ok(true)));
+        assert_eq!((all[0].name.as_str(), all[1].name.as_str()), ("ONE", "2 two"));
+        assert_eq!([all[0].sound, all[1].sound], sounds);
     }
 
     #[test]

@@ -1043,6 +1043,16 @@ pub fn cross(p: &Painter, c: Pos2, size: f32, turn: bool, ink: Color32) {
     }
 }
 
+/// A pencil: the words beside it can be changed.
+pub fn pencil(p: &Painter, c: Pos2, size: f32, ink: Color32) {
+    // Along the pencil from its point, and across it.
+    let (along, across) = (vec2(0.707, -0.707) * size, vec2(0.707, 0.707) * size);
+    let at = |a: f32, b: f32| c + along * (a - 1.15) + across * b;
+    let line = Stroke::new(1.2_f32, ink);
+    p.add(Shape::closed_line(vec![at(0.0, 0.0), at(0.7, -0.36), at(2.3, -0.36), at(2.3, 0.36), at(0.7, 0.36)], line));
+    p.line_segment([at(1.8, -0.36), at(1.8, 0.36)], line);
+}
+
 /// A window with a small one in its corner.
 pub fn small_one(p: &Painter, c: Pos2, size: f32, ink: Color32) {
     let whole = Rect::from_center_size(c, vec2(2.0, 1.56) * size);

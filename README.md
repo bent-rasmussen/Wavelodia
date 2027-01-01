@@ -115,7 +115,8 @@ random order, or let songs fade into each other. [Your songs](docs/songs.md)
 
 - Several of the effects in Enhanced are experimental and may sound different in later versions. You can turn each one
   down or off. Original and Clean don't use them.
-- Everything happens on your own computer, and nothing is sent anywhere.
+- Everything happens on your own computer, and nothing about you or your music is sent anywhere. Once a day, Wavelodia asks GitHub
+  whether there is a [newer version](docs/manual.md#new-versions). You can turn that off.
 - Wavelodia is vibe-coded with [Claude](https://claude.com/claude-code): a human decides what it should be, and Claude writes the code.
 
 <br clear="right">

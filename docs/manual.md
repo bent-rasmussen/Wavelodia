@@ -10,6 +10,7 @@
 - [The small player](#the-small-player)
 - [Song info](#song-info)
 - [Headphones and other settings](#headphones-and-other-settings)
+- [New versions](#new-versions)
 - [If the sound stutters](#if-the-sound-stutters)
 - [Exporting](#exporting)
 - [Keyboard and mouse](#keyboard-and-mouse)
@@ -32,7 +33,8 @@ Pick a mode whenever you like, also while a song plays. All three are equally lo
 ## Presets and knobs
 
 Pick a preset, then turn the knobs if you want to change it. Drag a knob up or down, or use the mouse wheel. **Save** stores
-the knobs as a preset of your own.
+the knobs as a preset of your own. It is dimmed as long as the knobs are as in the preset you picked. In the list, the pencil beside
+a preset of your own gives it another name, and the cross deletes it.
 
 <img src="presets.png" width="400" alt="The nine presets">
 
@@ -156,6 +158,16 @@ Click the **i** next to the title to open a window about the song that's playing
 - **Fuller bass** makes up for the bass your ears miss at low volume. It follows the volume in the window, and is off until you turn it on.
 - **Repeat**, the two arrows next to the play buttons, keeps a looping song going. Without it, the song fades out.
 - **The queue, random order and crossfade** are described under [Your songs](songs.md#the-queue-random-order-and-crossfade).
+
+## New versions
+
+Once a day, Wavelodia asks GitHub for the number of the newest release. If yours is older, a sign appears beside the version at the top
+of the window. Click it to read what is new and download it. *About*, which opens when you click the logo, tells whether you have
+the newest, and lets you look at once.
+
+Only the number is fetched. Nothing is installed, and nothing about you or your music is sent. GitHub sees your IP address, as when you open
+a web page. Turn off *Look for new versions* in Settings if you don't want that. It uses `curl`, which comes with Windows and macOS and
+with most Linux systems. Without it, *About* says that GitHub did not answer.
 
 ## If the sound stutters
 

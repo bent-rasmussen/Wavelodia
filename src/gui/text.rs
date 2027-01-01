@@ -55,6 +55,26 @@ pub const RIGHTS: &str = "© 2026 Bent Rasmussen  ·  MIT licence  ·  vibe-code
 pub const OUTPUT_WHAT: &str = "How strong the sound is left and right, before the volume here and on your computer. The line marks the strongest of the last moments, and the right end is the most a file can hold. It cannot tell how loud it is in your ears.";
 pub const HOME: &str = "https://github.com/bent-rasmussen/Wavelodia";
 pub const HOME_WHAT: &str = "Guide, source code and new versions";
+pub const THE_NEWEST: &str = "the newest";
+pub const LOOK: &str = "Look for a newer one";
+pub const LOOK_WHAT: &str = "Asks GitHub for the number of the newest release";
+pub const ASKING: &str = "asking GitHub\u{2026}";
+pub const NO_ANSWER: &str = "GitHub did not answer";
+pub const DAILY: &str = "Look for new versions";
+pub const DAILY_WHAT: &str = "Ask GitHub once a day for the number of the newest release. If it is newer than yours, a sign appears beside the version. Nothing is downloaded, and nothing about you or your music is sent. GitHub sees your IP address, as when you open a web page.";
+
+pub fn ahead(latest: &str) -> String {
+    format!("newer than the latest release, {latest}")
+}
+
+pub fn out(newest: &str) -> String {
+    format!("{newest} is out")
+}
+
+pub fn out_what(newest: &str) -> String {
+    format!("Wavelodia {newest} is out. Click to see what is new and to download it.")
+}
+
 pub const THANKS: &str = "WITH THANKS TO";
 /// Whose work the program builds on, and what it is.
 pub const THANKED: [(&str, &str); 4] = [
@@ -441,9 +461,16 @@ pub const EDITED: &str = " (edited)";
 pub const OWN_PRESETS: &str = "YOUR OWN";
 pub const SAVE: &str = "Save";
 pub const SAVE_HINT: &str = "Keep the knobs as they are now under a name of your own";
+/// Why there is nothing to save. What is changed elsewhere does not count, and somebody may have done just that.
+pub fn nothing_to_save(preset: &str) -> String {
+    format!("Nothing to save: the knobs are as in \u{201c}{preset}\u{201d}. Turn one first. The enhancements are not part of a preset.")
+}
+
 pub const PRESET_NAME: &str = "Name of your preset";
 pub const NAME_TAKEN: &str = "That name belongs to a preset that came with the program";
+pub const OWN_NAME_TAKEN: &str = "You already have a preset with that name";
 pub const NOT_SAVED: &str = "Could not save the presets";
+pub const RENAME: &str = "Rename";
 pub const DELETE: &str = "Delete";
 pub const NEW_TREBLE: &str = "Treble rebuilt above";
 

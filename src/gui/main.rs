@@ -21,6 +21,7 @@ mod line;
 mod loading;
 mod logo;
 mod mini;
+mod newer;
 mod oklch;
 mod playlist;
 mod portraits;
@@ -77,6 +78,7 @@ use portraits::Portraits;
 use rack::Rack;
 use logo::Picture;
 use mini::Mini;
+use newer::News;
 use solo::Solo;
 use song_window::{Ask, SongWindow, View};
 use songs::{Arranged, Line, Played, Reading, Root, Row, Songs, Sort, TOPS, Under, Watch};
@@ -249,6 +251,8 @@ struct App {
     preset: usize,
     /// What is typed as the name of a new one.
     name: String,
+    /// One of the user's own that gets another name, and what is typed.
+    renaming: Option<(usize, String)>,
     /// The logo in the header, and in larger size where there is room.
     icon: Picture,
     title: Picture,
@@ -282,6 +286,7 @@ struct App {
     simpler: bool,
     /// Whether the pictures of the sound stand still while it needs the processor itself.
     gives_way: bool,
+    newer: newer::Newer,
     /// Whether all songs are brought to the same loudness, how loud they are, what the one that plays is multiplied by for
     /// that, and when to look again for what there is to measure.
     even: bool,
@@ -748,6 +753,7 @@ impl App {
             presets: preset::built_in().into_iter().chain(preset::load()).collect(),
             preset: 0,
             name: String::new(),
+            renaming: None,
             icon: Picture::icon(),
             title: Picture::name(),
             mark: Picture::mark(),
@@ -762,6 +768,7 @@ impl App {
             steady: false,
             simpler: true,
             gives_way: true,
+            newer: newer::Newer::default(),
             twice: true,
             // The spectrum. The others cost the channels room, and are there for who wants them.
             panels: [false, true, false],
@@ -829,6 +836,7 @@ impl App {
         // are shown as a playlist before the picture. After --inside, which opens the window about the song, clicks, keys, the
         // size and the picture are of that window. --gaps N shows what is said when the sound dropped out so many times,
         // and --busy how it looks when the visuals are paused. --waits N shows the bar that says how much of the sound is ready, in percent, and --high N makes the place with the keys so high. --theme NAME shows one of `knobs::THEMES`.
+        // --newer VERSION shows what is said when that is the newest release.
         let mut given = false;
         let mut args = std::env::args_os().skip(1);
         while let Some(a) = args.next() {
@@ -882,6 +890,8 @@ impl App {
                 app.high = args.next().and_then(|s| s.to_str()?.parse().ok()).unwrap_or(HIGH[0]).clamp(HIGH[0], HIGH[1]);
             } else if a == "--gaps" {
                 app.gaps.pretend(args.next().and_then(|s| s.to_str()?.parse().ok()).unwrap_or(1));
+            } else if a == "--newer" {
+                app.newer.pretend(args.next().and_then(|s| s.into_string().ok()).unwrap_or_default());
             } else if a == "--busy" {
                 // Once there is something in them.
                 app.visuals.pretend(6.0);
@@ -927,6 +937,10 @@ impl App {
                 app.turn(app.knobs().read(&t));
             }
             app.stood = Some(app.knobs());
+            app.newer.follow();
+            if app.shot.is_none() {
+                app.newer.begin(&cc.egui_ctx);
+            }
         }
         app.listen();
         if let Ok(l) = &app.live {
@@ -971,7 +985,7 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, shuffle: self.ahead.by_chance(), crossfade: self.crossfade, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, player: self.high, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, gives_way: self.gives_way, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, small_in_front: self.mini.front, groups: self.groups, theme: theme::now() }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, shuffle: self.ahead.by_chance(), crossfade: self.crossfade, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, player: self.high, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, gives_way: self.gives_way, daily: self.newer.daily, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, small_in_front: self.mini.front, groups: self.groups, theme: theme::now() }
     }
 
     fn turn(&mut self, k: Knobs) {
@@ -980,7 +994,7 @@ impl App {
         self.mix(k.shuffle);
         self.crossfade = k.crossfade;
         self.preset = k.place(&self.presets);
-        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.high, self.resume, self.remembers, self.steady, self.simpler, self.gives_way, self.twice, self.panels, self.dots, self.even, self.fuller, self.mini.front, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.player, k.resume, k.remember, k.steady, k.simpler, k.gives_way, k.twice, k.panels, k.dots, k.even, k.fuller, k.small_in_front, k.groups, k.arranged);
+        (self.mode, self.repeat, self.volume, self.finish, self.bits, self.history.enough, self.side, self.high, self.resume, self.remembers, self.steady, self.simpler, self.gives_way, self.newer.daily, self.twice, self.panels, self.dots, self.even, self.fuller, self.mini.front, self.groups, self.songs.arranged) = (k.mode, k.repeat, k.volume, k.finish, k.bits, k.enough, k.list, k.player, k.resume, k.remember, k.steady, k.simpler, k.gives_way, k.daily, k.twice, k.panels, k.dots, k.even, k.fuller, k.small_in_front, k.groups, k.arranged);
     }
 
     /// Writes down how the knobs stand, when no hand is on them any more.
@@ -1834,6 +1848,8 @@ impl App {
     /// The logo, and beside it what belongs to the whole program. Above the list it is low, so that there is room for more songs.
     fn logo(&mut self, ui: &mut Ui, r: Rect, low: bool) {
         const APART: f32 = 28.0;
+        // For the one that tells of a newer version, and the distance to it.
+        const SIGN: f32 = 22.5;
         // The mark, where the name begins and how wide it is.
         let [clef, name, wide] = if low { [54.0, 57.0, 145.0] } else { [66.0, 70.0, 150.0] };
         let past = self.remembers || !self.history.plays.is_empty();
@@ -1846,7 +1862,7 @@ impl App {
         let scale = (room / (name + wide)).min(1.0);
         let (scale, wide, name) = if scale < 0.75 { ((room / clef).clamp(0.2, 1.0), 0.0, clef) } else { (scale, wide, name) };
         let logo = Rect::from_min_max(pos2(TEXT, r.top()), pos2(TEXT + (name + wide) * scale, r.bottom()));
-        let p = ui.painter();
+        let p = &ui.painter().clone();
         self.icon.show(p, Rect::from_min_size(pos2(logo.left() - 1.0, logo.center().y - clef * scale / 2.0), egui::Vec2::splat(clef * scale)));
         let tagline = !low && wide > 0.0 && scale > 0.9;
         let (from, high) = (logo.left() + name * scale, wide * scale / 20.0);
@@ -1855,10 +1871,26 @@ impl App {
             self.title.show(p, Rect::from_min_max(pos2(from, middle - high), pos2(logo.right(), middle + high)));
             // On the line that the letters of the name stand on, where there is room for it.
             let version = p.layout_no_wrap(text::version(), FontId::proportional(12.0), colour::quiet());
-            if logo.right() + 5.0 + version.size().x < signs - APART * 0.5 - 4.0 {
-                let fine = ui.ctx().pixels_per_point();
-                let base = ((middle + high) * fine).round() / fine;
-                p.galley(pos2(logo.right() + 5.0, base - foot(&version)), version, colour::quiet());
+            let (end, mut x) = (signs - APART * 0.5 - 4.0, logo.right() + 5.0);
+            let out = if let News::Out(n) = self.newer.news() { Some(n) } else { None };
+            let sign = if out.is_some() { SIGN } else { 0.0 };
+            let fine = ui.ctx().pixels_per_point();
+            let top = ((middle + high) * fine).round() / fine - foot(&version);
+            // The middle of the digits, as they are seen.
+            let level = top + version.mesh_bounds.center().y;
+            // If there is not room for both, a newer one is what has to be told.
+            if x + version.size().x + sign < end + if sign > 0.0 { 3.0 } else { 0.0 } {
+                let wide = version.size().x;
+                p.galley(pos2(x, top), version, colour::quiet());
+                x += wide + SIGN - 15.0;
+            }
+            if let Some(n) = out.filter(|_| x + 15.0 < end + 3.0) {
+                let zone = Rect::from_center_size(pos2(x + 7.5, level), egui::Vec2::splat(20.0));
+                let sign = ui.interact(zone, ui.id().with("newer"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(text::out_what(&n));
+                widgets::know(ui.painter(), zone.center(), if sign.hovered() { colour::text() } else { colour::accent() });
+                if sign.clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(newer::page()));
+                }
             }
         }
         if tagline {
@@ -2066,6 +2098,51 @@ impl App {
         stars
     }
 
+    /// Which one this is, and whether there is a newer one.
+    fn version(&self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        let words = |t: &str| RichText::new(t).size(13.0);
+        let quiet = |t: &str| words(t).color(colour::quiet());
+        let own = format!("{} {}  \u{b7}  ", text::VERSION, env!("CARGO_PKG_VERSION"));
+        let look = |ui: &mut Ui| {
+            if ui.link(words(text::LOOK).color(colour::accent())).on_hover_text(text::LOOK_WHAT).clicked() {
+                self.newer.look(&ctx);
+            }
+        };
+        let told = match self.newer.news() {
+            News::None => text::THE_NEWEST.to_owned(),
+            News::Ahead(latest) => text::ahead(&latest),
+            News::Asking => text::ASKING.to_owned(),
+            News::Failed => text::NO_ANSWER.to_owned(),
+            News::Unknown | News::Out(_) => String::new(),
+        };
+        // In the middle, which a row of several things does not find by itself.
+        let id = ui.id().with("version");
+        let wide = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0);
+        let row = ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space(((ui.available_width() - wide) / 2.0).max(0.0));
+            let from = ui.cursor().left();
+            ui.label(quiet(&(own + &told)));
+            match self.newer.news() {
+                News::Out(n) => {
+                    ui.hyperlink_to(words(&text::out(&n)).color(colour::accent()), newer::page()).on_hover_text(text::out_what(&n));
+                }
+                News::Unknown => look(ui),
+                News::Failed => {
+                    ui.label(quiet("  \u{b7}  "));
+                    look(ui);
+                }
+                _ => {}
+            }
+            ui.min_rect().right() - from
+        });
+        if (row.inner - wide).abs() > 0.5 {
+            ui.data_mut(|d| d.insert_temp(id, row.inner));
+            ctx.request_repaint();
+        }
+    }
+
     /// What this program is, and whose work is in it. It lies over everything else, which goes on behind it.
     fn about(&mut self, ctx: &egui::Context) {
         const NAME: egui::Vec2 = vec2(260.0, 26.0);
@@ -2081,7 +2158,7 @@ impl App {
             let (r, _) = ui.allocate_exact_size(NAME, Sense::hover());
             self.large_title.show(ui.painter(), r);
             ui.add_space(12.0);
-            ui.label(quiet(&format!("{} {}", text::VERSION, env!("CARGO_PKG_VERSION"))));
+            self.version(ui);
             ui.add_space(8.0);
             ui.label(RichText::new(text::ABOUT_WHAT).size(14.0));
             ui.add_space(8.0);
@@ -2153,6 +2230,8 @@ impl App {
                 }
                 ui.add_space(9.0);
                 self.gives_way ^= widgets::setting(ui, text::GIVES_WAY, text::GIVES_WAY_WHAT, self.gives_way).clicked();
+                ui.add_space(9.0);
+                self.newer.daily ^= widgets::setting(ui, text::DAILY, text::DAILY_WHAT, self.newer.daily).clicked();
                 ui.add_space(9.0);
                 if widgets::setting(ui, text::REMEMBER, text::REMEMBER_WHAT, self.remembers).clicked() {
                     self.remembers ^= true;
@@ -2441,17 +2520,25 @@ impl App {
         if shown.clicked() {
             ui.memory_mut(|m| m.toggle_popup(list));
         }
-        let mut gone = None;
+        let (mut gone, mut begun, mut named) = (None, None, false);
         // As wide as the whole bar.
         let mut anchor = shown.clone();
         (anchor.rect.min.x, anchor.rect.max.x) = (ui.min_rect().left(), ui.max_rect().right());
-        egui::popup::popup_above_or_below_widget(ui, list, &anchor, egui::AboveOrBelow::Below, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+        egui::popup::popup_above_or_below_widget(ui, list, &anchor, egui::AboveOrBelow::Below, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
             for (i, p) in self.presets.iter().enumerate() {
                 if i == own {
                     ui.add_space(4.0);
                     ui.label(RichText::new(text::OWN_PRESETS).size(11.0).color(colour::quiet()));
                 }
                 ui.horizontal(|ui| {
+                    if let Some((_, name)) = self.renaming.as_mut().filter(|r| r.0 == i) {
+                        let line = ui.add(egui::TextEdit::singleline(name).desired_width(ui.available_width() - 8.0).char_limit(40));
+                        named = line.lost_focus();
+                        if !named && !line.has_focus() {
+                            line.request_focus();
+                        }
+                        return;
+                    }
                     let left = ui.cursor().left();
                     if ui.selectable_label(i == self.preset, &p.name).clicked() {
                         wanted = Some(i);
@@ -2462,16 +2549,39 @@ impl App {
                     }
                     if i >= own {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui.small_button("\u{00d7}").on_hover_text(text::DELETE).clicked() {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            let mut sign = |what: &str, draw: fn(&egui::Painter, egui::Pos2, Color32)| {
+                                let (zone, _) = ui.allocate_exact_size(vec2(24.0, ui.available_height()), Sense::hover());
+                                widgets::icon(ui, zone, ui.id().with((what, i)), true, draw).on_hover_text(what).clicked()
+                            };
+                            if sign(text::DELETE, |p, c, ink| widgets::cross(p, c - vec2(0.0, 1.0), 6.0, true, ink)) {
                                 gone = Some(i);
+                            }
+                            if sign(text::RENAME, |p, c, ink| widgets::pencil(p, c - vec2(0.0, 1.0), 6.0, ink)) {
+                                begun = Some((i, p.name.clone()));
                             }
                         });
                     }
                 });
             }
         });
+        if wanted.is_some() || gone.is_some() {
+            ui.memory_mut(|m| if m.is_popup_open(list) { m.close_popup() });
+        }
+        // A click anywhere else keeps the name, as Enter does.
+        let open = ui.memory(|m| m.is_popup_open(list));
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.renaming = None;
+        } else if named || !open {
+            self.rename(ui.ctx(), own, open && gone.is_none());
+        }
+        if begun.is_some() {
+            self.renaming = begun;
+        }
         ui.add_space(BESIDE - GAP);
-        let keep = widgets::button(ui, text::SAVE, COMPARE, ROW);
+        // As it is, it would only be the same once more under another name.
+        let keep = ui.add_enabled_ui(edited, |ui| widgets::button(ui, text::SAVE, COMPARE, ROW)).inner;
+        let keep = keep.on_disabled_hover_text(text::nothing_to_save(&self.presets[self.preset].name));
         let form = ui.make_persistent_id("save preset");
         if keep.clicked() {
             self.name = if self.preset >= own { self.presets[self.preset].name.clone() } else { String::new() };
@@ -2530,6 +2640,19 @@ impl App {
         // Presets are about the knobs that only this mode has.
         self.mode = Mode::Enhanced;
         true
+    }
+
+    /// Gives one of the user's own presets the name that was typed. If it is taken, it can be typed again while the list is `open`.
+    fn rename(&mut self, ctx: &egui::Context, own: usize, open: bool) {
+        let Some((which, name)) = self.renaming.take() else { return };
+        match preset::rename(&mut self.presets, which, &name) {
+            Ok(true) => self.keep_presets(ctx, own),
+            Ok(false) => {}
+            Err(other) => {
+                self.say(ctx, if other < own { text::NAME_TAKEN } else { text::OWN_NAME_TAKEN });
+                self.renaming = open.then_some((which, name));
+            }
+        }
     }
 
     fn keep_presets(&mut self, ctx: &egui::Context, own: usize) {
@@ -4355,6 +4478,7 @@ impl eframe::App for App {
         } else {
             self.large(ctx);
         }
+        self.newer.follow();
         self.note(ctx);
         self.mend(ctx);
         self.dialogs(ctx, frame);
