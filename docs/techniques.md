@@ -136,6 +136,16 @@ An 8-bit sample itself has a signal-to-noise of about 50 dB, so the difference b
 
   In music it does not seem to matter: `checknobankh`, `raunio`, `sonarbreaks` and `enlighten vector` in Clean, 14 seconds of each, had nothing that `compare_builds.py` thinks an ear would notice, between any two of the three. That is a measurement and four songs, and nobody has listened for it. If drums in a file are ever softer than while listening, look here first: a shorter filter could be chosen beforehand for samples that begin sharply.
 - **Splines and Hermite curves** through four points were not built. They are for saving time, and leave more of the mirror images of the bass, which nearly every old sample has below 48 kHz.
+- **A shorter sinc saves next to nothing while playing.** Measured on 1 January 2027, when a choice of interpolation in the settings was considered. In percent of one core at 3 GHz, by the processor's own count, 1.5 seconds of each song, the least of three:
+
+  | 18 songs, mean | Original | Clean | Enhanced | Enhanced, best live |
+  |---|---|---|---|---|
+  | As it is, 64 points for steps and 32 for curves | 0.9 | 2.9 | 21.6 | 80.8 |
+  | 16 and 8 points | | 2.4 | 21.2 | |
+  | As it is, without oversampling | | | 13.5 | |
+
+  What costs is the oversampling in Enhanced, and the player already goes without it when the computer cannot keep up. So there is no such choice. The computer was busy with other things, and 18 of the 36 songs on the list were not reached in time.
+- **An idea, not tried: a shorter filter around sharp beginnings.** In Best and Maximum, about 2 ms to each side of a stroke inside a sample, which is 32 points at 8 kHz and 176 at 44.1, and the long one everywhere else. That would take away the ringing in the table above and keep the sharp edge at the top of the sample. Nobody has heard the ringing so far, so it waits until somebody does.
 - **In real music** (`aryx`) the difference from Best is −53 dB in Clean and −58 dB in Enhanced without effects. It sits right at the top of what each sample can hold, where the longer filter is sharper.
 
 *Kept, but Best is still what the menu begins with, since the difference cannot be expected to be heard.*
