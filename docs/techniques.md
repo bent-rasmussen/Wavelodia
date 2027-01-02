@@ -31,6 +31,7 @@ Begun on 23 December 2026. This says what has been tried, what was measured, and
 | Clicks out of loops | The sharpest bend at a bad seam from 1.66 to 0.03 | Kept as a switch, on |
 | Notes that ring on where the Amiga had no voice left | The best rule is right in 73-81 % of the cuts it chooses, but that is 4 notes in a minute | Built for drums alone |
 | Guessing the tops of clipped samples | 1.4-3.7 dB closer in the middle sample, up to 20 dB further off in the worst 5 % | Not built |
+| The same, where each sample has to prove it on its own tops first | 5-11 dB closer, and worse in 1 of about 1000 tops | Kept as a switch, off, needs listening |
 | Voices that make room for each other | 0.3-0.8 % more is heard, on paper | Dropped |
 | The Atari ST's sound chip | Every pitch and volume as the original player in 13 songs | Kept |
 | AudioSR (AI) | Error of 11-13 dB, against our 6-7 dB | Dropped |
@@ -263,6 +264,14 @@ The AI was clearly best on one bright bell (`notify`), but far from the right an
 
 **The simplest sound within the rounding** (Záviška, Rajmic and Mokrý, 2021). Looks for the sound with the fewest frequencies that still agrees with the 8-bit numbers. 35 dB against our 38 dB, and often worse than doing nothing at all. *Dropped.* A newer version from 2025, which also uses the phase, has not been tried. The authors themselves write that it does not give better signal-to-noise, but that it does better in a calculated listening score.
 
+**Tops that were cut off** (`src/engine/peaks.rs`, Full peaks). A listener heard two voices of `contrast` (Clawz) crackle where they are loud, in Clean as well. The tops of these samples stand flat at their highest point, which is not that of the format: they were made softer after they were recorded. To guess such tops had been tried before and was given up, for too many guesses were worse than the flat top, and the guess itself does not tell which. What is new is that a sample has to prove it first. Tops of its own that are whole are cut as much, guessed and held against what they were, in three kinds of width, and each kind is mended only if its guesses are at least 3 dB nearer in the middle, smoother, and not further off in one of twenty.
+
+- **How it guesses.** 32 numbers that foretell a point from those before it, learnt from the points around the top, and done over four times with the guess in it. The top may not rise faster than the slopes beside it, and never bends more often than the flat one did.
+- **With a known answer:** seven kinds of sounds were cut by 1 to 6 dB. In pads, FM sounds and chords the shape came 5 to 11 dB nearer, and the false treble fell by up to 8 dB. In strings, and in a pad with hiss, nothing was proven, and they stayed as they were. About 1 top of 1000 got worse.
+- **In `contrast`:** the sample of voice 10 crackles 8 to 10 dB less. The one of voice 9 stays as it is. Up to 24 points in a row are missing there, and its guesses were not good enough.
+- **On the way:** two other ways to guess were tried. One took the shape from other turns of the same tone. It was nearer on paper, and on real treble it made strings crackle more than before, for it was judged by sounds that it had learnt from. It is gone. That is why bends count in the proof now, and not only how near the shape is.
+- *Test:* `tops_that_were_cut_come_back`, `what_is_meant_to_be_flat_stays_flat`, `nothing_is_too_odd`.
+
 ## 3. Output stages
 
 | Stage | Model | Measured at Warmth 0.5 |
@@ -294,6 +303,12 @@ The AI was clearly best on one bright bell (`notify`), but far from the right an
 ## 4. Room and stereo
 
 **Reverb.** 16 delays that change their length a little all the time. The tail varies by 5.9 dB, and ideal noise gives 5.4 dB, so it is almost without metallic colour. *Kept.*
+
+**The bass of surround** (`Together` in `src/engine/modern.rs`). Impulse Tracker can turn one side of a voice round, which seems to come from all around. Enhanced has all bass below 140 Hz in the middle: it takes it from the sides. Of such a voice there is nothing in the middle, so nothing was left. In `duclare chateau - paris` from Deus Ex the bass was 15 dB too weak below 80 Hz and 6 dB from 80 to 160. It had been like that since Enhanced came to be. Now such a voice gets in the middle what it loses at the sides, by a filter that is the other half of the one that takes it, so that both together are as strong at every frequency. In mono the bass is heard now too, which it was not in Impulse Tracker.
+
+- **After it:** within about 1 dB of Clean, in all bands below 160 Hz.
+- **How many songs:** 110 of the 246 IT songs in one collection use surround, for a channel or as an effect. In how many of them it is a bass was not counted.
+- *Test:* `bass_is_as_strong_from_everywhere`.
 
 **Notes in tune** (`src/engine/tuning.rs`, True tuning). The Amiga counts whole clocks for each point of a sample, and high notes have few of them. In the tables of ProTracker, Art of Noise, AHX, Future Composer and TFMX the notes lie up to 6 cents too high or too low, and a fifth may be 7 cents out. With this, each number from the table becomes the note that was meant.
 
@@ -519,6 +534,32 @@ With both mended, voice 8 is 2 dB stronger at 500 to 1000 Hz and 4.3 dB from the
 *Tried on the way:* to let low notes of a rebuilt bass keep all of their first overtone. It gave 0.1 dB, for what is missing there is missing in time and not in colour. Dropped.
 
 **Why it was not found before.** Each switch had been measured by itself, whole songs with all of them, and single voices without room, depth and output stage. Nobody had measured a single voice as it is listened to. `tools/compare/each_voice.py` does that now, and [AGENTS.md](../AGENTS.md) tells when.
+
+**Voice by voice once more** (2 January 2027). The listener went on through `contrast` and `dazzling visions` with one voice alone. All of them were within 2 dB in every band by then, and two did not sound right. A third song had a fault that no measure had been asked about.
+
+- **A bass without its edge.** Voice 9 of `contrast` had its treble back, but it sounded soft and far away. A bass has an edge in each turn, where all its overtones meet. The new ones above the top of the sample were as strong as they should be and met nowhere near that place. `one_voice.py` measures that now: how much of a band comes in strokes, once in each turn. The overtones above the top are taken from the highest octave that the sample has, as it is in each turn, so that they meet where those do.
+- **And then it ticked.** In basses with two voices that drift past each other fast, a few turns became much sharper than the others. To tell from the numbers which ones will tick did not work. So the note is made, each turn is held against the same turn of the sample, and a sound that has one more than 1.5 dB sharper is played as before. The limit lies between two kinds that were measured: basses that are as they should be come to 1.2 dB, and those that ticked to 2 and more. It was 1.0 for an hour, and good basses lost their edge again. *Not solved:* basses with two voices 1 to 3 % out of tune still fall back to the old way.
+- **Glass that became a small radio.** Voice 1 of `dazzling visions` has four tones far apart. The synthesizer took it for a sound with all overtones, some of them weak, and filled the gaps 18 dB too strong. Now it looks at which of the even and which of the odd ones are there at all.
+- **Two that did the same work.** Fresh hiss laid the treble of a sound over a note that had made its own already. Now it knows whether a synthesizer plays.
+- **What is left in voice 1, and why.** Notes lower than the sample are 2 to 3 dB stronger than in Clean, and higher ones 2 dB softer. A synthesizer keeps its own time at every pitch, and the sample does not: played lower it also begins slower, and these notes are short. That is meant. Fuller synths adds 1 to 2 dB, for its voices beat against each other.
+- **How it was missed.** Every measure asked how strong a band is. None asked where in the turn it is, or whether there is too much of it between the tones. And a new measure was wrong twice before it was tried on sounds with a known answer. So the measures have a `--prove` now, and it is the first thing that `tools/compare/gate.py` runs.
+
+**Every rebuilt sound against its sample** (2 January 2027). All of these faults were in single sounds. So each sound that Rebuilt synths plays in the first minute of 124 songs was held against its sample, at the pitch and strength it has most often. The songs were drawn by lot from 19 folders: 44 MOD, 34 XM, 22 IT, 14 S3M and 10 in formats with synthesizers of their own, never more than two by one musician in one format. 96 of them have such sounds, 410 in all.
+
+| dB against the sample, from the bass to its top | 0.004-0.02 | -0.05 | -0.1 | -0.18 | -0.3 | -0.42 | -0.5 |
+|---|---|---|---|---|---|---|---|
+| The middle sound | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| The lowest 5 % | -1.5 | -0.3 | -0.3 | -0.4 | -0.9 | -1.0 | -1.3 |
+| The highest 5 % | +0.4 | +0.5 | +0.3 | +0.3 | +0.3 | +0.6 | +3.7 |
+
+The numbers at the top are cycles for each point of the sample, so 0.5 is where it ends.
+
+- **Those that seemed to lose most were looked at one by one.** In `war14`, `groove du monde` and `synthesized samurai` the sample clicks where its loop is joined, and a click is in all bands. The note has none. In the middle of all moments, which no click changes, they are within about 1 dB. In the others what is less lies 40 dB and more below the sound.
+- **Those that are stronger just below the top** have more in the last quarter of an octave, where the recorder had already dulled the sample. That is meant.
+- **Short sounds without a loop ring out for a third of a second,** as when a key is let go, and that is counted here. *Not solved:* the sample of one sound in `lightforce` ends in the middle of a second note, and that note rings as well.
+- *How:* `what_a_synthesizer_does_to_the_bands` with `SONGS`. HOW tells where in a sound the difference is, and with `DUMP` both can be looked at.
+
+*Tests:* `nothing_spoils_what_a_synthesizer_plays` has two basses, a glass and a pad with everything on together with everything else, `no_turn_is_far_sharper_than_those_around_it`.
 
 ### How much each enhancement changes
 

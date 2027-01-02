@@ -901,8 +901,9 @@ impl Tones {
     fn go_on_above(&mut self, own: usize, most: usize, whole: usize, (made, looped): (&[f32], &[f32])) {
         /// An overtone that is less steady than this from one row to the next, as a share, turns at random.
         const STEADY: f64 = 0.8;
-        /// By so many dB a turn may stand out further than it did in the sample.
-        const SHARPER: f64 = 1.0;
+        /// By so many dB a turn may stand out further than it did in the sample. Basses that are as they should be come to 1.2, and those
+        /// that were heard to tick to 2 and more.
+        const SHARPER: f64 = 1.5;
         if !above_it(own, most) {
             return;
         }
@@ -1642,32 +1643,42 @@ pub(super) fn bands_finer(was: [&[f32]; 2], is: [&[f32]; 2], up: usize) -> [f64;
     bands_between([0.004, 0.02, 0.05, 0.1, 0.18, 0.3, 0.42, 0.5, 0.7, 1.0, 1.9], was, is, up)
 }
 
+/// How strong these are in one sound, in dB against all of them together.
+#[cfg(test)]
+pub(super) fn strong_finer(x: [&[f32]; 2], up: usize) -> [f64; 10] {
+    let bands: [f64; 10] = strong_between([0.004, 0.02, 0.05, 0.1, 0.18, 0.3, 0.42, 0.5, 0.7, 1.0, 1.9], x[0], x[1], up);
+    let all: f64 = bands.iter().sum();
+    bands.map(|b| 10.0 * (b / all + 1e-12).log10())
+}
+
 /// The same between these, in cycles for each point of the sample.
 #[cfg(test)]
 fn bands_between<const N: usize, const E: usize>(edges: [f64; E], was: [&[f32]; 2], is: [&[f32]; 2], up: usize) -> [f64; N] {
-    const WINDOW: usize = 1024;
-    let window = WINDOW * up;
-    let bands = |start: &[f32], on: &[f32]| {
-        let n = if on.is_empty() { start.len() } else { start.len() + (3 * on.len()).max(30_000 * up) };
-        let all: Vec<f64> = start.iter().chain(on.iter().cycle()).take(n).map(|v| f64::from(*v)).collect();
-        let mut sums = [1e-30; N];
-        let mut count = 1e-9;
-        for w in all.windows(window).step_by(window / 2) {
-            let w: Vec<f64> = w.iter().enumerate().map(|(i, v)| v * (std::f64::consts::PI * i as f64 / window as f64).sin().powi(2)).collect();
-            for (k, (re, im)) in super::dsp::spectrum(&w).into_iter().enumerate().take(window / 2) {
-                let f = k as f64 / WINDOW as f64;
-                if let Some(b) = edges.windows(2).position(|e| (e[0]..e[1]).contains(&f)) {
-                    sums[b] += re * re + im * im;
-                }
-            }
-            count += 1.0;
-        }
-        // A note without a loop rings a little longer, and is no weaker for that.
-        sums.map(|s| if on.is_empty() { s } else { s / count })
-    };
-    let (was, is) = (bands(was[0], was[1]), bands(is[0], is[1]));
+    let (was, is): ([f64; N], [f64; N]) = (strong_between(edges, was[0], was[1], up), strong_between(edges, is[0], is[1], up));
     let all: f64 = was.iter().sum();
     std::array::from_fn(|b| if was[b] < 1e-6 * all { 0.0 } else { 10.0 * (is[b] / was[b]).log10() })
+}
+
+#[cfg(test)]
+fn strong_between<const N: usize, const E: usize>(edges: [f64; E], start: &[f32], on: &[f32], up: usize) -> [f64; N] {
+    const WINDOW: usize = 1024;
+    let window = WINDOW * up;
+    let n = if on.is_empty() { start.len() } else { start.len() + (3 * on.len()).max(30_000 * up) };
+    let all: Vec<f64> = start.iter().chain(on.iter().cycle()).take(n).map(|v| f64::from(*v)).collect();
+    let mut sums = [1e-30; N];
+    let mut count = 1e-9;
+    for w in all.windows(window).step_by(window / 2) {
+        let w: Vec<f64> = w.iter().enumerate().map(|(i, v)| v * (std::f64::consts::PI * i as f64 / window as f64).sin().powi(2)).collect();
+        for (k, (re, im)) in super::dsp::spectrum(&w).into_iter().enumerate().take(window / 2) {
+            let f = k as f64 / WINDOW as f64;
+            if let Some(b) = edges.windows(2).position(|e| (e[0]..e[1]).contains(&f)) {
+                sums[b] += re * re + im * im;
+            }
+        }
+        count += 1.0;
+    }
+    // A note without a loop rings a little longer, and is no weaker for that.
+    sums.map(|s| if on.is_empty() { s } else { s / count })
 }
 
 #[cfg(test)]

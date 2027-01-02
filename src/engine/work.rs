@@ -403,11 +403,13 @@ mod tests {
     }
 
     /// How strong each band of every sample is when a synthesizer plays it, against the sample itself. SONGS is a file with
-    /// one path in each line. The last lines are for those that lost most.
+    /// one path in each line. The last lines are for those that lost most. HOW tells of each sound at its own pitch how strong each
+    /// band is in the sample, against all of it, and how much the beginning and the loop differ by themselves. With DUMP set to a
+    /// folder, both are written there as numbers of 32 bits, to be looked at.
     #[test]
     #[ignore = "asks for songs"]
     fn what_a_synthesizer_does_to_the_bands() {
-        use super::super::tones::bands_finer;
+        use super::super::tones::{bands_finer, strong_finer};
         let names = std::fs::read_to_string(std::env::var("SONGS").unwrap()).unwrap();
         let mut all = Vec::new();
         for name in names.lines() {
@@ -419,6 +421,17 @@ mod tests {
                 let s = restore::rebuilt_for_a_test(&x, then.as_deref(), p.care);
                 let Some(synth) = s.synth.as_ref() else { continue };
                 let loop_ = |l: &Option<Stretch>| l.as_ref().map_or(Vec::new(), |l| l.data[l.start..l.start + l.len].to_vec());
+                let (note, on) = synth.whole(p.care.rate, 1.0, 1.0, 0);
+                let (was, is, round, goes) = (&s.data[..s.first], &note.data[note.start..note.start + note.len], loop_(&s.looped), loop_(&on));
+                if let Ok(folder) = std::env::var("DUMP") {
+                    let title = std::path::Path::new(name).file_stem().unwrap_or_default().to_string_lossy().into_owned();
+                    for (what, x) in [("sample", was), ("note", is), ("sample-loop", &round), ("note-loop", &goes)] {
+                        let bytes: Vec<u8> = x.iter().step_by(p.care.up / 2).flat_map(|v| v.to_le_bytes()).collect();
+                        std::fs::write(format!("{folder}/{title} {}+{} {what}.f32", s.first / p.care.up, round.len() / p.care.up), bytes).unwrap();
+                    }
+                }
+                println!("HOW {}+{} loud {:.1} by {} | {:>5.1?} | {:>5.1?} | {:>5.1?} | {}", x.len(), then.as_ref().map_or(0, Vec::len), p.loud, synth.colour(), strong_finer([was, &round], p.care.up),
+                    bands_finer([was, &[]], [is, &[]], p.care.up), if round.is_empty() { [0.0; 10] } else { bands_finer([&round, &round], [&goes, &goes], p.care.up) }, name.rsplit('/').next().unwrap());
                 for (higher, touch, turn) in [(1.0, 1.0, 0), (1.0, 1.0, 2), (0.6, 1.0, 0), (1.6, 1.0, 0), (1.0, 0.5, 0)] {
                     let (note, on) = synth.whole(p.care.rate, higher, touch, turn);
                     let d = bands_finer([&s.data[..s.first], &loop_(&s.looped)], [&note.data[note.start..note.start + note.len], &loop_(&on)], p.care.up);

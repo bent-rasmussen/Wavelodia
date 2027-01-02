@@ -588,8 +588,9 @@ pub mod tests {
                 let t = i as f64 / TURN;
                 (((saw(t) + second * saw(t * (1.0 - off) + from)) * 128.0).round() / 128.0) as f32
             }).collect();
-            let more = More { rebuilt: true, ..Default::default() };
-            for top in [Top::Heard(more), Top::Drawn(more)] {
+            let alone = More { rebuilt: true, ..Default::default() };
+            let all = More { rebuilt: true, flow: true, calm: true, fresh: true, tail: true, peaks: true };
+            for top in [Top::Heard(alone), Top::Drawn(alone), Top::Heard(all)] {
                 let s = restore(&x, None, top);
                 let synth = s.synth.as_ref().expect("a clear tone");
                 // By how much the sharpest point of a turn is sharper than those of all but one of the two turns before it and after it.
@@ -962,15 +963,20 @@ pub mod tests {
         const RATE: f64 = 5000.0;
         const AROUND: usize = 9000;
         let round = |v: f64| (v * 127.0).round() as f32 / 127.0;
-        // A bass of two saws a little apart, that were filtered softly.
-        let bass: Vec<f32> = (0..12_000).map(|i| round((1..43).map(|k| {
-            let (k, i) = (f64::from(k), i as f64);
-            0.3 / k.powf(1.3) * ((std::f64::consts::TAU * k * i / 86.2).sin() + 0.5 * (std::f64::consts::TAU * k * i / 86.25).sin())
-        }).sum())).collect();
+        // Saws a little apart, that were filtered softly: how long each one's turn is, how strong it is and where it begins.
+        let saws = |all: &[(f64, f64, f64)]| -> Vec<f32> {
+            (0..12_000).map(|i| round((1..43).map(|k| {
+                let k = f64::from(k);
+                0.3 / k.powf(1.3) * all.iter().map(|(turn, loud, from)| loud * (std::f64::consts::TAU * k * (i as f64 / turn + from)).sin()).sum::<f64>()
+            }).sum())).collect()
+        };
+        let bass = saws(&[(86.2, 1.0, 0.0), (86.25, 0.5, 0.0)]);
+        // The bass of "contrast" has more voices, and they drift faster.
+        let drifting = saws(&[(86.2, 0.9, 0.0), (86.32, 0.35, 0.1), (86.09, 0.25, 0.93)]);
         // Glass: a tone and the fourth above it, and hardly anything of the third.
         let glass: Vec<f32> = (0..12_000).map(|i| round([(1.0, 0.5), (3.0, 0.008), (4.0, 0.2)].iter().map(|(k, loud)| loud * (std::f64::consts::TAU * k * i as f64 / 14.22).sin()).sum())).collect();
         let (pad, around) = breathy(24.0, 8);
-        for (name, x, around, turn) in [("bass", bass, AROUND, 86.2), ("glass", glass, AROUND, 14.22), ("pad", pad, around, 61.3)] {
+        for (name, x, around, turn) in [("bass", bass, AROUND, 86.2), ("drifting bass", drifting, AROUND, 86.2), ("glass", glass, AROUND, 14.22), ("pad", pad, around, 61.3)] {
             let made = |more| restore_with(&x, Some(&x[x.len() - around..]), Care { bits: 8, up: 8, top: Top::Heard(more), rate: RATE });
             let part = |s: &Stretch| s.data[s.start..s.start + s.len].to_vec();
             let (was, between) = octaves(&part(made(More::NONE).looped.as_ref().unwrap()), turn * 8.0);
@@ -986,7 +992,7 @@ pub mod tests {
                 // That one takes hiss away, and is asked for that.
                 let least = if more.calm && name == "pad" { -4.0 } else { -2.5 };
                 if on < 8 { println!("{name}, {more:?}: {louder:.1?} dB, edge {edge:.2?}, between {:+.1}", now_between - between) }
-                if louder.iter().any(|d| !(least..=2.5).contains(d)) || name == "bass" && edge.iter().any(|e| *e < 0.8) || now_between.max(-50.0) > between.max(-50.0) + 2.0 {
+                if louder.iter().any(|d| !(least..=2.5).contains(d)) || name.ends_with("bass") && edge.iter().any(|e| *e < 0.8) || now_between.max(-50.0) > between.max(-50.0) + 2.0 {
                     wrong.push(format!("{more:?}: {louder:.1?} dB, edge {edge:.2?}, between {:+.1}", now_between - between));
                 }
             }

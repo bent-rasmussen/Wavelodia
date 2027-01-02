@@ -6,6 +6,7 @@ here everything stays on that is on for a listener: Depth, Room, echoes, the out
 
     each_voice.py PROGRAM SONGS [--seconds 60] [--voices 1,3] [--sound "--depth 0.7 --stage tape"] [--headphones] [--why]
                   [--against OLD] [--limit 1.5] [--jobs 3] [--all] [--keep FOLDER] [--table FILE]
+                  [--findings FILE]
     each_voice.py --prove
 
 PROGRAM is the command line program. SONGS is a file (.txt) with one path in each line, or one song. Every switch is on, and the knobs
@@ -18,12 +19,14 @@ if it is less than 35 dB below all of that voice. A line tells how far each band
 in which bands more than a quarter of the pieces are below --limit. "heard" is how far the voice lies below the song in the band that lost
 most: what is 20 dB below is hidden by the others here, but may not be in the next song. "^" tells where a voice has more than --more dB
 too much, for that is a fault as well. A line that begins with "start" is about the first 6 seconds, where the whole voice does not tell the same. "(hiss)" stands beside a band that has hardly
-any tone in Clean. Behind a soft tone of 8 bits that is the rounding, and nobody misses it. In a cymbal it is the cymbal.
+any tone in Clean: in a cymbal it is the cymbal. Hiss that lies more than 28 dB below the voice is not counted against Clean. Behind a tone
+of 8 bits that is the rounding, which Enhanced takes away on purpose.
 "(as in Clean)" stands beside one that has less than in the older build, but no less than Clean: it was too strong before.
 
 --why turns off one thing at a time for the voices that lost something, and tells what gives how much back.
 
-At the end the worst come first, by what is missing and how well it is heard. --table writes all voices to a file, and --keep keeps what
+At the end the worst come first, by what is missing and how well it is heard. --table writes all voices to a file, --findings only what was
+found, one band in each line, and --keep keeps what
 was measured, so that the next build is only held against what is known already. --prove gives it sounds in which it is known what is
 missing, and tells what it found: run it after every change to this file.
 
@@ -44,6 +47,10 @@ BANDS = (20, 60, 120, 250, 500, 1000, 2000, 3500, 5000, 7000, 9000, 12000, 16000
 # How much each band counts for loudness, as in ITU-R BS.1770, roughly.
 WEIGHT = np.array([-14, -5, -1, 0, 0, .7, 2, 3.5, 4, 4, 4, 4, 4.0])
 PIECE, COUNTS = 15, -35.0
+NEAR = 40
+# A band with a smaller share of tone than this is hiss, and if it lies so many dB below the voice, it is the rounding of 8 bits. A cymbal is far
+# above that, and so is the breath of a flute.
+HISS, ROUNDING = 0.25, -28.0
 # Pieces at the beginning that are looked at by themselves.
 START = 2
 FREQ = np.fft.rfftfreq(LONG, 1 / RATE)
@@ -51,7 +58,7 @@ FREQ = np.fft.rfftfreq(LONG, 1 / RATE)
 
 def powers(path, gain):
     """Power in each band in each fifth of a second, as strong as it was before the file was turned up by `gain` dB, and then how much
-    of it is tone: what stands out of the other frequencies of the band by 9 dB. In hiss that is 3 %."""
+    of it is tone: what stands out of the frequencies around it by 9 dB. In hiss that is 3 %."""
     with open(path, "rb") as f:
         b = f.read()
     i = b.index(b"data") + 4
@@ -60,9 +67,18 @@ def powers(path, gain):
     x = ((a[:, :, 0] << 8 | a[:, :, 1] << 16 | a[:, :, 2] << 24) >> 8) / 8388608 * 10 ** (-gain / 20)
     n = len(x) // LONG
     p = (abs(np.fft.rfft(x[:n * LONG].reshape(n, LONG, 2) * np.hanning(LONG)[None, :, None], axis=1)) ** 2).sum(axis=2) / LONG ** 2
-    bands = [p[:, (FREQ >= lo) & (FREQ < hi)] for lo, hi in zip(BANDS, BANDS[1:])]
-    tones = [np.where(b > 8 * np.median(b, axis=1, keepdims=True), b, 0).sum(axis=1) for b in bands]
-    return np.array([b.sum(axis=1) for b in bands]).T, np.array(tones).T
+    return in_bands(p), in_bands(toned(p))
+
+
+def in_bands(p):
+    return np.array([p[:, (FREQ >= lo) & (FREQ < hi)].sum(axis=1) for lo, hi in zip(BANDS, BANDS[1:])]).T
+
+
+def toned(p):
+    """What of it stands out of the 200 Hz around it. Of a whole band, half might be empty above the top of a sample, and hiss stand out of that."""
+    n = p.shape[1] // NEAR * NEAR
+    near = np.median(p[:, :n].reshape(len(p), -1, NEAR), axis=2).repeat(NEAR, axis=1)
+    return np.pad(np.where(p[:, :n] > 8 * near, p[:, :n], 0), ((0, 0), (0, p.shape[1] - n)))
 
 
 @functools.lru_cache(None)
@@ -106,12 +122,15 @@ def pieces(p):
     return p[:n * PIECE].reshape(n, PIECE, -1).mean(axis=1)
 
 
-def held(clean, own, off):
-    """dB of `own` over `clean` in each piece and band, and nan where there is nothing to hear."""
+def held(clean, own, off, tones=None):
+    """dB of `own` over `clean` in each piece and band, and nan where there is nothing to hear. With the `tones` of Clean, what is only the
+    rounding of a sample is not counted either: hiss far below the voice."""
     n = min(len(clean), len(own))
     a, b = pieces(clean[:n]), pieces(own[:n])
     of_all = a.sum(axis=1, keepdims=True)
     counts = (a > of_all * 10 ** (COUNTS / 10)) & (of_all > of_all.max() * 1e-3)
+    if tones is not None:
+        counts &= (pieces(tones[:n]) > HISS * a) | (a > of_all * 10 ** (ROUNDING / 10))
     return np.where(counts, 10 * np.log10((b + 1e-20) / (a + 1e-20)) - off, np.nan)
 
 
@@ -154,6 +173,17 @@ def prove():
         right = all(set(g) == set(w) for g, w in zip(got, want))
         wrong += not right
         print(f"{'right' if right else 'WRONG'}: {name}: less {got[0]}, more {got[1]}, less at the start {got[2]}" + ("" if right else f", and it should be {want}"))
+    # Rounding is told from tone and from the hiss of a cymbal, also where the top of the sample leaves half of a band empty.
+    hiss = np.fft.irfft(np.fft.rfft(np.random.default_rng(1).standard_normal(len(x))) * (f < 2600), len(x))
+    bass = sum(np.sin(2 * np.pi * 110 * k * t) / k ** 3 for k in range(1, 6))
+    for name, much, want in (("rounding goes", -32, []), ("the breath of a flute goes", -12, [250, 500, 1000, 2000])):
+        loud = hiss * np.sqrt((bass ** 2).mean() / (hiss ** 2).mean()) * 10 ** (much / 20)
+        n = len(x) // LONG
+        p, q = [abs(np.fft.rfft(y[:n * LONG].reshape(n, LONG) * np.hanning(LONG), axis=1)) ** 2 / LONG ** 2 for y in (bass + loud, bass + loud * 0.3)]
+        got = [BANDS[i] for i in less(held(in_bands(p), in_bands(q), 0.0, in_bands(toned(p))), 1.5)]
+        right = got == want
+        wrong += not right
+        print(f"{'right' if right else 'WRONG'}: {name}: less {got}" + ("" if right else f", and it should be {want}"))
     sys.exit(bool(wrong))
 
 
@@ -181,6 +211,7 @@ def main():
     p.add_argument("--more", type=float, default=4.0, help="so many dB more than that are told of too")
     p.add_argument("--keep", help="a folder for what was measured")
     p.add_argument("--table", help="a file for the numbers of all voices, one in each line")
+    p.add_argument("--findings", help="a file for what was found, one band of one voice in each line")
     p.add_argument("--jobs", type=int, default=2, help="how many programs at once; each uses three threads")
     p.add_argument("--why", action="store_true")
     p.add_argument("--all", action="store_true", help="also the voices that lost nothing")
@@ -198,6 +229,7 @@ def main():
         bases["before"] = (a.against, "enhanced", flags(knobs))
     new = (a.program, "enhanced", flags(knobs))
     told, lost, much, failed, worst_of_all = 0, dict.fromkeys(bases, 0), dict.fromkeys(bases, 0), 0, []
+    found = a.findings and open(a.findings, "w", encoding="utf-8")
     table = a.table and open(a.table, "w", encoding="utf-8")
     if table:
         print("song", "voice", "against", "heard", *BANDS[:-1], *(f"start {b}" for b in BANDS[:-1]), sep="\t", file=table)
@@ -221,18 +253,22 @@ def main():
                 clean = None
                 for n, old in olds.items():
                     (x, tones), whole, off = old[v], old[None][0], offs[n]
-                    d = held(x, own[v][0], off)
+                    d = held(x, own[v][0], off, tones if n == "Clean" else None)
                     gone, over, mid = less(d, a.limit), more(d, a.more), middle(d)
                     first = [i for i in less(d[:START], a.limit) if i not in gone]
                     if n == "Clean":
                         clean = mid
                     if table:
                         print(name, v, n, f"{loud(x) - loud(whole):.1f}", *(f"{z:.1f}" for z in (*mid, *middle(d[:START]))), sep="\t", file=table, flush=True)
+                    for i in over if found else []:
+                        print(song, v, n, BANDS[i], "more", f"{np.nanpercentile(d[:, i], 75):.1f}", f"{min(0.0, 10 * np.log10(own[v][0][:, i].mean() / own[None][0][:len(own[v][0]), i].mean() + 1e-20)):.0f}", sep="\t", file=found, flush=True)
                     for i in gone + first:
                         # How much is missing, and how well one would hear it: 20 dB below the others it is nearly hidden.
                         part = d[:START] if i in first else d
                         under = min(0.0, 10 * np.log10(x[:, i].mean() / whole[:len(x), i].mean() + 1e-20))
                         if not (n != "Clean" and clean[i] > -1):
+                            if found:
+                                print(song, v, n, BANDS[i], "start" if i in first else "less", f"{np.nanpercentile(part[:, i], 25):.1f}", f"{under:.0f}", sep="\t", file=found, flush=True)
                             worst_of_all.append((min(0.0, np.nanpercentile(part[:, i], 25)) * 10 ** (under / 20), name, v, n, BANDS[i], np.nanpercentile(part[:, i], 25), under, i in first))
                     much[n] += bool(over)
                     if not gone and not over and not first and not a.all:
@@ -257,7 +293,7 @@ def main():
                         for k, j in tries.items():
                             z = j.result().get(v)
                             if z is not None:
-                                e = middle(held(x, z[0], off)) - mid
+                                e = middle(held(x, z[0], off, tones if n == "Clean" else None)) - mid
                                 back.append((np.nanmean(e[gone]), k, e))
                         for s, k, e in sorted(back, key=lambda t: -t[0])[:4]:
                             if s > 0.2:

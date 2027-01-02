@@ -1259,10 +1259,11 @@ mod tests {
                 assert!(side > -4.0 && round.abs() < 2.5, "{name}, {hz} Hz: {side:+.1} dB from one side, {round:+.1} dB from all around");
             }
         }
-        // And it may come and go in the middle of a note.
-        let bends = |x: Vec<[f32; 2]>| x[9600..].windows(3).map(|w| (w[2][0] - 2.0 * w[1][0] + w[0][0]).abs()).fold(0.0, f32::max);
-        let (still, moves) = (bends(play(98.0, 0.0, &dry, &|_| true)), bends(play(98.0, 0.0, &dry, &|i| i / 10 % 2 == 0)));
-        assert!(moves < 4.0 * still, "{moves} against {still}");
+        // And it may come and go in the middle of a note. The side that turns round bends by that, which lies 65 dB below the tone. What is
+        // added in the middle has to be softer.
+        let moves = play(98.0, 0.0, &dry, &|i| i / 10 % 2 == 0);
+        let [still, turns] = [0, 1].map(|side| moves[9600..].windows(3).map(|w| (w[2][side] - 2.0 * w[1][side] + w[0][side]).abs()).fold(0.0, f32::max));
+        assert!(still < turns, "{still} against {turns}");
     }
 
     /// Deep notes come from the middle, where one could take away the other.

@@ -1,0 +1,23 @@
+# The songs that every build is tried on, see gate.py. They are found by what is in the file: the first 16 digits of its SHA-256.
+fingerprint	bytes	title	why
+80b5253cbab63728	1659251	Michiel Van Den Bos og Siren - deus ex - duclare chateau - paris	a bass in surround, which was gone in Enhanced
+a3556d67e00ab142	542976	Clawz - contrast	soft pads, a bass that comes in strokes, peaks that were cut off
+ab9774bff163c907	282718	Clawz - dazzling visions	a sound like glass, with gaps between its overtones
+7d2178ea26c4a753	176332	Skope - sonarbreaks	clicks, and hiss at the beginning of a rebuilt bass
+2ac34cb6bae5f5ee	179468	Clawz - spleen & ideal	strings that lost their treble
+eebb57580e69bba5	153584	Clawz - sonic city	strings that lost their treble
+827f740bb5037e5c	819762	Necros - ascent of the cloud eagle	treble that was lost
+c7f48798ffbc5f46	320160	Basehead - antimatter	Scream Tracker 3
+5b238532696d8296	803601	Elwood - one fine day	FastTracker 2
+4f71ce18ba0e7f29	366352	Emax - starlight symphony	FastTracker 2, long strings
+aa22238e018667a2	920069	Necros - mindspring	Impulse Tracker with filters
+4ec79815d8fe1e01	708680	Xerxes - windpipe	surround in 24 channels
+3cce347abc25b872	196984	Merge - desert dream	an old MOD with drums
+51cfd4901e9f92de	143030	Dr. Awesome - 12th warrior	an old MOD with a lead
+c4083dd07686b185	10105	Geir Tjelta - robocop iii (j.tel)	AHX
+8bc59abf1a6956a9	66835	Hoffman - harmonic disorder	MusicLine
+cf616a2933f11704	16270	Vim! - true-sky-blue	Future Composer
+74b8ac11943d0789	16732	mdat.turrican 3 level 1	TFMX
+36c920807e3169a6	21898	demo8	Art of Noise
+69cc27e547a76478	14024	fm	the AdLib card
+5f71a7a9f3f101d8	42861	stereo	samples in stereo
