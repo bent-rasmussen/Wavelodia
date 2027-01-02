@@ -1,5 +1,5 @@
 //! How the window looks: which theme it has, and the shapes that only the A500 needs. Those of Glenz are in `glenz`, those of
-//! Drifting sand in `sand`, those of Sandstone in `stone` and those of Lamplight in `lamp`. The colours are in `colour`, and whatever can be
+//! Giza in `sand`, those of Sandstone in `stone` and those of Nexus in `lamp`. The colours are in `colour`, and whatever can be
 //! pressed or turned is still drawn in `widgets`, which asks here.
 use super::{colour, glenz, lamp, sand, stone, widgets};
 use eframe::egui::epaint::Shadow;
@@ -200,8 +200,8 @@ impl Plates for Painter {
         if glenz::on() {
             self.add(Shape::closed_line(glenz::corners(r, round * CUT), line));
         } else if !(sand::on() || stone::on() || lamp::on()) || line.color != colour::line() {
-            // In Drifting sand, plates are only a little lighter or darker than what is around them, in Sandstone they have shadows, and in
-            // Lamplight their edges are lit.
+            // In Giza, plates are only a little lighter or darker than what is around them, in Sandstone they have shadows, and in
+            // Nexus their edges are lit.
             self.rect_stroke(r, round, line);
         }
     }
@@ -230,6 +230,8 @@ pub fn dress(ctx: &egui::Context) {
         if now() != Theme::Usual {
             v.window_stroke = Stroke::new(1.0_f32, colour::line());
             v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, colour::line());
+            // What cannot be used fades into this. By itself it is nearly white or black, and then it stands out.
+            v.widgets.noninteractive.weak_bg_fill = colour::panel();
             for (w, fill) in [(&mut v.widgets.inactive, 0.3), (&mut v.widgets.hovered, 0.34), (&mut v.widgets.active, 0.38), (&mut v.widgets.open, 0.34)] {
                 (w.weak_bg_fill, w.bg_fill) = (colour::shade(fill, 0.02), colour::shade(fill + 0.1, 0.02));
             }
@@ -540,6 +542,18 @@ mod tests {
         }
         plays("first.mod", 0);
         assert!([first, first + 1].contains(&picks()[0]));
+    }
+
+    #[test]
+    fn what_cannot_be_used_fades_into_the_ground() {
+        let ctx = egui::Context::default();
+        for theme in Theme::ALL {
+            set(theme);
+            dress(&ctx);
+            let _case = on_case();
+            let ([from, to], name) = ([ctx.style().visuals.fade_out_to_color(), colour::panel()].map(|c| c.to_array()), theme as usize);
+            assert!(from.iter().zip(to).all(|(a, b)| a.abs_diff(b) < 20), "{name}: {from:?} and {to:?}");
+        }
     }
 
     #[test]

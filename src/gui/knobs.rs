@@ -75,7 +75,8 @@ pub const PERCENT: [f32; 2] = [0.0, 100.0];
 const BITS: [(&str, u16); 2] = [("16", 16), ("24", 24)];
 const UNDER: [(&str, Under); 3] = [("folder", Under::Folders), ("artist", Under::Artists), ("nothing", Under::Nothing)];
 const SORTS: [(&str, Sort); 4] = [("name", Sort::Name), ("newest", Sort::Newest), ("format", Sort::Format), ("largest", Sort::Largest)];
-/// By these names a theme is known in the file, and after `--theme`.
+/// By these names a theme is known in the file, and after `--theme`. Giza and Nexus keep the names they had at first, so that whoever has
+/// chosen one of them still has it.
 pub const THEMES: [(&str, Theme); 6] = [("usual", Theme::Usual), ("a500", Theme::A500), ("glenz", Theme::Glenz), ("sand", Theme::Sand), ("sandstone", Theme::Stone), ("lamplight", Theme::Lamp)];
 const ANSWERS: [(&str, bool); 2] = [("on", true), ("off", false)];
 
@@ -152,6 +153,15 @@ mod tests {
     fn usual() -> Knobs {
         let o = preset::first(Options::default());
         Knobs { mode: Mode::Enhanced, preset: "Neutral".into(), sound: Sound::of(&o), amiga: o.amiga, amiga_width: 1.0, best: false, resume: false, remember: true, steady: false, simpler: true, gives_way: true, daily: true, twice: true, panels: [true; 3], dots: true, even: false, fuller: false, small_in_front: true, repeat: false, shuffle: false, crossfade: 0.0, volume: 0.8, finish: Quality::Best, bits: 24, enough: Enough::default(), list: 380.0, player: 80.0, arranged: Arranged::default(), groups: Groups::default(), theme: Theme::Usual }
+    }
+
+    #[test]
+    fn a_theme_that_was_chosen_under_an_old_name_stays_so() {
+        for (old, new) in [("sand", "Giza"), ("lamplight", "Nexus"), ("usual", "Wavelodia"), ("sandstone", "Sandstone")] {
+            let (_, theme) = THEMES.into_iter().find(|t| t.0 == old).unwrap();
+            let at = Theme::ALL.iter().position(|t| *t == theme).unwrap();
+            assert_eq!(crate::text::THEMES[at], new);
+        }
     }
 
     #[test]

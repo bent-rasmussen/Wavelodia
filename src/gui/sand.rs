@@ -1,4 +1,4 @@
-//! The shapes of the theme Drifting sand: a desert at night, where only the sand is light. All that measures is made of grains.
+//! The shapes of the theme Giza, which was called Drifting sand at first: a desert at night, where only the sand is light. All that measures is made of grains.
 use super::colour::{self, oklch};
 use super::drawn::{self, Sheet};
 use super::lamp;

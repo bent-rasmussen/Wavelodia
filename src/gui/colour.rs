@@ -19,8 +19,8 @@ pub fn oklch(l: f32, c: f32, h: f32) -> Color32 {
     })
 }
 
-/// The first is for the usual theme and for the glass of the A500, the second for its light case, and the others for Glenz, Drifting
-/// sand, Sandstone and Lamplight.
+/// The first is for the usual theme and for the glass of the A500, the second for its light case, and the others for Glenz, Giza,
+/// Sandstone and Nexus.
 fn pick([usual, case, glenz, sand, stone, lamp]: [[f32; 3]; 6]) -> Color32 {
     let [l, c, h] = match theme::now() {
         Theme::Glenz => glenz,
@@ -91,7 +91,7 @@ pub fn mode(m: Mode) -> Color32 {
     }
 }
 
-/// Each voice has its own hue. In Glenz they go from cyan over blue to pink. In Drifting sand four of them are sand, embers, leaves and sky.
+/// Each voice has its own hue. In Glenz they go from cyan over blue to pink. In Giza four of them are sand, embers, leaves and sky.
 pub fn voice(i: usize, of: usize) -> Color32 {
     let hue = 72.0 + 360.0 * i as f32 / of.max(1) as f32;
     let sand = if of <= 4 { [82.0, 42.0, 170.0, 255.0][i % 4] } else { hue + 10.0 };

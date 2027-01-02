@@ -46,7 +46,7 @@ pub fn graded(m: &mut Mesh, r: Rect, top: Color32, bottom: Color32) {
     m.add_triangle(n, n + 2, n + 3);
 }
 
-/// A plate that things to turn and press are on. In Drifting sand, Sandstone and Lamplight they lie on the ground itself.
+/// A plate that things to turn and press are on. In Giza, Sandstone and Nexus they lie on the ground itself.
 pub fn raised(p: &Painter, r: Rect) {
     if sand::on() || stone::on() || lamp::on() {
         return;

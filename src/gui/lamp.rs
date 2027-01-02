@@ -1,4 +1,4 @@
-//! The shapes of the theme Lamplight: a dark room with one lamp in it, which is the place in the song. It lights the edges that are near
+//! The shapes of the theme Nexus, which was called Lamplight at first: a dark room with one lamp in it, which is the place in the song. It lights the edges that are near
 //! it, and the knobs throw their shadows away from it, so that the light wanders through the window while a song goes on. A little cold
 //! light comes from above, or nothing could be seen far from the lamp.
 use super::colour::{self, oklch};
