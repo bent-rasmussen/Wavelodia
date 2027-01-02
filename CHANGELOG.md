@@ -48,6 +48,8 @@ Enhanced keeps more of the treble:
 - **The bass of a voice in surround** is there in Enhanced too. Impulse Tracker has surround, where one side is turned round, and
   Enhanced plays all bass from the middle, where the two sides were silence. That was heard in "DuClare Chateau" from Deus Ex, where
   the bass was 15 dB too weak. About 110 of 246 Impulse Tracker songs use surround somewhere.
+- **Notes that slide up more than an octave** are as clean as the others, in Clean and Enhanced. What was too high to be heard came back as
+  false tones in the treble. It is a short moment in most songs, and plainest in `globetrotter blues` by Radix.
 - **Full peaks** is new. It rebuilds peaks that were cut off flat when a sample was recorded too loud, which crackles. Off at first.
 
 On the command line, `wavelodia voices SONG` writes every voice of a song to a file of its own.

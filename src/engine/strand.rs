@@ -35,9 +35,14 @@ impl Bank {
         Self::with(taps, care, faster, (((PHASES * care.finer()) as f64 / faster) as usize).max(64))
     }
 
+    /// How many points it reads then.
+    fn long(taps: usize, faster: f64) -> usize {
+        ((taps as f64 * faster) as usize).next_multiple_of(8)
+    }
+
     fn with(taps: usize, care: Care, faster: f64, phases: usize) -> Self {
         let cutoff = (0.5 - 0.9 * care.slower() / taps as f64) / faster;
-        let taps = ((taps as f64 * faster) as usize).next_multiple_of(8);
+        let taps = Self::long(taps, faster);
         let mut kernel = Vec::with_capacity((phases + 1) * taps);
         for p in 0..=phases {
             let row: Vec<f64> = (0..taps).map(|i| kaiser_sinc(i as f64 - (taps / 2 - 1) as f64 - p as f64 / phases as f64, (taps / 2) as f64, cutoff, care.beta())).collect();
@@ -56,6 +61,11 @@ impl Bank {
     }
 }
 
+/// How much faster than it is heard a sample may be read with filter `n`.
+fn faster(n: usize) -> f64 {
+    (n as f64 / STEPS).exp2()
+}
+
 /// The filters, each made when it is first needed.
 pub struct Curve {
     taps: usize,
@@ -63,6 +73,8 @@ pub struct Curve {
     /// From points to dense points, and from those to any place between them.
     dense: Option<[Bank; 2]>,
     banks: Vec<OnceLock<Bank>>,
+    /// How many points each of them reads, which is known before it is made.
+    long: Vec<usize>,
 }
 
 impl Curve {
@@ -75,7 +87,8 @@ impl Curve {
     fn new(taps: usize, care: Care) -> Self {
         let most = ((LONGEST / taps).max(FASTEST) as f64).log2() * STEPS;
         let dense = (taps >= LONG).then(|| [Bank::with(taps, care, 1.0, DENSE), Bank::with(SHORT, Care::Utmost, 1.0, 2 * PHASES)]);
-        Self { taps, care, dense, banks: (0..=most as usize).map(|_| OnceLock::new()).collect() }
+        let all = 0..=most as usize;
+        Self { taps, care, dense, banks: all.clone().map(|_| OnceLock::new()).collect(), long: all.map(|n| Bank::long(taps, faster(n))).collect() }
     }
 
     /// Which filter keeps everything out that `step` points at a time are too few for.
@@ -88,7 +101,7 @@ impl Curve {
     }
 
     fn bank(&self, n: usize) -> &Bank {
-        self.banks[n].get_or_init(|| Bank::new(self.taps, self.care, (n as f64 / STEPS).exp2()))
+        self.banks[n].get_or_init(|| Bank::new(self.taps, self.care, faster(n)))
     }
 }
 
@@ -97,12 +110,16 @@ pub struct Strand {
     now: Stretch,
     at: usize,
     pub then: Option<Stretch>,
-    /// The last points, twice over, so that they are always in one piece. Filters read the middle of them.
+    /// The last points, twice over, so that they are always in one piece. They are as many as the longest filter reads, for
+    /// nobody knows how far up a note will glide.
     window: Vec<f32>,
     head: usize,
     frac: f64,
-    /// The highest filter there is room for.
-    most: usize,
+    /// So many points have been read beyond the one that is heard, for the second half of the filter.
+    ahead: usize,
+    /// How many that were at the beginning, and how many are enough now. There are more after the note was far up.
+    least: usize,
+    enough: usize,
     /// How fast it was read last, and with which filter. That seldom changes from one point to the next.
     usual: (f64, usize),
     dense: Option<Dense>,
@@ -116,7 +133,7 @@ struct Dense {
 }
 
 impl Dense {
-    /// `window` ends with the last point that has been read.
+    /// `window` ends with the last point that it needs.
     fn follow(&mut self, window: &[f32], long: &Bank) {
         for late in (0..std::mem::take(&mut self.behind)).rev() {
             self.points.copy_within(DENSE.., 0);
@@ -140,12 +157,12 @@ impl Dense {
 impl Strand {
     /// Begins `frac` of a point after the first. `step` is how fast it will be read at first.
     pub fn new(now: Stretch, then: Option<Stretch>, curve: &Curve, step: f64, frac: f64) -> Self {
-        // It may go up by as much as an octave.
+        // Enough for an octave further up. Beyond that, more is read when it is needed.
         let most = curve.which(step * 2.0);
-        let dense = curve.dense.as_ref().filter(|_| most == 0).map(|_| Dense { points: [0.0; AROUND * DENSE], behind: 0 });
-        let taps = if dense.is_some() { curve.taps } else { curve.bank(most).taps };
-        let (room, ahead) = if dense.is_some() { (taps + AROUND, taps / 2 + AHEAD) } else { (taps, taps / 2) };
-        let mut s = Self { now, at: 0, then, window: vec![0.0; room * 2], head: 0, frac, most, usual: (0.0, 0), dense };
+        let dense = curve.dense.as_ref().filter(|_| most == 0).map(|_| Dense { points: [0.0; AROUND * DENSE], behind: AROUND });
+        let ahead = if dense.is_some() { curve.taps / 2 + AHEAD } else { curve.long[most] / 2 };
+        let longest = curve.long[curve.long.len() - 1];
+        let mut s = Self { now, at: 0, then, window: vec![0.0; longest * 2], head: 0, frac, ahead, least: ahead, enough: ahead, usual: (0.0, 0), dense };
         // Read ahead to the middle of the filter, so that the start is on time.
         (0..=ahead).for_each(|_| s.pull());
         s
@@ -153,7 +170,7 @@ impl Strand {
 
     /// Nothing more will come of it.
     pub fn is_over(&self) -> bool {
-        self.at >= self.now.len && self.then.as_ref().is_none_or(|s| s.len == 0)
+        self.at >= self.now.len && self.ahead <= self.enough && self.then.as_ref().is_none_or(|s| s.len == 0)
     }
 
     /// Whether what is left of it only dies away, as a drum does. `speed` is how many points are heard in a second. Speech
@@ -184,26 +201,49 @@ impl Strand {
         self.window[self.head] = v;
         self.window[self.head + taps] = v;
         self.head = if self.head + 1 == taps { 0 } else { self.head + 1 };
+    }
+
+    /// Reads on until there is enough for a filter of `taps` points. What is heard stays where it is.
+    fn reach(&mut self, taps: usize) {
+        self.enough = self.least.max(taps / 2);
+        while self.ahead < self.enough {
+            self.pull();
+            self.ahead += 1;
+        }
+    }
+
+    /// Goes on by a point.
+    fn advance(&mut self) {
+        if self.ahead > self.enough {
+            // It has been read already.
+            self.ahead -= 1;
+        } else {
+            self.pull();
+        }
         if let Some(d) = &mut self.dense {
             d.behind = (d.behind + 1).min(AROUND);
         }
     }
 
     pub fn next(&mut self, curve: &Curve, step: f64) -> f32 {
-        if let (Some(d), Some([long, short])) = (&mut self.dense, &curve.dense) {
-            if d.behind > 0 {
-                d.follow(&self.window[self.head..][..self.window.len() / 2], long);
-            }
-            let v = d.at(self.frac, short);
-            self.skip(step);
-            return v;
-        }
         if step != self.usual.0 {
-            self.usual = (step, curve.which(step).min(self.most));
+            self.usual = (step, curve.which(step));
+            self.reach(curve.long[self.usual.1]);
         }
-        let bank = curve.bank(self.usual.1);
-        let from = self.head + (self.window.len() / 2 - bank.taps) / 2;
-        let v = bank.at(&self.window[from..from + bank.taps], self.frac);
+        let all = self.window.len() / 2;
+        let last = &self.window[self.head..][..all];
+        let v = match (&mut self.dense, &curve.dense) {
+            (Some(d), Some([long, short])) if self.usual.1 == 0 => {
+                if d.behind > 0 {
+                    d.follow(&last[..all + curve.taps / 2 + AHEAD - self.ahead], long);
+                }
+                d.at(self.frac, short)
+            }
+            _ => {
+                let bank = curve.bank(self.usual.1);
+                bank.at(&last[all - self.ahead - bank.taps / 2..][..bank.taps], self.frac)
+            }
+        };
         self.skip(step);
         v
     }
@@ -229,15 +269,15 @@ impl Strand {
     pub fn skip(&mut self, step: f64) {
         self.frac += step;
         // Far ahead only the last points matter.
-        let window = self.window.len() / 2;
-        if self.frac >= (2 * window) as f64 {
-            let far = (self.frac as usize) - window;
+        let near = 2 * (self.ahead + 1);
+        if self.frac >= (2 * near) as f64 {
+            let far = (self.frac as usize) - near;
             self.leap(far);
             self.frac -= far as f64;
         }
         while self.frac >= 1.0 {
             self.frac -= 1.0;
-            self.pull();
+            self.advance();
         }
     }
 }
@@ -360,6 +400,78 @@ mod tests {
             }
             println!("{taps} taps: signal to noise {noise:.1} dB, bandwidth {:.1} %", lo * 200.0);
             assert!(noise > clean && lo * 2.0 > wide);
+        }
+    }
+
+    /// A note may glide as far up as it likes, all at once or little by little, and down again. What can be heard of it goes on
+    /// as if nothing had happened, and what is too high to be heard is gone, as if the note had been struck up there. There used to be
+    /// room for one octave, and from there on all that was too high came back as a lower tone, as strong as it had been.
+    #[test]
+    fn a_note_that_glides_far_up_does_not_fold() {
+        for (taps, care) in [(32, Care::Usual), (128, Care::Usual), (512, Care::Utmost)] {
+            let curve = Curve::new(taps, care);
+            for (from, octaves) in [(0.15, 2.0), (0.15, 5.0), (0.5, 1.1), (0.5, 2.0), (0.5, 4.0), (1.0, 3.0), (2.0, 2.0)] {
+                for ticks in [1, 30] {
+                    const TICK: usize = 240;
+                    let high = from * f64::exp2(octaves);
+                    // First for so long that the longest filter no longer reads what was before the beginning.
+                    let first = (curve.long[curve.long.len() - 1] as f64 / from) as usize / TICK + 1;
+                    let part = |k: usize| from * (high / from).powf(k.min(ticks) as f64 / ticks as f64);
+                    let way: Vec<f64> = (0..first).map(|_| from).chain((1..ticks + 20).map(part)).chain((0..ticks).rev().map(part)).chain([from; 20]).flat_map(|step| [step; TICK]).collect();
+                    let len = way.iter().sum::<f64>() as usize + 10_000;
+                    let play = |f: f64| {
+                        let data: Vec<f32> = (0..len).map(|i| (TAU * f * i as f64).sin() as f32).collect();
+                        let mut s = Strand::new(Stretch { data: data.into(), start: 0, len }, None, &curve, from, 0.0);
+                        way.iter().map(|&step| f64::from(s.next(&curve, step))).collect::<Vec<f64>>()
+                    };
+                    let name = format!("{taps} points, from {from} up {octaves} octaves in {ticks}");
+                    let (low, mut at, mut off) = (0.2 / high, 0.0, 0.0f64);
+                    for (i, (y, step)) in play(low).iter().zip(&way).enumerate() {
+                        if i >= first * TICK / 2 {
+                            off = off.max((y - (TAU * low * at).sin()).abs());
+                        }
+                        at += step;
+                    }
+                    assert!(off < 0.002, "{name}: {off} beside what it should be");
+                    if high > 1.6 {
+                        // At 48 kHz this is 36 kHz when it is up there, and would come back at 12.
+                        let there = (first + ticks + 5) * TICK..(first + ticks + 19) * TICK;
+                        let loud = play(0.75 / high)[there].iter().fold(0.0f64, |a, v| a.max(v.abs()));
+                        assert!(loud < 0.001, "{name}: {loud} came back");
+                    }
+                }
+            }
+        }
+    }
+
+    /// A note that was far up and came down again is heard to its end, and is over as soon after it as one that stayed.
+    #[test]
+    fn a_note_that_came_down_again_is_heard_to_its_end() {
+        for (taps, care) in [(32, Care::Usual), (128, Care::Usual), (512, Care::Utmost)] {
+            let curve = Curve::new(taps, care);
+            let len = 20_000;
+            let data: Arc<[f32]> = vec![1.0; len].into();
+            // Where it is over, counted in points, and how loud it was until just before.
+            let end = |high: f64| {
+                let mut s = Strand::new(Stretch { data: data.clone(), start: 0, len }, None, &curve, 0.5, 0.0);
+                let (mut at, mut soft) = (0.0, f32::MAX);
+                for i in 0.. {
+                    if s.is_over() {
+                        break;
+                    }
+                    let step = if (200..400).contains(&i) { high } else { 0.5 };
+                    let v = s.next(&curve, step);
+                    if at > taps as f64 {
+                        soft = soft.min(v);
+                    }
+                    at += step;
+                }
+                (at, soft)
+            };
+            for high in [2.0, 4.0, 8.0] {
+                let ((stays, _), (glides, soft)) = (end(0.5), end(high));
+                assert!((glides - stays).abs() < 2.0 && soft > 0.9, "{taps} points, up to {high}: over at {glides} instead of {stays}, and {soft} at the softest");
+            }
         }
     }
 

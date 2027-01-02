@@ -1103,6 +1103,37 @@ mod tests {
         }
     }
 
+    /// A note that glides up by four octaves, to where nobody can hear it, leaves silence, in every mode and with every switch. The
+    /// strands have a test of their own, `a_note_that_glides_far_up_does_not_fold`.
+    #[test]
+    fn nothing_comes_back_of_a_note_that_glides_out_of_hearing() {
+        use front::{Note, Sound, Stretch};
+        // 5.4 kHz at first and 86 kHz up there. That would come back at 10 kHz, both from 48 kHz and from twice that inside.
+        let (low, high) = (24_000.0f64, 384_000.0f64);
+        let round: std::sync::Arc<[f32]> = (0..960).map(|i| (std::f64::consts::TAU * 215.0 * f64::from(i) / 960.0).sin() as f32).collect();
+        let round = Stretch { data: round, start: 0, len: 960 };
+        let o = Options::default();
+        let ways = [Quality::Light, Quality::Live, Quality::Best].map(|quality| ("as it is", Mode::Clean, Options { quality, ..o })).into_iter()
+            .chain([Quality::Light, Quality::Best].map(|quality| ("as it is", Mode::Enhanced, Options { quality, ..o })))
+            .chain([("without a stage", Mode::Enhanced, Options { quality: Quality::Best, stage: Stage::Off, ..o })])
+            .chain(SWITCHES.map(|(name, change)| (name, Mode::Enhanced, change(o))));
+        for (name, mode, o) in ways {
+            let mut m = Modern::new(mode, &o.quality.grade(48_000), &o, &[0.0], None);
+            let (mut out, mut heard) = (Vec::new(), Vec::new());
+            for tick in 0..150 {
+                let speed = low * (high / low).powf((f64::from(tick - 10) / 20.0).clamp(0.0, 1.0));
+                let now = (tick == 0).then(|| round.clone());
+                let sound = Sound::Pcm { speed, now, then: Some(round.clone()), part: 0.0, own: None, side: None };
+                out.clear();
+                m.tick(vec![Some(Note { heard: 400.0, tone: 400.0, gain: 1.0, start: tick == 0, sound, seat: None, who: 1, struck: false })], 960, &mut out, &mut []);
+                heard.push(out.iter().flatten().map(|s| f64::from(*s).powi(2)).sum::<f64>());
+            }
+            let left = 10.0 * (heard[140..].iter().sum::<f64>() / heard[..10].iter().sum::<f64>() + 1e-20).log10();
+            println!("{mode:?}, {:?}, {name}: {left:.0} dB is left", o.quality);
+            assert!(heard[5] > 1.0 && left < -60.0, "{mode:?}, {:?}, {name}: {left} dB", o.quality);
+        }
+    }
+
     /// A module with two pads that begin with nothing and grow, as those in "contrast" by Clawz, and a drum on every fourth row. The one
     /// in the first voice is a chord of a synthesizer with its voices a little out of tune, and that in the third is one note of two
     /// voices, which the fourth plays at full strength. They are in 8 bits, with hiss, and a loop over all of it.

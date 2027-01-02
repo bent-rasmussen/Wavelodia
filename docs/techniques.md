@@ -146,6 +146,29 @@ An 8-bit sample itself has a signal-to-noise of about 50 dB, so the difference b
   | As it is, without oversampling | | | 13.5 | |
 
   What costs is the oversampling in Enhanced, and the player already goes without it when the computer cannot keep up. So there is no such choice. The computer was busy with other things, and 18 of the 36 songs on the list were not reached in time.
+- **Notes that slide far up.** A sample that is read faster than it is heard needs a filter, and the longer the faster it is read. Each note got
+  room for one octave above where it began, and beyond that it kept the filter it had. All that was too high by then came back as lower
+  tones, as strong as it had been. Found by reading the code on 2 January 2027, not by a listener.
+
+  | A tone that is too high to be heard, up by two octaves and more | Live | Best | Maximum |
+  |---|---|---|---|
+  | The note slides there, before | 0 dB | 0 dB | 0 dB |
+  | It is struck there | −104 dB | −116 dB | −137 dB |
+
+  Of all 2,449 modules in one collection, 680 have such a slide somewhere in Clean and 146 have more than 10 seconds of them, added up over all voices.
+  That is 0.18 % of the time that notes sound. In the twelve songs with the most of it, the false tones came to −15 dB of the music in the
+  same band in `globetrotter blues` by Radix, −16 dB in `the home visit` by Jeroen Tel, and −24 dB or less in the others. All of that is
+  from 7 to 15 kHz. In Enhanced it was 10 and 22 dB less in the first two, for it has twice the rate inside. Nobody has said that they heard it.
+
+  Now a note keeps as many points as the longest filter reads, and reads further ahead when it needs a longer one. What is heard
+  stays in its place. When the note comes down again, it first uses up what it has read too far ahead. Without that it was taken for over
+  a little before its end, and a drum that rings on would have been cut off there. What the two builds differ by is what had been
+  measured as false before, to a tenth of a dB. `compare_builds.py` finds nothing that an ear would notice in the twelve songs, neither
+  better nor worse: the false tones are short, and there is louder music below them. Clean is the same to the last bit in 17 songs without such
+  slides, in MOD, XM, IT and S3M.
+
+  Only the filters that a song needs are made, the first time each is used. That takes 6 to 13 ms for one in Live and about 26 in
+  Best, and the player is at least 1.2 seconds ahead. *Kept.*
 - **An idea, not tried: a shorter filter around sharp beginnings.** In Best and Maximum, about 2 ms to each side of a stroke inside a sample, which is 32 points at 8 kHz and 176 at 44.1, and the long one everywhere else. That would take away the ringing in the table above and keep the sharp edge at the top of the sample. Nobody has heard the ringing so far, so it waits until somebody does.
 - **In real music** (`aryx`) the difference from Best is −53 dB in Clean and −58 dB in Enhanced without effects. It sits right at the top of what each sample can hold, where the longer filter is sharper.
 
