@@ -82,7 +82,11 @@ mod tests {
         assert_eq!(on(s), [0, 1, 2], "the one that was muted stays so");
         s.solo(2, true);
         assert_eq!(on(s), [2]);
-        s.solo(2, true);
+        // From one to the next, and it takes S off those that have it.
+        s.solo(0, false);
+        s.solo(3, true);
+        assert_eq!((on(s), s.is_alone(0), s.is_alone(2)), (vec![3], false, false));
+        s.solo(3, true);
         assert_eq!(s, Solo::default());
         // One that nobody sees is not counted.
         s.mute(1);

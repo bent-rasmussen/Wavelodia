@@ -72,8 +72,10 @@ Press the cross to stop comparing. The sound you're listening to stays.
 
 ## Soloing and muting voices
 
-Each voice has an **S** and an **M** next to its name. S plays it alone, and M mutes it. You can pick as many as you like, or
-hold Ctrl (Cmd on a Mac) to pick only one. If you export the song, the file has only the voices you can hear.
+Each voice has an **S** and an **M** next to its name. S plays it alone, and M mutes it. You can pick as many as you like. Hold
+Shift while you click S to hear that voice alone: S goes off on all others. That way you can go from one voice to the next and
+compare each in Clean and Enhanced. Shift-click the same one again, and all are back. If you export the song, the file has only
+the voices you can hear.
 
 ## What's on the screen
 
@@ -219,3 +221,4 @@ The file also says which song it is and how it was made. It never includes the n
 | Right-click a song | Play it next, add it to the queue or copy its details |
 | Double-click a knob | Back to the preset's value |
 | Hold Shift while turning a knob | Finer steps |
+| Hold Shift while clicking S | Hear that voice alone |

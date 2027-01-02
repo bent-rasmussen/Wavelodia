@@ -344,6 +344,8 @@ struct App {
     inside: bool,
     /// Clicks to make by itself, one a second, and whether they are for that window; for testing.
     clicks: Vec<(egui::Pos2, f32, bool, Option<egui::Pos2>)>,
+    /// The key that is held down meanwhile.
+    shift: bool,
     beat: u32,
     /// How many pictures of the window there were since the last of these.
     drawn: u32,
@@ -811,6 +813,7 @@ impl App {
             shot: None,
             inside: false,
             clicks: Vec::new(),
+            shift: false,
             beat: 0,
             drawn: 0,
             typed: None,
@@ -829,7 +832,7 @@ impl App {
             high: HIGH[0],
         };
         // To try the window without hands: --shot FILE saves a picture of it (PPM) and tells how often it was drawn and how long it stood still,
-        // --click X,Y (or X,Y,SECONDS to hold it, or X,Y,-1 for the right button), --drag X,Y,X2,Y2, --type TEXT and --press KEY do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
+        // --click X,Y (or X,Y,SECONDS to hold it, or X,Y,-1 for the right button, and with Shift held down if there is --shift), --drag X,Y,X2,Y2, --type TEXT and --press KEY do as a user would, --size WxH sets its size, --export FILE writes a FLAC, and
         // --wait SECONDS, after --shot and --click, is how long to wait before the picture, and --measured does not play and waits until the
         // window about the song has measured all that it shows. --last, after --shot, opens
         // what was played last and remembers what is played now, as without all these. --keep FILE saves the songs that
@@ -852,6 +855,8 @@ impl App {
                 if let [x, y, ref long @ ..] = at[..] {
                     app.clicks.push((pos2(x, y), long.first().copied().unwrap_or(0.0), app.inside, None));
                 }
+            } else if a == "--shift" {
+                app.shift = true;
             } else if a == "--drag" {
                 let at: Vec<f32> = args.next().and_then(|s| s.into_string().ok()).unwrap_or_default().split(',').filter_map(|v| v.parse().ok()).collect();
                 if let [x, y, to_x, to_y] = at[..] {
@@ -4058,7 +4063,8 @@ impl App {
                 if k == 0 {
                     self.solo.mute(voice);
                 } else {
-                    self.solo.solo(voice, ui.input(|i| i.modifiers.command));
+                    // Ctrl was the key for it before, and it still does it.
+                    self.solo.solo(voice, ui.input(|i| i.modifiers.shift || i.modifiers.command));
                 }
                 pressed = true;
             }
@@ -4325,6 +4331,9 @@ fn style(ctx: &egui::Context) {
 impl eframe::App for App {
     fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
         let t = raw.time.unwrap_or_default() - 2.0;
+        if self.shift {
+            raw.modifiers = egui::Modifiers::SHIFT;
+        }
         let here = |inside: bool| inside == (raw.viewport_id == song_window::id());
         if self.clicks.first().map(|c| c.2).or(self.presses.first().map(|p| p.1)).is_some_and(|inside| !here(inside) || inside && self.loading.is_some()) {
             // Nor is there anything to press in the window about the song before there is a song.
