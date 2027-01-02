@@ -14,7 +14,8 @@ stand as in HARD below, which is more than any preset has; --sound turns some of
 against the same in an older build.
 
 How it counts: each voice is as strong as in the song, for what the program does to the strength of a file is taken out. How
-much louder Enhanced is as a whole is taken out too. The song is cut into pieces of 3 seconds, and in each of them a band counts
+much louder Enhanced is as a whole is taken out too. Against Clean, what all voices got alike is told once, as "all voices", and taken out
+of each of them: that is Balance, the output stage and the deeper bass, and it would hide what one voice lost by itself. The song is cut into pieces of 3 seconds, and in each of them a band counts
 if it is less than 35 dB below all of that voice. A line tells how far each band is from Clean in the middle piece, and then
 in which bands more than a quarter of the pieces are below --limit. "heard" is how far the voice lies below the song in the band that lost
 most: what is 20 dB below is hidden by the others here, but may not be in the next song. "^" tells where a voice has more than --more dB
@@ -25,7 +26,7 @@ of 8 bits that is the rounding, which Enhanced takes away on purpose.
 
 --why turns off one thing at a time for the voices that lost something, and tells what gives how much back.
 
-At the end the worst come first, by what is missing and how well it is heard. --table writes all voices to a file, --findings only what was
+At the end the worst come first, by what is missing and how well it is heard. --table writes all voices to a file, with what all of them got still in it, --findings only what was
 found, one band in each line, and --keep keeps what
 was measured, so that the next build is only held against what is known already. --prove gives it sounds in which it is known what is
 missing, and tells what it found: run it after every change to this file.
@@ -128,6 +129,11 @@ def held(clean, own, off, tones=None):
     return np.where(counts, 10 * np.log10((b + 1e-20) / (a + 1e-20)) - off, np.nan)
 
 
+def alike(all_of_them):
+    """What the voices of a song got alike in each band, from the middle of each of them. Of fewer than three nobody can tell."""
+    return np.array([np.nanmedian(c) if (~np.isnan(c)).sum() > 2 else 0.0 for c in np.array(all_of_them).T])
+
+
 def middle(d):
     return np.array([np.nan if np.isnan(c).all() else np.nanmedian(c) for c in d.T])
 
@@ -178,6 +184,11 @@ def prove():
         right = got == want
         wrong += not right
         print(f"{'right' if right else 'WRONG'}: {name}: less {got}" + ("" if right else f", and it should be {want}"))
+    # What all voices got alike is taken out of each, and what one lost by itself is left.
+    got = alike([[-2.0, 1.0, np.nan], [-2.2, 1.0, -4.0], [-1.8, 1.0, -4.0], [-7.0, 1.0, np.nan]])
+    right = np.allclose(got, [-2.1, 1.0, 0.0])
+    wrong += not right
+    print(f"{'right' if right else 'WRONG'}: what all voices got alike: {got}")
     sys.exit(bool(wrong))
 
 
@@ -242,18 +253,26 @@ def main():
             if not np.isfinite(own[None][0]).all() or min(o[None][0].sum() for o in (own, *olds.values())) < 1e-12:
                 continue
             print(f"{name}: {', '.join(f'{d:+.1f} dB over {n}' for n, d in offs.items())} as a whole, taken out below\n" + " " * 28 + " ".join(f"{b:>6}" for b in BANDS[:-1]), flush=True)
-            for v in sorted(k for k in own if k and all(k in o for o in olds.values())):
+            voices = sorted(k for k in own if k and all(k in o for o in olds.values()))
+            same = alike([middle(held(olds["Clean"][v][0], own[v][0], offs["Clean"], olds["Clean"][v][1])) for v in voices] or [[np.nan] * (len(BANDS) - 1)])
+            if same.any():
+                out = [(i, "less" if z < 0 else "more") for i, z in enumerate(same) if z < -a.limit or z > a.more]
+                print(f"  all voices {'':>9} Clean   {in_line(same)}" + (f"  ! {', '.join(str(BANDS[i]) for i, _ in out)}" if out else ""), flush=True)
+                for i, which in out if found else []:
+                    print(song, "all", "Clean", BANDS[i], which, f"{same[i]:.1f}", 0, sep="\t", file=found, flush=True)
+            for v in voices:
                 told += 1
                 clean = None
                 for n, old in olds.items():
                     (x, tones), whole, off = old[v], old[None][0], offs[n]
-                    d = held(x, own[v][0], off, tones if n == "Clean" else None)
+                    d = plain = held(x, own[v][0], off, tones if n == "Clean" else None)
+                    if n == "Clean":
+                        clean = middle(d)
+                        d = d - same
                     gone, over, mid = less(d, a.limit), more(d, a.more), middle(d)
                     first = [i for i in less(d[:START], a.limit) if i not in gone]
-                    if n == "Clean":
-                        clean = mid
                     if table:
-                        print(name, v, n, f"{loud(x) - loud(whole):.1f}", *(f"{z:.1f}" for z in (*mid, *middle(d[:START]))), sep="\t", file=table, flush=True)
+                        print(name, v, n, f"{loud(x) - loud(whole):.1f}", *(f"{z:.1f}" for z in (*middle(plain), *middle(plain[:START]))), sep="\t", file=table, flush=True)
                     for i in over if found else []:
                         print(song, v, n, BANDS[i], "more", f"{np.nanpercentile(d[:, i], 75):.1f}", f"{min(0.0, 10 * np.log10(own[v][0][:, i].mean() / own[None][0][:len(own[v][0]), i].mean() + 1e-20)):.0f}", sep="\t", file=found, flush=True)
                     for i in gone + first:
@@ -287,7 +306,7 @@ def main():
                         for k, j in tries.items():
                             z = j.result().get(v)
                             if z is not None:
-                                e = middle(held(x, z[0], off, tones if n == "Clean" else None)) - mid
+                                e = middle(held(x, z[0], off, tones if n == "Clean" else None) - (same if n == "Clean" else 0)) - mid
                                 back.append((np.nanmean(e[gone]), k, e))
                         for s, k, e in sorted(back, key=lambda t: -t[0])[:4]:
                             if s > 0.2:
