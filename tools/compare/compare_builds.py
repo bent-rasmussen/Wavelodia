@@ -34,9 +34,9 @@ import argparse, os, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # threads that wait for each other took a hundred times as long
 import numpy as np
+from switches import BEFORE, SWITCHES, known
 
 RATE = 48000
-SWITCHES = "balance movement varied-hits placed-echoes written-echoes ringing-drums full-tails full-peaks fixed-places clean-loops flowing-loops less-hiss fresh-hiss true-tuning rebuilt-synths fuller-synths separate-voices both-sides treble".split()
 MODES = ("original", "clean", "enhanced")
 # How strong the loudest part is thought to be played, in dB. Loud, so that much can be heard.
 LOUD = 90.0
@@ -57,15 +57,16 @@ def play(program, song, way, seconds, out, voice=None):
     if way not in MODES:
         flags += [f for s in SWITCHES for f in ("--" + s, "on" if way == "all" or s in way.split("+") else "off")]
     if voice:
-        flags = [f for i, f in enumerate(flags) if not {"--placed-echoes", "--written-echoes"} & {f, flags[i - 1]}]
-        flags += ["--voices", str(voice), *DRY, "--placed-echoes", "off", "--written-echoes", "off"]
+        flags = [f for i, f in enumerate(flags) if not {"--early-reflections", "--distant-echoes"} & {f, flags[i - 1]}]
+        flags += ["--voices", str(voice), *DRY, "--early-reflections", "off", "--distant-echoes", "off"]
+    flags = known(program, flags)
     without = []
     while True:
         r = subprocess.run([program, "render", song, "--quality", "live", "--preset", "neutral", "--seconds", str(seconds), "--out", out, *flags], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode == 0:
             break
         said = r.stderr + r.stdout
-        unknown = [s for s in SWITCHES if "--" + s in flags and re.search(rf"unknown option --{s}\b", said)]
+        unknown = [s for s in (*SWITCHES, *BEFORE.values()) if "--" + s in flags and re.search(rf"unknown option --{s}\b", said)]
         if len(unknown) != 1:
             raise RuntimeError(said.strip()[:300] or f"ended with {r.returncode}")
         i = flags.index("--" + unknown[0])
@@ -528,6 +529,8 @@ def main():
         p.error("which programs?")
     songs = [songs] if a.prove or not songs.endswith(".txt") else [s.strip() for s in open(songs, encoding="utf-8") if s.strip()]
     programs, ways = [os.path.abspath(q) for q in programs], a.ways.split(",")
+    for s in {s for w in (*ways, a.against or "all") if w not in MODES for s in w.split("+")} - {"all", "none", *SWITCHES}:
+        p.error(f"there is no switch {s}")
     with tempfile.TemporaryDirectory(prefix="compare-builds-") as folder:
         if a.prove:
             sys.exit(bool(prove(play(programs[0], songs[0], "clean", 12, os.path.join(folder, "p.wav"))[0])))

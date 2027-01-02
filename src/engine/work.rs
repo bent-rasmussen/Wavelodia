@@ -374,7 +374,7 @@ mod tests {
     use super::super::{Options, Stage, analyse, chairs::Chairs, render, tones, written::Written};
     use super::*;
 
-    /// What Fresh hiss does to every loop it changes: how alike two times around are above 2 kHz before and after, how much each of
+    /// What Steady hiss does to every loop it changes: how alike two times around are above 2 kHz before and after, how much each of
     /// six bands changes, and how long it takes. SONGS is a file with one path in each line.
     #[test]
     #[ignore = "asks for songs"]
@@ -446,7 +446,7 @@ mod tests {
         }
     }
 
-    /// The notes of a synthesizer over whose loops lies new hiss, against the same without Fresh hiss: how much each band changes,
+    /// The notes of a synthesizer over whose loops lies new hiss, against the same without Steady hiss: how much each band changes,
     /// and how it lies against the sample itself, how thin the sound is said to be, and how long it takes to make the sample ready
     /// with either and with both. SONGS is a file with one path in each line.
     #[test]

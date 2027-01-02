@@ -45,15 +45,15 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
                              default on; not for recordings
   --varied-hits on|off       repeated notes and drums differ a little, as played by hand, in enhanced, default on;
                              not for recordings
-  --placed-echoes on|off     each voice has the first echoes of its own place in the room, in enhanced, default on;
+  --early-reflections on|off each voice has the first echoes of its own place in the room, in enhanced, default on;
                              not for recordings
-  --written-echoes on|off    echoes that the composer wrote as softer notes stand further back, in enhanced, default on;
+  --distant-echoes on|off    echoes that the composer wrote as softer notes stand further back, in enhanced, default on;
                              not for recordings
   --ringing-drums on|off     drums die away by themselves when something else takes their voice, in enhanced, default on;
                              only in songs of up to 8 voices
   --fixed-places on|off      each instrument has its own place in the room, whichever voice plays it, in enhanced,
                              default on; not for recordings
-  --clean-loops on|off       takes out clicks where the loops of samples are joined, in enhanced, default on;
+  --click-free-loops on|off  takes out clicks where the loops of samples are joined, in enhanced, default on;
                              not for recordings
   --flowing-loops on|off     strings and choirs whose loop is heard to begin again go on without it, in enhanced,
                              default off; not for recordings
@@ -65,13 +65,13 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
                              default off; not for recordings
   --fuller-synths on|off     with --rebuilt-synths on, gives thin synths several voices, a little out of tune, and more
                              overtones, in enhanced, default off; not for recordings
-  --separate-voices on|off   with --rebuilt-synths on, synths that have several voices play each of them by itself, in stereo,
+  --stereo-synths on|off     with --rebuilt-synths on, synths that have several voices play each of them by itself, in stereo,
                              in enhanced, default off; not for recordings
-  --both-sides on|off        samples in stereo are heard in stereo in enhanced, default on; only a few songs for Impulse
+  --stereo-samples on|off    samples in stereo are heard in stereo in enhanced, default on; only a few songs for Impulse
                              Tracker and FastTracker 2 have any, and clean always plays them so
   --less-hiss on|off         turns down the hiss that goes round in the loops of sampled strings, choirs and the like,
                              in enhanced, default off; not for recordings
-  --fresh-hiss on|off        that hiss stays as strong as it is, but does not come round with the loop, in enhanced,
+  --steady-hiss on|off       that hiss stays as strong as it is, but does not come round with the loop, in enhanced,
                              default off; not for recordings
   --true-tuning on|off       notes that the Amiga could only play nearly right are right, in enhanced, default off;
                              not for PC trackers, MusicLine and recordings
@@ -100,14 +100,14 @@ struct Args {
     options: Options,
 }
 
-fn parse() -> Result<Args, Error> {
-    let mut args = std::env::args().skip(1);
+fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, Error> {
     let (Some(command), Some(song)) = (args.next(), args.next()) else { return Err(HELP.into()) };
     let quality = if command == "play" { Quality::Live } else { Quality::Best };
     let mut a = Args { command, song: song.into(), mode: Mode::Enhanced, out: None, format: "wav".into(), bits: 24, volume: 1.0, balance: true, treble: true, fixed_places: true, written_echoes: true, equal: false, limited: false, options: preset::first(Options { quality, ..Options::default() }) };
     while let Some(flag) = args.next() {
         let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
         match flag.as_str() {
+            // Where there are two, the second is what it was called until 1.0.0-rc.1, and scripts may have that.
             "--mode" => {
                 a.mode = Mode::ALL.into_iter().find(|m| m.name() == value).ok_or_else(|| format!("unknown mode {value}"))?;
             }
@@ -130,21 +130,21 @@ fn parse() -> Result<Args, Error> {
             "--punch" => a.options.punch = value.parse::<f32>()?.clamp(0.0, 1.0),
             "--movement" if matches!(value.as_str(), "on" | "off") => a.options.movement = value == "on",
             "--varied-hits" if matches!(value.as_str(), "on" | "off") => a.options.variation = value == "on",
-            "--placed-echoes" if matches!(value.as_str(), "on" | "off") => a.options.placed = value == "on",
+            "--early-reflections" | "--placed-echoes" if matches!(value.as_str(), "on" | "off") => a.options.placed = value == "on",
             "--fixed-places" if matches!(value.as_str(), "on" | "off") => a.fixed_places = value == "on",
-            "--written-echoes" if matches!(value.as_str(), "on" | "off") => a.written_echoes = value == "on",
+            "--distant-echoes" | "--written-echoes" if matches!(value.as_str(), "on" | "off") => a.written_echoes = value == "on",
             "--ringing-drums" if matches!(value.as_str(), "on" | "off") => a.options.ringing = value == "on",
-            "--clean-loops" if matches!(value.as_str(), "on" | "off") => a.options.clean_loops = value == "on",
+            "--click-free-loops" | "--clean-loops" if matches!(value.as_str(), "on" | "off") => a.options.clean_loops = value == "on",
             "--flowing-loops" if matches!(value.as_str(), "on" | "off") => a.options.flowing_loops = value == "on",
             "--full-tails" if matches!(value.as_str(), "on" | "off") => a.options.full_tails = value == "on",
             "--full-peaks" if matches!(value.as_str(), "on" | "off") => a.options.full_peaks = value == "on",
             "--rebuilt-synths" if matches!(value.as_str(), "on" | "off") => a.options.rebuilt = value == "on",
             "--fuller-synths" if matches!(value.as_str(), "on" | "off") => a.options.fuller = value == "on",
-            "--separate-voices" if matches!(value.as_str(), "on" | "off") => a.options.voices = value == "on",
-            "--both-sides" if matches!(value.as_str(), "on" | "off") => a.options.both_sides = value == "on",
+            "--stereo-synths" | "--separate-voices" if matches!(value.as_str(), "on" | "off") => a.options.voices = value == "on",
+            "--stereo-samples" | "--both-sides" if matches!(value.as_str(), "on" | "off") => a.options.both_sides = value == "on",
             "--equal-loudness" if matches!(value.as_str(), "on" | "off") => a.equal = value == "on",
             "--less-hiss" if matches!(value.as_str(), "on" | "off") => a.options.less_hiss = value == "on",
-            "--fresh-hiss" if matches!(value.as_str(), "on" | "off") => a.options.fresh_hiss = value == "on",
+            "--steady-hiss" | "--fresh-hiss" if matches!(value.as_str(), "on" | "off") => a.options.fresh_hiss = value == "on",
             "--true-tuning" if matches!(value.as_str(), "on" | "off") => a.options.true_tuning = value == "on",
             "--balance" if matches!(value.as_str(), "on" | "off") => a.balance = value == "on",
             "--treble" if matches!(value.as_str(), "on" | "off") => a.treble = value == "on",
@@ -199,7 +199,7 @@ fn main() {
 }
 
 fn run() -> Result<(), Error> {
-    let mut a = parse()?;
+    let mut a = parse(std::env::args().skip(1))?;
     let song = Song::open(&a.song).map_err(|e| e.to_string())?;
     let analysis = if a.command == "info" { Analysis::default() } else { analyse(&song, a.options.subsong) };
     if a.balance {
@@ -376,4 +376,34 @@ fn play(song: Song, a: &Args, gain: f32) -> Result<(), Error> {
 #[cfg(not(feature = "play"))]
 fn play(_: Song, _: &Args, _: f32) -> Result<(), Error> {
     Err("built without the play feature".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What two words after a song ask for.
+    fn asked(flag: &str, value: &str) -> String {
+        let a = parse(["render", "a.mod", flag, value].into_iter().map(String::from)).unwrap_or_else(|e| panic!("{flag}: {e}"));
+        format!("{:?}", (a.balance, a.treble, a.fixed_places, a.written_echoes, a.equal, a.options))
+    }
+
+    #[test]
+    fn every_switch_in_the_help_is_taken() {
+        let all: Vec<&str> = HELP.lines().filter_map(|l| l.trim_start().split_once(" on|off")).map(|(name, _)| name).collect();
+        assert!(all.len() >= 20, "{all:?}");
+        for name in all {
+            assert_ne!(asked(name, "on"), asked(name, "off"), "{name}");
+        }
+    }
+
+    #[test]
+    fn what_was_renamed_is_taken_by_its_old_name() {
+        for (old, new) in [("placed-echoes", "early-reflections"), ("written-echoes", "distant-echoes"), ("clean-loops", "click-free-loops"), ("fresh-hiss", "steady-hiss"), ("separate-voices", "stereo-synths"), ("both-sides", "stereo-samples")] {
+            assert!(HELP.contains(&format!("--{new} on|off")) && !HELP.contains(&format!("--{old} ")), "{new}");
+            for value in ["on", "off"] {
+                assert_eq!(asked(&format!("--{old}"), value), asked(&format!("--{new}"), value), "{old} {value}");
+            }
+        }
+    }
 }

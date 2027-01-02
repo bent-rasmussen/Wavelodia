@@ -59,7 +59,7 @@ if it does anything in the song that's playing, and to how many of its samples.
 *Rebuilt synths* is off until you turn it on. It plays samples that have a clear tone on a synthesizer, which makes a fresh note
 for each pitch and volume instead of playing one recording faster or slower. In our own collection, nine out of ten songs
 have samples like that. [Rebuilt synths](rebuilt-synths.md) explains how it works and what it can't do. *Fuller synths* gives the thin ones among them several
-voices, slightly out of tune. *Separate voices* takes those that were sampled with several voices, and plays each one by itself in stereo.
+voices, slightly out of tune. *Stereo synths* takes those that were sampled with several voices, and plays each one by itself in stereo.
 Both need Rebuilt synths to be on.
 
 ## Comparing two sounds

@@ -24,7 +24,8 @@ import argparse, os, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import numpy as np
-from each_voice import HARD, NOTHING, SWITCHES
+from each_voice import HARD, NOTHING
+from switches import SWITCHES, known
 
 RATE = 48000
 MIDDLES = np.array([63, 125, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 16000])
@@ -164,7 +165,7 @@ def flags(knobs, ears):
 
 def take(program, song, voice, mode, extra, start, end):
     with tempfile.TemporaryDirectory() as d:
-        r = subprocess.run([program, "voices", song, "--mode", mode, "--quality", "live", "--bits", "24", "--seconds", str(end), "--voices", str(voice), "--out", d, *extra], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        r = subprocess.run([program, "voices", song, "--mode", mode, "--quality", "live", "--bits", "24", "--seconds", str(end), "--voices", str(voice), "--out", d, *known(program, extra)], capture_output=True, text=True, encoding="utf-8", errors="replace")
         told = re.search(rf"^voice{voice}: ([-+\d.]+) dB for the file, (.+)$", r.stdout, re.M)
         if r.returncode or not told:
             raise RuntimeError(f"{mode}: voice {voice} is not heard. " + (r.stderr + r.stdout).strip()[:300])

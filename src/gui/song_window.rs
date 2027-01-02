@@ -711,8 +711,10 @@ mod tests {
         assert_eq!(told(&s, 0.0, &does, Better::default(), false), ["Treble: above 8 kHz"]);
         assert!(told(&Sounds { synths: true, ..Sounds::default() }, 0.0, &does, Better::default(), false).is_empty(), "a synthesizer has no samples that end");
         assert!(told(&Sounds { top: 19_000.0, ..s }, 0.0, &does, Better::default(), false).is_empty(), "nothing is missing above that");
-        (does[0], does[8], does[10], does[13], does[15]) = (Does::Something, Does::In(2, 22), Does::In(4, 22), Does::In(3, 22), Does::Something);
-        assert_eq!(told(&s, 0.0, &does, Better::default(), false), ["Treble: above 8 kHz", "off Rebuilt synths: in 3 of 22 samples", "off Less hiss: in 4 of 22 samples", "Clean loops: in 2 of 22 samples", "Balance: applies"]);
+        for (name, finds) in [("Balance", Does::Something), ("Click-free loops", Does::In(2, 22)), ("Less hiss", Does::In(4, 22)), ("Rebuilt synths", Does::In(3, 22)), ("New treble", Does::Something)] {
+            does[PARTS.iter().position(|p| p.name == name).unwrap()] = finds;
+        }
+        assert_eq!(told(&s, 0.0, &does, Better::default(), false), ["Treble: above 8 kHz", "off Rebuilt synths: in 3 of 22 samples", "off Less hiss: in 4 of 22 samples", "Click-free loops: in 2 of 22 samples", "Balance: applies"]);
         assert!(told(&s, 0.0, &does, Better([false; PARTS.len()]), false)[1..].iter().all(|d| d.starts_with("off ")));
         assert_eq!(told(&s, 15_700.0, &does, Better::default(), true), ["New treble: above 16 kHz", "Balance: applies"]);
     }

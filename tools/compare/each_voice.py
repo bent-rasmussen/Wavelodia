@@ -34,13 +34,13 @@ What it cannot tell: whether less is worse. Less hiss takes hiss, and a voice th
 one in front. But each loss needs a reason that can be told. It says 1 to whoever started it if there is any.
 Needs numpy, and a program with the command `voices`. A song of 12 voices takes about as long as it plays.
 """
-import argparse, functools, hashlib, os, re, subprocess, sys, tempfile
+import argparse, hashlib, os, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import numpy as np
+from switches import SWITCHES, known, knows
 
 RATE, LONG = 48000, 9600
-SWITCHES = "balance movement varied-hits placed-echoes written-echoes ringing-drums full-tails full-peaks fixed-places clean-loops flowing-loops less-hiss fresh-hiss true-tuning rebuilt-synths fuller-synths separate-voices both-sides treble".split()
 HARD = {"width": "0.6", "depth": "0.7", "room": "1", "bass": "0.3", "body": "0.3", "strings": "0", "punch": "0.4", "warmth": "0.5", "stage": "tape"}
 NOTHING = {"stage": "off"}
 BANDS = (20, 60, 120, 250, 500, 1000, 2000, 3500, 5000, 7000, 9000, 12000, 16000, 20000)
@@ -81,17 +81,11 @@ def toned(p):
     return np.pad(np.where(p[:, :n] > 8 * near, p[:, :n], 0), ((0, 0), (0, p.shape[1] - n)))
 
 
-@functools.lru_cache(None)
-def knows(program):
-    """The options that it knows, and who it is."""
-    r = subprocess.run([program, "--help"], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    return set(re.findall(r"--[a-z-]+", r.stdout + r.stderr)), hashlib.sha256(open(program, "rb").read()).hexdigest()
-
-
 def play(program, song, mode, flags, seconds, voices=None, keep=None):
     """The powers of the whole song (None) and of each voice that is heard."""
     options, who = knows(program)
-    # An older one may not have all of them yet.
+    # An older one may not have all of them yet, or call them otherwise.
+    flags = known(program, flags)
     flags = [f for n, v in zip(flags[::2], flags[1::2]) if n in options for f in (n, v)]
     flags = [*flags, *(["--voices", ",".join(map(str, voices))] if voices else [])]
     if keep:

@@ -41,8 +41,8 @@ Samples on the Amiga were short, 8-bit and often cut off to save memory. Enhance
 A few examples:
 
 - **Ringing drums** lets cymbals and drums ring out instead of being cut off by the next note.
-- **Clean loops** removes the clicks where samples loop, and **Flowing loops** stops short strings and choirs from stuttering.
-- **Written echoes** finds the echoes that composers wrote by hand, and moves them back in the room.
+- **Click-free loops** removes the clicks where samples loop, and **Flowing loops** stops short strings and choirs from stuttering.
+- **Distant echoes** finds the echoes that composers wrote by hand, and moves them back in the room.
 - **Fixed places** gives each instrument its own place, even when a drum and a melody share a voice.
 - **Varied hits** makes repeated notes and drums differ a little, like when someone plays them.
 - **True tuning** corrects the Amiga's notes, which are up to 6 cents off.
@@ -58,7 +58,7 @@ while you listen. Nine of them, like Flowing loops and True tuning, are off unti
 
 **Rebuilt synths** plays samples that have a clear tone on a synthesizer. Every note is made for its own pitch and volume, so low
 notes keep their bite and long ones don't jump at the loop. It recognises a few sounds from Yamaha and Korg synths, and plays those
-on a model of the real one. **Fuller synths** gives the thin ones several voices, slightly out of tune. **Separate voices** is for
+on a model of the real one. **Fuller synths** gives the thin ones several voices, slightly out of tune. **Stereo synths** is for
 those that were sampled with several voices mixed to mono, and plays each voice by itself in stereo. All three are off until you turn them
 on. [How it works](docs/rebuilt-synths.md)
 

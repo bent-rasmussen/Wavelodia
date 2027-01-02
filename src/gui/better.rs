@@ -3,7 +3,8 @@ use crate::text;
 use wavelodia::engine::{Analysis, Options, chairs::Chairs, work::Work, written::Written};
 
 pub struct Part {
-    /// What it is called where it is written down.
+    /// What it is called in the settings. It stays when the name in the window changes, so that nobody loses what he chose, and an older
+    /// program reads it too.
     pub key: &'static str,
     pub name: &'static str,
     pub hint: &'static str,
@@ -23,30 +24,30 @@ pub const PARTS: [Part; 19] = [
     part("balance", text::BALANCE, [true; 2], 3),
     part("movement", text::MOVEMENT, [true, false], 1),
     part("varied hits", text::VARIED_HITS, [true, false], 2),
-    part("placed echoes", text::PLACED_ECHOES, [true, false], 2),
-    part("written echoes", text::WRITTEN_ECHOES, [true, false], 1),
+    part("placed echoes", text::EARLY_REFLECTIONS, [true, false], 2),
+    part("written echoes", text::DISTANT_ECHOES, [true, false], 1),
     part("ringing drums", text::RINGING_DRUMS, [true, false], 1),
     // Hard to hear in most songs, and how a drum goes on is a guess.
     Part { usual: false, ..part("full tails", text::FULL_TAILS, [true, false], 1) },
     part("fixed places", text::FIXED_PLACES, [true, false], 3),
-    part("clean loops", text::CLEAN_LOOPS, [true, false], 1),
+    part("clean loops", text::CLICK_FREE_LOOPS, [true, false], 1),
     // Somebody may want the beat of a loop.
     Part { usual: false, ..part("flowing loops", text::FLOWING_LOOPS, [true, false], 1) },
     // It takes some of the breath with it, so it has to be asked for.
     Part { usual: false, ..part("less hiss", text::LESS_HISS, [true, false], 1) },
     // It is heard at soft places at most.
-    Part { usual: false, ..part("fresh hiss", text::FRESH_HISS, [true, false], 1) },
+    Part { usual: false, ..part("fresh hiss", text::STEADY_HISS, [true, false], 1) },
     // The composer heard it otherwise.
     Part { usual: false, ..part("true tuning", text::TRUE_TUNING, [true, false], 1) },
     Part { usual: false, ..part("rebuilt synths", text::REBUILT, [true, false], 3) },
     // Only a few songs have any of them.
-    part("both sides", text::BOTH_SIDES, [true, false], 2),
+    part("both sides", text::STEREO_SAMPLES, [true, false], 2),
     // What was cut off is a guess.
     Part { usual: false, ..part("full peaks", text::FULL_PEAKS, [true, false], 1) },
     part("new treble", text::TREBLE, [false, true], 2),
     // A matter of taste. It stands last here, and is shown after what it belongs to.
     Part { usual: false, ..part("fuller synths", text::FULLER_SYNTHS, [true, false], 2) },
-    Part { usual: false, ..part("separate voices", text::SEPARATE_VOICES, [true, false], 2) },
+    Part { usual: false, ..part("separate voices", text::STEREO_SYNTHS, [true, false], 2) },
 ];
 
 /// Where among them the one is that has a list of its own.
@@ -158,6 +159,20 @@ mod tests {
         assert_eq!((Better::default().count(false), Better::default().count(true)), ((9, 18), (2, 2)));
     }
 
+    /// Everybody who had them by other names has this in his settings. If one of these is changed, it is forgotten what he chose.
+    #[test]
+    fn what_was_chosen_under_an_old_name_stays_so() {
+        for (old, now) in [("placed echoes", "Early reflections"), ("written echoes", "Distant echoes"), ("clean loops", "Click-free loops"), ("fresh hiss", "Steady hiss"), ("separate voices", "Stereo synths"), ("both sides", "Stereo samples")] {
+            let i = PARTS.iter().position(|p| p.name == now).unwrap();
+            for (said, on) in [("on", true), ("off", false)] {
+                let mut b = Better::default();
+                b.0[i] = on;
+                assert_eq!(Better::read(&format!("balance = on\n{old} = {said}\n")), b, "{now}");
+                assert!(b.write().contains(&format!("{old} = {said}\n")), "{now}");
+            }
+        }
+    }
+
     /// An exported file has to name every one of them, also those that come later.
     #[test]
     fn a_file_tells_which_are_on() {
@@ -172,10 +187,10 @@ mod tests {
             // Without the synthesizer there is nothing for these.
             let works = |recorded: bool| p.works[usize::from(recorded)] && !matches!(i, FULLER | APART);
             for (recorded, works) in [(false, works(false)), (true, works(true))] {
-                assert_eq!(told(alone, recorded), if works { vec![p.key] } else { vec![] }, "{} {recorded}", p.key);
+                assert_eq!(told(alone, recorded), if works { vec![p.name.to_lowercase()] } else { vec![] }, "{} {recorded}", p.name);
             }
         }
-        assert_eq!(told(Better(std::array::from_fn(|n| matches!(n, REBUILT | FULLER | APART))), false), [REBUILT, FULLER, APART].map(|i| PARTS[i].key));
+        assert_eq!(told(Better(std::array::from_fn(|n| matches!(n, REBUILT | FULLER | APART))), false), [REBUILT, FULLER, APART].map(|i| PARTS[i].name.to_lowercase()));
         assert!(told(Better([false; PARTS.len()]), false).is_empty());
     }
 

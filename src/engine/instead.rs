@@ -772,7 +772,7 @@ pub mod tests {
         (x, AROUND)
     }
 
-    /// With Fresh hiss a loop is many times as long, and the first part of the sample too. No synthesizer played it any more, though
+    /// With Steady hiss a loop is many times as long, and the first part of the sample too. No synthesizer played it any more, though
     /// the list said so: the strings of "antimatter" were the sample again. Now it plays the same notes as without, and over their
     /// loops lies the new hiss: once, as strong as the old one was, and never the same. At first soft hiss was taken for rounding
     /// noise when it was alone, and "one fine day" lost 10 dB in one band.
@@ -954,7 +954,7 @@ pub mod tests {
     }
 
     /// Somebody went through "contrast" and "dazzling visions" voice by voice. A bass had lost its edge, for its new overtones did not meet
-    /// where those of the sample do, or went for hiss. Fresh hiss laid the treble over a synthesizer that had made its own already. And a
+    /// where those of the sample do, or went for hiss. Steady hiss laid the treble over a synthesizer that had made its own already. And a
     /// sound like glass, with four tones far apart, got something everywhere between them. Each of these worked by itself. So here
     /// everything is on with everything else, and a synthesizer may neither be duller nor louder than the sample, in no octave.
     #[test]

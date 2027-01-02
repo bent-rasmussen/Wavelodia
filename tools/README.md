@@ -47,6 +47,9 @@ The frame rate is part of the call. 44336.1875 Hz is one frame for 80 clocks, an
 | `compare/compare_audio.py` | WAV, FLAC, MP3 and OGG against libsndfile |
 | `compare/compare_modes.py` | Clean and Enhanced against Original, voice by voice |
 | `compare/compare_builds.py` | Two builds of the player, or two ways to play, in all that an ear would notice. **For every change to the sound**; `--prove` puts known faults into a song and sees that all are found |
+| `compare/each_voice.py` | Each voice of a song by itself, with everything on, against Clean or an older build: what has it less of than before? `--why` tells which switch takes it |
+| `compare/one_voice.py` | One voice from one moment to another, in all that can be told of it: bands, the edge of a bass, and what lies between its tones |
+| `compare/gate.py` | Runs the ones above on 21 songs of all formats, and says whether a build passed. **Nobody hears one that has not** |
 | `compare/compare_speed.py` | Two builds of the player: how much work it is to begin a song and to play it, and whether the sound is the same to the last bit |
 | `compare/compare_known.py` | The songs in [docs/problem-songs.md](../docs/problem-songs.md) once more: clicks, and the treble of the three modes |
 | `compare/listening_page.py` | Makes a page to compare pairs of sounds by ear, with verdicts and **a field for notes at each pair**. Every page for listening is made with it |
@@ -70,7 +73,7 @@ The frame rate is part of the call. 44336.1875 Hz is one frame for 80 clocks, an
 | `speed` | How many times faster than the song each mode is, in its worst second |
 | `strings` | How well the strings suit a song |
 | `movement` | How much of a song has movement in long notes, and how much |
-| `improvements` | What varied hits, placed echoes and clean loops each do to a song, and what they cost |
+| `improvements` | What varied hits, early reflections and click-free loops each do to a song, and what they cost |
 | `all_songs` | Plays every song in a folder to the end |
 | `voices`, `mix`, `dump*`, `peek_chip` | What the scripts compare, and a look inside |
 

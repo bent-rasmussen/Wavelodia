@@ -56,11 +56,11 @@ synths* is a switch of its own, off at first, and does nothing unless Rebuilt sy
 - **A bass keeps its bottom.** Neither the copies nor the new overtones reach below about 200 Hz, and deep notes get less of all this.
 - **Where the composer had two voices play the same,** the copies are softer.
 
-## Separate voices
+## Stereo synths
 
 Many samples are of synths that play a note with two or more voices, slightly out of tune. In the sample they are mixed together,
-nearly always in mono, and beat the same way at every note. *Separate voices* plays each of them by itself, spread between left and
-right, as the synth did. It is a switch of its own, off at first, and does nothing unless Rebuilt synths is on (`--separate-voices` on the
+nearly always in mono, and beat the same way at every note. *Stereo synths* plays each of them by itself, spread between left and
+right, as the synth did. It is a switch of its own, off at first, and does nothing unless Rebuilt synths is on (`--stereo-synths` on the
 command line).
 
 - **How it finds them.** Two voices that are slightly out of tune beat, and their higher overtones beat faster than the lower ones. That

@@ -1056,20 +1056,20 @@ mod tests {
         ("nothing", |o| Options { movement: false, variation: false, placed: false, chairs: Chairs::default(), written: Written::default(), ringing: false, clean_loops: false, flowing_loops: false, less_hiss: false, fresh_hiss: false, true_tuning: false, full_tails: false, full_peaks: false, rebuilt: false, fuller: false, voices: false, both_sides: false, tone: [0.0; 5], room: 0.0, depth: 0.0, bass: 0.0, body: 0.0, punch: 0.0, stage: Stage::Off, ..o }),
         ("movement", |o| Options { movement: true, ..SWITCHES[0].1(o) }),
         ("varied hits", |o| Options { variation: true, ..SWITCHES[0].1(o) }),
-        ("placed echoes", |o| Options { placed: true, room: 1.0, ..SWITCHES[0].1(o) }),
-        ("written echoes", |o| Options { written: o.written, depth: o.depth, ..SWITCHES[0].1(o) }),
+        ("early reflections", |o| Options { placed: true, room: 1.0, ..SWITCHES[0].1(o) }),
+        ("distant echoes", |o| Options { written: o.written, depth: o.depth, ..SWITCHES[0].1(o) }),
         ("ringing drums", |o| Options { ringing: true, ..SWITCHES[0].1(o) }),
-        ("clean loops", |o| Options { clean_loops: true, ..SWITCHES[0].1(o) }),
+        ("click-free loops", |o| Options { clean_loops: true, ..SWITCHES[0].1(o) }),
         ("flowing loops", |o| Options { flowing_loops: true, ..SWITCHES[0].1(o) }),
         ("less hiss", |o| Options { less_hiss: true, ..SWITCHES[0].1(o) }),
-        ("fresh hiss", |o| Options { fresh_hiss: true, ..SWITCHES[0].1(o) }),
+        ("steady hiss", |o| Options { fresh_hiss: true, ..SWITCHES[0].1(o) }),
         ("true tuning", |o| Options { true_tuning: true, ..SWITCHES[0].1(o) }),
         ("full tails", |o| Options { full_tails: true, ..SWITCHES[0].1(o) }),
         ("full peaks", |o| Options { full_peaks: true, ..SWITCHES[0].1(o) }),
         ("rebuilt synths", |o| Options { rebuilt: true, ..SWITCHES[0].1(o) }),
         ("fuller synths", |o| Options { rebuilt: true, fuller: true, ..SWITCHES[0].1(o) }),
-        ("separate voices", |o| Options { rebuilt: true, voices: true, ..SWITCHES[0].1(o) }),
-        ("both sides", |o| Options { both_sides: true, ..SWITCHES[0].1(o) }),
+        ("stereo synths", |o| Options { rebuilt: true, voices: true, ..SWITCHES[0].1(o) }),
+        ("stereo samples", |o| Options { both_sides: true, ..SWITCHES[0].1(o) }),
         ("all", |o| Options { movement: true, variation: true, placed: true, ringing: true, clean_loops: true, flowing_loops: true, less_hiss: true, fresh_hiss: true, true_tuning: true, full_tails: true, full_peaks: true, rebuilt: true, fuller: true, voices: true, both_sides: true, ..o }),
     ];
 
@@ -1171,7 +1171,7 @@ mod tests {
             let knobs = Options { chairs: a.chairs, written: a.written, struck: a.struck, usual: a.usual, level: a.level, depth: 0.7, room: 1.0, bass: 0.3, body: 0.3, punch: 0.4, stage: Stage::Tape, ..usual };
             let clean = bands(&render(&song, Mode::Clean, &usual));
             let mut nothing = None;
-            for (name, change) in SWITCHES.into_iter().filter(|s| ["nothing", "less hiss", "fresh hiss", "rebuilt synths", "all"].contains(&s.0)) {
+            for (name, change) in SWITCHES.into_iter().filter(|s| ["nothing", "less hiss", "steady hiss", "rebuilt synths", "all"].contains(&s.0)) {
                 let own = bands(&render(&song, Mode::Enhanced, &change(knobs)));
                 let off: [f64; 5] = std::array::from_fn(|i| own[i] - clean[i]);
                 println!("voice {voice}, {name}: {off:.1?} dB over Clean, from bass to treble; Clean has {clean:.0?}");
@@ -1215,19 +1215,19 @@ mod tests {
         const ON: [(&str, Change); 17] = [
             ("movement", |o| Options { movement: true, ..o }),
             ("varied hits", |o| Options { variation: true, ..o }),
-            ("placed echoes", |o| Options { placed: true, room: 1.0, ..o }),
+            ("early reflections", |o| Options { placed: true, room: 1.0, ..o }),
             ("ringing drums", |o| Options { ringing: true, ..o }),
-            ("clean loops", |o| Options { clean_loops: true, ..o }),
+            ("click-free loops", |o| Options { clean_loops: true, ..o }),
             ("flowing loops", |o| Options { flowing_loops: true, ..o }),
             ("less hiss", |o| Options { less_hiss: true, ..o }),
-            ("fresh hiss", |o| Options { fresh_hiss: true, ..o }),
+            ("steady hiss", |o| Options { fresh_hiss: true, ..o }),
             ("true tuning", |o| Options { true_tuning: true, ..o }),
             ("full tails", |o| Options { full_tails: true, ..o }),
             ("full peaks", |o| Options { full_peaks: true, ..o }),
             ("rebuilt synths", |o| Options { rebuilt: true, ..o }),
             ("fuller synths", |o| Options { rebuilt: true, fuller: true, ..o }),
-            ("separate voices", |o| Options { rebuilt: true, voices: true, ..o }),
-            ("both sides", |o| Options { both_sides: true, ..o }),
+            ("stereo synths", |o| Options { rebuilt: true, voices: true, ..o }),
+            ("stereo samples", |o| Options { both_sides: true, ..o }),
             ("punch", |o| Options { punch: 0.4, ..o }),
             ("tape", |o| Options { stage: Stage::Tape, warmth: 0.5, ..o }),
         ];

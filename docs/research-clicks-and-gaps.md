@@ -1,6 +1,6 @@
 # Research: clicks and gaps
 
-*Part of [the research](research.md). What Wavelodia does today: "Clean loops" in [techniques.md](techniques.md), `mend` in `src/engine/restore.rs`.*
+*Part of [the research](research.md). What Wavelodia does today: "Click-free loops" in [techniques.md](techniques.md), `mend` in `src/engine/restore.rs`.*
 
 ## The problem
 

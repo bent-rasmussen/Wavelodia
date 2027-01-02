@@ -9,6 +9,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 - **Sandstone is the theme it starts with.** If you have used 0.9.0 or 1.0.0-rc.1, yours stays as it is. All six are in the settings.
 - **Wavelodia tells when a newer version is out.** Once a day it asks GitHub for the number of the newest release, also when it has been open for days. If that is newer than yours, a sign appears beside the version at the top of the window, and a click opens the page where you can read about it and download it. *About* tells whether you have the newest. Nothing is downloaded, and nothing about you or your music is sent; GitHub sees your IP address, as when you open a web page. You can turn it off in Settings. Trial versions such as 1.0.0-rc.1 are not told of.
 - **Save is dimmed until you turn a knob.** Saving a preset you had not changed gave you the same one under another name.
+- **Six enhancements have new names** that tell more of what they do. Clean loops is *Click-free loops*, Fresh hiss is *Steady hiss*, Placed echoes is *Early reflections*, Written echoes is *Distant echoes*, Separate voices is *Stereo synths* and Both sides is *Stereo samples*. What you turned on or off stays so, and the command line takes the old names too.
 - **Shift and a click on S** plays that voice alone and turns S off on the others, so that you can go from one voice to the next. Ctrl did that before and still does.
 - **Your own presets can get another name.** Click the pencil beside one in the list of presets.
 
@@ -41,7 +42,7 @@ Enhanced keeps more of the treble:
   sample now.
 - **Rebuilt synths** keeps the edge of a bass. Above the top of the sample its overtones did not meet where the others do, and that was
   closer to hiss than to a bass. What lies between the overtones is no longer filled in sounds like glass, which have only a few.
-- **Fresh hiss and Rebuilt synths** together no longer give a sound its treble twice.
+- **Steady hiss and Rebuilt synths** together no longer give a sound its treble twice.
 - **The bass of a voice in surround** is there in Enhanced too. Impulse Tracker has surround, where one side is turned round, and
   Enhanced plays all bass from the middle, where the two sides were silence. That was heard in "DuClare Chateau" from Deus Ex, where
   the bass was 15 dB too weak. About 110 of 246 Impulse Tracker songs use surround somewhere.
