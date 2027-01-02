@@ -2,7 +2,8 @@
 use super::theme::{self, Plates as _, Theme};
 use super::{colour, glenz, lamp, sand, stone, text};
 use eframe::egui::text::{CCursor, CCursorRange, LayoutJob, TextWrapping};
-use eframe::egui::{Align, Event, Galley, Id, Margin, MouseWheelUnit, TextEdit, UiBuilder, Vec2, Align2, Color32, CursorIcon, FontId, Mesh, Painter, Pos2, Rect, Response, Rounding, Sense, Shape, Stroke, Ui, pos2, vec2};
+use eframe::egui::style::ScrollStyle;
+use eframe::egui::{Align, Event, Galley, Id, Layout, Margin, MouseWheelUnit, ScrollArea, TextEdit, UiBuilder, Vec2, Align2, Color32, CursorIcon, FontId, Mesh, Painter, Pos2, Rect, Response, Rounding, Sense, Shape, Stroke, Ui, pos2, vec2};
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
 
@@ -253,6 +254,52 @@ pub fn several(ui: &mut Ui, name: &str, what: &str, switches: &mut [bool], names
     turned
 }
 
+/// What the settings below it are about.
+pub fn group(ui: &mut Ui, name: &str, first: bool) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), if first { 24.0 } else { 46.0 }), Sense::hover());
+    let line = r.bottom() - 15.0;
+    let words = ui.painter().layout_no_wrap(name.to_owned(), FontId::proportional(14.0), colour::accent());
+    let from = r.left() + 2.0 + words.size().x + 12.0;
+    place(ui.painter(), pos2(r.left() + 2.0, line), Align::Min, words, 14.0, colour::accent());
+    ui.painter().hline(from..=r.right(), line, Stroke::new(1.0_f32, colour::line()));
+}
+
+/// What may be higher than there is room for. Where there is more of it, it fades into the ground, and the bar beside it always stands
+/// there, or nobody would look for the rest.
+pub fn scrolls(ui: &mut Ui, name: &str, most: f32, inside: impl FnOnce(&mut Ui)) {
+    /// The bar is in the margin, so that what is inside stays in line with what is above and below.
+    const BESIDE: f32 = 17.0;
+    const BAR: f32 = 6.0;
+    const FADE: f32 = 30.0;
+    let width = ui.available_width();
+    let all = Rect::from_min_size(ui.cursor().min, vec2(width + BESIDE, most));
+    let mut wide = ui.new_child(UiBuilder::new().max_rect(all).layout(Layout::top_down(Align::Min)));
+    let bar = &mut wide.spacing_mut().scroll;
+    *bar = ScrollStyle { bar_width: BAR, bar_inner_margin: BESIDE - BAR, bar_outer_margin: 0.0, handle_min_length: 36.0, ..ScrollStyle::solid() };
+    let shown = ScrollArea::vertical().id_salt(name).max_height(most).auto_shrink([false, true]).show(&mut wide, |ui| {
+        ui.set_width(width);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        inside(ui);
+    });
+    let (r, above, below) = (shown.inner_rect, shown.state.offset.y, shown.content_size.y - shown.inner_rect.height() - shown.state.offset.y);
+    // What is inside is seen a little beyond the edge, as far as its shadows go.
+    let beyond = ui.visuals().clip_rect_margin;
+    for (edge, to, more) in [(r.top() - beyond, r.top() + FADE, above), (r.bottom() + beyond, r.bottom() - FADE, below)] {
+        // It comes with the first few points.
+        let much = (more / FADE).clamp(0.0, 1.0);
+        if much > 0.0 {
+            let mut m = Mesh::default();
+            for (y, ink) in [(edge, colour::panel().gamma_multiply(much)), (to, Color32::TRANSPARENT)] {
+                [r.left() - 1.0, r.left() + width + 1.0].into_iter().for_each(|x| m.colored_vertex(pos2(x, y), ink));
+            }
+            m.add_triangle(0, 1, 2);
+            m.add_triangle(1, 2, 3);
+            ui.painter().add(m);
+        }
+    }
+    ui.allocate_exact_size(vec2(width, r.height()), Sense::hover());
+}
+
 /// Such a frame with something `high` in its last line.
 pub fn framed(ui: &mut Ui, name: &str, what: &str, high: f32, inside: impl FnOnce(&mut Ui)) {
     const EDGE: f32 = 13.0;
@@ -466,7 +513,8 @@ fn blank_key(ui: &Ui, c: Pos2, id: (&str, usize), lit: Option<Color32>, size: Ve
             if response.hovered() { colour::text() } else { colour::quiet() }
         }
         None => {
-            p.filled(r, 3.0, colour::shade(if response.hovered() { 0.31 } else { 0.235 }, 0.024));
+            let more = if response.hovered() { 0.075 } else { 0.0 };
+            p.filled(r, 3.0, if sand::day() { colour::oklch(0.94 - more, 0.014, 240.0) } else { colour::shade(0.235 + more, 0.024) });
             p.edged(r.shrink(0.5), 3.0, Stroke::new(1.0_f32, colour::line()));
             if response.hovered() { colour::text() } else { colour::quiet() }
         }
@@ -532,11 +580,13 @@ fn cap(p: &Painter, c: Pos2, at: f32, hot: bool, ink: Color32) {
         return;
     }
     let case = theme::case();
-    shade(p, c + vec2(0.0, 3.0), CAP - 3.0, 7.0, if case { 80 } else { 130 });
+    shade(p, c + vec2(0.0, 3.0), CAP - 3.0, 7.0, if case { 80 } else if sand::day() { 45 } else { 130 });
     let hover = if hot { 0.035 } else { 0.0 };
     // Its top, its lower side and a thin edge that takes the light.
     let [top, bottom, edge] = if case {
         [colour::oklch(0.95 + hover, 0.016, 90.0), colour::oklch(0.8 + hover, 0.032, 85.0), colour::oklch(0.7, 0.035, 82.0)]
+    } else if sand::day() {
+        [0.995, 0.95, 0.85].map(|l| colour::oklch(l - hover, 0.008, 242.0))
     } else {
         if sand::on() { [0.33, 0.23, 0.36] } else { [0.37, 0.285, 0.42] }.map(|l| colour::shade(l + hover, 0.026))
     };
@@ -678,6 +728,14 @@ fn face_of(p: &Painter, r: Rect, light: f32, round: f32) {
         } else {
             lamp::key(p, r, light - 0.255);
         }
+        return;
+    }
+    if sand::day() {
+        // As the round ones: what is behind it is seen through it. What cannot be pressed is dimmed by egui, but it turns what is half
+        // see-through into white, so there only the words on it are dimmed.
+        let (p, more) = (p.ctx().layer_painter(p.layer_id()).with_clip_rect(p.clip_rect()), light - 0.255);
+        p.filled(r, round, colour::oklch(0.985 - more.abs(), 0.008, 238.0).gamma_multiply(0.55 + 3.0 * more.abs()));
+        p.edged(r.shrink(0.5), round, Stroke::new(1.0_f32, colour::oklch(0.99, 0.006, 238.0).gamma_multiply(0.5)));
         return;
     }
     p.filled(r, round, colour::shade(light, 0.025));
@@ -841,6 +899,10 @@ pub fn field(ui: &mut Ui, text: &str, width: f32, height: f32, lit: bool) -> Res
         if response.hovered() {
             p.rect_filled(r, 4.0, lamp::cold().gamma_multiply(0.06));
         }
+        r
+    } else if sand::day() {
+        // As the keys beside it.
+        face_of(p, r, if response.hovered() { 0.285 } else { 0.255 }, 6.0);
         r
     } else {
         p.filled(r, 5.0, colour::lit(if response.hovered() { 0.16 } else { 0.12 }, 0.03));
@@ -1420,7 +1482,13 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
     } else if lamp::on() {
         lamp::round(p, c, size * 0.5, middle, light);
     } else if sand::on() {
-        p.circle_filled(c, size * 0.5, colour::shade(if middle { 0.28 } else { 0.25 } + light, 0.027));
+        if sand::day() {
+            // The pyramids and the dunes are seen through it.
+            p.circle_filled(c, size * 0.5, colour::oklch(0.985 - light.abs(), 0.008, 238.0).gamma_multiply(if middle { 0.6 } else { 0.5 } + 2.0 * light.abs()));
+            p.circle_stroke(c, size * 0.5 - 0.5, Stroke::new(1.0_f32, colour::oklch(0.99, 0.006, 238.0).gamma_multiply(0.5)));
+        } else {
+            p.circle_filled(c, size * 0.5, colour::shade(if middle { 0.28 } else { 0.25 } + light, 0.027));
+        }
         if middle && active {
             sand::ring(p, c, size * 0.5, if ring == 1.0 { 1.0 } else { 0.55 });
         }
@@ -1440,7 +1508,7 @@ pub fn round(ui: &mut Ui, sign: Sign, size: f32, active: bool, tapped: bool) -> 
         Sign::Queue(n) => Some(n > 0),
         _ => None,
     };
-    let tint = if let Some(on) = switch { if on { colour::accent() } else { colour::quiet() } } else if case && middle { Color32::from_white_alpha(if active { 255 } else { 110 }) } else if stone::on() && middle { stone::pale() } else if (case || stone::on() || lamp::on() || glenz::on()) && active { colour::text() } else if active { colour::oklch(0.93 - 0.13 * down, 0.012 + 0.133 * down, 85.0 - 13.0 * down) } else { colour::shade(0.42, 0.02) };
+    let tint = if let Some(on) = switch { if on { colour::accent() } else { colour::quiet() } } else if case && middle { Color32::from_white_alpha(if active { 255 } else { 110 }) } else if stone::on() && middle { stone::pale() } else if (case || stone::on() || lamp::on() || glenz::on() || sand::day()) && active { colour::text() } else if active { colour::oklch(0.93 - 0.13 * down, 0.012 + 0.133 * down, 85.0 - 13.0 * down) } else { colour::shade(0.42, 0.02) };
     let s = size * 0.17;
     let triangle = |x: f32, turn: f32| Shape::convex_polygon(vec![pos2(x + s * turn, c.y), pos2(x - s * 0.7 * turn, c.y - s), pos2(x - s * 0.7 * turn, c.y + s)], tint, Stroke::NONE);
     let bar = |x: f32, w: f32| Rect::from_center_size(pos2(x, c.y), vec2(w, s * 2.0));
@@ -1548,7 +1616,7 @@ pub fn seek(ui: &mut Ui, width: f32, now: f32, held: &mut Option<f32>, (warm, hi
     } else if lamp::on() {
         // Its line is drawn below, together with the lamp.
     } else if sand::on() {
-        p.rect_filled(track.shrink2(vec2(0.0, 1.7)), 0.8, colour::shade(0.35, 0.026));
+        p.rect_filled(track.shrink2(vec2(0.0, 1.7)), 0.8, if sand::day() { colour::track() } else { colour::shade(0.35, 0.026) });
     } else {
         p.rect_filled(track, 2.5, colour::well());
     }
@@ -1740,8 +1808,9 @@ mod tests {
             key(ui, pos2(500.0, 500.0), ("S", 0), "S", None, false);
             key(ui, pos2(600.0, 500.0), ("M", 0), "M", None, true);
         };
-        for (ctx, theme) in crate::looks().iter().flat_map(|ctx| Theme::ALL.map(|t| (ctx, t))) {
+        for (ctx, (theme, side)) in crate::looks().iter().flat_map(|ctx| theme::looks().map(move |t| (ctx, t))) {
             theme::set(theme);
+            theme::set_side(side);
             let (shapes, mut seen) = (drawn(ctx, add), 0);
             for (i, shape) in shapes.iter().enumerate() {
                 let Shape::Text(words) = shape else { continue };
@@ -1755,7 +1824,7 @@ mod tests {
                 });
                 let Some(top) = top.filter(|r| r.height() < 40.0) else { continue };
                 let off = middle.y - top.center().y;
-                assert!(off.abs() < 0.6, "{theme:?}: {:?} is {off:+.2} below the middle", words.galley.text());
+                assert!(off.abs() < 0.6, "{theme:?}, {side:?}: {:?} is {off:+.2} below the middle", words.galley.text());
                 seen += 1;
             }
             // Only the A500 draws all its keys as plain rectangles.

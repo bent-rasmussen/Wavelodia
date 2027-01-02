@@ -96,7 +96,7 @@ A song counts as played after 30 seconds or a quarter of its length, whichever c
 - A small dot in the list marks songs you haven't heard yet.
 - Point at a song to see how many times you've played it.
 - The filter can show songs you played today, recently or never.
-- A faint glow under the timeline shows the parts you go back to most.
+- The parts you go back to most are marked under the timeline.
 
 It's all saved in `history.txt`, next to your presets, and it stays on your computer. You can turn it off in the settings.
 

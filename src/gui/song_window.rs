@@ -119,7 +119,7 @@ pub struct SongWindow {
     #[cfg(windows)]
     pub owned: bool,
     /// The theme its title bar has now. None before one is put on: then it is as Windows makes it.
-    pub dressed: Option<theme::Theme>,
+    pub dressed: Option<(theme::Theme, bool)>,
 }
 
 pub fn id() -> ViewportId {

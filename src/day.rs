@@ -79,6 +79,26 @@ pub fn today() -> i64 {
     local(SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)).div_euclid(DAY)
 }
 
+/// Seconds since 1970, in Greenwich.
+pub fn utc() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
+/// When the sun rises and sets on a day since 1970 at a place, in Greenwich: how far north and east it is, in degrees, and not so far north or
+/// south that there are days without either. The usual short formula, right to about a minute.
+pub fn sun(day: i64, [north, east]: [f64; 2]) -> [i64; 2] {
+    let (sin, cos) = (|d: f64| d.to_radians().sin(), |d: f64| d.to_radians().cos());
+    // Days since noon on 1 January 2000, where the sun is in its year, and how far along its way it is seen.
+    let at = (day - 10_957) as f64 - east / 360.0;
+    let year = (357.5291 + 0.985_600_28 * at).rem_euclid(360.0);
+    let along = year + 1.9148 * sin(year) + 0.02 * sin(2.0 * year) + 0.0003 * sin(3.0 * year) + 180.0 + 102.9372;
+    let noon = at + 0.0053 * sin(year) - 0.0069 * sin(2.0 * along);
+    let high = sin(along) * sin(23.4397);
+    // It is seen a little before it is there, for the air bends its light.
+    let half = ((sin(-0.833) - sin(north) * high) / (cos(north) * (1.0 - high * high).sqrt())).clamp(-1.0, 1.0).acos().to_degrees() / 360.0;
+    [noon - half, noon + half].map(|t| ((t + 10_957.5) * DAY as f64).round() as i64)
+}
+
 /// Date and time here, and how far that is from the time in Greenwich: `2026-12-28T02:15:07+01:00`.
 pub(crate) fn now() -> String {
     written(SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64), local)
@@ -93,6 +113,19 @@ fn written(utc: i64, local: impl Fn(i64) -> i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Against the sun's height as NOAA reckons it, in Giza.
+    #[test]
+    fn the_sun_rises_when_it_should() {
+        let there = [29.979, 31.134];
+        let clock = |t: i64| (t.rem_euclid(DAY) / 3600, t.rem_euclid(DAY) / 60 % 60);
+        for ((y, m, d), rises, sets) in [((2027, 1, 2), (4, 51), (15, 6)), ((2027, 3, 20), (4, 0), (16, 6)), ((2027, 6, 21), (2, 54), (16, 59)), ((2027, 9, 23), (3, 43), (15, 52)), ((2027, 12, 21), (4, 46), (14, 59))] {
+            let day = of(y, m, d);
+            let [up, down] = sun(day, there);
+            assert_eq!((up.div_euclid(DAY), down.div_euclid(DAY)), (day, day));
+            assert_eq!((clock(up), clock(down)), (rises, sets), "{y}-{m}-{d}");
+        }
+    }
 
     #[test]
     fn a_moment_is_written_with_its_distance_from_greenwich() {

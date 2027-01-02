@@ -99,6 +99,7 @@ fn ends(theme: Theme) -> [[f32; 3]; 2] {
         Theme::A500 => [[0.52, 0.19, 330.0], [0.8, 0.155, 432.0]],
         Theme::Glenz => [[0.55, 0.18, 278.0], [0.86, 0.12, 210.0]],
         // From the night to the sand, and from the dust to the lamp.
+        Theme::Sand if theme::day() => [[0.72, 0.06, 245.0], [0.55, 0.108, 68.0]],
         Theme::Sand => [[0.56, 0.05, 285.0], [0.86, 0.075, 442.0]],
         Theme::Lamp => [[0.5, 0.055, 300.0], [0.92, 0.055, 432.0]],
         // On a light ground what is ready is the darker one: clay, as the key in the middle.
@@ -157,10 +158,11 @@ mod tests {
 
     #[test]
     fn what_is_ready_stands_out_in_each_theme() {
-        for (name, theme) in crate::knobs::THEMES {
-            let [[to_come, ..], [ready, ..]] = ends(theme);
-            // The display is light in Sandstone alone.
-            let more = if theme == Theme::Stone { to_come - ready } else { ready - to_come };
+        for (theme, side) in theme::looks() {
+            (theme::set(theme), theme::set_side(side));
+            let ([[to_come, ..], [ready, ..]], name) = (ends(theme), format!("{theme:?}, {side:?}"));
+            // The display is light in Sandstone, and in the light side of a theme that has one.
+            let more = if theme == Theme::Stone || theme::day() { to_come - ready } else { ready - to_come };
             assert!(more > 0.09, "{name}");
         }
     }

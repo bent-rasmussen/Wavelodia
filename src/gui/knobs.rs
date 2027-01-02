@@ -4,7 +4,7 @@ use crate::{HIGH, SIDES};
 use crate::groups::Groups;
 use crate::history::Enough;
 use crate::songs::{Arranged, Sort, Under};
-use crate::theme::Theme;
+use crate::theme::{Side, Theme};
 use wavelodia::engine::{Amiga, Mode, Options, Quality};
 use wavelodia::preset::{Preset, Sound};
 
@@ -62,6 +62,7 @@ pub struct Knobs {
     pub groups: Groups,
     /// How the windows look.
     pub theme: Theme,
+    pub side: Side,
 }
 
 const MODES: [Mode; 3] = [Mode::Original, Mode::Clean, Mode::Enhanced];
@@ -75,9 +76,10 @@ pub const PERCENT: [f32; 2] = [0.0, 100.0];
 const BITS: [(&str, u16); 2] = [("16", 16), ("24", 24)];
 const UNDER: [(&str, Under); 3] = [("folder", Under::Folders), ("artist", Under::Artists), ("nothing", Under::Nothing)];
 const SORTS: [(&str, Sort); 4] = [("name", Sort::Name), ("newest", Sort::Newest), ("format", Sort::Format), ("largest", Sort::Largest)];
-/// By these names a theme is known in the file, and after `--theme`. Giza and Nexus keep the names they had at first, so that whoever has
-/// chosen one of them still has it.
+/// By these names a theme is known in the file, and after `--theme`. Horizon, Giza and Nexus keep the names they had at first, so that whoever
+/// has chosen one of them still has it.
 pub const THEMES: [(&str, Theme); 6] = [("usual", Theme::Usual), ("a500", Theme::A500), ("glenz", Theme::Glenz), ("sand", Theme::Sand), ("sandstone", Theme::Stone), ("lamplight", Theme::Lamp)];
+pub const TWO_SIDES: [(&str, Side); 4] = [("dark", Side::Dark), ("light", Side::Light), ("system", Side::System), ("day and night", Side::Sun)];
 const ANSWERS: [(&str, bool); 2] = [("on", true), ("off", false)];
 
 fn called<T: Copy + PartialEq>(all: &[(&'static str, T)], what: T) -> &'static str {
@@ -87,9 +89,9 @@ fn called<T: Copy + PartialEq>(all: &[(&'static str, T)], what: T) -> &'static s
 impl Knobs {
     pub fn write(&self) -> String {
         format!(
-            "mode = {}\npreset = {}\nsound = {}\namiga = {}\namiga width = {:.3}\nbest live = {}\nrepeat = {}\nshuffle = {}\ncrossfade = {:.1}\nvolume = {:.3}\nfiles = {}\nbits = {}\nheard after = {}\nheard percent = {}\nlist = {:.0}\nplayer = {:.0}\nplay at start = {}\nremember = {}\nkeep playing = {}\nsimpler when busy = {}\nvisuals pause when busy = {}\nlook for new versions = {}\ndouble click = {}\nspectrogram = {}\nspectrum = {}\nstereo image = {}\ndancing dots = {}\nequally loud = {}\nfuller bass = {}\nsmall player in front = {}\ngrouped by = {}\nsorted by = {}\nturned round = {}\ntheme = {}\noff = {}\n",
+            "mode = {}\npreset = {}\nsound = {}\namiga = {}\namiga width = {:.3}\nbest live = {}\nrepeat = {}\nshuffle = {}\ncrossfade = {:.1}\nvolume = {:.3}\nfiles = {}\nbits = {}\nheard after = {}\nheard percent = {}\nlist = {:.0}\nplayer = {:.0}\nplay at start = {}\nremember = {}\nkeep playing = {}\nsimpler when busy = {}\nvisuals pause when busy = {}\nlook for new versions = {}\ndouble click = {}\nspectrogram = {}\nspectrum = {}\nstereo image = {}\ndancing dots = {}\nequally loud = {}\nfuller bass = {}\nsmall player in front = {}\ngrouped by = {}\nsorted by = {}\nturned round = {}\ntheme = {}\ndark or light = {}\noff = {}\n",
             self.mode.name(), self.preset, self.sound.write(), called(&AMIGAS, self.amiga), self.amiga_width, called(&ANSWERS, self.best),
-            called(&ANSWERS, self.repeat), called(&ANSWERS, self.shuffle), self.crossfade, self.volume, called(&FILES, self.finish), called(&BITS, self.bits), self.enough.seconds, self.enough.percent, self.list, self.player, called(&ANSWERS, self.resume), called(&ANSWERS, self.remember), called(&ANSWERS, self.steady), called(&ANSWERS, self.simpler), called(&ANSWERS, self.gives_way), called(&ANSWERS, self.daily), called(&ANSWERS, self.twice), called(&ANSWERS, self.panels[0]), called(&ANSWERS, self.panels[1]), called(&ANSWERS, self.panels[2]), called(&ANSWERS, self.dots), called(&ANSWERS, self.even), called(&ANSWERS, self.fuller), called(&ANSWERS, self.small_in_front), called(&UNDER, self.arranged.under), called(&SORTS, self.arranged.sort), called(&ANSWERS, self.arranged.turned), called(&THEMES, self.theme), self.groups.write(),
+            called(&ANSWERS, self.repeat), called(&ANSWERS, self.shuffle), self.crossfade, self.volume, called(&FILES, self.finish), called(&BITS, self.bits), self.enough.seconds, self.enough.percent, self.list, self.player, called(&ANSWERS, self.resume), called(&ANSWERS, self.remember), called(&ANSWERS, self.steady), called(&ANSWERS, self.simpler), called(&ANSWERS, self.gives_way), called(&ANSWERS, self.daily), called(&ANSWERS, self.twice), called(&ANSWERS, self.panels[0]), called(&ANSWERS, self.panels[1]), called(&ANSWERS, self.panels[2]), called(&ANSWERS, self.dots), called(&ANSWERS, self.even), called(&ANSWERS, self.fuller), called(&ANSWERS, self.small_in_front), called(&UNDER, self.arranged.under), called(&SORTS, self.arranged.sort), called(&ANSWERS, self.arranged.turned), called(&THEMES, self.theme), called(&TWO_SIDES, self.side), self.groups.write(),
         )
     }
 
@@ -127,6 +129,7 @@ impl Knobs {
             bits: one(&BITS, value("bits"), self.bits),
             enough: Enough { seconds: number("heard after", SECONDS, self.enough.seconds), percent: number("heard percent", PERCENT, self.enough.percent) },
             theme: one(&THEMES, value("theme"), self.theme),
+            side: one(&TWO_SIDES, value("dark or light"), self.side),
             groups: value("off").map_or(self.groups, Groups::read),
             list: number("list", SIDES, self.list),
             player: number("player", HIGH, self.player),
@@ -152,12 +155,12 @@ mod tests {
 
     fn usual() -> Knobs {
         let o = preset::first(Options::default());
-        Knobs { mode: Mode::Enhanced, preset: "Neutral".into(), sound: Sound::of(&o), amiga: o.amiga, amiga_width: 1.0, best: false, resume: false, remember: true, steady: false, simpler: true, gives_way: true, daily: true, twice: true, panels: [true; 3], dots: true, even: false, fuller: false, small_in_front: true, repeat: false, shuffle: false, crossfade: 0.0, volume: 0.8, finish: Quality::Best, bits: 24, enough: Enough::default(), list: 380.0, player: 80.0, arranged: Arranged::default(), groups: Groups::default(), theme: Theme::Usual }
+        Knobs { mode: Mode::Enhanced, preset: "Neutral".into(), sound: Sound::of(&o), amiga: o.amiga, amiga_width: 1.0, best: false, resume: false, remember: true, steady: false, simpler: true, gives_way: true, daily: true, twice: true, panels: [true; 3], dots: true, even: false, fuller: false, small_in_front: true, repeat: false, shuffle: false, crossfade: 0.0, volume: 0.8, finish: Quality::Best, bits: 24, enough: Enough::default(), list: 380.0, player: 80.0, arranged: Arranged::default(), groups: Groups::default(), theme: Theme::Usual, side: Side::Dark }
     }
 
     #[test]
     fn a_theme_that_was_chosen_under_an_old_name_stays_so() {
-        for (old, new) in [("sand", "Giza"), ("lamplight", "Nexus"), ("usual", "Wavelodia"), ("sandstone", "Sandstone")] {
+        for (old, new) in [("sand", "Giza"), ("lamplight", "Nexus"), ("usual", "Horizon"), ("sandstone", "Sandstone")] {
             let (_, theme) = THEMES.into_iter().find(|t| t.0 == old).unwrap();
             let at = Theme::ALL.iter().position(|t| *t == theme).unwrap();
             assert_eq!(crate::text::THEMES[at], new);
@@ -169,7 +172,7 @@ mod tests {
         let presets = preset::built_in();
         for (i, p) in presets.iter().enumerate() {
             for (n, mode) in MODES.into_iter().enumerate() {
-                let k = Knobs { mode, preset: p.name.clone(), sound: p.sound, amiga: AMIGAS[i % 2].1, amiga_width: 0.25, best: i % 3 == 0, resume: i % 2 == 0, remember: i % 2 == 1, steady: i % 3 == 1, simpler: i % 4 > 1, gives_way: i % 3 < 2, daily: i % 4 < 2, twice: i % 5 > 2, panels: [i % 2 == 0, i % 3 == 0, i % 5 == 0], dots: i % 5 < 2, even: i % 3 == 2, fuller: i % 4 == 1, small_in_front: i % 3 == 0, repeat: i % 2 == 1, shuffle: i % 4 == 2, crossfade: CROSSFADES[i % 7], volume: 0.125 * i as f32, finish: FILES[n].1, bits: BITS[i % 2].1, enough: Enough { seconds: 7.0 * i as f32, percent: i as f32 }, list: 200.0 + 40.0 * i as f32, player: 80.0 + 7.0 * i as f32, arranged: Arranged { under: UNDER[n].1, sort: SORTS[i % 4].1, turned: i % 2 == 1 }, groups: Groups::read(["", "tone", "space, stage"][n]), theme: THEMES[i % THEMES.len()].1 };
+                let k = Knobs { mode, preset: p.name.clone(), sound: p.sound, amiga: AMIGAS[i % 2].1, amiga_width: 0.25, best: i % 3 == 0, resume: i % 2 == 0, remember: i % 2 == 1, steady: i % 3 == 1, simpler: i % 4 > 1, gives_way: i % 3 < 2, daily: i % 4 < 2, twice: i % 5 > 2, panels: [i % 2 == 0, i % 3 == 0, i % 5 == 0], dots: i % 5 < 2, even: i % 3 == 2, fuller: i % 4 == 1, small_in_front: i % 3 == 0, repeat: i % 2 == 1, shuffle: i % 4 == 2, crossfade: CROSSFADES[i % 7], volume: 0.125 * i as f32, finish: FILES[n].1, bits: BITS[i % 2].1, enough: Enough { seconds: 7.0 * i as f32, percent: i as f32 }, list: 200.0 + 40.0 * i as f32, player: 80.0 + 7.0 * i as f32, arranged: Arranged { under: UNDER[n].1, sort: SORTS[i % 4].1, turned: i % 2 == 1 }, groups: Groups::read(["", "tone", "space, stage"][n]), theme: THEMES[i % THEMES.len()].1, side: TWO_SIDES[i % 4].1 };
                 let again = usual().read(&k.write());
                 assert_eq!((again.place(&presets), &again), (i, &k));
                 let o = again.on(Options::default());

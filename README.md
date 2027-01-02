@@ -96,11 +96,11 @@ window back. [More about it](docs/manual.md#the-small-player)
 
 <img src="docs/theme-a500.webp" width="410" alt="The window in the A500 theme, in light plastic with dark glass"> <img src="docs/theme-glenz.webp" width="410" alt="The window in the Glenz theme, made of see-through triangles">
 
-<img src="docs/theme-giza.webp" width="410" alt="The window in the Giza theme, a desert at night"> <img src="docs/theme-wavelodia.webp" width="410" alt="The window in the Wavelodia theme, dark and plain">
+<img src="docs/theme-giza.webp" width="410" alt="The window in the Giza theme, a desert at night"> <img src="docs/theme-horizon.webp" width="410" alt="The window in the Horizon theme, dark and plain">
 
 It starts in **Sandstone**, which is cut into one light stone, as in the other pictures here. Five more are in the settings. In **Nexus**, at the top, the place in the song
 is the lamp, and the shadows of the knobs move with it. **A500** looks like the machine, and **Glenz** is made of see-through triangles, as in the
-demos around 1991. **Giza** is a desert at night where the sound is drawn in grains, and **Wavelodia** is dark and plain. [More about them](docs/manual.md#themes)
+demos around 1991. **Giza** is a desert at night where the sound is drawn in grains, and **Horizon** is dark and plain. [More about them](docs/manual.md#themes)
 
 ### Keep track of a big collection
 

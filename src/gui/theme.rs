@@ -9,6 +9,7 @@ use std::f32::consts::TAU;
 use std::hash::{Hash as _, Hasher as _};
 use std::ops::RangeInclusive;
 use std::sync::LazyLock;
+use wavelodia::day::{self, DAY};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Theme {
@@ -29,12 +30,42 @@ pub enum Theme {
 
 impl Theme {
     pub const ALL: [Self; 6] = [Self::Usual, Self::A500, Self::Glenz, Self::Sand, Self::Stone, Self::Lamp];
+
+    /// Whether it has a dark side and a light one.
+    pub fn two_sided(self) -> bool {
+        self.place().is_some()
+    }
+
+    /// The place whose sun turns it round, and how far north and east that is.
+    fn place(self) -> Option<(&'static str, [f64; 2])> {
+        (self == Self::Sand).then_some(("Giza", [29.979, 31.134]))
+    }
 }
+
+/// Which side is shown of a theme that has two.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Side {
+    #[default]
+    Dark,
+    Light,
+    /// As the computer is set.
+    System,
+    /// Light while the sun is up where the theme comes from.
+    Sun,
+}
+
+impl Side {
+    pub const ALL: [Self; 4] = [Self::Dark, Self::Light, Self::System, Self::Sun];
+}
+
 
 thread_local! {
     // All windows are drawn by one thread, and each test has a thread of its own.
     static NOW: Cell<Theme> = const { Cell::new(Theme::Stone) };
     static GLASS: Cell<bool> = const { Cell::new(false) };
+    static SIDE: Cell<Side> = const { Cell::new(Side::Dark) };
+    /// Whether the computer is set to light, if it tells, what time it is in Greenwich, as seconds since 1970, and whether the sun is up where the theme comes from.
+    static AROUND: Cell<(Option<bool>, i64, bool)> = const { Cell::new((None, 0, false)) };
     static TURNED: Cell<f32> = const { Cell::new(0.0) };
     static SONG: Cell<Song> = const { Cell::new(Song { pick: 0, before: 0, began: None, place: 0.0 }) };
 }
@@ -139,6 +170,55 @@ pub fn letters() -> Color32 {
     if stone::on() { stone::letters() } else if lamp::on() { lamp::letters() } else { colour::accent() }
 }
 
+/// Whether the theme shows its light side.
+pub fn day() -> bool {
+    let (light, _, sun) = AROUND.get();
+    now().two_sided() && match side() {
+        Side::Dark => false,
+        Side::Light => true,
+        Side::System => light == Some(true),
+        Side::Sun => sun,
+    }
+}
+
+/// The days around this moment, for it can be another date there.
+fn suns(utc: i64, place: [f64; 2]) -> [[i64; 2]; 3] {
+    let today = utc.div_euclid(DAY);
+    [today - 1, today, today + 1].map(|d| day::sun(d, place))
+}
+
+/// Where the sun turns it round, and when it rises and sets there these days, by the clock here.
+pub fn sunny() -> Option<(&'static str, [i64; 2])> {
+    let (name, place) = now().place()?;
+    Some((name, day::sun(AROUND.get().1.div_euclid(DAY), place).map(|t| day::local(t).rem_euclid(DAY))))
+}
+
+/// Tells it how the computer is set and what time it is. Both can change while the player runs.
+pub fn around(light: Option<bool>, utc: i64) {
+    let sun = now().place().is_some_and(|(_, place)| suns(utc, place).iter().any(|[up, down]| (*up..*down).contains(&utc)));
+    AROUND.set((light, utc, sun));
+}
+
+/// Seconds until the sun turns it round.
+pub fn turns_in() -> Option<u64> {
+    let (_, place) = now().place().filter(|_| side() == Side::Sun)?;
+    let utc = AROUND.get().1;
+    suns(utc, place).iter().flatten().filter(|t| **t > utc).min().map(|t| (t - utc) as u64)
+}
+
+pub fn side() -> Side {
+    SIDE.get()
+}
+
+pub fn set_side(side: Side) {
+    SIDE.set(side);
+}
+
+/// What everything looks like now. When this is another one, all that was drawn before has to be drawn anew.
+pub fn look() -> (Theme, bool) {
+    (now(), day())
+}
+
 pub fn now() -> Theme {
     NOW.get()
 }
@@ -154,7 +234,7 @@ pub fn case() -> bool {
 
 /// Whether what is drawn now lies on something light, so that it has to be dark.
 pub fn light() -> bool {
-    case() || now() == Theme::Stone
+    case() || now() == Theme::Stone || sand::day()
 }
 
 /// Until this goes, everything is drawn on that ground.
@@ -249,6 +329,9 @@ pub fn dress(ctx: &egui::Context) {
 pub fn frame() -> egui::ViewportCommand {
     egui::ViewportCommand::SetTheme(match now() {
         Theme::Usual => egui::SystemTheme::SystemDefault,
+        // Otherwise some computers would tell us what we told them.
+        t if t.two_sided() && side() == Side::System => egui::SystemTheme::SystemDefault,
+        Theme::Sand if day() => egui::SystemTheme::Light,
         Theme::A500 | Theme::Stone => egui::SystemTheme::Light,
         Theme::Glenz | Theme::Sand | Theme::Lamp => egui::SystemTheme::Dark,
     })
@@ -521,6 +604,25 @@ pub fn choose(ui: &mut egui::Ui, height: f32) -> Option<Theme> {
     widgets::pieces(ui, &super::text::THEMES, chosen, wide, height, |_| "").filter(|i| *i != chosen).map(|i| Theme::ALL[i])
 }
 
+/// What can be chosen. Linux does not tell how it is set, and there the player cannot follow it.
+fn offered() -> impl Iterator<Item = (Side, &'static str)> {
+    Side::ALL.into_iter().zip(super::text::DARK_OR_LIGHT).filter(|(s, _)| *s != Side::System || side() == *s || AROUND.get().0.is_some())
+}
+
+/// The choice of the side, in the same way.
+pub fn choose_side(ui: &mut egui::Ui, height: f32) -> Option<Side> {
+    let (sides, names): (Vec<Side>, Vec<&str>) = offered().unzip();
+    let chosen = sides.iter().position(|s| *s == side()).unwrap_or(0);
+    let wide = ui.available_width();
+    widgets::pieces(ui, &names, chosen, wide, height, |_| "").filter(|i| *i != chosen).map(|i| sides[i])
+}
+
+/// All looks that there are.
+#[cfg(test)]
+pub fn looks() -> impl Iterator<Item = (Theme, Side)> {
+    Theme::ALL.into_iter().flat_map(|t| [Side::Dark, Side::Light].into_iter().take(if t.two_sided() { 2 } else { 1 }).map(move |s| (t, s)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -545,10 +647,46 @@ mod tests {
     }
 
     #[test]
-    fn what_cannot_be_used_fades_into_the_ground() {
-        let ctx = egui::Context::default();
+    fn a_theme_shows_the_side_that_was_chosen() {
+        // In Giza the sun rises at 4:51 and sets at 15:06 in the beginning of January, and at 2:54 and 16:59 at midsummer, by the clock in Greenwich.
+        let at = |m: i64, d: i64, h: i64, min: i64| day::of(2027, m, d) * DAY + h * 3600 + min * 60;
         for theme in Theme::ALL {
             set(theme);
+            for (side, light, utc, day) in [
+                (Side::Dark, true, at(6, 21, 12, 0), false), (Side::Light, false, at(6, 21, 0, 0), true), (Side::System, true, at(1, 2, 0, 0), true), (Side::System, false, at(1, 2, 12, 0), false),
+                (Side::Sun, true, at(1, 2, 4, 50), false), (Side::Sun, false, at(1, 2, 4, 53), true), (Side::Sun, false, at(1, 2, 15, 5), true), (Side::Sun, true, at(1, 2, 15, 8), false),
+                (Side::Sun, true, at(6, 21, 2, 53), false), (Side::Sun, false, at(6, 21, 2, 56), true), (Side::Sun, false, at(6, 21, 16, 58), true), (Side::Sun, true, at(6, 21, 17, 1), false),
+            ] {
+                set_side(side);
+                around(Some(light), utc);
+                assert_eq!(self::day(), day && theme.two_sided(), "{theme:?}, {side:?} at {utc}");
+                // When the sun turns it round, it is the other side a moment later, and it was not a moment before.
+                let Some(left) = turns_in() else { assert!(side != Side::Sun || !theme.two_sided()); continue };
+                let was = look();
+                around(Some(light), utc + left as i64 - 1);
+                assert_eq!(look(), was);
+                around(Some(light), utc + left as i64);
+                assert!(look() != was && left > 0);
+            }
+        }
+        // It is not offered where nothing tells how the computer is set.
+        set_side(Side::Dark);
+        for (told, count) in [(None, 3), (Some(false), 4), (Some(true), 4)] {
+            around(told, 0);
+            assert_eq!(offered().count(), count);
+        }
+        // What follows the computer must not tell it what to be.
+        set(Theme::Sand);
+        set_side(Side::System);
+        assert!(matches!(frame(), egui::ViewportCommand::SetTheme(egui::SystemTheme::SystemDefault)));
+    }
+
+    #[test]
+    fn what_cannot_be_used_fades_into_the_ground() {
+        let ctx = egui::Context::default();
+        for (theme, side) in looks() {
+            set(theme);
+            set_side(side);
             dress(&ctx);
             let _case = on_case();
             let ([from, to], name) = ([ctx.style().visuals.fade_out_to_color(), colour::panel()].map(|c| c.to_array()), theme as usize);
@@ -586,8 +724,9 @@ mod tests {
 
     #[test]
     fn everything_can_be_read_in_every_theme() {
-        for theme in Theme::ALL {
+        for (theme, side) in looks() {
             set(theme);
+            set_side(side);
             let grounds = || [colour::background(), colour::panel(), colour::card(), colour::list(), colour::shade(0.265, 0.024)];
             for glass in [false, true] {
                 let _on = if glass { on_glass() } else { on_case() };
@@ -597,7 +736,7 @@ mod tests {
                     }
                     for (name, ink, least) in [("text", colour::text(), 7.0), ("quiet", colour::quiet(), 4.0), ("accent", colour::accent(), 3.4)] {
                         let seen = contrast(ink, ground);
-                        assert!(seen >= least, "{theme:?}, glass {glass}: {name} on ground {i} has only {seen:.2}");
+                        assert!(seen >= least, "{theme:?}, {side:?}, glass {glass}: {name} on ground {i} has only {seen:.2}");
                     }
                 }
             }

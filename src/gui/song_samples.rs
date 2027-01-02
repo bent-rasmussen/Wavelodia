@@ -63,8 +63,8 @@ fn legend(all: &[(String, bool)], view: &View) -> [String; 2] {
         _ if !view.facts.listed.iter().any(|l| l.points > 0) && view.unlisted.is_empty() => [String::new(), view.facts.aside.to_owned()],
         (false, _) => [String::new(), text::LOOKING_THROUGH.to_owned()],
         (_, Mode::Enhanced) if !lit && !grey => [String::new(), text::NOTHING_IN_SAMPLES.to_owned()],
-        (_, Mode::Enhanced) => [if lit { text::ORANGE.to_owned() } else { String::new() }, text::orange(lit, grey, synths)],
-        (_, m) => [String::new(), text::grey_is(m.title(), grey)],
+        (_, Mode::Enhanced) => [if lit { text::HIGHLIGHTED.to_owned() } else { String::new() }, text::highlighted(lit, grey, synths)],
+        (_, m) => [String::new(), text::dimmed_is(m.title(), grey)],
     }
 }
 

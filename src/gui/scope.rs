@@ -47,7 +47,7 @@ pub struct Scopes {
     picture: Option<TextureHandle>,
     /// What is in it, as places in `heat`, for when another theme is put on; and the one whose colours it has now.
     heard: Vec<u16>,
-    dressed: Theme,
+    dressed: (Theme, bool),
     column: usize,
     correlation: f32,
     /// Left and right: how loud, and the most of the last moments.
@@ -69,6 +69,7 @@ type Heat = LazyLock<[Color32; 4096]>;
 static HEAT: Heat = LazyLock::new(hot);
 static GLENZ: Heat = LazyLock::new(hot);
 static SAND: Heat = LazyLock::new(hot);
+static SAND_BY_DAY: Heat = LazyLock::new(hot);
 static STONE: Heat = LazyLock::new(hot);
 static LAMP: Heat = LazyLock::new(hot);
 static INKS: LazyLock<[Color32; BANDS]> = LazyLock::new(|| std::array::from_fn(|i| colour::pitch(i as f32 / BANDS as f32)));
@@ -81,6 +82,7 @@ fn hot() -> [Color32; 4096] {
 fn heat() -> &'static [Color32; 4096] {
     match theme::now() {
         Theme::Glenz => &GLENZ,
+        Theme::Sand if theme::day() => &SAND_BY_DAY,
         Theme::Sand => &SAND,
         Theme::Stone => &STONE,
         Theme::Lamp => &LAMP,
@@ -120,7 +122,7 @@ impl Scopes {
             pending: 0,
             picture: None,
             heard: Vec::new(),
-            dressed: Theme::default(),
+            dressed: (Theme::default(), false),
             column: 0,
             correlation: 1.0,
             output: [(0.0, 0.0); 2],
@@ -175,7 +177,7 @@ impl Scopes {
         if spectra && self.picture.is_none() {
             self.heard = vec![0; COLUMNS * ROWS];
         }
-        let again = spectra && std::mem::replace(&mut self.dressed, theme::now()) != theme::now();
+        let again = spectra && std::mem::replace(&mut self.dressed, theme::look()) != theme::look();
         let mut picture = spectra.then(|| self.picture.get_or_insert_with(|| ui.ctx().load_texture("spectrogram", ColorImage::new([COLUMNS, ROWS], colour::heat(0.0)), TextureOptions::LINEAR)));
         if let Some(picture) = picture.as_mut().filter(|_| again) {
             let inks = heat();
@@ -352,14 +354,18 @@ impl Scopes {
     pub fn spectrum(&self, p: &Painter, r: Rect) {
         let inner = named(p, r, text::SPECTRUM);
         let plot = Rect::from_min_max(inner.min, inner.max - vec2(0.0, 14.0));
-        if sand::on() {
-            sand::sky(p, r.with_max_y(plot.bottom()));
-        }
-        grid(p, plot, true);
         let height = |db: f32| ((db - FLOOR) / -FLOOR).clamp(0.0, 1.0) * plot.height();
         let across = |i: f32| plot.left() + plot.width() * i / BANDS as f32;
         // Behind the bars a hill as high as the sound was a moment ago.
         let hill = hill(&self.peaks);
+        if sand::on() {
+            sand::sky(p, r.with_max_y(plot.bottom()), &hill.iter().enumerate().map(|(i, db)| pos2(across(edged(i)), plot.bottom() - height(*db))).collect::<Vec<_>>());
+            if sand::day() {
+                // The sky lies over it.
+                name_of(p, r, text::SPECTRUM);
+            }
+        }
+        grid(p, plot, true);
         if glenz::on() {
             if hill.iter().any(|db| *db > FLOOR + 1.0) {
                 const EACH: usize = 6;
@@ -470,7 +476,7 @@ impl Scopes {
         p.add(bars);
         if let Some(g) = sand {
             g.done(p);
-            p.hline(plot.x_range(), plot.bottom() + 0.5, Stroke::new(1.0_f32, colour::oklch(0.4, 0.04, 82.0)));
+            p.hline(plot.x_range(), plot.bottom() + 0.5, Stroke::new(1.0_f32, if sand::day() { colour::oklch(0.72, 0.07, 78.0) } else { colour::oklch(0.4, 0.04, 82.0) }));
         }
         if theme::now() == Theme::A500 {
             theme::lines(p, plot);
@@ -630,8 +636,12 @@ fn named(p: &Painter, r: Rect, name: &str) -> Rect {
     if lamp::on() {
         lamp::floor(p, r, lamp::glow(), 0.62 + 0.2 * lamp::beat(), 0.09);
     }
-    p.text(pos2(r.right() - 12.0, r.top() + 8.0), Align2::RIGHT_TOP, name, FontId::proportional(12.0), colour::quiet());
+    name_of(p, r, name);
     Rect::from_min_max(r.min + vec2(11.0, 28.0), r.max - vec2(11.0, 11.0))
+}
+
+fn name_of(p: &Painter, r: Rect, name: &str) {
+    p.text(pos2(r.right() - 12.0, r.top() + 8.0), Align2::RIGHT_TOP, name, FontId::proportional(12.0), colour::quiet());
 }
 
 fn push<T: Copy>(history: &mut [T], new: &[T]) {

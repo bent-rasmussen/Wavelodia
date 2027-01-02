@@ -19,6 +19,8 @@ pub const EVEN: &str = "Normalize";
 pub const EVEN_WHAT: &str = "Brings songs and saved files to -18 LUFS, measured as EBU R 128 says, without squeezing any peaks. New songs are estimated until they have been measured.";
 pub const FULLER: &str = "Fuller bass";
 pub const FULLER_WHAT: &str = "The ear hears less bass in quiet music. The further you turn down the volume in this window, the more bass is added. Saved files are not touched.";
+/// The settings by what they are about, in this order.
+pub const SETTING_GROUPS: [&str; 5] = ["Appearance", "Playback", "Performance", "History", "Updates"];
 pub const STEADY: &str = "Keep playing while the sound changes";
 pub const STEADY_WHAT: &str = "When you turn a knob or a switch, play on in the old sound until the new one is buffered, and then go over to it. This avoids gaps when there is much to calculate, but the change is heard a little later.";
 pub const TWICE: &str = "Double-click a song to play it";
@@ -146,10 +148,10 @@ pub const SIDES: [&str; 2] = ["A", "B"];
 pub const AB_HINT: &str = "Compares two sounds. A is what you hear now, and what you change next is B. Both are made at the same time, so you can go from one to the other without a break (B)";
 pub const AB_SLOW: &str = "This computer has no time for two sounds at once, so there is a short wait between them";
 pub const AB_END: &str = "Stop comparing, and keep the one you hear";
-pub const SIDE_HINT: &str = "Hear this one. What you change belongs to the one that is lit (B)";
+pub const SIDE_HINT: &str = "Hear this one. What you change belongs to the one you hear (B)";
 pub const WEIGHT: &str = "How much it usually changes the sound";
 /// Stands in the list while a recording plays, where most of it can not be turned on.
-pub const GREY_ONES: &str = "The grey ones need separate voices, as in a MOD or XM";
+pub const NO_VOICES: &str = "The dimmed ones need separate voices, as in a MOD or XM";
 pub const FIXED_PLACES: (&str, &str) = ("Fixed places", "Each instrument keeps its own place in the room");
 pub const CLICK_FREE_LOOPS: (&str, &str) = ("Click-free loops", "Removes clicks where samples loop");
 pub const FLOWING_LOOPS: (&str, &str) = ("Flowing loops", "Long strings and choirs loop without stuttering");
@@ -186,8 +188,15 @@ pub const VISUALS_SHORT: &str = "visuals paused: the computer is busy";
 pub const VISUALS_LONG: &str = "The spectrum and the waveforms rest until there is time again. You can turn this off in the settings.";
 pub const THEME: &str = "Theme";
 pub const THEME_WHAT: &str = "How all windows look, the small player too.";
+pub const SIDE: &str = "Dark or light";
+/// `place` is where the sun turns it round, and `up` and `down` when it rises and sets there.
+pub fn side_what(place: &str, up: &str, down: &str) -> String {
+    format!("This theme has both. Day/Night follows the sun in {place}: at this time of year it is light from {up} to {down} by your clock.")
+}
+/// In the order of `Side::ALL`.
+pub const DARK_OR_LIGHT: [&str; 4] = ["Dark", "Light", "System", "Day/Night"];
 /// In the order of `Theme::ALL`.
-pub const THEMES: [&str; 6] = ["Wavelodia", "A500", "Glenz", "Giza", "Sandstone", "Nexus"];
+pub const THEMES: [&str; 6] = ["Horizon", "A500", "Glenz", "Giza", "Sandstone", "Nexus"];
 pub const GIVES_WAY: &str = "Pause the visuals when the computer is busy";
 pub const GIVES_WAY_WHAT: &str = "If the sound is about to fall behind, the spectrum and the waveforms rest until there is time again. That leaves more of the processor for the music.";
 /// When the sound dropped out: how often, why, and what helps.
@@ -272,7 +281,7 @@ pub const LOST: &str = "This is not there any more:";
 /// Under the time line.
 /// With the time after it.
 pub const PART_HINT: &str = "Other instruments from here:";
-pub const WARM_HINT: &str = "The glow is where you go back to";
+pub const WARM_HINT: &str = "You often go back to this part";
 /// Before the first three of these.
 pub const WHEN: &str = "Played";
 /// What a button says, what it says by itself, and what it does.
@@ -449,7 +458,7 @@ pub fn hidden(panel: usize) -> String {
     format!("{} is hidden. Right-click a channel to show it again.", PANELS[panel])
 }
 pub const STEREO: &str = "Stereo image";
-pub const STEREO_WHAT: &str = "How the sound is spread. M is the middle: the same on both sides. S is the sides: what is different left and right. L and R are one side alone.\n\nThe dot below stands to the right when both sides go together. To the left of the middle it turns red, and some of the sound would be lost on a single speaker.";
+pub const STEREO_WHAT: &str = "How the sound is spread. M is the middle: the same on both sides. S is the sides: what is different left and right. L and R are one side alone.\n\nThe dot below stands to the right when both sides go together. To the left of the middle it changes colour, and some of the sound would be lost on a single speaker.";
 pub const LOW_RATE: &str = "Your sound output runs below 44.1 kHz, so the treble is missing. A headset does this while its microphone is in use.";
 pub const PRESET_BACK: &str = "Previous preset";
 pub const PRESET_NEXT: &str = "Next preset";
@@ -542,14 +551,14 @@ pub fn made_by(m: Maker) -> String {
         Maker::Opl => "FM chip on the sound card".to_owned(),
     }
 }
-pub const ORANGE: &str = "Orange";
-/// What comes after that word, or stands alone if nothing is orange. `synths` is whether all that is grey are synthesizers.
-pub fn orange(lit: bool, grey: bool, synths: bool) -> String {
-    let now = if lit { "is active." } else { "Nothing here is active." };
-    let then = match (grey, synths) {
+pub const HIGHLIGHTED: &str = "Highlighted:";
+/// What comes after that word, or stands alone if nothing is. `synths` is whether all that is dimmed are synthesizers.
+pub fn highlighted(lit: bool, dimmed: bool, synths: bool) -> String {
+    let now = if lit { "active." } else { "Nothing here is active." };
+    let then = match (dimmed, synths) {
         (false, _) => "",
-        (_, true) => "Grey needs Rebuilt synths.",
-        _ => "Grey is switched off.",
+        (_, true) => "Dimmed: needs Rebuilt synths.",
+        _ => "Dimmed: switched off.",
     };
     [now, then].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
@@ -557,8 +566,8 @@ pub fn orange(lit: bool, grey: bool, synths: bool) -> String {
 pub fn is_synth(what: &str) -> bool {
     !FOUND_IN.contains(&what)
 }
-pub fn grey_is(mode: &str, any: bool) -> String {
-    if any { format!("Now playing: {mode}. Grey shows what Enhanced would do.") } else { format!("Now playing: {mode}.") }
+pub fn dimmed_is(mode: &str, any: bool) -> String {
+    if any { format!("Now playing: {mode}. Dimmed: what Enhanced would do.") } else { format!("Now playing: {mode}.") }
 }
 pub const NOTHING_IN_SAMPLES: &str = "No clicks, hiss or synth sounds found in these samples.";
 pub const READ_LETTER: &str = "Song message";
@@ -924,6 +933,24 @@ pub fn span([from, to]: [Option<f32>; 2]) -> String {
 #[cfg(test)]
 mod tests {
     use super::Sounds;
+
+    /// What is orange in one theme is red in the next, and not every theme has a glow. The two lamps are only there in A500.
+    #[test]
+    fn no_words_belong_to_one_theme() {
+        const LOOKS: [&str; 21] = ["orange", "amber", "red", "green", "blue", "violet", "purple", "yellow", "pink", "brown", "grey", "gray", "white", "black", "glow", "glows", "glowing", "lit", "shines", "lamp", "golden"];
+        let all = include_str!("text.rs");
+        let all = &all[..all.find("#[cfg(test)]").unwrap()];
+        let mut seen = 0;
+        for line in all.lines().map(str::trim_start).filter(|l| !l.starts_with("//") && ![super::POWER, super::DISK].iter().any(|lamp| l.contains(lamp))) {
+            // Every second piece is between quotes.
+            for words in line.split('"').skip(1).step_by(2) {
+                seen += 1;
+                let found = words.split(|c: char| !c.is_alphabetic()).find(|w| LOOKS.contains(&w.to_lowercase().as_str()));
+                assert!(found.is_none(), "{found:?} in {words:?}");
+            }
+        }
+        assert!(seen > 400, "{seen}");
+    }
 
     #[test]
     fn a_version_has_no_nought_at_its_end() {

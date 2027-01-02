@@ -13,6 +13,11 @@ pub fn on() -> bool {
     theme::now() == Theme::Sand
 }
 
+/// By day all is as at night, and only the light is another: the ground is haze in place of the dark, and the sun goes where the moon went.
+pub fn day() -> bool {
+    on() && theme::day()
+}
+
 /// Where each grain lies, from 0 to 1. It looks like chance, and is the same each time, or they would flicker.
 static CHANCE: LazyLock<[[f32; 3]; 4096]> = LazyLock::new(|| {
     let mut seed = 0x9e37_79b9_u32;
@@ -30,12 +35,23 @@ static RAMP: LazyLock<[Color32; 33]> = LazyLock::new(|| std::array::from_fn(|i| 
     if t > 0.93 { oklch(0.96, 0.04, 86.0) } else { oklch(0.56 + 0.34 * t, 0.105 - 0.03 * t, 60.0 + 24.0 * t).gamma_multiply(0.5 + 0.5 * t) }
 }));
 
+/// By day they are darker than what is around them.
+static RAMP_BY_DAY: LazyLock<[Color32; 33]> = LazyLock::new(|| std::array::from_fn(|i| {
+    let t = i as f32 / 32.0;
+    if t > 0.93 { oklch(0.46, 0.1, 58.0) } else { oklch(0.7 - 0.16 * t, 0.1, 76.0 - 12.0 * t).gamma_multiply(0.55 + 0.45 * t) }
+}));
+
 fn chance(i: usize) -> [f32; 3] {
     CHANCE[i % CHANCE.len()]
 }
 
 pub fn ink() -> Color32 {
-    oklch(0.86, 0.07, 82.0)
+    if day() { oklch(0.66, 0.1, 72.0) } else { oklch(0.86, 0.07, 82.0) }
+}
+
+/// A grain that the light falls on.
+fn gleam() -> Color32 {
+    if day() { oklch(0.985, 0.03, 90.0) } else { ink() }
 }
 
 /// Many grains at once. Each of them is a pixel, or on a finer screen a few.
@@ -80,12 +96,13 @@ impl Grains {
 
     /// One of the bars of the spectrum. The grains keep their places in it, so that they rise and fall with the bar.
     pub fn bar(&mut self, which: usize, r: Rect) {
+        let ramp = if day() { &*RAMP_BY_DAY } else { &*RAMP };
         for k in 0..(r.height() * r.width() * 0.115) as usize {
             let [a, b, c] = chance(which * 131 + k);
             let high = a * (1.24 - 0.24 * a);
             // On a fine screen some are larger than others, and all of those at the top.
             let size = if high > 0.9 || c > 0.5 && self.pixels > 1.2 { self.size + 1.0 } else { self.size };
-            self.sized(pos2(r.left() + b * r.width(), r.bottom() - high * r.height()), size, RAMP[(high * 32.0) as usize % 33]);
+            self.sized(pos2(r.left() + b * r.width(), r.bottom() - high * r.height()), size, ramp[(high * 32.0) as usize % 33]);
         }
     }
 
@@ -119,6 +136,11 @@ impl Grains {
 
 /// What a picture or a group of things lies on. It has no edge, only a little light above.
 pub fn card(p: &Painter, r: Rect) {
+    if day() {
+        // Only a shade from the ground, as at night.
+        p.rect_filled(r, 5.0, colour::card());
+        return;
+    }
     p.rect_filled(r, 5.0, colour::card());
     p.hline(r.left() + 5.0..=r.right() - 5.0, r.top() + 0.5, Stroke::new(1.0_f32, oklch(0.31, 0.03, 266.0)));
 }
@@ -130,8 +152,9 @@ pub fn headed(p: &Painter, r: Rect, head: f32) {
 
 /// What the display is made of.
 pub fn glass(p: &Painter, r: Rect) {
-    p.rect_filled(r, 5.0, oklch(0.115, 0.02, 264.0));
-    p.hline(r.left() + 5.0..=r.right() - 5.0, r.bottom() - 0.5, Stroke::new(1.0_f32, oklch(0.3, 0.03, 266.0)));
+    let [ground, edge] = if day() { [oklch(0.99, 0.01, 238.0).gamma_multiply(0.26), oklch(0.99, 0.01, 238.0).gamma_multiply(0.4)] } else { [oklch(0.115, 0.02, 264.0), oklch(0.3, 0.03, 266.0)] };
+    p.rect_filled(r, 5.0, ground);
+    p.hline(r.left() + 5.0..=r.right() - 5.0, r.bottom() - 0.5, Stroke::new(1.0_f32, edge));
 }
 
 /// Sand that drifts along the lower edge of the head of a window. Where it is depends on the place in the window, so that it goes on from
@@ -193,7 +216,7 @@ fn calm(x: f32, low: &RangeInclusive<f32>) -> f32 {
 pub fn dunes(p: &Painter, r: Rect, low: RangeInclusive<f32>) {
     let mut key = DefaultHasher::new();
     [r.left(), *low.start(), *low.end()].map(|v| v.round() as i32).hash(&mut key);
-    drawn::show(p, "dunes", key.finish(), r, |s| lay(s, r, &low));
+    drawn::show(p, if day() { "dunes by day" } else { "dunes" }, key.finish(), r, |s| lay(s, r, &low));
     let (mut g, t) = (Grains::new(p, 300 + (r.width() * DRIFTS) as usize), theme::turned());
     // When another song begins, a gust goes over it all once.
     let storm = 1.0 + 0.8 * theme::smooth(theme::since() / 0.5) * (1.0 - theme::smooth((theme::since() - 0.7) / 3.0));
@@ -282,7 +305,7 @@ fn lay(s: &mut Sheet, r: Rect, low: &RangeInclusive<f32>) {
         let from = high_ - (d.foot + d.high) * fine;
         let inks: Vec<Color32> = (0..high).map(|y| {
             let t = ((y as f32 - from) / (high_ - from)).clamp(0.0, 1.0);
-            oklch(0.19 + 0.012 * near - (0.045 + 0.02 * near) * t, 0.026 - 0.004 * t, 262.0 + 2.0 * t)
+            if day() { oklch(0.885 - 0.014 * near - 0.035 * t, 0.045 + 0.008 * near + 0.012 * t, 84.0 - 4.0 * t) } else { oklch(0.19 + 0.012 * near - (0.045 + 0.02 * near) * t, 0.026 - 0.004 * t, 262.0 + 2.0 * t) }
         }).collect();
         for (x, tops) in tops.iter().enumerate() {
             for y in tops[n].max(0.0) as usize..high {
@@ -315,7 +338,10 @@ fn lay(s: &mut Sheet, r: Rect, low: &RangeInclusive<f32>) {
             let lit = if wind { 0.1 + 0.34 * t.powf(1.3) } else { 0.035 } * (0.6 + 0.2 * n as f32) * dim
                 + 0.42 * rim * if windward { 0.25 + 0.75 * up } else { 0.5 * (1.0 - up) };
             if k < lit {
-                s.grain(px, py, grain, ink().gamma_multiply((0.36 + 0.62 * lit + 0.3 * rim).min(0.95)));
+                s.grain(px, py, grain, gleam().gamma_multiply((0.36 + 0.62 * lit + 0.3 * rim).min(0.95)));
+            } else if day() && !wind && k < 0.8 * (1.0 - t).powf(0.7) * dim {
+                // The side away from the sun lies in the shade.
+                s.grain(px, py, grain, oklch(0.64, 0.075, 66.0).gamma_multiply(0.55));
             }
         }
     }
@@ -347,7 +373,12 @@ fn build(s: &mut Sheet, high: f32) {
     const STEP: f32 = 2.7;
     let (fine, [wide, tall]) = (s.fine, s.size.map(|v| v as f32 / s.fine));
     let grain = (fine * 0.8).round().max(1.0) as usize;
-    let (ground, body) = (oklch(0.215, 0.027, 264.0), LIT.map(|l| ink().gamma_multiply(0.05 + 0.13 * l)));
+    let (ground, body) = if day() {
+        // Far away in the haze: the side to the sun is hardly darker than the sky, and the other one is in the shade.
+        (oklch(0.95, 0.011, 240.0), [oklch(0.885, 0.05, 84.0), oklch(0.73, 0.055, 68.0)])
+    } else {
+        (oklch(0.215, 0.027, 264.0), LIT.map(|l| ink().gamma_multiply(0.05 + 0.13 * l)))
+    };
     for (n, one) in PYRAMIDS.iter().enumerate() {
         let (c, up) = (one.at * high + if one.at < 0.0 { wide } else { 0.0 }, one.high * high);
         let top = tall - up;
@@ -383,7 +414,7 @@ fn build(s: &mut Sheet, high: f32) {
             let edge = (-side.abs() / 1.3).exp() * LIT[0];
             let seen = (0.62 * light * step + 0.6 * edge) * (1.0 - 0.75 * down);
             if k < seen {
-                s.grain((x * fine) as usize, (y * fine) as usize, grain, ink().gamma_multiply((0.2 + 0.55 * seen).min(0.8)));
+                s.grain((x * fine) as usize, (y * fine) as usize, grain, gleam().gamma_multiply((0.2 + 0.55 * seen).min(0.8)));
             }
         }
     }
@@ -392,10 +423,10 @@ fn build(s: &mut Sheet, high: f32) {
 /// Pyramids behind the buttons, and the dunes lie in front of them. Where there is more room above, they are higher, and one sees stars.
 pub fn pyramids(p: &Painter, r: Rect) {
     let high = (r.height() * 0.6 + 25.0).min(150.0) * (r.width() / 412.0).min(1.0);
-    drawn::show(p, "pyramids", (r.width().round() as u64) << 16 | r.height().round() as u64, r, |s| {
+    drawn::show(p, if day() { "pyramids by day" } else { "pyramids" }, (r.width().round() as u64) << 16 | r.height().round() as u64, r, |s| {
         let (fine, wide, tall) = (s.fine, r.width(), r.height() - 80.0);
         let grain = (fine * 0.8).round().max(1.0) as usize;
-        for i in 0..(wide * tall.max(0.0) * 0.0022) as u32 {
+        for i in 0..if day() { 0 } else { (wide * tall.max(0.0) * 0.0022) as u32 } {
             let [x, y, k] = [0, 1, 2].map(|v| drawn::chance(i * 3 + v, 91));
             // They fade out towards the list above.
             let much = (0.15 + 0.5 * k * k) * theme::smooth(y * tall / 26.0);
@@ -405,14 +436,31 @@ pub fn pyramids(p: &Painter, r: Rect) {
     });
 }
 
-/// The night over the spectrum, with stars and the moon, which goes over it once while the song plays.
-pub fn sky(p: &Painter, r: Rect) {
-    let p = p.with_clip_rect(p.clip_rect().intersect(r.shrink(1.0)));
+/// The sky over the spectrum: by night with stars and the moon, and by day with the sun. They go over it once while the song plays, in an arc:
+/// up from behind the hill that the sound heaps up, and down behind it again. `hill` is where that is highest.
+pub fn sky(p: &Painter, r: Rect, hill: &[Pos2]) {
+    // By day it goes to the very edge of the plate, or that would be a bright line around it.
+    let p = p.with_clip_rect(p.clip_rect().intersect(if day() { r } else { r.shrink(1.0) }));
     // Where there is little room, all of it is a little smaller.
     let (size, high) = ((r.height() / 230.0).clamp(0.6, 1.0), r.height().min(260.0));
+    if day() {
+        // Its upper corners are round, as those of the plate are. At the top it comes softly out of the ground.
+        p.rect_filled(r.with_max_y(r.top() + 12.0), 5.0, oklch(0.942, 0.0165, 238.0));
+        let mut m = Mesh::default();
+        for (i, (down, ink)) in [(0.0, oklch(0.942, 0.0165, 238.0)), (0.16, oklch(0.931, 0.0245, 239.0)), (0.55, oklch(0.947, 0.018, 238.0)), (1.0, colour::card())].into_iter().enumerate() {
+            let y = r.top() + 6.0 + (r.height() - 6.0) * down;
+            m.colored_vertex(pos2(r.left(), y), ink);
+            m.colored_vertex(pos2(r.right(), y), ink);
+            if let Some(n) = (2 * i as u32).checked_sub(2) {
+                m.add_triangle(n, n + 1, n + 2);
+                m.add_triangle(n + 1, n + 2, n + 3);
+            }
+        }
+        p.add(m);
+    }
     let mut g = Grains::new(&p, 400);
     let large = (g.pixels * 1.35).round();
-    for i in 0..(r.width() * 0.25) as usize {
+    for i in 0..if day() { 0 } else { (r.width() * 0.25) as usize } {
         let [a, b, k] = chance(i * 3 + 5);
         let low = b.powf(1.5);
         let ink = oklch(0.9, 0.02, if k > 0.5 { 260.0 } else { 85.0 }).gamma_multiply((0.2 + 0.6 * k * k) * (1.0 - 0.75 * low));
@@ -420,8 +468,35 @@ pub fn sky(p: &Painter, r: Rect) {
     }
     g.done(&p);
     let t = theme::place().clamp(0.0, 1.0);
-    let c = pos2(r.left() + 28.0 + (r.width() - 57.0) * t, r.top() + (56.0 - 34.0 * (PI * t).sin()) * high / 257.0);
-    moon(&p, c, 9.5 * size);
+    let c = pos2(r.left() + 28.0 + (r.width() - 57.0) * t, r.top() + r.height() * way(t));
+    if day() { sun(&p, c, 9.5 * size) } else { moon(&p, c, 9.5 * size) }
+    // The hill hides it. By night only where it is, for all else is as it was.
+    let near = if day() { f32::INFINITY } else { 9.5 * size * 9.0 };
+    let [top, foot] = if day() { [oklch(0.915, 0.05, 86.0), oklch(0.895, 0.06, 80.0)] } else { [colour::card(); 2] };
+    let mut m = Mesh::default();
+    for at in hill.iter().filter(|at| (at.x - c.x).abs() < near) {
+        let n = m.vertices.len() as u32;
+        m.colored_vertex(*at, top);
+        m.colored_vertex(pos2(at.x, r.bottom()), foot);
+        if n > 0 {
+            m.add_triangle(n - 2, n - 1, n);
+            m.add_triangle(n - 1, n, n + 1);
+        }
+    }
+    p.add(m);
+}
+
+/// How far down in the sky the moon or the sun is, from 0 at its upper edge to 1 at its lower one, when so much of the song has been heard.
+/// It rises soon, and is high for most of it.
+fn way(t: f32) -> f32 {
+    0.64 - 0.545 * (PI * t).sin().max(0.0).powf(0.75)
+}
+
+fn sun(p: &Painter, c: Pos2, r: f32) {
+    let mut m = Mesh::default();
+    lamp::Light::new(r * 10.0, false, [(0.0, [0.96, 0.07, 88.0, 0.9]), (0.12, [0.96, 0.07, 88.0, 0.6]), (0.35, [0.97, 0.05, 90.0, 0.24]), (1.0, [0.97, 0.04, 92.0, 0.0])]).alone(&mut m, c, 48);
+    p.add(m);
+    p.circle_filled(c, r, oklch(0.905, 0.115, 86.0));
 }
 
 fn moon(p: &Painter, c: Pos2, r: f32) {
@@ -454,7 +529,7 @@ fn moon(p: &Painter, c: Pos2, r: f32) {
 
 /// What is chosen among several, with a line below it.
 pub fn chosen(p: &Painter, r: Rect, round: f32, more: f32, ink: Color32) {
-    p.rect_filled(r, round, oklch(0.27 + more, 0.03, 268.0));
+    p.rect_filled(r, round, if day() { oklch(0.925 - more, 0.042, 86.0) } else { oklch(0.27 + more, 0.03, 268.0) });
     let away = (r.width() * 0.12).min(12.0);
     p.hline(r.left() + away..=r.right() - away, r.bottom() - 1.0, Stroke::new(1.4_f32, ink));
 }
@@ -463,7 +538,7 @@ pub fn chosen(p: &Painter, r: Rect, round: f32, more: f32, ink: Color32) {
 /// the bar is the mark that such a line has in each theme.
 pub fn line(p: &Painter, r: Rect) {
     let mut m = Mesh::default();
-    let [from, to] = [oklch(0.33, 0.035, 82.0), Color32::TRANSPARENT];
+    let [from, to] = [if day() { oklch(0.9, 0.055, 86.0) } else { oklch(0.33, 0.035, 82.0) }, Color32::TRANSPARENT];
     for (at, ink) in [(r.left_top(), from), (r.right_top(), to), (r.right_bottom(), to), (r.left_bottom(), from)] {
         m.colored_vertex(at, ink);
     }

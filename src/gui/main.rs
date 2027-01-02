@@ -243,7 +243,7 @@ struct App {
     gaps: gaps::Gaps,
     visuals: visuals::Visuals,
     /// The theme that egui and the title bar have now. None before one is put on: then the bar is as Windows makes it.
-    dressed: Option<theme::Theme>,
+    dressed: Option<(theme::Theme, bool)>,
     mode: Mode,
     options: Options,
     /// Those that came with the program, then the user's own.
@@ -838,7 +838,7 @@ impl App {
         // what was played last and remembers what is played now, as without all these. --keep FILE saves the songs that
         // are shown as a playlist before the picture. After --inside, which opens the window about the song, clicks, keys, the
         // size and the picture are of that window. --gaps N shows what is said when the sound dropped out so many times,
-        // and --busy how it looks when the visuals are paused. --waits N shows the bar that says how much of the sound is ready, in percent, and --high N makes the place with the keys so high. --theme NAME shows one of `knobs::THEMES`.
+        // and --busy how it looks when the visuals are paused. --waits N shows the bar that says how much of the sound is ready, in percent, and --high N makes the place with the keys so high. --theme NAME shows one of `knobs::THEMES`, and --side NAME one of `knobs::TWO_SIDES`.
         // --newer VERSION shows what is said when that is the newest release.
         let mut given = false;
         let mut args = std::env::args_os().skip(1);
@@ -904,6 +904,11 @@ impl App {
                 let name = args.next().and_then(|s| s.into_string().ok()).unwrap_or_default();
                 if let Some((_, t)) = knobs::THEMES.into_iter().find(|t| t.0 == name) {
                     theme::set(t);
+                }
+            } else if a == "--side" {
+                let name = args.next().and_then(|s| s.into_string().ok()).unwrap_or_default();
+                if let Some((_, s)) = knobs::TWO_SIDES.into_iter().find(|s| s.0 == name) {
+                    theme::set_side(s);
                 }
             } else if a == "--keep" {
                 app.keep = args.next().map(PathBuf::from);
@@ -990,11 +995,12 @@ impl App {
     /// How the knobs and switches stand now.
     fn knobs(&self) -> Knobs {
         let o = &self.options;
-        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, shuffle: self.ahead.by_chance(), crossfade: self.crossfade, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, player: self.high, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, gives_way: self.gives_way, daily: self.newer.daily, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, small_in_front: self.mini.front, groups: self.groups, theme: theme::now() }
+        Knobs { mode: self.mode, preset: self.presets[self.preset].name.clone(), sound: Sound::of(o), amiga: o.amiga, amiga_width: o.amiga_width, best: o.quality == Quality::Best, repeat: self.repeat, shuffle: self.ahead.by_chance(), crossfade: self.crossfade, volume: self.volume, finish: self.finish, bits: self.bits, enough: self.history.enough, list: self.side, player: self.high, arranged: self.songs.arranged, resume: self.resume, remember: self.remembers, steady: self.steady, simpler: self.simpler, gives_way: self.gives_way, daily: self.newer.daily, twice: self.twice, panels: self.panels, dots: self.dots, even: self.even, fuller: self.fuller, small_in_front: self.mini.front, groups: self.groups, theme: theme::now(), side: theme::side() }
     }
 
     fn turn(&mut self, k: Knobs) {
         theme::set(k.theme);
+        theme::set_side(k.side);
         self.options = k.on(self.options);
         self.mix(k.shuffle);
         self.crossfade = k.crossfade;
@@ -2189,6 +2195,8 @@ impl App {
         const WIDTH: f32 = 560.0;
         // Of what is above and below what can be set. That goes by if there is not room for all of it.
         const AROUND: f32 = 190.0;
+        /// Between two of the same group.
+        const GAP: f32 = 7.0;
         if !self.settings {
             return;
         }
@@ -2205,14 +2213,28 @@ impl App {
             line(ui);
             ui.add_space(15.0);
             let most = ui.ctx().screen_rect().height() - AROUND;
-            egui::ScrollArea::vertical().max_height(most).auto_shrink([false, true]).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
+            widgets::scrolls(ui, "settings", most, |ui| {
+                let [appearance, playback, performance, heard, updates] = text::SETTING_GROUPS;
+                widgets::group(ui, appearance, true);
                 widgets::framed(ui, text::THEME, text::THEME_WHAT, 32.0, |ui| if let Some(t) = theme::choose(ui, 32.0) {
                     theme::set(t);
                 });
-                ui.add_space(9.0);
+                ui.add_space(GAP);
+                if let Some((place, sun)) = theme::sunny() {
+                    let [up, down] = sun.map(|t| clock((t / 60) as f64));
+                    widgets::framed(ui, text::SIDE, &text::side_what(place, &up, &down), 32.0, |ui| if let Some(s) = theme::choose_side(ui, 32.0) {
+                        theme::set_side(s);
+                    });
+                    ui.add_space(GAP);
+                }
+                widgets::several(ui, text::PANELS_ABOVE, text::PANELS_WHAT, &mut self.panels, &text::PANELS);
+                ui.add_space(GAP);
+                self.dots ^= widgets::setting(ui, text::DOTS, text::DOTS_WHAT, self.dots).clicked();
+                widgets::group(ui, playback, false);
+                self.twice ^= widgets::setting(ui, text::TWICE, text::TWICE_WHAT, self.twice).clicked();
+                ui.add_space(GAP);
                 self.resume ^= widgets::setting(ui, text::RESUME, text::RESUME_WHAT, self.resume).clicked();
-                ui.add_space(9.0);
+                ui.add_space(GAP);
                 widgets::framed(ui, text::CROSSFADE, text::CROSSFADE_WHAT, 28.0, |ui| {
                     let names = knobs::CROSSFADES.map(|s| if s > 0.0 { format!("{s} s") } else { text::NO_CROSSFADE.to_owned() });
                     let at = knobs::CROSSFADES.iter().rposition(|s| *s <= self.crossfade).unwrap_or(0);
@@ -2221,11 +2243,9 @@ impl App {
                         self.crossfade = knobs::CROSSFADES[i];
                     }
                 });
-                ui.add_space(9.0);
-                self.twice ^= widgets::setting(ui, text::TWICE, text::TWICE_WHAT, self.twice).clicked();
-                ui.add_space(9.0);
+                ui.add_space(GAP);
                 self.steady ^= widgets::setting(ui, text::STEADY, text::STEADY_WHAT, self.steady).clicked();
-                ui.add_space(9.0);
+                widgets::group(ui, performance, false);
                 if widgets::setting(ui, text::SIMPLER, text::SIMPLER_WHAT, self.simpler).clicked() {
                     self.simpler ^= true;
                     if let Ok(l) = &self.live {
@@ -2233,26 +2253,22 @@ impl App {
                     }
                     self.change();
                 }
-                ui.add_space(9.0);
+                ui.add_space(GAP);
                 self.gives_way ^= widgets::setting(ui, text::GIVES_WAY, text::GIVES_WAY_WHAT, self.gives_way).clicked();
-                ui.add_space(9.0);
-                self.newer.daily ^= widgets::setting(ui, text::DAILY, text::DAILY_WHAT, self.newer.daily).clicked();
-                ui.add_space(9.0);
+                widgets::group(ui, heard, false);
                 if widgets::setting(ui, text::REMEMBER, text::REMEMBER_WHAT, self.remembers).clicked() {
                     self.remembers ^= true;
                     self.listening = None;
                 }
-                ui.add_space(9.0);
-                widgets::several(ui, text::PANELS_ABOVE, text::PANELS_WHAT, &mut self.panels, &text::PANELS);
-                ui.add_space(9.0);
-                self.dots ^= widgets::setting(ui, text::DOTS, text::DOTS_WHAT, self.dots).clicked();
-                ui.add_space(9.0);
+                ui.add_space(GAP);
                 let mut enough = self.history.enough;
                 widgets::numbers(ui, text::ENOUGH, text::ENOUGH_WHAT, text::OR, [(&mut enough.seconds, knobs::SECONDS, "s"), (&mut enough.percent, knobs::PERCENT, "%")]);
                 if enough != self.history.enough {
                     self.history.enough = enough;
                     self.songs.told(&self.history);
                 }
+                widgets::group(ui, updates, false);
+                self.newer.daily ^= widgets::setting(ui, text::DAILY, text::DAILY_WHAT, self.newer.daily).clicked();
             });
             ui.add_space(15.0);
             line(ui);
@@ -2956,7 +2972,7 @@ impl App {
                     ui.spacing_mut().item_spacing.x = GAP;
                     widgets::meaning(ui, text::WEIGHT, WIDE);
                     if recorded {
-                        widgets::remark(ui, text::GREY_ONES, WIDE);
+                        widgets::remark(ui, text::NO_VOICES, WIDE);
                     } else if does.is_some_and(|d| (0..PARTS.len()).any(|i| Better::idle(i, false).is_none() && d[i] == Does::Nothing)) {
                         widgets::remark(ui, text::DIM_ONES, WIDE);
                     }
@@ -4385,6 +4401,7 @@ impl eframe::App for App {
             self.scale = scale;
             taskbar::icons(frame, scale);
         }
+        theme::around(ctx.input(|i| i.raw.system_theme).map(|t| t == egui::Theme::Light), wavelodia::day::utc());
         self.dress(ctx, frame);
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
         if !dropped.is_empty() {
@@ -4511,10 +4528,10 @@ impl eframe::App for App {
 impl App {
     /// Puts on another theme, if one was chosen.
     fn dress(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
-        if self.dressed == Some(theme::now()) {
+        if self.dressed == Some(theme::look()) {
             return;
         }
-        self.dressed = Some(theme::now());
+        self.dressed = Some(theme::look());
         theme::dress(ctx);
         ctx.send_viewport_cmd(theme::frame());
         #[cfg(windows)]
@@ -4583,6 +4600,9 @@ impl App {
     /// Asks for the next picture, if there is anything to see in it. All that changes without being asked for has to be told here.
     fn next_picture(&mut self, ctx: &egui::Context) {
         let (now, touched, hidden) = ctx.input(|i| (i.time, !i.events.is_empty(), i.viewport().minimized == Some(true)));
+        if let Some(left) = theme::turns_in() {
+            ctx.request_repaint_after(std::time::Duration::from_secs(left));
+        }
         // In a window that is minimised there is nothing to see, and only the songs have to go on.
         self.runs = self.playing && !hidden;
         if self.runs {
@@ -4686,15 +4706,15 @@ impl App {
         if !self.song_window.owned && self.song_window.drawn() {
             self.song_window.owned = taskbar::belongs(&title, frame, self.scale);
         }
-        if self.song_window.drawn() && self.song_window.dressed != Some(theme::now()) {
+        if self.song_window.drawn() && self.song_window.dressed != Some(theme::look()) {
             ctx.send_viewport_cmd_to(song_window::id(), theme::frame());
             #[cfg(windows)]
             if taskbar::titled_too(&title, theme::title_bar()) {
-                self.song_window.dressed = Some(theme::now());
+                self.song_window.dressed = Some(theme::look());
             }
             #[cfg(not(windows))]
             {
-                self.song_window.dressed = Some(theme::now());
+                self.song_window.dressed = Some(theme::look());
             }
         }
         #[cfg(not(windows))]
