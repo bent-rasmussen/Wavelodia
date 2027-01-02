@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Theme {
-    #[default]
+    /// The dark one that it had before there were others.
     Usual,
     /// The case of the machine: light plastic with keys, and dark glass for everything that measures.
     A500,
@@ -20,7 +20,8 @@ pub enum Theme {
     Glenz,
     /// Night, and grains of sand for all that measures.
     Sand,
-    /// Stone in daylight, with everything cut into it or a little out of it.
+    /// Stone in daylight, with everything cut into it or a little out of it. Whoever has chosen none gets this one.
+    #[default]
     Stone,
     /// A dark room, lit by the place in the song.
     Lamp,
@@ -32,7 +33,7 @@ impl Theme {
 
 thread_local! {
     // All windows are drawn by one thread, and each test has a thread of its own.
-    static NOW: Cell<Theme> = const { Cell::new(Theme::Usual) };
+    static NOW: Cell<Theme> = const { Cell::new(Theme::Stone) };
     static GLASS: Cell<bool> = const { Cell::new(false) };
     static TURNED: Cell<f32> = const { Cell::new(0.0) };
     static SONG: Cell<Song> = const { Cell::new(Song { pick: 0, before: 0, began: None, place: 0.0 }) };

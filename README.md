@@ -98,9 +98,9 @@ window back. [More about it](docs/manual.md#the-small-player)
 
 <img src="docs/theme-sand.webp" width="410" alt="The window in the Drifting sand theme, a desert at night"> <img src="docs/theme-sandstone.webp" width="410" alt="The window in the Sandstone theme, cut into light stone">
 
-Pick one of five themes in the settings, or stay with the usual look. In **Lamplight**, at the top, the place in the song is the lamp, and the
-shadows of the knobs move with it. **A500** looks like the machine, and **Glenz** is made of see-through triangles, as in the demos around 1991.
-In **Drifting sand** the sound is drawn in grains, and **Sandstone** is cut into one light stone. [More about them](docs/manual.md#themes)
+It starts in **Sandstone**, which is cut into one light stone. Five more are in the settings. In **Lamplight**, at the top, the place in the song
+is the lamp, and the shadows of the knobs move with it. **A500** looks like the machine, and **Glenz** is made of see-through triangles, as in the
+demos around 1991. In **Drifting sand** the sound is drawn in grains, and **Wavelodia** is the dark one in the other pictures here. [More about them](docs/manual.md#themes)
 
 ### Keep track of a big collection
 

@@ -209,6 +209,8 @@ mod tests {
 
     #[test]
     fn a_wave_runs_to_the_right_through_what_is_lit() {
+        // Amber and violet are the colours of this one.
+        theme::set(Theme::Usual);
         let look = |share, now| Look { words: None, fields: 40, share, strength: 1.0, now, open: false };
         let brightest = |now| (0..14).max_by(|a, b| look(1.0, now).light(*a, 40).total_cmp(&look(1.0, now).light(*b, 40))).unwrap_or(0);
         assert_eq!([0.0, 0.25, 0.5, 0.75].map(|t| brightest(t * BETWEEN)), [0, 4, 8, 12]);

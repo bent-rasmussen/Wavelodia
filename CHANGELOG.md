@@ -6,6 +6,7 @@ What GitHub shows for a release is the part below its number here. Keep each poi
 
 ### The window
 
+- **Sandstone is the theme it starts with.** If you have used 0.9.0 or 1.0.0-rc.1, yours stays as it is. All six are in the settings.
 - **Wavelodia tells when a newer version is out.** Once a day it asks GitHub for the number of the newest release, also when it has been open for days. If that is newer than yours, a sign appears beside the version at the top of the window, and a click opens the page where you can read about it and download it. *About* tells whether you have the newest. Nothing is downloaded, and nothing about you or your music is sent; GitHub sees your IP address, as when you open a web page. You can turn it off in Settings. Trial versions such as 1.0.0-rc.1 are not told of.
 - **Save is dimmed until you turn a knob.** Saving a preset you had not changed gave you the same one under another name.
 - **Shift and a click on S** plays that voice alone and turns S off on the others, so that you can go from one voice to the next. Ctrl did that before and still does.

@@ -242,8 +242,8 @@ struct App {
     waits: Option<f32>,
     gaps: gaps::Gaps,
     visuals: visuals::Visuals,
-    /// The theme that egui and the title bar have now.
-    dressed: theme::Theme,
+    /// The theme that egui and the title bar have now. None before one is put on: then the bar is as Windows makes it.
+    dressed: Option<theme::Theme>,
     mode: Mode,
     options: Options,
     /// Those that came with the program, then the user's own.
@@ -749,7 +749,7 @@ impl App {
             waits: None,
             gaps: gaps::Gaps::default(),
             visuals: visuals::Visuals::default(),
-            dressed: theme::Theme::default(),
+            dressed: None,
             mode: Mode::Enhanced,
             options: preset::first(Options { rate, ..Options::default() }),
             presets: preset::built_in().into_iter().chain(preset::load()).collect(),
@@ -4511,10 +4511,10 @@ impl eframe::App for App {
 impl App {
     /// Puts on another theme, if one was chosen.
     fn dress(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
-        if self.dressed == theme::now() {
+        if self.dressed == Some(theme::now()) {
             return;
         }
-        self.dressed = theme::now();
+        self.dressed = Some(theme::now());
         theme::dress(ctx);
         ctx.send_viewport_cmd(theme::frame());
         #[cfg(windows)]
@@ -4686,15 +4686,15 @@ impl App {
         if !self.song_window.owned && self.song_window.drawn() {
             self.song_window.owned = taskbar::belongs(&title, frame, self.scale);
         }
-        if self.song_window.drawn() && self.song_window.dressed != theme::now() {
+        if self.song_window.drawn() && self.song_window.dressed != Some(theme::now()) {
             ctx.send_viewport_cmd_to(song_window::id(), theme::frame());
             #[cfg(windows)]
             if taskbar::titled_too(&title, theme::title_bar()) {
-                self.song_window.dressed = theme::now();
+                self.song_window.dressed = Some(theme::now());
             }
             #[cfg(not(windows))]
             {
-                self.song_window.dressed = theme::now();
+                self.song_window.dressed = Some(theme::now());
             }
         }
         #[cfg(not(windows))]

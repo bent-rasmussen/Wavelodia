@@ -94,7 +94,7 @@ the voices you can hear.
 
 Choose one at the top of Settings. It changes how all windows look, the small player too, and nothing in the sound.
 
-- **Wavelodia** is the dark one it starts with.
+- **Wavelodia** is dark and plain.
 - **A500** looks like the machine: light plastic with keys and red lamps, and dark glass for everything that shows the sound. The two
   lamps at the bottom tell something: POWER is bright while the Amiga's treble filter is on, and DISK is lit while a song is prepared.
 - **Glenz** is made of see-through triangles, as in the demos around 1991. The figure behind the pause button turns while there is music,
@@ -102,7 +102,7 @@ Choose one at the top of Settings. It changes how all windows look, the small pl
 - **Drifting sand** is a desert at night. The spectrum, the waves and the meters are made of grains, and small drifts below the timeline show
   where in the song you often go back to. The moon goes over the spectrum once in each song. Pyramids stand beside the buttons, and the wind
   blows sand over the dunes, most of it when a new song begins.
-- **Sandstone** is the lightest one. The window is one stone in daylight: what shows something is cut into it, and what you can press stands
+- **Sandstone** is the one it starts with, and the lightest. The window is one stone in daylight: what shows something is cut into it, and what you can press stands
   a little out of it. The waves lie in sand that has been raked, and the furrows go around the buttons too. A new song gets new ones.
 - **Lamplight** is a dark room with one lamp, and the lamp is the place in the song. The light and the shadows of the knobs move with it, it
   flares up a little on the beat, and a galaxy of dust turns slowly behind the pause button while there is music. Its heart lights up when
