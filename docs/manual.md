@@ -88,7 +88,7 @@ the voices you can hear.
 - **The marks under the timeline** show where instruments come in or drop out. Click near one to start there.
 - **The meter at the end of the timeline** shows the overall level, left and right.
 - **The last line of the display** says what the song is made of. [More about that](songs.md#samples-or-synths).
-- **A bar in the display** appears if the computer needs time to get the sound ready. Amber is ready, and violet is still to come.
+- **A bar in the display** appears if the computer needs time to get the sound ready. In Sandstone, red is ready and grey is still to come.
 
 ## Themes
 
@@ -99,27 +99,27 @@ Choose one at the top of Settings. It changes how all windows look, the small pl
   lamps at the bottom tell something: POWER is bright while the Amiga's treble filter is on, and DISK is lit while a song is prepared.
 - **Glenz** is made of see-through triangles, as in the demos around 1991. The figure behind the pause button turns while there is music,
   and mountains stand along the lower edge.
-- **Drifting sand** is a desert at night. The spectrum, the waves and the meters are made of grains, and small drifts below the timeline show
+- **Giza** is a desert at night. The spectrum, the waves and the meters are made of grains, and small drifts below the timeline show
   where in the song you often go back to. The moon goes over the spectrum once in each song. Pyramids stand beside the buttons, and the wind
   blows sand over the dunes, most of it when a new song begins.
-- **Sandstone** is the one it starts with, and the lightest. The window is one stone in daylight: what shows something is cut into it, and what you can press stands
+- **Sandstone** is the one it starts with, the lightest, and the one in the other pictures here. The window is one stone in daylight: what shows something is cut into it, and what you can press stands
   a little out of it. The waves lie in sand that has been raked, and the furrows go around the buttons too. A new song gets new ones.
-- **Lamplight** is a dark room with one lamp, and the lamp is the place in the song. The light and the shadows of the knobs move with it, it
+- **Nexus** is a dark room with one lamp, and the lamp is the place in the song. The light and the shadows of the knobs move with it, it
   flares up a little on the beat, and a galaxy of dust turns slowly behind the pause button while there is music. Its heart lights up when
   another song begins.
 
-Drifting sand and Sandstone are inspired by the Amiga demo *Desert Dream* by Kefrens, and Lamplight by *Nexus 7* by Andromeda. Everything in
+Giza and Sandstone are inspired by the Amiga demo *Desert Dream* by Kefrens, and Nexus by *Nexus 7* by Andromeda. Everything in
 them is drawn for Wavelodia; nothing is taken from the demos.
 
 <img src="theme-a500.webp" width="800" alt="The window in the A500 theme">
 
 <img src="theme-glenz.webp" width="800" alt="The window in the Glenz theme">
 
-<img src="theme-sand.webp" width="800" alt="The window in the Drifting sand theme">
+<img src="theme-giza.webp" width="800" alt="The window in the Giza theme">
 
-<img src="theme-sandstone.webp" width="800" alt="The window in the Sandstone theme">
+<img src="theme-nexus.webp" width="800" alt="The window in the Nexus theme">
 
-<img src="theme-lamplight.webp" width="800" alt="The window in the Lamplight theme">
+<img src="theme-wavelodia.webp" width="800" alt="The window in the Wavelodia theme">
 
 ## The small player
 
