@@ -54,6 +54,7 @@ The frame rate is part of the call. 44336.1875 Hz is one frame for 80 clocks, an
 | `research/measure_crown.py` | The new treble of recordings against the lost one |
 | `research/wavelets_*.py` | An experiment that was dropped; kept because it says why |
 | `research/fetch_modland.py` | Gets songs from Modland. Keep them outside this folder: they are the music of others |
+| `what_to_test.py` | How far a change reaches, and which tests it calls for. Needs no more than Python and git |
 | `notices.py` | Writes `licenses/libraries.txt` |
 | `icon.py` | Makes the icon from the pictures in `packaging/icon/`. Needs [ImageMagick](https://imagemagick.org) |
 | `logo.py` | Makes the logo on top of the README, with the moving tagline. Needs ImageMagick and numpy |

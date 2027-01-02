@@ -42,7 +42,9 @@ All tests can pass while strings lose their treble. That happened: Rebuilt synth
 
 ## Tests
 
-- `cargo test --release` takes ten minutes or more. While you work, run those near the change by name, and all of them before a change to the sound is finished. A change to words or looks needs no test of the engine: build it, and look at a picture.
+- **Run the tests that the change calls for, and no others.** `python tools/what_to_test.py --github` tells how far a change reaches since the tests last passed, here or on GitHub, and which ones to run; `--run` runs them as well. Words call for none. The window calls for its own, and for a picture. A change to the sound calls for its own, those of the parts that use it and `exact.rs`, and for the comparisons above, which the tests do not replace.
+- **GitHub runs all of them,** on Linux, Mac and Windows, at each push to `main`. Here that takes ten minutes or more, so do it only when the script asks for all tests. Look at the outcome on GitHub, and mend what failed: a push is no release.
+- What has passed on the same code needs no second run. After a run of the whole suite by hand, `python tools/what_to_test.py --passed` remembers it.
 - **After a change to a public function, `cargo check --workspace --all-targets`.** The measuring programs in `tools/` use them too, and the tests of the player alone do not build those.
 - **See that tests ran.** Read the line with the count. A filter that fits no test passes too.
 - Run no builds or measurements beside the whole suite. Some tests have time limits.

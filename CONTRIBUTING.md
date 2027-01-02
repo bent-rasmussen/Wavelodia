@@ -29,6 +29,8 @@ cargo test --release -- --skip damaged     the quick ones
 cargo test --release                       all, with thousands of damaged songs
 ```
 
+`python tools/what_to_test.py` tells which of them a change calls for. GitHub runs all of them at each push.
+
 Original must not change by accident: the tests hold a digest of every number it sends to the sound chip. If a
 change is meant, compare with the original player first ([tools/README.md](tools/README.md)) and write the new digest down
 afterwards. A song may never stop the program, however damaged it is.
