@@ -91,8 +91,8 @@ struct Made {
 impl Synth {
     /// For a sample with `up` times as many points in `made`, see `tones::take_apart`. If those have no hiss in the loop, `fresh` is
     /// what to lay over it.
-    pub fn of(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize, fresh: Option<Fresh>) -> Option<Self> {
-        tones::take_apart(x, looped, made, up).map(|t| Self::by(up, From::Tones(Box::new(t.with(fresh)), OnceLock::new(), OnceLock::new(), Mutex::default())))
+    pub fn of(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize, fresh: impl FnOnce(&Tones) -> Option<Fresh>) -> Option<Self> {
+        tones::take_apart(x, looped, made, up).map(|t| (fresh(&t), t)).map(|(fresh, t)| Self::by(up, From::Tones(Box::new(t.with(fresh)), OnceLock::new(), OnceLock::new(), Mutex::default())))
     }
 
     /// A note and its loop, as `play` would have them.
@@ -926,6 +926,75 @@ pub mod tests {
         }
     }
 
+    /// Of each octave from the top down: how strong it is, in dB, and how much it comes in strokes, which is 2 for hiss and more for what
+    /// has an edge in each turn. Then how strong what lies between the tones is, if there are some `turn` points apart.
+    fn octaves(x: &[f32], turn: f64) -> (Vec<[f64; 2]>, f64) {
+        const N: usize = 1 << 16;
+        const COUNT: usize = 6;
+        let window: Vec<f64> = (0..N).map(|i| 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / N as f64).cos()).collect();
+        let mut a: Vec<(f64, f64)> = x.iter().cycle().zip(&window).map(|(v, w)| (f64::from(*v) * w, 0.0)).collect();
+        super::super::dsp::fft(&mut a, false);
+        let power = |v: &(f64, f64)| v.0 * v.0 + v.1 * v.1;
+        let all: f64 = a[1..N / 2].iter().map(power).sum();
+        let bands = (0..COUNT).map(|o| {
+            let (from, to) = ((N / 2) >> (o + 1), (N / 2) >> o);
+            let mut b = vec![(0.0, 0.0); N];
+            b[from..to].copy_from_slice(&a[from..to]);
+            let strong = b[from..to].iter().map(power).sum::<f64>() / all;
+            super::super::dsp::fft(&mut b, true);
+            let (mean, square) = b[N / 4..3 * N / 4].iter().zip(&window[N / 4..]).map(|(v, w)| power(v) / (w * w)).fold((1e-30, 0.0), |(m, s), p| (m + p, s + p * p));
+            [10.0 * (strong + 1e-12).log10(), square * (N / 2) as f64 / (mean * mean)]
+        }).collect();
+        let between: f64 = a[1..N / 2].iter().enumerate().filter(|(k, _)| {
+            let at = (*k + 1) as f64 * turn / N as f64;
+            (at - at.round()).abs() > 0.25
+        }).map(|(_, v)| power(v)).sum();
+        (bands, 10.0 * (between / all + 1e-12).log10())
+    }
+
+    /// Somebody went through "contrast" and "dazzling visions" voice by voice. A bass had lost its edge, for its new overtones did not meet
+    /// where those of the sample do, or went for hiss. Fresh hiss laid the treble over a synthesizer that had made its own already. And a
+    /// sound like glass, with four tones far apart, got something everywhere between them. Each of these worked by itself. So here
+    /// everything is on with everything else, and a synthesizer may neither be duller nor louder than the sample, in no octave.
+    #[test]
+    fn nothing_spoils_what_a_synthesizer_plays() {
+        use super::super::restore::{Care, restore_with};
+        const RATE: f64 = 5000.0;
+        const AROUND: usize = 9000;
+        let round = |v: f64| (v * 127.0).round() as f32 / 127.0;
+        // A bass of two saws a little apart, that were filtered softly.
+        let bass: Vec<f32> = (0..12_000).map(|i| round((1..43).map(|k| {
+            let (k, i) = (f64::from(k), i as f64);
+            0.3 / k.powf(1.3) * ((std::f64::consts::TAU * k * i / 86.2).sin() + 0.5 * (std::f64::consts::TAU * k * i / 86.25).sin())
+        }).sum())).collect();
+        // Glass: a tone and the fourth above it, and hardly anything of the third.
+        let glass: Vec<f32> = (0..12_000).map(|i| round([(1.0, 0.5), (3.0, 0.008), (4.0, 0.2)].iter().map(|(k, loud)| loud * (std::f64::consts::TAU * k * i as f64 / 14.22).sin()).sum())).collect();
+        let (pad, around) = breathy(24.0, 8);
+        for (name, x, around, turn) in [("bass", bass, AROUND, 86.2), ("glass", glass, AROUND, 14.22), ("pad", pad, around, 61.3)] {
+            let made = |more| restore_with(&x, Some(&x[x.len() - around..]), Care { bits: 8, up: 8, top: Top::Heard(more), rate: RATE });
+            let part = |s: &Stretch| s.data[s.start..s.start + s.len].to_vec();
+            let (was, between) = octaves(&part(made(More::NONE).looped.as_ref().unwrap()), turn * 8.0);
+            let mut wrong = Vec::new();
+            // These three look for the same things in a loop, so each of them goes with each other one.
+            for on in [0, 1, 2, 3, 4, 5, 6, 7, 31] {
+                let is = |n: usize| on >> n & 1 == 1;
+                let more = More { rebuilt: true, flow: is(0), calm: is(1), fresh: is(2), tail: is(3), peaks: is(4) };
+                let (_, looped) = made(more).synth.as_ref().expect("a clear tone").whole(RATE, 1.0, 1.0, 0);
+                let (is, now_between) = octaves(&part(&looped.unwrap()), turn * 8.0);
+                let louder: Vec<f64> = is.iter().zip(&was).map(|(a, b)| a[0].max(-60.0) - b[0].max(-60.0)).collect();
+                let edge: Vec<f64> = is.iter().zip(&was).map(|(a, b)| if b[0] < -50.0 { 1.0 } else { a[1] / b[1] }).collect();
+                // That one takes hiss away, and is asked for that.
+                let least = if more.calm && name == "pad" { -4.0 } else { -2.5 };
+                if on < 8 { println!("{name}, {more:?}: {louder:.1?} dB, edge {edge:.2?}, between {:+.1}", now_between - between) }
+                if louder.iter().any(|d| !(least..=2.5).contains(d)) || name == "bass" && edge.iter().any(|e| *e < 0.8) || now_between.max(-50.0) > between.max(-50.0) + 2.0 {
+                    wrong.push(format!("{more:?}: {louder:.1?} dB, edge {edge:.2?}, between {:+.1}", now_between - between));
+                }
+            }
+            println!("{name} was {was:.1?}, between {between:.1}");
+            assert!(wrong.is_empty(), "{name}: {wrong:#?}");
+        }
+    }
+
     /// The list tells how many sounds a synthesizer plays, and asks `playable` for that. Whatever else is on, it has to be true.
     #[test]
     fn whatever_else_is_on_a_sound_is_played_as_the_list_says() {
@@ -944,9 +1013,9 @@ pub mod tests {
                 let told = Some(voices(&x, Some(looped), Recipe::Overtones)[1]);
                 several += usize::from(told == Some(true));
                 // None of them, each alone, new hiss with one more, and all.
-                for on in [0, 1, 2, 4, 8, 5, 6, 15] {
+                for on in [0, 1, 2, 4, 8, 16, 5, 6, 20, 31] {
                     let is = |n: usize| on >> n & 1 == 1;
-                    let more = More { flow: is(0), calm: is(1), fresh: is(2), tail: is(3), rebuilt: true };
+                    let more = More { flow: is(0), calm: is(1), fresh: is(2), tail: is(3), peaks: is(4), rebuilt: true };
                     let s = Arc::new(restore_with(&x, Some(looped), Care { bits: 16, up: 4, top: Top::Heard(more), rate: 11_025.0 }));
                     // With clean loops and without.
                     assert_eq!(who(&s), [told; 2], "{name}, {more:?}");
@@ -957,9 +1026,9 @@ pub mod tests {
             assert!(playable(&x, None).is_some(), "{name}");
             let told = Some(voices(&x, None, Recipe::Overtones)[1]);
             several += usize::from(told == Some(true));
-            for on in 0..16 {
+            for on in 0..32 {
                 let is = |n: usize| on >> n & 1 == 1;
-                let more = More { flow: is(0), calm: is(1), fresh: is(2), tail: is(3), rebuilt: true };
+                let more = More { flow: is(0), calm: is(1), fresh: is(2), tail: is(3), peaks: is(4), rebuilt: true };
                 let s = Arc::new(restore_with(&x, None, Care { bits: 16, up: 4, top: Top::Heard(more), rate: 11_025.0 }));
                 assert_eq!(who(&s), [told; 2], "{name}, {more:?}");
             }
@@ -1044,7 +1113,7 @@ pub mod tests {
         for rebuilt in [true, false] {
             assert_eq!(restore(&x, None, Top::Heard(More { rebuilt, ..Default::default() })).synth.is_some(), rebuilt);
         }
-        let s = Synth::of(&x, None, &x, 1, None).unwrap();
+        let s = Synth::of(&x, None, &x, 1, |_| None).unwrap();
         // Whatever the song asks for.
         for speed in [0.0, -1.0, 1e-300, 1e300, f64::NAN] {
             for higher in [1.0, 0.0, 1e9, f64::NAN] {

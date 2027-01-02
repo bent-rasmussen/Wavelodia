@@ -12,7 +12,7 @@ const FOOT: f32 = 36.0;
 /// Between what is above and below in a line with two halves.
 const HALF: f32 = 7.0;
 /// Which of `PARTS` find what `Heard::finds` tells.
-const FINDS: [usize; 6] = [8, 10, 11, 9, 6, 14];
+const FINDS: [usize; 7] = [8, 10, 11, 9, 6, 14, 15];
 
 /// The letters for names: all are equally wide, for many composers drew something with them.
 pub fn names(size: f32) -> FontId {
@@ -287,26 +287,26 @@ mod tests {
     use crate::better::PARTS;
     use wavelodia::engine::restore::Recipe;
 
-    fn heard(finds: [bool; 6], synth: bool, alone: bool) -> Heard {
+    fn heard(finds: [bool; 7], synth: bool, alone: bool) -> Heard {
         Heard { id: 1, rates: [8000.0; 2], lies: None, finds, synth: synth.then_some((Recipe::Numbers("DigDug", "Solid Bass"), None)), alone, ..Heard::default() }
     }
 
     #[test]
     fn what_finds_something_is_the_part_that_is_named() {
-        assert_eq!(FINDS.map(|i| PARTS[i].key), ["clean loops", "less hiss", "fresh hiss", "flowing loops", "full tails", "both sides"]);
+        assert_eq!(FINDS.map(|i| PARTS[i].key), ["clean loops", "less hiss", "fresh hiss", "flowing loops", "full tails", "both sides", "full peaks"]);
     }
 
     /// Orange is only what is heard now, and nothing is told of a sample that is not played any more.
     #[test]
     fn colours_tell_what_is_at_work() {
-        let h = heard([true, true, false, false, false, false], true, true);
+        let h = heard([true, true, false, false, false, false, false], true, true);
         let told = |on: Better, enhanced| does(&h, on, enhanced).into_iter().map(|d| d.1).collect::<Vec<_>>();
         let (usual, mut synths) = (Better::default(), Better::default());
         synths.0[REBUILT] = true;
         assert_eq!(told(usual, true), [false, true, false]);
         assert_eq!(told(usual, false), [false; 3]);
         assert_eq!(told(synths, true), [true]);
-        assert_eq!(does(&heard([true; 6], true, false), synths, true).len(), 7);
+        assert_eq!(does(&heard([true; 7], true, false), synths, true).len(), 8);
         let lines = |on: bool, room: usize| halves(&does(&h, usual, on), |w| w.chars().count() < room).into_iter().map(|l| (l.0.split('\u{b7}').count(), l.1)).collect::<Vec<_>>();
         assert_eq!(lines(true, 1000), [(1, true), (2, false)]);
         assert_eq!(lines(false, 1000), [(3, false)]);

@@ -159,6 +159,7 @@ pub const TRUE_TUNING: (&str, &str) = ("True tuning", "Corrects the Amiga's note
 pub const REBUILT: (&str, &str) = ("Rebuilt synths", "Plays samples with a clear tone on a synthesizer instead");
 pub const FULLER_SYNTHS: (&str, &str) = ("Fuller synths", "Several voices for thin synths, slightly out of tune");
 pub const SEPARATE_VOICES: (&str, &str) = ("Separate voices", "Each voice of a synth is played by itself, in stereo");
+pub const FULL_PEAKS: (&str, &str) = ("Full peaks", "Rebuilds peaks that were cut off flat in the sample");
 pub const BOTH_SIDES: (&str, &str) = ("Both sides", "Plays stereo samples in stereo, not just the left side");
 /// For all of them at once.
 pub const ALL: (&str, &str) = ("All of them", "Turn all off and then one on, to hear what it does");
@@ -522,8 +523,8 @@ pub const MADE_HEADS: [&str; 7] = ["No.", "Name", "Made of", "", "", "", ""];
 pub const INSTRUMENTS: &str = "Instruments";
 pub const NOT_HEARD: &str = "unused";
 pub const NOT_IN_TUNE: &str = "not in this tune";
-/// What is done to a sample: to its loop, its hiss, the same without a repeat, long loops, its end and its other side.
-pub const FOUND_IN: [&str; 6] = ["Loop click removed", "Less hiss", "Hiss doesn't loop", "Smoother loop", "Fades out naturally", "In stereo"];
+/// What is done to a sample: to its loop, its hiss, the same without a repeat, long loops, its end, its other side and its peaks.
+pub const FOUND_IN: [&str; 7] = ["Loop click removed", "Less hiss", "Hiss doesn't loop", "Smoother loop", "Fades out naturally", "In stereo", "Peaks rebuilt"];
 /// So many waveforms with so many points each.
 pub fn waves(n: usize, each: usize) -> String {
     format!("{} \u{d7} {}", number(n), number(each))

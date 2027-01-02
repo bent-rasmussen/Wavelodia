@@ -33,6 +33,7 @@ pub struct Work {
     pub fresh: usize,
     pub flows: usize,
     pub tails: usize,
+    pub peaks: usize,
     pub rebuilt: usize,
     /// How many of those are made fuller, for they are thin and no drums.
     pub fuller: usize,
@@ -40,9 +41,9 @@ pub struct Work {
     pub several: usize,
     /// How many of them are in stereo.
     pub stereo: usize,
-    /// Of loops, hiss, fresh, flows and tails: those in samples that a synthesizer makes from numbers alone, if it is on. Nothing of
+    /// Of loops, hiss, fresh, flows, tails and peaks: those in samples that a synthesizer makes from numbers alone, if it is on. Nothing of
     /// the sample is heard then.
-    pub gone: [usize; 5],
+    pub gone: [usize; 6],
     /// Those last ones, by the instrument they belong to.
     pub synths: Vec<Rebuilt>,
     /// All that is heard of what the song has brought along, one by one.
@@ -58,8 +59,8 @@ pub struct Heard {
     pub rates: [f64; 2],
     /// Where it lies, for songs that have no list of their samples.
     pub lies: Option<Lies>,
-    /// Loops, hiss, fresh, flows, tails and both sides, as they are counted in `Work`.
-    pub finds: [bool; 6],
+    /// Loops, hiss, fresh, flows, tails, both sides and peaks, as they are counted in `Work`.
+    pub finds: [bool; 7],
     pub synth: Option<(Recipe, Option<Patch>)>,
     /// If the synthesizer is on, nothing is heard of the sample itself, and none of the others has anything to do.
     pub alone: bool,
@@ -234,7 +235,7 @@ impl Listener {
         let mut heard = self.heard.clone();
         for p in self.parts.iter().filter(|p| p.loud > 0.0).take_while(|_| wanted()) {
             let (x, then) = p.points();
-            let [loops, hiss, tails, flows, fresh] = restore::works(&x, then.as_deref(), p.care);
+            let [loops, hiss, tails, flows, fresh, peaks] = restore::works(&x, then.as_deref(), p.care);
             all.sounds += 1;
             if p.stereo {
                 // Nothing is done to them that could make one side longer than the other, and a synthesizer has only learnt to
@@ -246,9 +247,10 @@ impl Listener {
             all.fresh += usize::from(fresh && p.ended && !p.stereo);
             all.flows += usize::from(flows && p.ended && !p.stereo);
             all.tails += usize::from(tails && p.ended && !p.stereo);
+            all.peaks += usize::from(peaks && !p.stereo);
             let mut one = heard.get_mut(&p.id);
             if let Some(h) = &mut one {
-                let finds = [loops && p.ended, hiss, fresh && p.ended && !p.stereo, flows && p.ended && !p.stereo, tails && p.ended && !p.stereo, p.stereo];
+                let finds = [loops && p.ended, hiss, fresh && p.ended && !p.stereo, flows && p.ended && !p.stereo, tails && p.ended && !p.stereo, p.stereo, peaks && !p.stereo];
                 h.finds.iter_mut().zip(finds).for_each(|(old, new)| *old |= new);
             }
             let Some(known) = restore::playable(&x, then.as_deref()).filter(|_| !p.stereo) else { continue };
@@ -262,7 +264,7 @@ impl Listener {
                 (h.synth, h.alone, h.loud) = (Some((known, set)), alone, p.loud);
             }
             if alone {
-                let found = [loops && p.ended, hiss, fresh && p.ended, flows && p.ended, tails && p.ended];
+                let found = [loops && p.ended, hiss, fresh && p.ended, flows && p.ended, tails && p.ended, peaks];
                 all.gone.iter_mut().zip(found).for_each(|(n, is)| *n += usize::from(is));
             }
             match all.synths.iter_mut().find(|s| (s.who, s.known) == (p.who, known)) {
@@ -586,6 +588,7 @@ mod tests {
                 (w.fresh > 0, Options { fresh_hiss: true, ..none }),
                 (w.flows > 0, Options { flowing_loops: true, ..none }),
                 (w.tails > 0, Options { full_tails: true, ..none }),
+                (w.peaks > 0, Options { full_peaks: true, ..none }),
                 (w.rebuilt > 0, Options { rebuilt: true, ..none }),
                 (w.stereo > 0, Options { both_sides: true, ..none }),
                 (w.fuller > 0, Options { rebuilt: true, fuller: true, ..none }),
@@ -603,12 +606,12 @@ mod tests {
             }
             parts.map(|p| p.0)
         };
-        let seen: Vec<[bool; 12]> = std::thread::scope(|s| {
+        let seen: Vec<[bool; 13]> = std::thread::scope(|s| {
             let all = ["demo.mod", "demo.xm", "demo.it", "demo.ahx", "demo4.ml", "demo4.aon", "demo.fc", "demo.tfx", "stereo.it"].map(|name| s.spawn(move || one(name)));
             all.into_iter().map(|t| t.join().unwrap()).collect()
         });
         // Most of them were tried both ways.
-        assert!((0..12).filter(|&n| [true, false].iter().all(|v| seen.iter().any(|s| s[n] == *v))).count() >= 6, "{seen:?}");
+        assert!((0..13).filter(|&n| [true, false].iter().all(|v| seen.iter().any(|s| s[n] == *v))).count() >= 6, "{seen:?}");
     }
 
     /// The voices in which a synthesizer is said to play are those in which it does. PLACE is a folder with more songs.

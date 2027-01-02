@@ -138,6 +138,8 @@ struct Voice {
     side: f32,
     moved: bool,
     attack: Attack,
+    /// The bass of one that has a side turned round.
+    together: Together,
     track: [stage::Memory; 2],
     beside: Wide,
     /// The sound is over, and only what made it wide still rings.
@@ -182,6 +184,8 @@ struct Desk {
     loud: f32,
     /// Lift at the start of notes.
     punch: f32,
+    /// How fast the filters for the bass in the middle follow.
+    bottom: f32,
     stage: stage::Curve,
     pace: Pace,
     /// Whether voices have first echoes of their own.
@@ -193,6 +197,32 @@ struct Desk {
     /// Those that are drums though they have a pitch.
     struck: Struck,
     heard: Audible,
+}
+
+/// Below so many Hz nothing is at the sides.
+const BOTTOM: f64 = 140.0;
+
+/// The bass of a voice that has one side turned round, as surround in Impulse Tracker. In the middle the two are silence, so when its
+/// bass had left the sides, none was left at all. It gets so much of it in the middle that both together are as strong as before.
+#[derive(Default)]
+struct Together([f32; 2]);
+
+impl Together {
+    fn sounds(&self) -> bool {
+        self.0 != [0.0; 2]
+    }
+
+    fn run(&mut self, x: f32, speed: f32) -> f32 {
+        let Self([one, two]) = self;
+        *one += (x - *one) * speed;
+        *two += (*one - *two) * speed;
+        // The sides lose all but s^2 / (1 + s)^2. This is (1 + sqrt(2) s) / (1 + s)^2, and the squares of the two are 1.
+        let y = std::f32::consts::SQRT_2 * (*one - *two) + *two;
+        if x == 0.0 && y.abs() < 1e-12 {
+            self.0 = [0.0; 2];
+        }
+        y
+    }
 }
 
 /// What some of the voices add to the sound.
@@ -357,6 +387,7 @@ impl Modern {
                 side,
                 moved: false,
                 attack: Attack::default(),
+                together: Together::default(),
                 track: Default::default(),
                 beside: Wide::new(rate as f32, c),
                 over: false,
@@ -389,6 +420,7 @@ impl Modern {
                 sides,
                 loud: level.unwrap_or(super::voice_gain(sides.len())) * makeup,
                 punch: o.punch,
+                bottom: (std::f64::consts::TAU * BOTTOM / rate) as f32,
                 stage: stage::Curve::new(o.stage, o.warmth, rate).as_open(),
                 pace: Pace::new(rate as f32),
                 walls: enhanced && o.placed && o.room > 0.0,
@@ -609,8 +641,8 @@ impl Modern {
                 b[0] += ring[0] + wet[0] * self.room;
                 b[1] += ring[1] + wet[1] * self.room;
             }
-            // Bass belongs in the middle, whoever plays it.
-            let speed = (std::f64::consts::TAU * 140.0 * self.over as f64 / desk.rate) as f32;
+            // Bass belongs in the middle, whoever plays it. Here it only leaves the sides, so see `Together` for what has nothing in the middle.
+            let speed = (std::f64::consts::TAU * BOTTOM * self.over as f64 / desk.rate) as f32;
             let air = 1.0 - (-std::f64::consts::TAU * 9000.0 * self.over as f64 / desk.rate).exp() as f32;
             for f in &mut sum {
                 let (mid, mut side) = ((f[0] + f[1]) * 0.5, (f[0] - f[1]) * 0.5);
@@ -1123,7 +1155,7 @@ impl Desk {
             // The copies of a sample come with what the straight sound gives way by.
             for j in 0..m {
                 let more = v.copies.as_mut().map_or([wide[j] * s[1][j], wide[j] * s[2][j]], |c| c.add(s[0][j], [s[1][j], s[2][j]]));
-                let gone = old_copies.as_ref().map_or([wide[j] * under[1][j], wide[j] * under[2][j]], |c| c.leave(under[0][j], [under[1][j], under[2][j]]));
+                let gone = old_copies.as_mut().map_or([wide[j] * under[1][j], wide[j] * under[2][j]], |c| c.leave(under[0][j], [under[1][j], under[2][j]]));
                 let [a, b] = [0, 1].map(|side| (s[0][j] + more[side] + noise[side][j]) * gain[j] + (under[0][j] + gone[side]) * old_gain[j]);
                 (s[1][j], s[2][j]) = (a + beside[j] - over * lacks[j], b - beside[j] - apart * lacks[j]);
             }
@@ -1149,7 +1181,9 @@ impl Desk {
                     }
                 }
                 let y = v.spot.run(dry);
-                let y = [y[0] * left[j], y[1] * right[j]];
+                let round = (left[j] - right[j]) * 0.5;
+                let low = if self.enhanced && (round != 0.0 || v.together.sounds()) { v.together.run((y[0] + y[1]) * 0.5, self.bottom) * round } else { 0.0 };
+                let y = [y[0] * left[j] + low, y[1] * right[j] + low];
                 sum[i] = [sum[i][0] + y[0], sum[i][1] + y[1]];
                 if self.enhanced {
                     send[i] = [send[i][0] + y[0] * sent[j], send[i][1] + y[1] * sent[j]];
@@ -1195,6 +1229,40 @@ mod tests {
         let quiet = most(700..950);
         let worst = ends[1..59].iter().map(|e| most(e - 20..e + 200)).fold(0.0, f32::max);
         assert!(quiet > 0.0 && worst < 4.0 * quiet, "{worst} against {quiet}");
+    }
+
+    /// Wherever a composer put it. Impulse Tracker has surround, where one side is turned round, and the bass of "DuClare Chateau" was
+    /// played like that: in Enhanced all bass goes to the middle, and there the two sides were silence. 17 dB were missing.
+    #[test]
+    fn bass_is_as_strong_from_everywhere() {
+        let table: Table = (0..silence().len()).map(|i| (std::f64::consts::TAU * i as f64 / TABLE as f64).sin() as f32).collect();
+        let grade = super::super::Quality::Live.grade(48_000);
+        // `round` tells for each tick whether one side is turned round.
+        let play = |hz: f64, pan: f32, o: &Options, round: &dyn Fn(usize) -> bool| {
+            let (mut m, mut out) = (Modern::new(Mode::Enhanced, &grade, o, &[0.0], None), Vec::new());
+            for i in 0..50 {
+                let seat = Seat { channel: 0, pan, behind: round(i), after: 1.0, filter: None, ease: None };
+                let sound = Sound::Cycle { hz, from: table.clone(), to: table.clone(), span: [1.0; 2] };
+                m.tick(vec![Some(Note { heard: hz as f32, tone: hz as f32, gain: 0.5, start: i == 0, sound, seat: Some(seat), who: 1, struck: false })], 960, &mut out, &mut []);
+            }
+            out
+        };
+        let dry = Options { room: 0.0, depth: 0.0, variation: false, placed: false, movement: false, ..Options::default() };
+        for (name, o) in [("dry", dry), ("as it is at first", Options::default()), ("with all of it", Options { room: 1.0, depth: 0.7, punch: 0.4, bass: 0.3, body: 0.3, stage: super::super::Stage::Tape, ..Options::default() })] {
+            for hz in [41.0, 62.0, 98.0, 139.0, 196.0, 311.0] {
+                let power = |x: Vec<[f32; 2]>| 10.0 * (x[9600..].iter().map(|f| f64::from(f[0] * f[0] + f[1] * f[1])).sum::<f64>() / (x.len() - 9600) as f64).log10();
+                let middle = power(play(hz, 0.0, &o, &|_| false));
+                let (side, round) = (power(play(hz, 1.0, &o, &|_| false)) - middle, power(play(hz, 0.0, &o, &|_| true)) - middle);
+                println!("{name}, {hz} Hz: {side:+.1} dB from one side, {round:+.1} dB from all around");
+                // One that stood at one side has half of its power in the middle. The copies are a little out of tune, so it is never the
+                // same twice.
+                assert!(side > -4.0 && round.abs() < 2.5, "{name}, {hz} Hz: {side:+.1} dB from one side, {round:+.1} dB from all around");
+            }
+        }
+        // And it may come and go in the middle of a note.
+        let bends = |x: Vec<[f32; 2]>| x[9600..].windows(3).map(|w| (w[2][0] - 2.0 * w[1][0] + w[0][0]).abs()).fold(0.0, f32::max);
+        let (still, moves) = (bends(play(98.0, 0.0, &dry, &|_| true)), bends(play(98.0, 0.0, &dry, &|i| i / 10 % 2 == 0)));
+        assert!(moves < 4.0 * still, "{moves} against {still}");
     }
 
     /// Deep notes come from the middle, where one could take away the other.

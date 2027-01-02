@@ -15,8 +15,8 @@ use super::flow;
 use super::front::Stretch;
 use super::hiss::{self, Hiss};
 use super::instead::Synth;
-use super::tones::Fresh;
-use super::{poly, rebuilt};
+use super::tones::{Fresh, Tones};
+use super::{peaks, poly, rebuilt};
 use super::{tail, tones};
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
@@ -138,6 +138,7 @@ impl Sample {
         let old = Some(care.with_old_hiss()).filter(|_| looped.is_some() && self.first != x.len() * up).map(again);
         let who = |s: &Self| {
             let (made, fresh) = old.as_ref().and_then(|_| s.apart(care)).unzip();
+            let fresh = |t: &Tones| fresh.map(|f| f(t));
             let made = made.as_deref().unwrap_or(&s.data);
             let as_long = s.first == x.len() * up;
             let made = match looped {
@@ -156,12 +157,13 @@ impl Sample {
         self
     }
 
-    /// Its points and those of its loop with next to no hiss in that, and new hiss to lay over it.
-    fn apart(&self, Care { up, rate, .. }: Care) -> Option<(Vec<f32>, Fresh)> {
+    /// Its points and those of its loop with next to no hiss in that, and the new hiss to lay over it for whoever plays that.
+    fn apart(&self, Care { up, rate, .. }: Care) -> Option<(Vec<f32>, impl FnOnce(&Tones) -> Fresh + '_)> {
         let l = self.looped.as_ref()?;
         let l = &self.data[l.start..l.start + l.len];
-        let (x, round, hiss, comes) = hiss::listen_finely(l, up)?.apart(&self.data[..self.first], l, up, rate);
-        Some(([&x[..], &round, &round].concat(), Fresh { hiss, comes }))
+        let hiss = hiss::listen_finely(l, up)?;
+        let (x, round, comes) = hiss.apart(&self.data[..self.first], l);
+        Some(([&x[..], &round, &round].concat(), move |t: &Tones| Fresh { hiss: hiss.beside(l, &round, up, rate, |from, to| t.strong_between(from, to)), comes }))
     }
 }
 
@@ -269,12 +271,14 @@ pub struct More {
     pub fresh: bool,
     /// A hit that was cut short goes on dying away.
     pub tail: bool,
+    /// Tops that were cut off flat are mended, if the sample proves that it works.
+    pub peaks: bool,
     /// A sound that is known by its numbers is made from them.
     pub rebuilt: bool,
 }
 
 impl More {
-    pub const NONE: Self = Self { flow: false, calm: false, fresh: false, tail: false, rebuilt: false };
+    pub const NONE: Self = Self { flow: false, calm: false, fresh: false, tail: false, peaks: false, rebuilt: false };
 }
 
 /// What a sample gets above its own top.
@@ -306,7 +310,7 @@ impl Top {
     /// For a sample in stereo: nothing that would make one side longer than the other, and no synthesizer, for those have
     /// only learnt to play samples with one side.
     pub fn for_both_sides(self) -> Self {
-        let more = |m: More| More { flow: false, fresh: false, tail: false, rebuilt: false, ..m };
+        let more = |m: More| More { flow: false, fresh: false, tail: false, peaks: false, rebuilt: false, ..m };
         match self {
             Self::Heard(m) => Self::Heard(more(m)),
             Self::Drawn(m) => Self::Drawn(more(m)),
@@ -356,7 +360,11 @@ impl Care {
 
     /// For a sample whose loop does not get new hiss.
     fn with_old_hiss(self) -> Self {
-        let more = More { fresh: false, ..self.top.more() };
+        self.but(|m| More { fresh: false, ..m })
+    }
+
+    fn but(self, change: impl Fn(More) -> More) -> Self {
+        let more = change(self.top.more());
         let top = match self.top {
             Top::Heard(_) => Top::Heard(more),
             Top::Drawn(_) => Top::Drawn(more),
@@ -379,6 +387,15 @@ pub fn restore(x: &[f32], looped: Option<&[f32]>, top: Top) -> Sample {
 pub fn restore_with(x: &[f32], looped: Option<&[f32]>, care: Care) -> Sample {
     if care.top == Top::Held {
         return held(x, looped, care.up);
+    }
+    if care.top.more().peaks {
+        // What is known by its numbers was never cut. All others are as if they had been recorded softer, whatever comes next.
+        let whole = Some(()).filter(|()| !care.top.more().rebuilt || rebuilt::find(x).is_none()).and_then(|()| peaks::whole(x, looped));
+        let care = care.but(|m| More { peaks: false, ..m });
+        return match &whole {
+            Some((x, l)) => restore_with(x, l.as_deref(), care),
+            None => restore_with(x, looped, care),
+        };
     }
     if !care.top.more().rebuilt {
         return restored(x, looped, care);
@@ -431,9 +448,9 @@ fn held(x: &[f32], looped: Option<&[f32]>, up: usize) -> Sample {
     Sample { looped: looped.map(|l| Stretch { data: data.clone(), start: first, len: l.len() * up }), first, data, mended: None, synth: None, side: None }
 }
 
-/// Which of these have something to do on a sample and what it goes on with: clean loops, less hiss, full tails, flowing loops and
-/// fresh hiss.
-pub fn works(x: &[f32], looped: Option<&[f32]>, care: Care) -> [bool; 5] {
+/// Which of these have something to do on a sample and what it goes on with: clean loops, less hiss, full tails, flowing loops,
+/// fresh hiss and full peaks.
+pub fn works(x: &[f32], looped: Option<&[f32]>, care: Care) -> [bool; 6] {
     let looped = looped.filter(|l| !l.is_empty());
     let hiss = looped.and_then(|l| hiss::listen(l, care.up));
     [
@@ -442,6 +459,7 @@ pub fn works(x: &[f32], looped: Option<&[f32]>, care: Care) -> [bool; 5] {
         looped.is_none() && tail::after(x, care.rate).is_some(),
         looped.is_some_and(|l| flow::flow(x, l, care.rate).is_some()),
         hiss.is_some_and(|h| h.comes_round()),
+        peaks::whole(x, looped).is_some(),
     ]
 }
 

@@ -31,7 +31,7 @@ pub struct Tags(Vec<(&'static str, String)>);
 /// The improvements that are at work, by the names that they have on the command line.
 pub fn improved(o: &Options, recorded: bool) -> Vec<&'static str> {
     let voices = [
-        ("movement", o.movement), ("varied hits", o.variation), ("placed echoes", o.placed), ("written echoes", !o.written.none()), ("ringing drums", o.ringing), ("full tails", o.full_tails),
+        ("movement", o.movement), ("varied hits", o.variation), ("placed echoes", o.placed), ("written echoes", !o.written.none()), ("ringing drums", o.ringing), ("full tails", o.full_tails), ("full peaks", o.full_peaks),
         ("fixed places", !o.chairs.none()), ("clean loops", o.clean_loops), ("flowing loops", o.flowing_loops), ("less hiss", o.less_hiss), ("fresh hiss", o.fresh_hiss), ("true tuning", o.true_tuning),
         ("rebuilt synths", o.rebuilt), ("fuller synths", o.rebuilt && o.fuller), ("separate voices", o.rebuilt && o.voices), ("both sides", o.both_sides),
     ];

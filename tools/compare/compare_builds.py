@@ -36,7 +36,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # threads that wait for each
 import numpy as np
 
 RATE = 48000
-SWITCHES = "balance movement varied-hits placed-echoes written-echoes ringing-drums full-tails fixed-places clean-loops flowing-loops less-hiss fresh-hiss true-tuning rebuilt-synths fuller-synths separate-voices both-sides treble".split()
+SWITCHES = "balance movement varied-hits placed-echoes written-echoes ringing-drums full-tails full-peaks fixed-places clean-loops flowing-loops less-hiss fresh-hiss true-tuning rebuilt-synths fuller-synths separate-voices both-sides treble".split()
 MODES = ("original", "clean", "enhanced")
 # How strong the loudest part is thought to be played, in dB. Loud, so that much can be heard.
 LOUD = 90.0

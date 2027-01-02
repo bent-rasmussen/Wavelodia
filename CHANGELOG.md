@@ -39,6 +39,13 @@ Enhanced keeps more of the treble:
   and the tones get as much stronger as the hiss gets softer, so that nothing becomes duller.
 - **Rebuilt synths** played pads that fade in as if somebody had hardly touched the key, and much too dark. Soft notes are as bright as the
   sample now.
+- **Rebuilt synths** keeps the edge of a bass. Above the top of the sample its overtones did not meet where the others do, and that was
+  closer to hiss than to a bass. What lies between the overtones is no longer filled in sounds like glass, which have only a few.
+- **Fresh hiss and Rebuilt synths** together no longer give a sound its treble twice.
+- **The bass of a voice in surround** is there in Enhanced too. Impulse Tracker has surround, where one side is turned round, and
+  Enhanced plays all bass from the middle, where the two sides were silence. That was heard in "DuClare Chateau" from Deus Ex, where
+  the bass was 15 dB too weak. About 110 of 246 Impulse Tracker songs use surround somewhere.
+- **Full peaks** is new. It rebuilds peaks that were cut off flat when a sample was recorded too loud, which crackles. Off at first.
 
 On the command line, `wavelodia voices SONG` writes every voice of a song to a file of its own.
 

@@ -35,7 +35,7 @@ like, it also deepens the bass and sends it all through tube or tape. The switch
 Each voice shows its waveform and its level while it plays. Press **S** to hear it alone or **M** to leave it out, for as many
 voices as you like. That's how you find out who plays that bass line. If you export the song, the file has just the voices you hear.
 
-### 18 enhancements, each with its own switch
+### 19 enhancements, each with its own switch
 
 Samples on the Amiga were short, 8-bit and often cut off to save memory. Enhanced works on that, one problem at a time.
 A few examples:
@@ -50,7 +50,7 @@ A few examples:
 <img src="docs/enhancements.png" width="820" alt="The list of enhancements, with switches and what each one does in this song">
 
 The list shows which ones make a difference in the song you're playing, and in how many of its samples. You can turn them on and off
-while you listen. Eight of them, like Flowing loops and True tuning, are off until you do. [All 18 enhancements](docs/sound.md#the-enhancements)
+while you listen. Nine of them, like Flowing loops and True tuning, are off until you do. [All 19 enhancements](docs/sound.md#the-enhancements)
 
 ### Synths instead of samples
 

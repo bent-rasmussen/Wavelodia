@@ -106,8 +106,11 @@ pub struct Copies {
     age: f64,
     /// What lies below `LOW` on each side, by a filter with two poles, and its pace.
     under: [[f64; 2]; 2],
+    /// The same of the straight sound.
+    bottom: [f64; 2],
     speed: f64,
-    /// Power of the straight sound and of all together, and what makes them alike.
+    /// Power of the straight sound where there are copies, and of all together there, and what makes them alike. Of a whole bass most is
+    /// the bottom, and all above it would get louder with the copies, and nobody would notice: the note would have another colour.
     power: [f64; 2],
     even: f32,
     pace: f64,
@@ -124,7 +127,7 @@ impl Copies {
             strand.skip(gone);
             Copy { strand, side, aside: 0.0, cents: cents * part, seed, gone, ratio: 1.0 }
         }).collect();
-        Self { all, apart: false, much, now: 0.0, step: 0.0, age: 0.0, under: [[0.0; 2]; 2], speed: 1.0 - (-TAU * LOW / rate).exp(), power: [1e-9; 2], even: 1.0, pace: 1.0 / (EVEN * rate) }
+        Self { all, apart: false, much, now: 0.0, step: 0.0, age: 0.0, under: [[0.0; 2]; 2], bottom: [0.0; 2], speed: 1.0 - (-TAU * LOW / rate).exp(), power: [1e-9; 2], even: 1.0, pace: 1.0 / (EVEN * rate) }
     }
 
     /// The voices that a note is played by at `time`, after `passed` points of it. They bring their own strength.
@@ -139,7 +142,7 @@ impl Copies {
             strand.skip(gone);
             Copy { strand, side: 0, aside: f64::from(p.side), cents: 1200.0 * p.ratio.log2(), seed, gone, ratio: p.ratio }
         }).collect();
-        Self { all, apart: true, much: 1.0, now: 1.0, step: 0.0, age: COMES[1].into(), under: [[0.0; 2]; 2], speed: 1.0 - (-TAU * many::LOW / rate).exp(), power: [1e-9; 2], even: 1.0, pace: 0.0 }
+        Self { all, apart: true, much: 1.0, now: 1.0, step: 0.0, age: COMES[1].into(), under: [[0.0; 2]; 2], bottom: [0.0; 2], speed: 1.0 - (-TAU * many::LOW / rate).exp(), power: [1e-9; 2], even: 1.0, pace: 0.0 }
     }
 
     pub fn is_apart(&self) -> bool {
@@ -148,7 +151,7 @@ impl Copies {
 
     /// The same note goes on with another stretch of sound, and nothing is struck.
     pub fn go_on(self, old: &Self) -> Self {
-        Self { age: old.age, now: old.now, even: old.even, under: old.under, power: old.power, ..self }
+        Self { age: old.age, now: old.now, even: old.even, under: old.under, bottom: old.bottom, power: old.power, ..self }
     }
 
     /// What they go on with after this. If it is something `new` that is nothing for the voices of a note, and they stop then.
@@ -221,12 +224,23 @@ impl Copies {
         })
     }
 
+    /// What of the straight sound lies where the copies are.
+    fn above(&mut self, x: f32) -> f32 {
+        let mut x = f64::from(x);
+        for low in &mut self.bottom {
+            *low += (x - *low) * self.speed;
+            x -= *low;
+        }
+        x as f32
+    }
+
     /// What they add to the straight sound `x` on each side, when all together is as loud as that.
     pub fn add(&mut self, x: f32, copies: [f32; 2]) -> [f32; 2] {
         if self.apart {
             return copies;
         }
         self.now += self.step;
+        let x = self.above(x);
         let y = copies.map(|c| x + c * self.now);
         self.power[0] += (f64::from(x * x) + 1e-9 - self.power[0]) * self.pace;
         self.power[1] += (f64::from(y[0] * y[0] + y[1] * y[1]) * 0.5 + 1e-9 - self.power[1]) * self.pace;
@@ -235,10 +249,11 @@ impl Copies {
     }
 
     /// The same while the note goes, and nothing about it changes any more.
-    pub fn leave(&self, x: f32, copies: [f32; 2]) -> [f32; 2] {
+    pub fn leave(&mut self, x: f32, copies: [f32; 2]) -> [f32; 2] {
         if self.apart {
             return copies;
         }
+        let x = self.above(x);
         copies.map(|c| (x + c * self.now) * self.even - x)
     }
 }

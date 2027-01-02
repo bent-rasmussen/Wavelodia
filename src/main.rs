@@ -59,6 +59,8 @@ const HELP: &str = "wavelodia - plays AHX, Art of Noise, MusicLine, Future Compo
                              default off; not for recordings
   --full-tails on|off        drums that were cut short to save memory die away, in enhanced, default off;
                              not for recordings
+  --full-peaks on|off        rebuilds peaks that were clipped when a sample was recorded, in enhanced, default off;
+                             not for recordings
   --rebuilt-synths on|off    a synthesizer plays the samples that have a clear tone, note by note, in enhanced,
                              default off; not for recordings
   --fuller-synths on|off     with --rebuilt-synths on, gives thin synths several voices, a little out of tune, and more
@@ -135,6 +137,7 @@ fn parse() -> Result<Args, Error> {
             "--clean-loops" if matches!(value.as_str(), "on" | "off") => a.options.clean_loops = value == "on",
             "--flowing-loops" if matches!(value.as_str(), "on" | "off") => a.options.flowing_loops = value == "on",
             "--full-tails" if matches!(value.as_str(), "on" | "off") => a.options.full_tails = value == "on",
+            "--full-peaks" if matches!(value.as_str(), "on" | "off") => a.options.full_peaks = value == "on",
             "--rebuilt-synths" if matches!(value.as_str(), "on" | "off") => a.options.rebuilt = value == "on",
             "--fuller-synths" if matches!(value.as_str(), "on" | "off") => a.options.fuller = value == "on",
             "--separate-voices" if matches!(value.as_str(), "on" | "off") => a.options.voices = value == "on",

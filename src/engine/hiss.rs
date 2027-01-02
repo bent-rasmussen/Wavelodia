@@ -39,6 +39,15 @@ const LOOKED: [f64; 2] = [0.06, 0.85];
 /// It goes up and down by about so much, as a factor.
 const ROUGH: f64 = 1.26;
 
+/// Hiss is as strong in one part of a turn of the tone as in any other, and the treble of a pulse comes in strokes, one or two in each
+/// turn. However dense its overtones lie, that tells it from hiss: the mean square of its power against the square of its mean power is
+/// 2 for hiss, 1.7 to 2.2 as it is measured here, and 2.7 to 11 for basses and pads with an edge. Up to the first number it is hiss,
+/// and from the second on it is not.
+const STROKES: [f64; 2] = [2.25, 2.6];
+/// Octaves from the top of the sample that are looked at, and so many moments of each. What was made finer has empty ones above those.
+const OCTAVES: usize = 4;
+const LOOKS: usize = 40;
+
 /// The same for hiss that is put back again.
 const DEEP: f64 = 24.0;
 /// Hiss that is new comes round again after this many seconds at the least, if the loop does not get longer than that.
@@ -53,9 +62,11 @@ fn times(len: usize, rate: f64) -> usize {
 /// What is known about the hiss of a loop.
 #[derive(Debug, Clone)]
 pub struct Hiss {
-    /// How strong it is at each frequency, with the breath of a flute and what is as dense as hiss.
+    /// How strong it is at each frequency, with the breath of a flute, but without what comes in strokes as the tone does.
     level: Vec<f64>,
-    /// All of that against all of the tones, in dB.
+    /// All of that against all the rest, in dB.
+    anew: f64,
+    /// The same with all that is as dense as hiss.
     pub against: f64,
     /// How strong the hiss of the recording is, which is as strong everywhere.
     even: Vec<f64>,
@@ -95,15 +106,15 @@ fn median(mut x: Vec<f64>, part: f64) -> f64 {
 
 /// Listens to a loop. `up` is how much finer it is going to be, which tells how fast it is played; `None` if it is too short.
 pub fn listen(l: &[f32], up: usize) -> Option<Hiss> {
-    listen_by(l, size(up))
+    listen_by(l, size(up), OCTAVES)
 }
 
 /// The same for a loop that is `up` times finer already.
 pub fn listen_finely(l: &[f32], up: usize) -> Option<Hiss> {
-    listen_by(l, size(up) * up)
+    listen_by(l, size(up) * up, OCTAVES + up.max(1).ilog2() as usize)
 }
 
-fn listen_by(l: &[f32], n: usize) -> Option<Hiss> {
+fn listen_by(l: &[f32], n: usize, octaves: usize) -> Option<Hiss> {
     if l.len() < n {
         return None;
     }
@@ -111,7 +122,8 @@ fn listen_by(l: &[f32], n: usize) -> Option<Hiss> {
     let moments = l.len().div_ceil(n / 4).min(MOMENTS);
     // A sample that lies beside nought has no tone there.
     let beside = l.iter().sum::<f32>() / l.len() as f32;
-    let frames: Vec<Vec<f64>> = (0..moments).map(|f| look(|i| l[(f * l.len() / moments + i) % l.len()] - beside, &window).iter().map(power).collect()).collect();
+    let seen = |f: usize| look(|i| l[(f * l.len() / moments + i) % l.len()] - beside, &window);
+    let frames: Vec<Vec<f64>> = (0..moments).map(|f| seen(f).iter().map(power).collect()).collect();
     // The usual strength of each frequency, and what is usual among its neighbours.
     let usual: Vec<f64> = (0..=n / 2).map(|k| median(frames.iter().map(|f| f[k]).collect(), 0.5)).collect();
     let near = |x: &[f64], k: usize, by: usize| x[k.saturating_sub(by)..(k + by + 1).min(x.len())].to_vec();
@@ -122,13 +134,16 @@ fn listen_by(l: &[f32], n: usize) -> Option<Hiss> {
     }).collect();
     let mean: Vec<f64> = (0..=n / 2).map(|k| frames.iter().map(|f| f[k]).sum::<f64>() / frames.len() as f64).collect();
     let least = ROUGH * median(level[(LOOKED[0] * n as f64 / 2.0) as usize..(LOOKED[1] * n as f64 / 2.0) as usize].to_vec(), LEAST);
-    let even: Vec<f64> = level.iter().map(|l| l.min(least)).collect();
+    let even = level.iter().map(|l| l.min(least));
     // The average of hiss is 1.44 times what lies in the middle of it.
     let against = |level: &[f64]| {
         let hiss: f64 = level.iter().zip(&mean).map(|(l, m)| (1.44 * l).min(*m)).sum();
         10.0 * ((hiss + 1e-12) / (mean.iter().sum::<f64>() - hiss + 1e-12)).log10()
     };
-    let (against, below) = (against(&level), against(&even));
+    let same = same_all_the_time(&level, &window, octaves, (0..moments).step_by(moments.div_ceil(LOOKS)).map(seen));
+    let even: Vec<f64> = even.zip(&same).map(|(l, s)| l * s).collect();
+    let steady: Vec<f64> = level.iter().zip(&same).map(|(l, s)| l * s).collect();
+    let (anew, against, below) = (against(&steady), against(&level), against(&even));
     // How much it changes, where there is no tone. A click where the loop is joined does not count.
     let inside = (0..moments).take_while(|f| f * l.len() / moments + n <= l.len()).count();
     let frames = &frames[..if inside < 4 { moments } else { inside }];
@@ -148,7 +163,41 @@ fn listen_by(l: &[f32], n: usize) -> Option<Hiss> {
         let (a, b) = ((k * 16 / 17).min(k.saturating_sub(AROUND / 2)), (k * 17 / 16).max(k + AROUND / 2).min(n / 2) + 1);
         ((noise[b] - noise[a]) / (whole[b] - whole[a] + 1e-12)).clamp(0.0, 1.0)
     }).collect();
-    Some(Hiss { level, against, even, share, below, unsteady })
+    Some(Hiss { level: steady, anew, against, even, share, below, unsteady })
+}
+
+/// How much of what would go as hiss is as strong all the time, 0..=1 for each frequency. The rest comes in strokes.
+fn same_all_the_time(level: &[f64], window: &[f64], octaves: usize, moments: impl Iterator<Item = Wave>) -> Vec<f64> {
+    let n = window.len();
+    // From the top down, as long as a stroke is many times shorter than what is looked at.
+    let bands: Vec<(usize, usize)> = (0..octaves).map(|o| ((n / 2) >> (o + 1), (n / 2) >> o)).filter(|b| b.0 >= 32).collect();
+    let mut told = vec![Vec::new(); bands.len()];
+    for a in moments {
+        for (&(from, to), told) in bands.iter().zip(&mut told) {
+            let mut band: Wave = vec![(0.0, 0.0); n];
+            for k in from..to {
+                let goes = (OVER * level[k] / (power(&a[k]) + 1e-12)).min(1.0).sqrt();
+                band[k] = (a[k].0 * goes, a[k].1 * goes);
+            }
+            // With nothing on the other side its size is how strong it is from point to point.
+            fft(&mut band, true);
+            let (mut mean, mut square) = (1e-12, 0.0);
+            for (v, w) in band.iter().zip(window).take(3 * n / 4).skip(n / 4) {
+                let p = power(v) / (w * w);
+                mean += p;
+                square += p * p;
+            }
+            told.push(square * (n / 2) as f64 / (mean * mean));
+        }
+    }
+    let same: Vec<f64> = told.into_iter().map(|t| if t.is_empty() { 1.0 } else { 1.0 - f64::from(super::dsp::smoothstep(STROKES[0] as f32, STROKES[1] as f32, median(t, 0.5) as f32)) }).collect();
+    (0..level.len()).map(|k| {
+        // From the middle of one octave to that of the next.
+        let at = ((n / 2) as f64 / k.max(1) as f64).log2() - 0.5;
+        let of = |o: f64| same.get(o as usize).copied().unwrap_or(if o < 0.0 { same.first().copied().unwrap_or(1.0) } else { 1.0 });
+        let o = at.floor();
+        if at <= 0.0 { of(0.0) } else { of(o) + (of(o + 1.0) - of(o)) * (at - o) }
+    }).collect()
 }
 
 impl Hiss {
@@ -166,7 +215,7 @@ impl Hiss {
     /// Whether it can be made new: it is always there, and somebody could hear it. How much tone there is does not matter, for as
     /// much is put back as is taken.
     pub fn comes_round(&self) -> bool {
-        self.unsteady < 3.0 && self.against > -34.0
+        self.unsteady < 3.0 && self.anew > -34.0
     }
 
     /// `x`, which goes on into `l` for ever, and `l`, with less of it. Both stay as long as they were.
@@ -188,21 +237,39 @@ impl Hiss {
         (first, [&new[l.len()..], &new[..l.len()]].concat())
     }
 
-    /// For whoever lays the new hiss over the loop himself: `x` and `l`, which are `up` times finer than the sample, with next to no
-    /// hiss in the loop, and then the new one, from where `l` begins. In `x` the old one fades out before that, over as many points
-    /// as the last number says.
-    pub fn apart(&self, x: &[f32], l: &[f32], up: usize, rate: f64) -> (Vec<f32>, Vec<f32>, Vec<f32>, usize) {
+    /// For whoever lays the new hiss over the loop himself, see `beside`: `x` and `l` with next to no hiss in the loop. In `x` the old one
+    /// fades out before that, over as many points as the last number says.
+    pub fn apart(&self, x: &[f32], l: &[f32]) -> (Vec<f32>, Vec<f32>, usize) {
         let fades = ((self.level.len() - 1) / 2).min(x.len());
         let (before, end) = x.split_at(x.len() - fades);
         // With enough before that to know what is hiss there.
         let known = &x[x.len().saturating_sub(8 * fades)..];
         let (tones, round) = self.without(known, l);
-        let hiss = self.anew(l, &round, times(l.len() / up, rate));
         let mut first = before.to_vec();
         first.extend(end.iter().zip(&tones[known.len() - fades..]).enumerate().map(|(i, (was, is))| {
             is + (was - is) * ((i as f32 + 0.5) / fades as f32 * std::f32::consts::FRAC_PI_2).cos()
         }));
-        (first, round, hiss, fades)
+        (first, round, fades)
+    }
+
+    /// The new hiss for that, from where `l` begins, which is `up` times finer than the sample and became `round`. Above the top of the
+    /// sample whoever plays it has made up overtones of his own, as strong as all that was there, and hiss on top of them would be
+    /// twice the treble. So there only what is left goes to the hiss. `plays` is how strong he is between two frequencies, in turns a point.
+    pub fn beside(&self, l: &[f32], round: &[f32], up: usize, rate: f64, plays: impl Fn(f64, f64) -> f64) -> Vec<f32> {
+        /// From this part of what the sample can have on, and how far to each side both are counted, in octaves.
+        const TOP: f64 = 0.75;
+        const WIDE: f64 = 0.25;
+        let n = 2 * (self.level.len() - 1);
+        let top = (TOP * n as f64 / 2.0 / up as f64) as usize;
+        let wide = WIDE.exp2();
+        self.anew_within(l, round, times(l.len() / up, rate), |was, k| {
+            if k <= top { return f64::MAX }
+            let (from, to) = ((k as f64 / wide) as usize, ((k as f64 * wide) as usize + 1).min(was.len()));
+            let of = |k: usize| k as f64 / n as f64;
+            // As `look` sees it, a tone of this power is so strong in all its frequencies together.
+            let his = plays(of(from), of(to)) * (n * n) as f64 / 4.0;
+            ((was[from..to].iter().sum::<f64>() - his) / (to - from) as f64).max(0.0)
+        })
     }
 
     /// Next to nothing is left of it before it is made new.
@@ -213,17 +280,23 @@ impl Hiss {
 
     /// New hiss that goes round once while `l` does so many times, as strong as what is missing in `tones`.
     fn anew(&self, l: &[f32], tones: &[f32], times: usize) -> Vec<f32> {
+        self.anew_within(l, tones, times, |_, _| f64::MAX)
+    }
+
+    /// The same, but never stronger than `most` of how strong `l` is at all frequencies and the number of one of them.
+    fn anew_within(&self, l: &[f32], tones: &[f32], times: usize, most: impl Fn(&[f64], usize) -> f64) -> Vec<f32> {
         let n = 2 * (self.level.len() - 1);
         let (window, moments) = (window(n), l.len().div_ceil(n / 4).min(MOMENTS));
         let mean = |x: &[f32]| (0..moments).fold(vec![0.0; n / 2 + 1], |mut sum: Vec<f64>, f| {
             sum.iter_mut().zip(look(|i| x[(f * x.len() / moments + i) % x.len()], &window)).for_each(|(s, v)| *s += power(&v) / moments as f64);
             sum
         });
-        let gone: Vec<f64> = mean(l).iter().zip(mean(tones)).map(|(was, is)| was - is).collect();
+        let was = mean(l);
+        let gone: Vec<f64> = was.iter().zip(mean(tones)).map(|(was, is)| was - is).collect();
         // Hiss is as strong between two frequencies as at them, so a single one says little. And what was taken beside a tone is not all
         // hiss: the mean of that is 1.44 times what lies in the middle of it.
         let near = |k: usize| &gone[k.saturating_sub(4)..(k + 5).min(gone.len())];
-        let hiss: Vec<f64> = self.level.iter().enumerate().map(|(k, level)| (near(k).iter().sum::<f64>() / near(k).len() as f64).clamp(0.0, 1.44 * level)).collect();
+        let hiss: Vec<f64> = self.level.iter().enumerate().map(|(k, level)| (near(k).iter().sum::<f64>() / near(k).len() as f64).clamp(0.0, 1.44 * level).min(most(&was, k))).collect();
         // Its end turns into what came before its beginning.
         let (seam, len) = (n / 4, l.len() * times);
         let fresh = coloured(&hiss, len + seam, l.len() as u32);

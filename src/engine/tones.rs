@@ -88,6 +88,9 @@ struct Round {
     louder: Vec<f64>,
     /// How far it turns by itself from one row to the next.
     steady: Vec<f64>,
+    /// Over which share of the loop they turn further. Each turns by an angle of its own, and while it does, they do not meet any more
+    /// as they did: the edge that a pulse has in each turn is smeared. So where there is one, it is done soon.
+    over: f64,
 }
 
 fn polar(c: (f32, f32)) -> (f64, f64) {
@@ -130,8 +133,14 @@ impl Round {
     /// `some` of that.
     fn go(&self, row: &mut Row, at: f64, count: f64, some: f64) {
         let way = ((at - SEES as f64) / count).max(0.0);
+        // All of it is done where the loop ends. In a hurry it begins and ends softly.
+        let turned = if self.over >= 1.0 { way } else {
+            let end = 1.0 - 2.0 * SEES as f64 / count;
+            let t = ((way - end) / self.over + 1.0).clamp(0.0, 1.0);
+            end * t * t * (3.0 - 2.0 * t)
+        };
         for ((c, turn), louder) in row.iter_mut().zip(&self.turn).zip(&self.louder).skip(1) {
-            let (s, r) = (turn * way).sin_cos();
+            let (s, r) = (turn * turned).sin_cos();
             let by = (louder * (way - 0.5) * some).exp();
             let (a, b) = (f64::from(c.0) * by, f64::from(c.1) * by);
             *c = ((a * r - b * s) as f32, (a * s + b * r) as f32);
@@ -141,8 +150,8 @@ impl Round {
 
 /// Joins a loop. Few were cut after whole turns, so the tone leaps with each round, and one hears that: it is what tells a
 /// sample from an instrument. Here the tone just turns on, and what else has changed on the way changes back little by little.
-/// The rows are for `turns` turns, but `really` so many go by.
-fn join(rows: &mut [Row], turns: f64, really: f64) -> Option<Round> {
+/// The rows are for `turns` turns, but `really` so many go by. `over` is for `Round`.
+fn join(rows: &mut [Row], turns: f64, really: f64, over: f64) -> Option<Round> {
     const MOST: f64 = 1.4;
     let count = rows.len();
     if count < ROWS {
@@ -170,7 +179,7 @@ fn join(rows: &mut [Row], turns: f64, really: f64) -> Option<Round> {
         let off = (to - from - across * d) / TAU;
         (TAU * (off - off.round()), (b / a).ln().clamp(-MOST, MOST))
     }).unzip();
-    let round = Round { turns: really - more, turn, louder, steady };
+    let round = Round { turns: really - more, turn, louder, steady, over };
     (first..=last).for_each(|j| round.go(&mut rows[j], j as f64, count as f64, 1.0));
     // Those that saw the join are on the way from one side to the other.
     let sides = [rows[last].clone(), rows[first].clone()];
@@ -464,7 +473,7 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
         let all = |v: &[f32]| v.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>();
         let l = looped.unwrap_or_default();
         if x.len() >= l.len() && x[x.len() - l.len()..].iter().zip(l).map(|(a, b)| f64::from(a - b).powi(2)).sum::<f64>() < LEFT * all(l) {
-            t.join(end);
+            t.join(end, top);
         }
         if t.joined.is_none() {
             let same = t.turning(around_loop * up, end, &gains);
@@ -473,7 +482,8 @@ pub fn take_apart(x: &[f32], looped: Option<&[f32]>, made: &[f32], up: usize) ->
             }
         }
     }
-    t.go_on_above(top, n, whole);
+    let until = ((whole as f64 * hop) as usize).min(end);
+    t.go_on_above(top, n, whole, (&made[..until], &made[end..end + around_loop * up]));
     Some(t)
 }
 
@@ -575,6 +585,8 @@ const PLAIN: f64 = 3e-5;
 /// bass did not: it was everywhere in the turn. Were it to meet, the bass would tick. When each overtone begins at the square of
 /// its number times this, in half turns, no part of the turn has much more of them than another, whichever of them one hears.
 const GOLDEN: f64 = 0.618_033_988_749_895;
+/// From here on its treble comes in strokes, see `Tones::strokes`. Hiss and choirs have 2 or less, a sawtooth far more.
+const STROKES: f64 = 2.6;
 /// So many times as high as the last plain overtone, the plain ones do not tell any more where one is in its turn.
 const FAR: usize = 4;
 
@@ -594,6 +606,31 @@ fn turned_since(row: &Row, then: &Row, plain: usize) -> f64 {
     place
 }
 
+/// How sure it is that a sound goes on with all its even overtones, and with all its odd ones, each 0..=1, by how strong those up to
+/// `sure` are. A sawtooth has all of them and a square wave the odd ones. But a bell or a glass has three or four far apart, and
+/// nothing between them, and that is what sounds clear in it. Filled up, it was a transistor radio.
+fn filled(power: impl Fn(usize) -> f64, sure: usize) -> [f64; 2] {
+    /// How many of them there are where nobody would call it filled, and where it is, as a share.
+    const MANY: [f32; 2] = [0.45, 0.65];
+    /// Fewer than this tell nothing by themselves.
+    const LEAST: usize = 4;
+    /// As many to each side, of its own kind and of the other, are what it is held against.
+    const SIDE: usize = 4;
+    let power: Vec<f64> = (0..=sure).map(|k| if k == 0 { 0.0 } else { power(k) }).collect();
+    let from = (sure / 4).max(1);
+    let share = |kind: usize| {
+        let all: Vec<f64> = (from..=sure).filter(|k| k % 2 == kind).map(|k| {
+            let near = &power[k.saturating_sub(SIDE).max(1)..=(k + SIDE).min(sure)];
+            // Against what would be there if all were alike. A pulse has hills and valleys, so half of that is enough.
+            (2.0 * power[k] / (near.iter().sum::<f64>() / near.len() as f64).max(1e-30)).min(1.0)
+        }).collect();
+        (all.iter().sum::<f64>() / all.len().max(1) as f64, all.len())
+    };
+    let (even, odd) = (share(0), share(1));
+    let sure = |s: f64| f64::from(super::dsp::smoothstep(MANY[0], MANY[1], s as f32));
+    if even.1.min(odd.1) < LEAST { [sure(even.0.min(odd.0)); 2] } else { [sure(even.0), sure(odd.0)] }
+}
+
 /// How an overtone turns that no recorder can be trusted with.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Turns {
@@ -601,6 +638,8 @@ enum Turns {
     AsItDid,
     /// With the two whose numbers make up its own.
     AsTheOthers,
+    /// Like the one of the same kind in the highest octave that is sure, turned on as far as the tone has: then its edges stay where they are.
+    WithTheEdge,
     /// So that no part of the turn has more of them than another. This is how far it has turned anyway.
     Evenly(f64),
 }
@@ -610,8 +649,10 @@ enum Turns {
 /// a sample ends dark, that is far less than anybody ever heard of the song, so they are at least as strong as what was there.
 /// The first `plain` are strong enough to tell how they turn. Those that hardly rise above the hiss turn at random, and what
 /// follows them would tremble. `turns` tells how each of them goes, and `place` is how far the tone has turned.
+/// `edged` is the highest octave that is sure, see `calm`, and `edge_at` is where its edge is, see `beside`.
+/// `filled` is how many of the even ones there are, and of the odd ones: see `filled`.
 /// Told is how much stronger each was heard than it would have gone on by itself, and what it is.
-fn above(row: &mut Row, own: usize, most: usize, falls: f64, plain: usize, turns: &[Turns], place: f64) -> Vec<(f64, f64, f64)> {
+fn above(row: &mut Row, own: usize, most: usize, (falls, filled): (f64, [f64; 2]), plain: usize, turns: &[Turns], (place, edge_at, edged): (f64, f64, &[(f64, f64)])) -> Vec<(f64, f64, f64)> {
     let sure = sure(own);
     let size = |c: &(f32, f32)| f64::from(c.0).hypot(f64::from(c.1));
     // How strong it is around an overtone.
@@ -640,7 +681,7 @@ fn above(row: &mut Row, own: usize, most: usize, falls: f64, plain: usize, turns
     let usual = around(&all.iter().map(|c| c.0 * c.0 + c.1 * c.1).collect::<Vec<f64>>(), sure, most);
     for k in sure + 1..=most {
         let (re, im) = all[k];
-        let goes_on = edge * (k as f64 / sure as f64).powf(-falls);
+        let goes_on = edge * (k as f64 / sure as f64).powf(-falls) * filled[k % 2];
         let loud = goes_on.max(heard[k] / usual[k].sqrt().max(0.05));
         more[k] = (heard[k].powi(2) - goes_on.powi(2), re * loud, im * loud);
         row[k] = match turns.get(k).copied().unwrap_or(Turns::AsTheOthers) {
@@ -656,9 +697,69 @@ fn above(row: &mut Row, own: usize, most: usize, falls: f64, plain: usize, turns
                 (((re * cos - im * sin) * loud) as f32, ((re * sin + im * cos) * loud) as f32)
             }
             Turns::AsTheOthers => ((re * loud) as f32, (im * loud) as f32),
+            Turns::WithTheEdge => {
+                let up = (k - sure).div_ceil(octave(sure)) * octave(sure);
+                let (sin, cos) = (up as f64 * (place + edge_at)).sin_cos();
+                let (c, loud) = (edged[k - up + octave(sure) - 1 - sure], loud / level[k - up]);
+                let (re, im) = (c.0 * loud, c.1 * loud);
+                ((re * cos - im * sin) as f32, (re * sin + im * cos) as f32)
+            }
         };
     }
     more
+}
+
+/// How many overtones there are in the highest octave of the first `sure`. Always even, so that even ones stand for even ones.
+fn octave(sure: usize) -> usize {
+    (sure / 4 * 2).max(1)
+}
+
+/// The highest octave of the first `sure` in each of these rows, without what trembles in it: the rounding of 8 bits lies close below it,
+/// and laid above the top of the sample again and again it would be hiss between the tones. A few rows are taken together, each turned
+/// back by as much as the tone went on. `places` is how far it has turned, and `round` is for a loop.
+fn calm(rows: &[&Row], places: &[f64], sure: usize, round: bool) -> Vec<Vec<(f64, f64)>> {
+    /// Rows to each side. Two oscillators that beat against each other do it much slower than that.
+    const WIDE: usize = 3;
+    let (n, from) = (rows.len(), sure - octave(sure) + 1);
+    (0..n).map(|i| {
+        let mut sum = vec![(0.0, 0.0); octave(sure)];
+        for d in 0..=2 * WIDE {
+            let (at, w) = (i as i64 + d as i64 - WIDE as i64, 1.0 - (d as f64 - WIDE as f64).abs() / (WIDE + 1) as f64);
+            let j = at.rem_euclid(n as i64) as usize;
+            if !round && at != j as i64 { continue }
+            for (k, s) in sum.iter_mut().enumerate() {
+                let (sin, cos) = ((from + k) as f64 * (places[i] - places[j])).sin_cos();
+                let c = rows[j][from + k];
+                let (re, im) = (f64::from(c.0), f64::from(c.1));
+                *s = (s.0 + w * (re * cos - im * sin), s.1 + w * (re * sin + im * cos));
+            }
+        }
+        // As strong as it was.
+        let was: f64 = rows[i][from..=sure].iter().map(|c| size(c).powi(2)).sum();
+        let by = (was / sum.iter().map(|s| s.0 * s.0 + s.1 * s.1).sum::<f64>().max(1e-30)).sqrt();
+        sum.iter().map(|s| (s.0 * by, s.1 * by)).collect()
+    }).collect()
+}
+
+/// How far beside the tone the edge lies in each turn, where the overtones of the highest octave meet, in radians. All rows tell it together.
+fn beside(rows: &[&Row], places: &[f64], sure: usize) -> f64 {
+    let wide = octave(sure);
+    let size = (16 * wide).next_power_of_two();
+    let mut all = vec![0.0; size];
+    for (row, place) in rows.iter().zip(places) {
+        let mut x = vec![(0.0, 0.0); size];
+        for (k, x) in (sure + 1 - wide..=sure).zip(&mut x) {
+            let (sin, cos) = (k as f64 * place).sin_cos();
+            let (re, im) = (f64::from(row[k].0), f64::from(row[k].1));
+            *x = (re * cos + im * sin, im * cos - re * sin);
+        }
+        fft(&mut x, false);
+        all.iter_mut().zip(&x).for_each(|(a, x)| *a += x.0 * x.0 + x.1 * x.1);
+    }
+    let top = (0..size).fold(0, |a, b| if all[b] > all[a] { b } else { a });
+    let [a, b, c] = [size - 1, 0, 1].map(|d| all[(top + d) % size]);
+    let off = if a + c < 2.0 * b { 0.5 * (a - c) / (a - 2.0 * b + c) } else { 0.0 };
+    TAU * (top as f64 + off) / size as f64
 }
 
 /// What these are on the average, half an octave to either side of each one above the first `own`, up to the one with number `most`.
@@ -672,6 +773,30 @@ fn around(of: &[f64], own: usize, most: usize) -> Vec<f64> {
         let (from, to) = (((k as f64 / wide) as usize).max(own + 1), ((k as f64 * wide) as usize).min(most));
         if k <= own || from > to { 0.0 } else { (sums[to + 1] - sums[from]) / (to + 1 - from) as f64 }
     }).collect()
+}
+
+/// By how much each turn of a sound is sharper than those before and after it, in dB. One that stands out ticks.
+fn stands_out(y: &[f32], turn: f64) -> Vec<f64> {
+    /// An edge is narrower than one part of so many.
+    const PARTS: f64 = 10.0;
+    let mut sums = vec![0.0; y.len() + 1];
+    y.iter().enumerate().for_each(|(i, v)| sums[i + 1] = sums[i] + f64::from(v * v));
+    let wide = ((turn / PARTS) as usize).max(1);
+    // Wherever in the turn that part lies. With borders that stand still, an edge that crosses one would seem softer. Nothing comes
+    // before the first turn, and it stays as it was.
+    let turns: Vec<f64> = (1..).map(|t| [f64::from(t) - 0.5 / PARTS, f64::from(t) + 1.0 - 0.5 / PARTS].map(|t| (t * turn) as usize)).take_while(|t| t[1] + wide < sums.len())
+        .map(|[from, to]| 10.0 * (from..to).map(|i| sums[i + wide] - sums[i]).fold(1e-30, f64::max).log10()).collect();
+    // The first one that is asked has one before it that stays as it was, and two more.
+    [0.0; 3].into_iter().chain(turns.windows(5).map(|w| {
+        let mut near = [w[0], w[1], w[3], w[4]];
+        near.sort_by(f64::total_cmp);
+        (w[2] - near[2]).max(0.0)
+    })).collect()
+}
+
+/// The same for the sample itself, for its beginning and for its loop.
+fn stood_out(made: &[f32], looped: &[f32], turn: f64) -> [Vec<f64>; 2] {
+    [made, looped].map(|y| stands_out(&y.windows(4).map(|w| w[3] - 3.0 * w[2] + 3.0 * w[1] - w[0]).collect::<Vec<f32>>(), turn))
 }
 
 /// From one row to the next a note goes straight over. An overtone that turns meanwhile is weaker halfway than at either end, by a
@@ -701,15 +826,83 @@ fn heard(row: &Row, own: usize, most: usize) -> Vec<f64> {
 }
 
 impl Tones {
+    /// How much its treble, up to the overtone with number `own` and from that number by `down` on, comes in strokes, one or two in each turn: the mean square of its power
+    /// against the square of its mean power. It is less than 2 when the overtones turn as they like.
+    fn strokes(&self, own: usize, down: usize) -> f64 {
+        /// The fewest overtones that can tell, and so many rows are looked at.
+        const LEAST: usize = 8;
+        const LOOKS: usize = 24;
+        let own = own.min(self.telling(0).map(Vec::len).min().unwrap_or(1) - 1);
+        let from = (own / down).max(1);
+        if own < from + LEAST {
+            return 0.0;
+        }
+        let rows: Vec<&Row> = self.telling(SEES).collect();
+        let size = (2 * own).next_power_of_two();
+        let mut told: Vec<f64> = rows.iter().step_by(rows.len().div_ceil(LOOKS).max(1)).map(|row| {
+            // With nothing on the other side, its size is how strong it is from point to point.
+            let mut x = vec![(0.0, 0.0); size];
+            for (x, c) in x[from..=own].iter_mut().zip(&row[from..=own]) {
+                *x = (f64::from(c.0), f64::from(c.1));
+            }
+            fft(&mut x, true);
+            let (mean, square) = x.iter().map(|v| v.0 * v.0 + v.1 * v.1).fold((1e-30, 0.0), |(m, s), p| (m + p, s + p * p));
+            square * size as f64 / (mean * mean)
+        }).collect();
+        if told.is_empty() {
+            return 0.0;
+        }
+        let middle = told.len() / 2;
+        *told.select_nth_unstable_by(middle, f64::total_cmp).1
+    }
+
     /// The rows that tell what the sound is like, but for so many at its beginning.
     fn telling(&self, but: usize) -> impl Iterator<Item = &Row> {
         self.first.rows[..self.own].iter().skip(but).chain(self.looped.iter().flat_map(|l| &l.0.rows))
     }
 
-    /// Gives it the overtones above the sample's `own`, up to `most`. The sound ends after `whole` rows.
-    fn go_on_above(&mut self, own: usize, most: usize, whole: usize) {
+    /// How much further a turn of a note stands out from those around it than it did in the sample, with the overtones up to `most`: see
+    /// `stood_out`. It is played as a note is, for between two rows an edge may be softer than at either, and then it depends on where
+    /// in its turn a note comes past. Where the sample ends and the note rings out is looked at by itself.
+    fn ticks(&self, most: usize, [was, was_looped]: &[Vec<f64>; 2]) -> f64 {
+        /// So many rows are looked at, and so many around the end.
+        const LOOKS: usize = 240;
+        const AROUND: usize = 12;
+        /// A note that is higher or lower than the sample goes on slower or faster, turn for turn.
+        const PACES: [f64; 2] = [1.0, 0.7];
+        // How fast the slope of the slope changes: that is what a tick is heard by.
+        let gains: Vec<f32> = (0..=most).map(|k| (k as f32 / most as f32).powi(3)).collect();
+        let of = |rows: &[Row], hop: f64, turn: f64, pace: f64, was: &[f64]| {
+            let rows = &rows[..rows.len().min(LOOKS)];
+            if rows.len() < ROWS {
+                return 0.0;
+            }
+            let last = (rows.len() - 1) as f64;
+            let ahead: Vec<f64> = drift(rows).iter().map(|d| d * (1.0 / pace - 1.0)).collect();
+            let is = stands_out(&play(rows, false, (last * hop / pace) as usize, &gains, (&ahead, 0), |i| (i * pace / hop).min(last), |i| i / turn), turn);
+            is.iter().enumerate().map(|(t, is)| {
+                let t = (t as f64 * pace) as usize;
+                is - was.iter().take(t + 2).skip(t.saturating_sub(1)).copied().fold(0.0, f64::max)
+            }).fold(0.0, f64::max)
+        };
+        let first = &self.first.rows[..self.own.min(self.first.rows.len())];
+        // From the beginning of a turn, which is two rows.
+        let from = self.own.saturating_sub(AROUND).max(SEES) & !1;
+        let end = self.first.rows.get(from..(self.own + AROUND).min(self.first.rows.len())).unwrap_or_default();
+        let most = PACES.iter().map(|p| {
+            let looped = self.looped.as_ref().map_or(0.0, |(l, turns)| of(&l.rows, l.rest.len() as f64 / l.rows.len() as f64, l.rest.len() as f64 / *turns as f64, *p, was_looped));
+            of(first, self.period / 2.0, self.period, *p, was).max(looped)
+        }).fold(0.0, f64::max);
+        most.max(of(end, self.period / 2.0, self.period, 1.0, was.get(from / 2..).unwrap_or_default()))
+    }
+
+    /// Gives it the overtones above the sample's `own`, up to `most`. The sound ends after `whole` rows. `made` is the sample itself, and
+    /// then its loop, as fine as this.
+    fn go_on_above(&mut self, own: usize, most: usize, whole: usize, (made, looped): (&[f32], &[f32])) {
         /// An overtone that is less steady than this from one row to the next, as a share, turns at random.
         const STEADY: f64 = 0.8;
+        /// By so many dB a turn may stand out further than it did in the sample.
+        const SHARPER: f64 = 1.0;
         if !above_it(own, most) {
             return;
         }
@@ -727,6 +920,8 @@ impl Tones {
         };
         let strongest = (1..=own).map(power).fold(0.0, f64::max);
         let plain = (1..=own).rev().find(|k| power(*k) > PLAIN * strongest).unwrap_or(1);
+        // Without how it falls, or only the first ones would seem to be there.
+        let falls = (falls, filled(|k| power(k) * (k as f64).powf(2.0 * falls), sure(own)));
         let count = self.looped.as_ref().map_or(1, |l| l.0.rows.len()) as f64;
         // The first turn stays as it was. Its end does not meet its beginning, and what makes that leap is in all overtones: the
         // sample leaves the turn there, so nobody hears it, but would if some of them were changed. A bass began with a hiss.
@@ -739,7 +934,7 @@ impl Tones {
         let mut steady = vec![(0.0, 0.0, 1e-30); most + 1];
         let mut before: Option<(f64, Vec<(f64, f64, f64)>)> = None;
         for row in self.telling(SEES) {
-            let (place, new) = (turned_since(row, &then, plain), above(&mut row.clone(), own, most, falls, plain, &[], 0.0));
+            let (place, new) = (turned_since(row, &then, plain), above(&mut row.clone(), own, most, falls, plain, &[], (0.0, 0.0, &[])));
             more.iter_mut().zip(&new).for_each(|(a, b)| *a = (a.0 + b.0, a.1 + b.1, a.2 + b.2));
             if let Some((was, old)) = &before {
                 for (k, (s, (a, b))) in steady.iter_mut().zip(old.iter().zip(&new)).enumerate() {
@@ -750,26 +945,64 @@ impl Tones {
             }
             before = Some((place, new));
         }
-        // Worked out from many others, what is uncertain in each of them adds up. In a sound with an edge in each turn, that would be
-        // sharp in some turns and dull in others, and the sharp ones would tick.
-        let turns: Vec<Turns> = more.iter().zip(&steady).enumerate().map(|(k, ((more, re, im), s))| {
-            if k <= own && *more > 0.0 {
-                Turns::AsItDid
-            } else if *more > 0.0 || k > FAR * plain || s.0.hypot(s.1) < STEADY * s.2 {
-                Turns::Evenly(im.atan2(*re))
-            } else {
-                Turns::AsTheOthers
+        // One that has edges in each turn, also in its highest octave, keeps them above that. Hiss has none, so those are tones. But with two
+        // voices that go past each other fast, some turns would be sharp and others dull, and the sharp ones would tick. That is seen
+        // when it is done, and then it is done the other way.
+        let was = (self.strokes(sure(own), 2) > STROKES).then(|| (self.first.clone(), self.looped.clone(), stood_out(made, looped, self.period)));
+        let mut sharp = was.is_some();
+        let edge_at = if sharp {
+            let rows: Vec<&Row> = self.telling(SEES).collect();
+            beside(&rows, &rows.iter().map(|r| turned_since(r, &then, plain)).collect::<Vec<_>>(), sure(own))
+        } else { 0.0 };
+        loop {
+            // Worked out from many others, what is uncertain in each of them adds up. In a sound with an edge in each turn, that would be
+            // sharp in some turns and dull in others, and the sharp ones would tick.
+            let turns: Vec<Turns> = more.iter().zip(&steady).enumerate().map(|(k, ((more, re, im), s))| {
+                // Nor is anything made up where it would fill what is empty: then the sample keeps what it has.
+                if k <= own && *more > 0.0 || falls.1[k % 2] < 0.5 {
+                    Turns::AsItDid
+                } else if sharp {
+                    Turns::WithTheEdge
+                } else if k > FAR * plain || *more > 0.0 || s.0.hypot(s.1) < STEADY * s.2 {
+                    Turns::Evenly(im.atan2(*re))
+                } else {
+                    Turns::AsTheOthers
+                }
+            }).collect();
+            let from = self.first.rows.len().min(SEES);
+            for (rows, round) in [(&mut self.first.rows[from..], false), (self.looped.as_mut().map_or(&mut [][..], |l| &mut l.0.rows), true)] {
+                let places: Vec<f64> = rows.iter().map(|r| turned_since(r, &then, plain)).collect();
+                // After the end of the sample a note goes on as it was last, and so does its edge.
+                let whole = if round { rows.len() } else { self.own.saturating_sub(from).clamp(1, rows.len().max(1)).min(rows.len()) };
+                let mut edged = if sharp { calm(&rows[..whole].iter().collect::<Vec<_>>(), &places[..whole], sure(own), round) } else { vec![Vec::new(); whole] };
+                let strong = |r: &Row| r[sure(own) + 1 - octave(sure(own))..=sure(own)].iter().map(|c| f64::from(c.0 * c.0 + c.1 * c.1)).sum::<f64>();
+                for i in whole..rows.len() {
+                    let last = edged[whole - 1].clone();
+                    let by = if sharp { (strong(&rows[i]) / strong(&rows[whole - 1]).max(1e-30)).sqrt() } else { 0.0 };
+                    edged.push(last.iter().zip(sure(own) + 1 - octave(sure(own))..).map(|(c, k)| {
+                        let (sin, cos) = (k as f64 * (places[i] - places[whole - 1])).sin_cos();
+                        (by * (c.0 * cos - c.1 * sin), by * (c.0 * sin + c.1 * cos))
+                    }).collect());
+                }
+                for ((r, place), edged) in rows.iter_mut().zip(&places).zip(&edged) {
+                    above(r, own, most, falls, plain, &turns, (*place, edge_at, edged));
+                }
             }
-        }).collect();
-        self.first.rows.iter_mut().skip(SEES).chain(self.looped.iter_mut().flat_map(|l| &mut l.0.rows)).for_each(|r| {
-            let place = turned_since(r, &then, plain);
-            above(r, own, most, falls, plain, &turns, place);
-        });
-        let from = SEES.min(self.first.rows.len());
-        let made: Vec<usize> = (sure(own) + 1..=most).filter(|k| more[*k].0 > 0.0 && turns[*k] != Turns::AsItDid).collect();
-        as_strong_between(&mut self.first.rows[from..], &made);
-        if let Some((r, _)) = &mut self.looped {
-            as_strong_between(&mut r.rows, &made);
+            let made: Vec<usize> = (sure(own) + 1..=most).filter(|k| more[*k].0 > 0.0 && turns[*k] != Turns::AsItDid).collect();
+            as_strong_between(&mut self.first.rows[from..], &made);
+            if let Some((r, _)) = &mut self.looped {
+                as_strong_between(&mut r.rows, &made);
+            }
+            match &was {
+                Some((first, looped, was)) if sharp => {
+                    // Higher up on the keys fewer of them are heard, and in a soft note as well.
+                    let each: Vec<f64> = (0..4).map(|o| most >> o).chain([own * 5 / 4]).filter(|m| *m > own).map(|m| self.ticks(m, was)).collect();
+                    let is = each.iter().copied().fold(0.0, f64::max);
+                    if is <= SHARPER { break }
+                    (self.first, self.looped, sharp) = (first.clone(), looped.clone(), false);
+                }
+                _ => break,
+            }
         }
         self.drift = drift(&self.first.rows[..=whole]);
         if let (Some((_, steady)), Some((r, _))) = (&mut self.joined, &self.looped) {
@@ -972,10 +1205,16 @@ impl Tones {
         if let Some((l, _)) = &mut new.looped {
             l.rows.iter_mut().for_each(|r| change(r, 0.0, 1.0));
         }
-        let power = |t: &Self| t.telling(SEES).flat_map(|r| &r[1..]).map(|c| size(c).powi(2)).sum::<f64>();
-        // As loud as it was, but a bass keeps its bottom.
-        let even = (power(self) / power(&new).max(1e-15)).sqrt().min(1.0).powf(f64::from(super::dsp::smoothstep(BASS[0], BASS[1], hz as f32))) as f32;
-        new.first.rows.iter_mut().chain(new.looped.iter_mut().flat_map(|l| &mut l.0.rows)).flatten().for_each(|c| *c = (c.0 * even, c.1 * even));
+        // As loud as it was, but a bass keeps its bottom. What is lifted has its own strength to answer for, and not that of the bottom, which
+        // is most of a bass: that would hide how much louder all the rest gets. A pure tone had nothing there, so it is taken as a whole.
+        let counts = |k: usize| if *pure { 1.0 } else { place[k].0 };
+        let power = |t: &Self| t.telling(SEES).flat_map(|r| r.iter().enumerate().skip(1)).map(|(k, c)| size(c).powi(2) * counts(k)).sum::<f64>();
+        let even = (power(self) / power(&new).max(1e-15)).sqrt().min(1.0);
+        let even = if *pure { even.powf(f64::from(super::dsp::smoothstep(BASS[0], BASS[1], hz as f32))) } else { even };
+        new.first.rows.iter_mut().chain(new.looped.iter_mut().flat_map(|l| &mut l.0.rows)).flat_map(|r| r.iter_mut().enumerate().skip(1)).for_each(|(k, c)| {
+            let by = (1.0 + (even - 1.0) * counts(k)) as f32;
+            *c = (c.0 * by, c.1 * by);
+        });
         if *pure {
             // They belong to the tone, wherever it goes.
             for drift in [Some(&mut new.drift), new.joined.as_mut().map(|j| &mut j.1)].into_iter().flatten() {
@@ -1082,6 +1321,14 @@ impl Tones {
         self.first_of_all() < CHORD
     }
 
+    /// The power of all overtones of the loop between two frequencies, in turns a point.
+    pub fn strong_between(&self, from: f64, to: f64) -> f64 {
+        let Some((l, _)) = &self.looped else { return 0.0 };
+        let (from, to) = ((from * self.period).ceil().max(1.0) as usize, ((to * self.period).ceil() as usize).min(l.rows[0].len()));
+        if from >= to { return 0.0 }
+        l.rows.iter().flat_map(|r| &r[from..to]).map(|c| size(c).powi(2)).sum::<f64>() / l.rows.len() as f64 / 2.0
+    }
+
     /// The same with this over its loop, which was given without hiss.
     pub fn with(self, fresh: Option<Fresh>) -> Self {
         Self { fresh: fresh.map(Arc::new), ..self }
@@ -1147,11 +1394,16 @@ impl Tones {
         play(&self.first.rows, false, n, gains, (&ahead, 2), |i| (self.place(i, pace) / hop).min(last), |i| i * turn)
     }
 
-    /// Joins the loop anew, and lets the sample, which has `end` points, lead there.
-    fn join(&mut self, end: usize) {
+    /// Joins the loop anew, and lets the sample, which has `end` points and `own` overtones, lead there.
+    fn join(&mut self, end: usize, own: usize) {
+        /// Rows over which the overtones of a sound with an edge turn to where they have to be, and the least share of the loop.
+        const SOON: f64 = 24.0;
+        const SHARE: f64 = 1.0 / 12.0;
+        let sharp = self.strokes(own, 4) > STROKES;
         let Some((looped, turns)) = &mut self.looped else { return };
         let (len, count, hop) = (looped.rest.len(), looped.rows.len(), self.period / 2.0);
-        let Some(round) = join(&mut looped.rows, *turns as f64, len as f64 / self.period) else { return };
+        let over = if sharp { (SOON / count as f64).max(SHARE).min(1.0) } else { 1.0 };
+        let Some(round) = join(&mut looped.rows, *turns as f64, len as f64 / self.period, over) else { return };
         let place = |i: usize| (i as f64 * hop - (end - len) as f64) / len as f64 * count as f64;
         let rows = &mut self.first.rows;
         let Some(last) = (0..rows.len()).rev().find(|i| place(*i) <= (count - SEES) as f64) else { return };

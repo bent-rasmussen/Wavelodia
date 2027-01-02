@@ -1,8 +1,8 @@
 //! What the newer parts of Enhanced do to a song. For notes that are repeated: how many of their beginnings are the same
 //! as one of the last sixteen in that voice, without a colour of their own and with it. For that, for first echoes of
-//! each voice's own, for echoes that the composer wrote, for places of each instrument's own, for clean loops, for less hiss, for full tails and for rebuilt synths: how much louder or softer the song gets,
+//! each voice's own, for echoes that the composer wrote, for places of each instrument's own, for clean loops, for less hiss, for full tails, for full peaks and for rebuilt synths: how much louder or softer the song gets,
 //! how far it is from what it was, how wide it is (sides against middle, in dB), and what it costs.
-//! usage: improvements SECONDS [variation|echoes|written|ringing|places|loops|hiss|tails|rebuilt|all] SONG...
+//! usage: improvements SECONDS [variation|echoes|written|ringing|places|loops|hiss|tails|peaks|rebuilt|all] SONG...
 use std::time::Instant;
 use wavelodia::Song;
 use wavelodia::engine::{Analysis, Block, Mode, Options, Player, analyse, dsp::loudness, written::count};
@@ -52,7 +52,7 @@ fn alike(x: &[f32], a: usize, b: usize) -> f32 {
 fn main() {
     let mut args = std::env::args().skip(1).peekable();
     let seconds: f64 = args.next().and_then(|s| s.parse().ok()).expect("seconds");
-    let only = args.next_if(|a| ["variation", "echoes", "written", "ringing", "places", "loops", "hiss", "tails", "rebuilt", "all"].contains(&a.as_str()));
+    let only = args.next_if(|a| ["variation", "echoes", "written", "ringing", "places", "loops", "hiss", "tails", "peaks", "rebuilt", "all"].contains(&a.as_str()));
     let none = Options { variation: false, placed: false, clean_loops: false, less_hiss: false, full_tails: false, rebuilt: false, ringing: false, ..Options::default() };
     for path in args {
         let song = Song::open(path.as_ref()).unwrap();
@@ -66,7 +66,7 @@ fn main() {
         };
         let lean = |x: &[[f32; 2]]| 10.0 * (x.iter().map(|x| f64::from(x[1] * x[1])).sum::<f64>() / x.iter().map(|x| f64::from(x[0] * x[0])).sum::<f64>()).log10();
         println!("{}", wavelodia::title(path.as_ref()));
-        for (name, o) in [("variation", Options { variation: true, ..none }), ("echoes", Options { placed: true, ..none }), ("written", Options { written, ..none }), ("ringing", Options { ringing: true, struck, ..none }), ("places", Options { chairs, ..none }), ("loops", Options { clean_loops: true, ..none }), ("hiss", Options { less_hiss: true, ..none }), ("tails", Options { full_tails: true, ..none }), ("rebuilt", Options { rebuilt: true, usual, ..none }), ("all", Options { chairs, written, struck, less_hiss: true, full_tails: true, rebuilt: true, usual, ..Options::default() })] {
+        for (name, o) in [("variation", Options { variation: true, ..none }), ("echoes", Options { placed: true, ..none }), ("written", Options { written, ..none }), ("ringing", Options { ringing: true, struck, ..none }), ("places", Options { chairs, ..none }), ("loops", Options { clean_loops: true, ..none }), ("hiss", Options { less_hiss: true, ..none }), ("tails", Options { full_tails: true, ..none }), ("peaks", Options { full_peaks: true, ..none }), ("rebuilt", Options { rebuilt: true, usual, ..none }), ("all", Options { chairs, written, struck, less_hiss: true, full_tails: true, rebuilt: true, usual, ..Options::default() })] {
             if only.as_ref().is_some_and(|o| o != name) {
                 continue;
             }
